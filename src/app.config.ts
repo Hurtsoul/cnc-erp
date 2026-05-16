@@ -1,11 +1,46 @@
 export default defineAppConfig({
   pages: [
-    'pages/index/index'
+    'pages/index/index',
+    'pages/schedule/index',
+    'pages/orders/index',
+    'pages/profile/index'
   ],
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#fff',
-    navigationBarTitleText: 'WeChat',
+    navigationBarTitleText: 'CNC工厂管理',
     navigationBarTextStyle: 'black'
+  },
+  tabBar: {
+    color: '#6B7280',
+    selectedColor: '#1E40AF',
+    backgroundColor: '#ffffff',
+    borderStyle: 'black',
+    list: [
+      {
+        pagePath: 'pages/index/index',
+        text: '打卡',
+        iconPath: './assets/tabbar/clock.png',
+        selectedIconPath: './assets/tabbar/clock-active.png'
+      },
+      {
+        pagePath: 'pages/schedule/index',
+        text: '排程',
+        iconPath: './assets/tabbar/gantt-chart.png',
+        selectedIconPath: './assets/tabbar/gantt-chart-active.png'
+      },
+      {
+        pagePath: 'pages/orders/index',
+        text: '订单',
+        iconPath: './assets/tabbar/clipboard-list.png',
+        selectedIconPath: './assets/tabbar/clipboard-list-active.png'
+      },
+      {
+        pagePath: 'pages/profile/index',
+        text: '我的',
+        iconPath: './assets/tabbar/user.png',
+        selectedIconPath: './assets/tabbar/user-active.png'
+      }
+    ]
   }
 })

@@ -1,3 +1,3 @@
-export default definePageConfig({
-  navigationBarTitleText: '首页'
-})
+export default typeof definePageConfig === 'function'
+  ? definePageConfig({ navigationBarTitleText: 'CNC工厂打卡' })
+  : { navigationBarTitleText: 'CNC工厂打卡' }

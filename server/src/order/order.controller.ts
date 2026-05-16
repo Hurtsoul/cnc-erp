@@ -1,0 +1,53 @@
+import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
+import { OrderService } from './order.service';
+
+@Controller('orders')
+export class OrderController {
+  constructor(private readonly orderService: OrderService) {}
+
+  @Get()
+  async getOrders(@Query('status') status?: string) {
+    return await this.orderService.getOrders(status);
+  }
+
+  @Get(':id')
+  async getOrder(@Param('id') id: string) {
+    return await this.orderService.getOrderById(parseInt(id));
+  }
+
+  @Post()
+  async createOrder(
+    @Body() body: {
+      order_no: string;
+      customer_name: string;
+      product_name: string;
+      quantity?: number;
+      priority?: number;
+      description?: string;
+      deadline?: string;
+    }
+  ) {
+    return await this.orderService.createOrder(body);
+  }
+
+  @Put(':id')
+  async updateOrder(
+    @Param('id') id: string,
+    @Body() body: {
+      customer_name?: string;
+      product_name?: string;
+      quantity?: number;
+      priority?: number;
+      status?: string;
+      description?: string;
+      deadline?: string;
+    }
+  ) {
+    return await this.orderService.updateOrder(parseInt(id), body);
+  }
+
+  @Delete(':id')
+  async deleteOrder(@Param('id') id: string) {
+    return await this.orderService.deleteOrder(parseInt(id));
+  }
+}

@@ -1,0 +1,114 @@
+import { pgTable, serial, timestamp, varchar, integer, text, boolean, numeric, index } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
+
+
+export const healthCheck = pgTable("health_check", {
+	id: serial().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
+});
+
+// 员工表
+export const employees = pgTable(
+	"employees",
+	{
+		id: serial().primaryKey(),
+		name: varchar("name", { length: 100 }).notNull(),
+		employee_no: varchar("employee_no", { length: 50 }).notNull().unique(),
+		position: varchar("position", { length: 100 }),
+		phone: varchar("phone", { length: 20 }),
+		is_active: boolean("is_active").default(true).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }),
+	},
+	(table) => [
+		index("employees_employee_no_idx").on(table.employee_no),
+		index("employees_is_active_idx").on(table.is_active),
+	]
+);
+
+// 打卡记录表
+export const attendanceRecords = pgTable(
+	"attendance_records",
+	{
+		id: serial().primaryKey(),
+		employee_id: integer("employee_id").notNull().references(() => employees.id),
+		clock_in_time: timestamp("clock_in_time", { withTimezone: true }),
+		clock_out_time: timestamp("clock_out_time", { withTimezone: true }),
+		date: varchar("date", { length: 10 }).notNull(), // YYYY-MM-DD 格式
+		note: text("note"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("attendance_records_employee_id_idx").on(table.employee_id),
+		index("attendance_records_date_idx").on(table.date),
+	]
+);
+
+// CNC设备表
+export const cncMachines = pgTable(
+	"cnc_machines",
+	{
+		id: serial().primaryKey(),
+		name: varchar("name", { length: 100 }).notNull(),
+		machine_no: varchar("machine_no", { length: 50 }).notNull().unique(),
+		status: varchar("status", { length: 20 }).notNull().default('idle'), // idle, running, maintenance
+		description: text("description"),
+		is_active: boolean("is_active").default(true).notNull(),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }),
+	},
+	(table) => [
+		index("cnc_machines_machine_no_idx").on(table.machine_no),
+		index("cnc_machines_status_idx").on(table.status),
+	]
+);
+
+// 订单/需求表
+export const orders = pgTable(
+	"orders",
+	{
+		id: serial().primaryKey(),
+		order_no: varchar("order_no", { length: 50 }).notNull().unique(),
+		customer_name: varchar("customer_name", { length: 200 }).notNull(),
+		product_name: varchar("product_name", { length: 200 }).notNull(),
+		quantity: integer("quantity").notNull().default(1),
+		priority: integer("priority").notNull().default(1), // 1-低, 2-中, 3-高
+		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, processing, completed
+		description: text("description"),
+		deadline: timestamp("deadline", { withTimezone: true }),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }),
+	},
+	(table) => [
+		index("orders_order_no_idx").on(table.order_no),
+		index("orders_status_idx").on(table.status),
+		index("orders_priority_idx").on(table.priority),
+		index("orders_deadline_idx").on(table.deadline),
+	]
+);
+
+// 排程/工序表
+export const schedules = pgTable(
+	"schedules",
+	{
+		id: serial().primaryKey(),
+		order_id: integer("order_id").notNull().references(() => orders.id),
+		machine_id: integer("machine_id").notNull().references(() => cncMachines.id),
+		process_name: varchar("process_name", { length: 200 }).notNull(),
+		start_time: timestamp("start_time", { withTimezone: true }).notNull(),
+		end_time: timestamp("end_time", { withTimezone: true }).notNull(),
+		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, in_progress, completed
+		progress: numeric("progress", { precision: 5, scale: 2 }).notNull().default('0'), // 0.00 - 100.00
+		assigned_employee_id: integer("assigned_employee_id").references(() => employees.id),
+		note: text("note"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updated_at: timestamp("updated_at", { withTimezone: true }),
+	},
+	(table) => [
+		index("schedules_order_id_idx").on(table.order_id),
+		index("schedules_machine_id_idx").on(table.machine_id),
+		index("schedules_status_idx").on(table.status),
+		index("schedules_start_time_idx").on(table.start_time),
+		index("schedules_assigned_employee_id_idx").on(table.assigned_employee_id),
+	]
+);

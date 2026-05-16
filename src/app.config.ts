@@ -3,7 +3,8 @@ export default defineAppConfig({
     'pages/index/index',
     'pages/schedule/index',
     'pages/orders/index',
-    'pages/profile/index'
+    'pages/profile/index',
+    'pages/qrcode/index'
   ],
   window: {
     backgroundTextStyle: 'light',

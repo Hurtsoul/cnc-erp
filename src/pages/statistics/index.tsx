@@ -3,7 +3,7 @@ import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Calendar } from 'lucide-react-taro';
+import { Calendar, Download } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface AttendanceRecord {
@@ -127,16 +127,88 @@ export default function StatisticsPage() {
     return time.substring(0, 5);
   };
 
+  // 导出Excel
+  const handleExport = async (type: string) => {
+    try {
+      Taro.showLoading({ title: '导出中...' });
+      
+      const url = `/api/export/${type}?date=${selectedDate}`;
+      
+      // 使用 Network.downloadFile 下载文件
+      const res = await Network.downloadFile({ url });
+      
+      if (res.statusCode === 200) {
+        // 保存到相册/文件
+        const fileName = type === 'daily-report' ? `日报_${selectedDate}.xlsx` : 
+                         type === 'attendance' ? `打卡记录_${selectedDate}.xlsx` :
+                         type === 'machines' ? `设备统计_${selectedDate}.xlsx` : `订单统计_${selectedDate}.xlsx`;
+        
+        await Taro.saveFile({
+          tempFilePath: res.tempFilePath,
+          filePath: `${Taro.env.USER_DATA_PATH}/${fileName}`,
+        });
+        
+        Taro.hideLoading();
+        Taro.showToast({ title: '导出成功', icon: 'success' });
+      } else {
+        throw new Error('导出失败');
+      }
+    } catch (error) {
+      Taro.hideLoading();
+      console.error('Export error:', error);
+      Taro.showToast({ title: '导出失败', icon: 'error' });
+    }
+  };
+
+  // H5端直接打开下载链接
+  const handleExportH5 = (type: string) => {
+    const url = `/api/export/${type}?date=${selectedDate}`;
+    window.open(url, '_blank');
+  };
+
   return (
     <View className="min-h-screen bg-gray-50">
-      {/* 日期显示 */}
+      {/* 日期显示和导出按钮 */}
       <View className="bg-white px-4 py-3 flex items-center justify-between border-b border-gray-100">
         <View className="flex items-center">
           <Calendar size={18} color="#3b82f6" className="mr-2" />
           <Text className="text-gray-700">统计日期</Text>
         </View>
-        <View className="flex items-center">
+        <View className="flex items-center gap-3">
           <Text className="text-blue-600 font-medium">{selectedDate}</Text>
+          <View 
+            className="flex items-center bg-blue-500 px-3 py-2 rounded-full"
+            onClick={() => {
+              // 判断平台
+              if (Taro.getEnv() === 'WEB') {
+                handleExportH5(activeTab === 'attendance' ? 'attendance' : 
+                               activeTab === 'machines' ? 'machines' : 'orders');
+              } else {
+                handleExport(activeTab === 'attendance' ? 'attendance' : 
+                             activeTab === 'machines' ? 'machines' : 'orders');
+              }
+            }}
+          >
+            <Download size={14} color="#fff" />
+            <Text className="text-white text-xs ml-1">导出</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* 综合日报导出按钮 */}
+      <View className="bg-white px-4 py-2 border-b border-gray-100">
+        <View 
+          className="flex items-center justify-center bg-green-500 py-2 rounded-lg"
+          onClick={() => {
+            if (Taro.getEnv() === 'WEB') {
+              handleExportH5('daily-report');
+            } else {
+              handleExport('daily-report');
+            }
+          }}
+        >
+          <Download size={16} color="#fff" />
+          <Text className="text-white text-sm ml-2">下载综合日报（多Sheet）</Text>
         </View>
       </View>
 

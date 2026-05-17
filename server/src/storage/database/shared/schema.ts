@@ -14,6 +14,7 @@ export const employees = pgTable(
 		id: serial().primaryKey(),
 		name: varchar("name", { length: 100 }).notNull(),
 		employee_no: varchar("employee_no", { length: 50 }).notNull().unique(),
+		password: varchar("password", { length: 255 }).notNull().default('123456'), // 默认密码123456
 		position: varchar("position", { length: 100 }),
 		phone: varchar("phone", { length: 20 }),
 		is_active: boolean("is_active").default(true).notNull(),

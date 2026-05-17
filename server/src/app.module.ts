@@ -7,9 +7,10 @@ import { MachineModule } from '@/machine/machine.module';
 import { OrderModule } from '@/order/order.module';
 import { QrcodeModule } from '@/qrcode/qrcode.module';
 import { StatisticsModule } from '@/statistics/statistics.module';
+import { AuthModule } from '@/auth/auth.module';
 
 @Module({
-  imports: [AttendanceModule, ScheduleModule, MachineModule, OrderModule, QrcodeModule, StatisticsModule],
+  imports: [AttendanceModule, ScheduleModule, MachineModule, OrderModule, QrcodeModule, StatisticsModule, AuthModule],
   controllers: [AppController],
   providers: [AppService],
 })

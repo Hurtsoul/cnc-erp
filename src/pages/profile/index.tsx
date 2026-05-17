@@ -1,7 +1,17 @@
 import { View, Text } from '@tarojs/components';
+import { useState, useEffect } from 'react';
 import Taro from '@tarojs/taro';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar } from 'lucide-react-taro';
+
+interface Employee {
+  id: number;
+  name: string;
+  employee_no: string;
+  position: string | null;
+  phone?: string;
+}
 
 interface MenuItem {
   icon: React.ReactNode;
@@ -12,6 +22,21 @@ interface MenuItem {
 }
 
 const ProfilePage = () => {
+  const [employee, setEmployee] = useState<Employee | null>(null);
+
+  // 检查登录状态
+  useEffect(() => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    console.log('[个人中心] 用户信息:', userInfo)
+    
+    if (!userInfo || !userInfo.id) {
+      Taro.redirectTo({ url: '/pages/login/index' })
+      return
+    }
+    
+    setEmployee(userInfo)
+  }, [])
+
   const menuItems: MenuItem[] = [
     {
       icon: <ChartBar size={24} color="#1E40AF" />,
@@ -56,6 +81,36 @@ const ProfilePage = () => {
     }
   };
 
+  const handleLogout = () => {
+    Taro.showModal({
+      title: '退出登录',
+      content: '确定要退出当前账号吗？',
+      success: (res) => {
+        if (res.confirm) {
+          // 清除登录信息
+          Taro.removeStorageSync('userInfo')
+          Taro.removeStorageSync('token')
+          
+          Taro.showToast({ title: '已退出登录', icon: 'success' })
+          
+          // 跳转到登录页
+          setTimeout(() => {
+            Taro.redirectTo({ url: '/pages/login/index' })
+          }, 1000)
+        }
+      }
+    })
+  }
+
+  // 未登录时显示加载
+  if (!employee) {
+    return (
+      <View className="flex items-center justify-center min-h-screen bg-gray-50">
+        <Text className="text-gray-500">正在加载...</Text>
+      </View>
+    );
+  }
+
   return (
     <View className="min-h-full bg-gray-50 p-4 pb-20">
       {/* 用户信息卡片 */}
@@ -65,10 +120,12 @@ const ProfilePage = () => {
             <View className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center">
               <User size={32} color="#1E40AF" />
             </View>
-            <View>
-              <Text className="text-lg font-bold">张三</Text>
-              <Text className="text-sm text-gray-500">工号：CNC001</Text>
-              <Text className="text-xs text-gray-400">操作员</Text>
+            <View className="flex-1">
+              <Text className="text-lg font-bold">{employee.name}</Text>
+              <Text className="text-sm text-gray-500">工号：{employee.employee_no}</Text>
+              {employee.position && (
+                <Text className="text-xs text-gray-400">{employee.position}</Text>
+              )}
             </View>
           </View>
         </CardContent>
@@ -79,74 +136,36 @@ const ProfilePage = () => {
         <View className="p-4 border-b border-gray-100">
           <Text className="text-base font-semibold">快捷功能</Text>
         </View>
-        {menuItems.slice(0, 3).map((item, index) => (
-          <View 
-            key={index}
-            className="flex items-center justify-between p-4 border-b border-gray-100 active:bg-gray-50"
-            onClick={() => handleMenuClick(item)}
-          >
-            <View className="flex items-center gap-3">
-              {item.icon}
-              <View>
-                <Text className="text-sm font-medium">{item.title}</Text>
+        <View className="p-0">
+          {menuItems.map((item, index) => (
+            <View
+              key={index}
+              className="flex items-center p-4 border-b border-gray-50 active:bg-gray-50"
+              onClick={() => handleMenuClick(item)}
+            >
+              <View className="mr-3">{item.icon}</View>
+              <View className="flex-1">
+                <Text className="text-base">{item.title}</Text>
                 <Text className="text-xs text-gray-400">{item.subtitle}</Text>
               </View>
+              <Text className="text-gray-300">{'>'}</Text>
             </View>
-            <Text className="text-gray-300">{'>'}</Text>
-          </View>
-        ))}
-      </Card>
-
-      {/* 其他功能 */}
-      <Card>
-        <View className="p-4 border-b border-gray-100">
-          <Text className="text-base font-semibold">其他</Text>
-        </View>
-        {menuItems.slice(3).map((item, index) => (
-          <View 
-            key={index}
-            className="flex items-center justify-between p-4 border-b border-gray-100 active:bg-gray-50"
-            onClick={() => handleMenuClick(item)}
-          >
-            <View className="flex items-center gap-3">
-              {item.icon}
-              <View>
-                <Text className="text-sm font-medium">{item.title}</Text>
-                <Text className="text-xs text-gray-400">{item.subtitle}</Text>
-              </View>
-            </View>
-            <Text className="text-gray-300">{'>'}</Text>
-          </View>
-        ))}
-      </Card>
-
-      {/* 退出登录 */}
-      <Card className="mt-4">
-        <View 
-          className="flex items-center justify-center p-4 active:bg-gray-50"
-          onClick={() => {
-            Taro.showModal({
-              title: '提示',
-              content: '确定要退出登录吗？',
-              success: (res) => {
-                if (res.confirm) {
-                  Taro.showToast({
-                    title: '已退出',
-                    icon: 'success'
-                  });
-                }
-              }
-            });
-          }}
-        >
-          <LogOut size={20} color="#EF4444" />
-          <Text className="text-red-500 ml-2">退出登录</Text>
+          ))}
         </View>
       </Card>
+
+      {/* 退出登录按钮 */}
+      <Button 
+        className="w-full bg-red-500 text-white mt-4"
+        onClick={handleLogout}
+      >
+        <LogOut size={20} color="#FFFFFF" className="mr-2" />
+        <Text className="text-white">退出登录</Text>
+      </Button>
 
       {/* 版本信息 */}
-      <View className="text-center mt-6">
-        <Text className="text-xs text-gray-300">CNC工厂管理系统 v1.0.0</Text>
+      <View className="mt-6 text-center">
+        <Text className="text-xs text-gray-300">CNC工厂管理系统 v1.0</Text>
       </View>
     </View>
   );

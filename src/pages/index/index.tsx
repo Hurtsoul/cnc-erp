@@ -33,18 +33,29 @@ interface Machine {
 
 const IndexPage = () => {
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [employee] = useState<Employee>({
-    id: 1,
-    name: '张三',
-    employee_no: 'CNC001',
-    position: '操作员'
-  });
+  const [employee, setEmployee] = useState<Employee | null>(null);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [currentMachine, setCurrentMachine] = useState<Machine | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   
   // 检测是否在小程序环境
   const isMiniApp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP || Taro.getEnv() === Taro.ENV_TYPE.TT;
+
+  // 检查登录状态
+  useEffect(() => {
+    const checkLogin = () => {
+      const userInfo = Taro.getStorageSync('userInfo')
+      console.log('[打卡页] 用户信息:', userInfo)
+      
+      if (!userInfo || !userInfo.id) {
+        Taro.redirectTo({ url: '/pages/login/index' })
+        return
+      }
+      
+      setEmployee(userInfo)
+    }
+    checkLogin()
+  }, [])
 
   // 更新当前时间
   useEffect(() => {
@@ -56,10 +67,14 @@ const IndexPage = () => {
 
   // 加载今日打卡记录
   useEffect(() => {
-    loadTodayRecord();
-  }, []);
+    if (employee?.id) {
+      loadTodayRecord();
+    }
+  }, [employee?.id]);
 
   const loadTodayRecord = async () => {
+    if (!employee?.id) return
+    
     try {
       const today = new Date().toISOString().split('T')[0];
       const res = await Network.request({
@@ -153,6 +168,12 @@ const IndexPage = () => {
 
   // 执行打卡
   const doClockIn = async (machineId?: number) => {
+    if (!employee) {
+      Taro.showToast({ title: '请先登录', icon: 'none' })
+      Taro.redirectTo({ url: '/pages/login/index' })
+      return
+    }
+    
     setIsLoading(true);
     try {
       const today = new Date().toISOString().split('T')[0];
@@ -274,6 +295,15 @@ const IndexPage = () => {
     if (status === '已下班') return 'secondary';
     return 'outline';
   };
+
+  // 未登录时显示加载
+  if (!employee) {
+    return (
+      <View className="flex items-center justify-center min-h-screen bg-gray-50">
+        <Text className="text-gray-500">正在检查登录状态...</Text>
+      </View>
+    );
+  }
 
   return (
     <View className="min-h-full bg-gray-50 p-4">

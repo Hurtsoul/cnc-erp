@@ -1,7 +1,7 @@
 import { View, Text } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Card, CardContent } from '@/components/ui/card';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor } from 'lucide-react-taro';
+import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar } from 'lucide-react-taro';
 
 interface MenuItem {
   icon: React.ReactNode;
@@ -13,6 +13,12 @@ interface MenuItem {
 
 const ProfilePage = () => {
   const menuItems: MenuItem[] = [
+    {
+      icon: <ChartBar size={24} color="#1E40AF" />,
+      title: '统计报表',
+      subtitle: '每日打卡、设备、订单统计数据',
+      path: '/pages/statistics/index'
+    },
     {
       icon: <QrCode size={24} color="#1E40AF" />,
       title: '机台二维码',
@@ -73,7 +79,7 @@ const ProfilePage = () => {
         <View className="p-4 border-b border-gray-100">
           <Text className="text-base font-semibold">快捷功能</Text>
         </View>
-        {menuItems.slice(0, 2).map((item, index) => (
+        {menuItems.slice(0, 3).map((item, index) => (
           <View 
             key={index}
             className="flex items-center justify-between p-4 border-b border-gray-100 active:bg-gray-50"
@@ -96,7 +102,7 @@ const ProfilePage = () => {
         <View className="p-4 border-b border-gray-100">
           <Text className="text-base font-semibold">其他</Text>
         </View>
-        {menuItems.slice(2).map((item, index) => (
+        {menuItems.slice(3).map((item, index) => (
           <View 
             key={index}
             className="flex items-center justify-between p-4 border-b border-gray-100 active:bg-gray-50"

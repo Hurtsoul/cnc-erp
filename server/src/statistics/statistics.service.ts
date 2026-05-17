@@ -1,0 +1,282 @@
+import { Injectable } from '@nestjs/common';
+import { getSupabaseClient } from '../storage/database/supabase-client';
+
+@Injectable()
+export class StatisticsService {
+  private getClient() {
+    return getSupabaseClient();
+  }
+
+  /**
+   * 获取每日打卡统计
+   */
+  async getDailyAttendanceStats(date: string) {
+    const supabase = this.getClient();
+
+    // 获取当天所有打卡记录
+    const { data: records, error } = await supabase
+      .from('attendance_records')
+      .select(`
+        *,
+        employee:employees(name, employee_no)
+      `)
+      .eq('date', date)
+      .order('clock_in_time', { ascending: true });
+
+    if (error) throw error;
+
+    // 获取所有员工
+    const { data: employees, error: empError } = await supabase
+      .from('employees')
+      .select('id, name, employee_no')
+      .eq('is_active', true);
+
+    if (empError) throw empError;
+
+    // 获取所有机台信息（用于显示机台编号）
+    const { data: machines } = await supabase
+      .from('cnc_machines')
+      .select('id, name, machine_no');
+
+    const machineMap = new Map(machines?.map(m => [m.id, m]) || []);
+
+    const totalEmployees = employees?.length || 0;
+    const attendedEmployees = new Set(records?.map(r => r.employee_id)).size;
+    const absentCount = totalEmployees - attendedEmployees;
+
+    // 统计迟到和早退
+    let lateCount = 0;
+    let earlyLeaveCount = 0;
+    const standardClockIn = '08:00:00';
+    const standardClockOut = '17:00:00';
+
+    const recordsWithMachine = records?.map(record => ({
+      ...record,
+      machine: record.machine_id ? machineMap.get(record.machine_id) || null : null
+    }));
+
+    records?.forEach(record => {
+      if (record.clock_in_time) {
+        const clockInTime = record.clock_in_time.split('T')[1] || record.clock_in_time;
+        if (clockInTime > standardClockIn) {
+          lateCount++;
+        }
+      }
+      if (record.clock_out_time) {
+        const clockOutTime = record.clock_out_time.split('T')[1] || record.clock_out_time;
+        if (clockOutTime < standardClockOut) {
+          earlyLeaveCount++;
+        }
+      }
+    });
+
+    return {
+      date,
+      totalEmployees,
+      attendedEmployees,
+      absentCount,
+      lateCount,
+      earlyLeaveCount,
+      attendanceRate: totalEmployees > 0 ? ((attendedEmployees / totalEmployees) * 100).toFixed(1) : '0',
+      records: recordsWithMachine || [],
+    };
+  }
+
+  /**
+   * 获取每日设备使用统计
+   */
+  async getDailyMachineStats(date: string) {
+    const supabase = this.getClient();
+
+    // 获取所有设备
+    const { data: machines, error: machineError } = await supabase
+      .from('cnc_machines')
+      .select('id, name, machine_no, status');
+
+    if (machineError) throw machineError;
+
+    // 获取当天的排程
+    const { data: schedules, error: scheduleError } = await supabase
+      .from('schedules')
+      .select(`
+        *,
+        machine:cnc_machines(name, machine_no)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`);
+
+    if (scheduleError) throw scheduleError;
+
+    // 统计每个设备的使用情况
+    const machineStats = machines?.map(machine => {
+      const machineSchedules = schedules?.filter(s => s.machine_id === machine.id) || [];
+      const totalMinutes = machineSchedules.reduce((sum, s) => {
+        const start = new Date(s.start_time);
+        const end = new Date(s.end_time);
+        return sum + (end.getTime() - start.getTime()) / (1000 * 60);
+      }, 0);
+
+      const completedTasks = machineSchedules.filter(s => s.status === 'completed').length;
+      const inProgressTasks = machineSchedules.filter(s => s.status === 'in_progress').length;
+      const pendingTasks = machineSchedules.filter(s => s.status === 'pending').length;
+
+      return {
+        ...machine,
+        totalTasks: machineSchedules.length,
+        completedTasks,
+        inProgressTasks,
+        pendingTasks,
+        workHours: (totalMinutes / 60).toFixed(1),
+        utilizationRate: ((totalMinutes / (8 * 60)) * 100).toFixed(1), // 假设标准工作日8小时
+      };
+    }) || [];
+
+    const totalMachines = machines?.length || 0;
+    const activeMachines = machineStats.filter(m => m.totalTasks > 0).length;
+    const totalWorkHours = machineStats.reduce((sum, m) => sum + parseFloat(m.workHours), 0);
+
+    return {
+      date,
+      totalMachines,
+      activeMachines,
+      idleMachines: totalMachines - activeMachines,
+      totalWorkHours: totalWorkHours.toFixed(1),
+      avgUtilizationRate: totalMachines > 0 
+        ? (machineStats.reduce((sum, m) => sum + parseFloat(m.utilizationRate), 0) / totalMachines).toFixed(1)
+        : '0',
+      machines: machineStats,
+    };
+  }
+
+  /**
+   * 获取每日订单进度统计
+   */
+  async getDailyOrderStats(date: string) {
+    const supabase = this.getClient();
+
+    // 获取当天创建的订单
+    const { data: todayOrders, error: orderError } = await supabase
+      .from('orders')
+      .select('*')
+      .gte('created_at', `${date}T00:00:00`)
+      .lte('created_at', `${date}T23:59:59`);
+
+    if (orderError) throw orderError;
+
+    // 获取所有进行中的订单
+    const { data: activeOrders, error: activeError } = await supabase
+      .from('orders')
+      .select('*')
+      .in('status', ['pending', 'in_progress']);
+
+    if (activeError) throw activeError;
+
+    // 获取当天完成的工序
+    const { data: completedTasks, error: taskError } = await supabase
+      .from('schedules')
+      .select(`
+        *,
+        order:orders(order_no, customer_name, product_name)
+      `)
+      .eq('status', 'completed')
+      .gte('end_time', `${date}T00:00:00`)
+      .lte('end_time', `${date}T23:59:59`);
+
+    if (taskError) throw taskError;
+
+    return {
+      date,
+      todayOrdersCount: todayOrders?.length || 0,
+      todayOrdersTotal: todayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0,
+      activeOrdersCount: activeOrders?.length || 0,
+      completedTasksCount: completedTasks?.length || 0,
+      todayOrders: todayOrders || [],
+      activeOrders: activeOrders || [],
+      completedTasks: completedTasks || [],
+    };
+  }
+
+  /**
+   * 获取综合统计日报
+   */
+  async getDailyReport(date: string) {
+    const [attendance, machine, order] = await Promise.all([
+      this.getDailyAttendanceStats(date),
+      this.getDailyMachineStats(date),
+      this.getDailyOrderStats(date),
+    ]);
+
+    return {
+      date,
+      attendance,
+      machine,
+      order,
+    };
+  }
+
+  /**
+   * 获取日期范围内的统计数据
+   */
+  async getRangeStats(startDate: string, endDate: string) {
+    const supabase = this.getClient();
+
+    // 获取范围内每天的打卡统计
+    const { data: attendanceRecords, error: attError } = await supabase
+      .from('attendance_records')
+      .select('date, employee_id, clock_in_time, clock_out_time')
+      .gte('date', startDate)
+      .lte('date', endDate);
+
+    if (attError) throw attError;
+
+    // 按日期分组统计
+    const dailyStats: Record<string, any> = {};
+    
+    attendanceRecords?.forEach(record => {
+      if (!dailyStats[record.date]) {
+        dailyStats[record.date] = {
+          date: record.date,
+          attendedEmployees: new Set(),
+          lateCount: 0,
+          earlyLeaveCount: 0,
+        };
+      }
+      dailyStats[record.date].attendedEmployees.add(record.employee_id);
+      
+      if (record.clock_in_time) {
+        const time = record.clock_in_time.split('T')[1] || record.clock_in_time;
+        if (time > '08:00:00') {
+          dailyStats[record.date].lateCount++;
+        }
+      }
+      if (record.clock_out_time) {
+        const time = record.clock_out_time.split('T')[1] || record.clock_out_time;
+        if (time < '17:00:00') {
+          dailyStats[record.date].earlyLeaveCount++;
+        }
+      }
+    });
+
+    // 获取员工总数
+    const { data: employees } = await supabase
+      .from('employees')
+      .select('id')
+      .eq('is_active', true);
+
+    const totalEmployees = employees?.length || 0;
+
+    // 转换为数组并计算
+    const result = Object.values(dailyStats).map((stat: any) => ({
+      date: stat.date,
+      attendedEmployees: stat.attendedEmployees.size,
+      absentEmployees: totalEmployees - stat.attendedEmployees.size,
+      lateCount: stat.lateCount,
+      earlyLeaveCount: stat.earlyLeaveCount,
+      attendanceRate: totalEmployees > 0 
+        ? ((stat.attendedEmployees.size / totalEmployees) * 100).toFixed(1)
+        : '0',
+    }));
+
+    return result.sort((a, b) => a.date.localeCompare(b.date));
+  }
+}

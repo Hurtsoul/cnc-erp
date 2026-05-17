@@ -1,0 +1,55 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import { StatisticsService } from './statistics.service';
+
+@Controller('statistics')
+export class StatisticsController {
+  constructor(private readonly statisticsService: StatisticsService) {}
+
+  /**
+   * 获取每日打卡统计
+   * GET /api/statistics/attendance?date=2024-01-15
+   */
+  @Get('attendance')
+  async getDailyAttendance(@Query('date') date: string) {
+    return this.statisticsService.getDailyAttendanceStats(date);
+  }
+
+  /**
+   * 获取每日设备使用统计
+   * GET /api/statistics/machines?date=2024-01-15
+   */
+  @Get('machines')
+  async getDailyMachines(@Query('date') date: string) {
+    return this.statisticsService.getDailyMachineStats(date);
+  }
+
+  /**
+   * 获取每日订单进度统计
+   * GET /api/statistics/orders?date=2024-01-15
+   */
+  @Get('orders')
+  async getDailyOrders(@Query('date') date: string) {
+    return this.statisticsService.getDailyOrderStats(date);
+  }
+
+  /**
+   * 获取综合统计日报
+   * GET /api/statistics/report?date=2024-01-15
+   */
+  @Get('report')
+  async getDailyReport(@Query('date') date: string) {
+    return this.statisticsService.getDailyReport(date);
+  }
+
+  /**
+   * 获取日期范围统计
+   * GET /api/statistics/range?startDate=2024-01-01&endDate=2024-01-15
+   */
+  @Get('range')
+  async getRangeStats(
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+  ) {
+    return this.statisticsService.getRangeStats(startDate, endDate);
+  }
+}

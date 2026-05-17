@@ -32,6 +32,7 @@ export const attendanceRecords = pgTable(
 	{
 		id: serial().primaryKey(),
 		employee_id: integer("employee_id").notNull().references(() => employees.id),
+		machine_id: integer("machine_id").references(() => cncMachines.id),
 		clock_in_time: timestamp("clock_in_time", { withTimezone: true }),
 		clock_out_time: timestamp("clock_out_time", { withTimezone: true }),
 		date: varchar("date", { length: 10 }).notNull(), // YYYY-MM-DD 格式
@@ -40,6 +41,7 @@ export const attendanceRecords = pgTable(
 	},
 	(table) => [
 		index("attendance_records_employee_id_idx").on(table.employee_id),
+		index("attendance_records_machine_id_idx").on(table.machine_id),
 		index("attendance_records_date_idx").on(table.date),
 	]
 );

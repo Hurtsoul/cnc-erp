@@ -1,0 +1,422 @@
+import { useState, useEffect } from 'react';
+import { View, Text, ScrollView } from '@tarojs/components';
+import Taro from '@tarojs/taro';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Calendar } from 'lucide-react-taro';
+import { Network } from '@/network';
+
+interface AttendanceRecord {
+  id: number;
+  employee_id: number;
+  machine_id: number | null;
+  date: string;
+  clock_in_time: string | null;
+  clock_out_time: string | null;
+  status: string;
+  employee: { name: string; employee_no: string };
+  machine: { name: string; machine_no: string } | null;
+}
+
+interface MachineStat {
+  id: number;
+  name: string;
+  machine_no: string;
+  status: string;
+  totalTasks: number;
+  completedTasks: number;
+  inProgressTasks: number;
+  pendingTasks: number;
+  workHours: string;
+  utilizationRate: string;
+}
+
+interface Order {
+  id: number;
+  order_no: string;
+  customer_name: string;
+  product_name: string;
+  quantity: number;
+  status: string;
+  priority: number;
+}
+
+interface AttendanceStats {
+  date: string;
+  totalEmployees: number;
+  attendedEmployees: number;
+  absentCount: number;
+  lateCount: number;
+  earlyLeaveCount: number;
+  attendanceRate: string;
+  records: AttendanceRecord[];
+}
+
+interface MachineStats {
+  date: string;
+  totalMachines: number;
+  activeMachines: number;
+  idleMachines: number;
+  totalWorkHours: string;
+  avgUtilizationRate: string;
+  machines: MachineStat[];
+}
+
+interface OrderStats {
+  date: string;
+  todayOrdersCount: number;
+  todayOrdersTotal: number;
+  activeOrdersCount: number;
+  completedTasksCount: number;
+  todayOrders: Order[];
+  activeOrders: Order[];
+}
+
+export default function StatisticsPage() {
+  const [activeTab, setActiveTab] = useState('attendance');
+  const selectedDate = new Date().toISOString().split('T')[0]; // 默认当天
+  const [loading, setLoading] = useState(false);
+  
+  const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
+  const [machineStats, setMachineStats] = useState<MachineStats | null>(null);
+  const [orderStats, setOrderStats] = useState<OrderStats | null>(null);
+
+  useEffect(() => {
+    loadStatistics();
+  }, []);
+
+  const loadStatistics = async () => {
+    setLoading(true);
+    try {
+      const [attRes, machineRes, orderRes] = await Promise.all([
+        Network.request({
+          url: '/api/statistics/attendance',
+          method: 'GET',
+          data: { date: selectedDate },
+        }),
+        Network.request({
+          url: '/api/statistics/machines',
+          method: 'GET',
+          data: { date: selectedDate },
+        }),
+        Network.request({
+          url: '/api/statistics/orders',
+          method: 'GET',
+          data: { date: selectedDate },
+        }),
+      ]);
+
+      console.log('Attendance response:', attRes.data);
+      console.log('Machine response:', machineRes.data);
+      console.log('Order response:', orderRes.data);
+
+      setAttendanceStats(attRes.data.data);
+      setMachineStats(machineRes.data.data);
+      setOrderStats(orderRes.data.data);
+    } catch (error) {
+      console.error('Failed to load statistics:', error);
+      Taro.showToast({ title: '加载失败', icon: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const formatTime = (timeStr: string | null) => {
+    if (!timeStr) return '-';
+    const time = timeStr.split('T')[1] || timeStr;
+    return time.substring(0, 5);
+  };
+
+  return (
+    <View className="min-h-screen bg-gray-50">
+      {/* 日期显示 */}
+      <View className="bg-white px-4 py-3 flex items-center justify-between border-b border-gray-100">
+        <View className="flex items-center">
+          <Calendar size={18} color="#3b82f6" className="mr-2" />
+          <Text className="text-gray-700">统计日期</Text>
+        </View>
+        <View className="flex items-center">
+          <Text className="text-blue-600 font-medium">{selectedDate}</Text>
+        </View>
+      </View>
+
+      {/* Tab切换 */}
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="w-full grid grid-cols-3">
+          <TabsTrigger value="attendance" className="text-xs">打卡统计</TabsTrigger>
+          <TabsTrigger value="machines" className="text-xs">设备统计</TabsTrigger>
+          <TabsTrigger value="orders" className="text-xs">订单统计</TabsTrigger>
+        </TabsList>
+
+        {/* 打卡统计 */}
+        <TabsContent value="attendance">
+          <ScrollView scrollY className="h-[calc(100vh-200px)]">
+            {/* 汇总卡片 */}
+            <View className="grid grid-cols-2 gap-3 p-4">
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">应到人数</Text>
+                  <Text className="block text-2xl font-bold text-gray-800">
+                    {attendanceStats?.totalEmployees || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">实到人数</Text>
+                  <Text className="block text-2xl font-bold text-green-600">
+                    {attendanceStats?.attendedEmployees || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">迟到人数</Text>
+                  <Text className="block text-2xl font-bold text-yellow-600">
+                    {attendanceStats?.lateCount || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">出勤率</Text>
+                  <Text className="block text-2xl font-bold text-blue-600">
+                    {attendanceStats?.attendanceRate || 0}%
+                  </Text>
+                </CardContent>
+              </Card>
+            </View>
+
+            {/* 打卡明细表格 */}
+            <View className="px-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">打卡明细</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {/* 表头 */}
+                  <View className="flex bg-gray-50 px-3 py-2 border-b border-gray-100">
+                    <View className="w-20"><Text className="text-xs text-gray-500">工号</Text></View>
+                    <View className="w-16"><Text className="text-xs text-gray-500">姓名</Text></View>
+                    <View className="flex-1"><Text className="text-xs text-gray-500">上班</Text></View>
+                    <View className="flex-1"><Text className="text-xs text-gray-500">下班</Text></View>
+                    <View className="w-16"><Text className="text-xs text-gray-500">机台</Text></View>
+                  </View>
+                  
+                  {/* 表体 */}
+                  {attendanceStats?.records?.map((record) => (
+                    <View key={record.id} className="flex px-3 py-2 border-b border-gray-50">
+                      <View className="w-20">
+                        <Text className="text-xs text-gray-700">{record.employee?.employee_no}</Text>
+                      </View>
+                      <View className="w-16">
+                        <Text className="text-xs text-gray-700">{record.employee?.name}</Text>
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-700">{formatTime(record.clock_in_time)}</Text>
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-700">{formatTime(record.clock_out_time)}</Text>
+                      </View>
+                      <View className="w-16">
+                        <Text className="text-xs text-gray-700">
+                          {record.machine?.machine_no || '-'}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                  
+                  {!attendanceStats?.records?.length && (
+                    <View className="py-8 text-center">
+                      <Text className="text-gray-400 text-sm">暂无打卡记录</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            </View>
+          </ScrollView>
+        </TabsContent>
+
+        {/* 设备统计 */}
+        <TabsContent value="machines">
+          <ScrollView scrollY className="h-[calc(100vh-200px)]">
+            {/* 汇总卡片 */}
+            <View className="grid grid-cols-2 gap-3 p-4">
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">设备总数</Text>
+                  <Text className="block text-2xl font-bold text-gray-800">
+                    {machineStats?.totalMachines || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">运行设备</Text>
+                  <Text className="block text-2xl font-bold text-green-600">
+                    {machineStats?.activeMachines || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">总工时</Text>
+                  <Text className="block text-2xl font-bold text-blue-600">
+                    {machineStats?.totalWorkHours || 0}h
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">平均利用率</Text>
+                  <Text className="block text-2xl font-bold text-purple-600">
+                    {machineStats?.avgUtilizationRate || 0}%
+                  </Text>
+                </CardContent>
+              </Card>
+            </View>
+
+            {/* 设备明细表格 */}
+            <View className="px-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">设备使用明细</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {/* 表头 */}
+                  <View className="flex bg-gray-50 px-3 py-2 border-b border-gray-100">
+                    <View className="w-16"><Text className="text-xs text-gray-500">编号</Text></View>
+                    <View className="flex-1"><Text className="text-xs text-gray-500">名称</Text></View>
+                    <View className="w-12"><Text className="text-xs text-gray-500">工时</Text></View>
+                    <View className="w-14"><Text className="text-xs text-gray-500">利用率</Text></View>
+                    <View className="w-12"><Text className="text-xs text-gray-500">任务</Text></View>
+                  </View>
+                  
+                  {/* 表体 */}
+                  {machineStats?.machines?.map((machine) => (
+                    <View key={machine.id} className="flex px-3 py-2 border-b border-gray-50">
+                      <View className="w-16">
+                        <Text className="text-xs text-gray-700">{machine.machine_no}</Text>
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-700 truncate">{machine.name}</Text>
+                      </View>
+                      <View className="w-12">
+                        <Text className="text-xs text-gray-700">{machine.workHours}h</Text>
+                      </View>
+                      <View className="w-14">
+                        <Text className={`text-xs ${parseFloat(machine.utilizationRate) > 70 ? 'text-green-600' : 'text-gray-700'}`}>
+                          {machine.utilizationRate}%
+                        </Text>
+                      </View>
+                      <View className="w-12">
+                        <Text className="text-xs text-gray-700">{machine.totalTasks}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  
+                  {!machineStats?.machines?.length && (
+                    <View className="py-8 text-center">
+                      <Text className="text-gray-400 text-sm">暂无设备数据</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            </View>
+          </ScrollView>
+        </TabsContent>
+
+        {/* 订单统计 */}
+        <TabsContent value="orders">
+          <ScrollView scrollY className="h-[calc(100vh-200px)]">
+            {/* 汇总卡片 */}
+            <View className="grid grid-cols-2 gap-3 p-4">
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">今日新订单</Text>
+                  <Text className="block text-2xl font-bold text-blue-600">
+                    {orderStats?.todayOrdersCount || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">进行中订单</Text>
+                  <Text className="block text-2xl font-bold text-orange-600">
+                    {orderStats?.activeOrdersCount || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">今日完成工序</Text>
+                  <Text className="block text-2xl font-bold text-green-600">
+                    {orderStats?.completedTasksCount || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">今日订单总量</Text>
+                  <Text className="block text-2xl font-bold text-gray-800">
+                    {orderStats?.todayOrdersTotal || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+            </View>
+
+            {/* 进行中订单表格 */}
+            <View className="px-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">进行中订单</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {/* 表头 */}
+                  <View className="flex bg-gray-50 px-3 py-2 border-b border-gray-100">
+                    <View className="w-24"><Text className="text-xs text-gray-500">订单号</Text></View>
+                    <View className="flex-1"><Text className="text-xs text-gray-500">客户</Text></View>
+                    <View className="w-14"><Text className="text-xs text-gray-500">数量</Text></View>
+                    <View className="w-10"><Text className="text-xs text-gray-500">优先级</Text></View>
+                  </View>
+                  
+                  {/* 表体 */}
+                  {orderStats?.activeOrders?.map((order) => (
+                    <View key={order.id} className="flex px-3 py-2 border-b border-gray-50">
+                      <View className="w-24">
+                        <Text className="text-xs text-gray-700">{order.order_no}</Text>
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-700 truncate">{order.customer_name}</Text>
+                      </View>
+                      <View className="w-14">
+                        <Text className="text-xs text-gray-700">{order.quantity}</Text>
+                      </View>
+                      <View className="w-10">
+                        <Text className="text-xs text-gray-700">{order.priority}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  
+                  {!orderStats?.activeOrders?.length && (
+                    <View className="py-8 text-center">
+                      <Text className="text-gray-400 text-sm">暂无进行中订单</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            </View>
+          </ScrollView>
+        </TabsContent>
+      </Tabs>
+
+      {loading && (
+        <View className="fixed inset-0 bg-black bg-opacity-30 flex items-center justify-center z-50">
+          <View className="bg-white px-6 py-4 rounded-lg">
+            <Text className="text-gray-700">加载中...</Text>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}

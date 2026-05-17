@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import { calculateEffectiveWorkMinutesOptimized } from '../utils/work-hours.util';
 
 @Injectable()
 export class StatisticsService {
@@ -110,10 +111,12 @@ export class StatisticsService {
     // 统计每个设备的使用情况
     const machineStats = machines?.map(machine => {
       const machineSchedules = schedules?.filter(s => s.machine_id === machine.id) || [];
+      
+      // 使用有效工时计算（排除休息时间）
       const totalMinutes = machineSchedules.reduce((sum, s) => {
         const start = new Date(s.start_time);
         const end = new Date(s.end_time);
-        return sum + (end.getTime() - start.getTime()) / (1000 * 60);
+        return sum + calculateEffectiveWorkMinutesOptimized(start, end);
       }, 0);
 
       const completedTasks = machineSchedules.filter(s => s.status === 'completed').length;

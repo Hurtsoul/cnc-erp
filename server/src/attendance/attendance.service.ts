@@ -3,42 +3,148 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
 export class AttendanceService {
-  async getTodayRecord(employeeId: number, date: string) {
+  // 获取员工当前正在操作的机器列表
+  async getEmployeeMachines(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
     const { data, error } = await client
-      .from('attendance_records')
-      .select('*')
+      .from('employee_machines')
+      .select(`
+        id,
+        employee_id,
+        machine_id,
+        date,
+        start_time,
+        end_time,
+        status,
+        note,
+        machines:cnc_machines!machine_id (id, name, machine_no, status)
+      `)
       .eq('employee_id', employeeId)
       .eq('date', date)
-      .maybeSingle();
+      .eq('status', 'active')
+      .is('end_time', null)
+      .order('start_time', { ascending: false });
 
     if (error) {
-      throw new Error(`查询打卡记录失败: ${error.message}`);
+      throw new Error(`查询员工机器列表失败: ${error.message}`);
     }
 
     return {
       code: 200,
       msg: 'success',
+      data: data || []
+    };
+  }
+
+  // 添加机器到员工操作列表（扫码打卡）
+  async addMachine(employeeId: number, machineId: number, date: string, note?: string) {
+    const client = getSupabaseClient();
+    
+    // 验证机器是否存在
+    const { data: machine, error: machineError } = await client
+      .from('cnc_machines')
+      .select('id, name, machine_no, status')
+      .eq('id', machineId)
+      .single();
+    
+    if (machineError || !machine) {
+      throw new Error(`机台不存在: ${machineId}`);
+    }
+
+    // 检查员工是否已经在操作这台机器
+    const { data: existing, error: checkError } = await client
+      .from('employee_machines')
+      .select('*')
+      .eq('employee_id', employeeId)
+      .eq('machine_id', machineId)
+      .eq('date', date)
+      .eq('status', 'active')
+      .is('end_time', null)
+      .maybeSingle();
+
+    if (checkError) {
+      throw new Error(`检查机器状态失败: ${checkError.message}`);
+    }
+
+    if (existing) {
+      // 已经在操作这台机器
+      return {
+        code: 400,
+        msg: `您已在操作 ${machine.machine_no} ${machine.name}`,
+        data: { machine, existing }
+      };
+    }
+
+    // 添加员工-机器关联
+    const { data, error } = await client
+      .from('employee_machines')
+      .insert({
+        employee_id: employeeId,
+        machine_id: machineId,
+        date,
+        status: 'active',
+        note
+      })
+      .select(`
+        id,
+        employee_id,
+        machine_id,
+        date,
+        start_time,
+        status,
+        machines:cnc_machines!machine_id (id, name, machine_no, status)
+      `)
+      .single();
+
+    if (error) {
+      throw new Error(`添加机器失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: `已添加 ${machine.machine_no} ${machine.name}`,
       data
     };
   }
 
-  async clockIn(employeeId: number, date: string, machineId?: number, note?: string) {
+  // 结束操作某台机器
+  async removeMachine(recordId: number) {
     const client = getSupabaseClient();
     
-    // 如果指定了机台，验证机台是否存在
-    if (machineId) {
-      const { data: machine, error: machineError } = await client
-        .from('cnc_machines')
-        .select('id, name, machine_no')
-        .eq('id', machineId)
-        .single();
-      
-      if (machineError || !machine) {
-        throw new Error(`机台不存在: ${machineId}`);
-      }
+    const { data, error } = await client
+      .from('employee_machines')
+      .update({
+        end_time: new Date().toISOString(),
+        status: 'ended'
+      })
+      .eq('id', recordId)
+      .select(`
+        id,
+        employee_id,
+        machine_id,
+        date,
+        start_time,
+        end_time,
+        status,
+        machines:cnc_machines!machine_id (id, name, machine_no)
+      `)
+      .single();
+
+    if (error) {
+      throw new Error(`结束操作失败: ${error.message}`);
     }
+
+    return {
+      code: 200,
+      msg: `已结束操作`,
+      data
+    };
+  }
+
+  // 上班打卡
+  async clockIn(employeeId: number, date: string, note?: string) {
+    const client = getSupabaseClient();
     
     // 检查是否已打卡
     const { data: existingRecord, error: checkError } = await client
@@ -52,20 +158,14 @@ export class AttendanceService {
       throw new Error(`检查打卡记录失败: ${checkError.message}`);
     }
 
-    const clockInData: any = {
-      clock_in_time: new Date().toISOString(),
-      note
-    };
-    
-    if (machineId) {
-      clockInData.machine_id = machineId;
-    }
-
     if (existingRecord) {
       // 已有记录，更新上班时间
       const { data, error } = await client
         .from('attendance_records')
-        .update(clockInData)
+        .update({
+          clock_in_time: new Date().toISOString(),
+          note
+        })
         .eq('id', existingRecord.id)
         .select()
         .single();
@@ -76,49 +176,80 @@ export class AttendanceService {
 
       return {
         code: 200,
-        msg: machineId ? `上班打卡成功（已关联机台）` : '上班打卡成功',
+        msg: '上班打卡成功',
         data
       };
     } else {
       // 创建新记录
-      const insertData: any = {
-        employee_id: employeeId,
-        date,
-        clock_in_time: new Date().toISOString(),
-        note
-      };
-      
-      if (machineId) {
-        insertData.machine_id = machineId;
-      }
-      
       const { data, error } = await client
         .from('attendance_records')
-        .insert(insertData)
+        .insert({
+          employee_id: employeeId,
+          date,
+          clock_in_time: new Date().toISOString(),
+          note
+        })
         .select()
         .single();
 
       if (error) {
-        throw new Error(`创建打卡记录失败: ${error.message}`);
+        throw new Error(`打卡失败: ${error.message}`);
       }
 
       return {
         code: 200,
-        msg: machineId ? `上班打卡成功（已关联机台）` : '上班打卡成功',
+        msg: '上班打卡成功',
         data
       };
     }
   }
 
-  async clockOut(recordId: number) {
+  // 下班打卡（自动结束所有机器操作）
+  async clockOut(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
+    // 结束所有正在操作的机器
+    const { error: machinesError } = await client
+      .from('employee_machines')
+      .update({
+        end_time: new Date().toISOString(),
+        status: 'ended'
+      })
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .eq('status', 'active')
+      .is('end_time', null);
+
+    if (machinesError) {
+      console.error('结束机器操作失败:', machinesError);
+    }
+
+    // 更新打卡记录
+    const { data: record, error: recordError } = await client
+      .from('attendance_records')
+      .select('*')
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .maybeSingle();
+
+    if (recordError) {
+      throw new Error(`查询打卡记录失败: ${recordError.message}`);
+    }
+
+    if (!record) {
+      return {
+        code: 400,
+        msg: '请先上班打卡',
+        data: null
+      };
+    }
+
     const { data, error } = await client
       .from('attendance_records')
-      .update({ 
+      .update({
         clock_out_time: new Date().toISOString()
       })
-      .eq('id', recordId)
+      .eq('id', record.id)
       .select()
       .single();
 
@@ -128,8 +259,85 @@ export class AttendanceService {
 
     return {
       code: 200,
-      msg: '下班打卡成功',
+      msg: '下班打卡成功（已结束所有机器操作）',
       data
+    };
+  }
+
+  // 获取今日打卡记录
+  async getTodayRecord(employeeId: number, date: string) {
+    const client = getSupabaseClient();
+    
+    // 获取打卡记录
+    const { data: record, error: recordError } = await client
+      .from('attendance_records')
+      .select('*')
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .maybeSingle();
+
+    if (recordError) {
+      throw new Error(`查询打卡记录失败: ${recordError.message}`);
+    }
+
+    // 获取当前正在操作的机器
+    const { data: machines, error: machinesError } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        start_time,
+        status,
+        machines:cnc_machines!machine_id (id, name, machine_no, status)
+      `)
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .eq('status', 'active')
+      .is('end_time', null)
+      .order('start_time', { ascending: true });
+
+    if (machinesError) {
+      throw new Error(`查询机器列表失败: ${machinesError.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        record,
+        machines: machines || []
+      }
+    };
+  }
+
+  // 获取员工今日所有机器操作记录（包括已结束的）
+  async getEmployeeMachineHistory(employeeId: number, date: string) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        date,
+        start_time,
+        end_time,
+        status,
+        note,
+        machines:cnc_machines!machine_id (id, name, machine_no, status)
+      `)
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .order('start_time', { ascending: true });
+
+    if (error) {
+      throw new Error(`查询机器操作记录失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: data || []
     };
   }
 }

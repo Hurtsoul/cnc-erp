@@ -115,3 +115,25 @@ export const schedules = pgTable(
 		index("schedules_assigned_employee_id_idx").on(table.assigned_employee_id),
 	]
 );
+
+// 员工机器关联表（记录员工当前正在操作的机器）
+export const employeeMachines = pgTable(
+	"employee_machines",
+	{
+		id: serial().primaryKey(),
+		employee_id: integer("employee_id").notNull().references(() => employees.id),
+		machine_id: integer("machine_id").notNull().references(() => cncMachines.id),
+		date: varchar("date", { length: 10 }).notNull(), // YYYY-MM-DD 格式
+		start_time: timestamp("start_time", { withTimezone: true }).defaultNow().notNull(),
+		end_time: timestamp("end_time", { withTimezone: true }), // 为空表示正在操作
+		status: varchar("status", { length: 20 }).notNull().default('active'), // active, ended
+		note: text("note"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("employee_machines_employee_id_idx").on(table.employee_id),
+		index("employee_machines_machine_id_idx").on(table.machine_id),
+		index("employee_machines_date_idx").on(table.date),
+		index("employee_machines_status_idx").on(table.status),
+	]
+);

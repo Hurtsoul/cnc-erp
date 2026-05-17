@@ -1,10 +1,11 @@
-import { Controller, Get, Post, Body, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, Param } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
 
 @Controller('attendance')
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
+  // 获取今日打卡记录和当前操作的机器
   @Get('today')
   async getTodayRecord(
     @Query('employee_id') employeeId: string,
@@ -16,26 +17,80 @@ export class AttendanceController {
     );
   }
 
+  // 获取员工当前正在操作的机器列表
+  @Get('machines')
+  async getEmployeeMachines(
+    @Query('employee_id') employeeId: string,
+    @Query('date') date: string
+  ) {
+    return await this.attendanceService.getEmployeeMachines(
+      parseInt(employeeId),
+      date
+    );
+  }
+
+  // 获取员工今日所有机器操作记录（包括已结束的）
+  @Get('machine-history')
+  async getEmployeeMachineHistory(
+    @Query('employee_id') employeeId: string,
+    @Query('date') date: string
+  ) {
+    return await this.attendanceService.getEmployeeMachineHistory(
+      parseInt(employeeId),
+      date
+    );
+  }
+
+  // 上班打卡
   @Post('clock-in')
   async clockIn(
-    @Body() body: { employee_id: number; date: string; machine_id?: number; note?: string }
+    @Body() body: { employee_id: number; date: string; note?: string }
   ) {
     console.log('上班打卡请求:', { 
       employee_id: body.employee_id, 
-      date: body.date, 
-      machine_id: body.machine_id,
+      date: body.date,
       note: body.note 
     });
     return await this.attendanceService.clockIn(
       body.employee_id,
       body.date,
-      body.machine_id,
       body.note
     );
   }
 
+  // 下班打卡
   @Post('clock-out')
-  async clockOut(@Body() body: { record_id: number }) {
-    return await this.attendanceService.clockOut(body.record_id);
+  async clockOut(
+    @Body() body: { employee_id: number; date: string }
+  ) {
+    console.log('下班打卡请求:', { 
+      employee_id: body.employee_id, 
+      date: body.date 
+    });
+    return await this.attendanceService.clockOut(
+      body.employee_id,
+      body.date
+    );
+  }
+
+  // 扫码添加机器
+  @Post('add-machine')
+  async addMachine(
+    @Body() body: { employee_id: number; machine_id: number; date: string; note?: string }
+  ) {
+    console.log('添加机器请求:', body);
+    return await this.attendanceService.addMachine(
+      body.employee_id,
+      body.machine_id,
+      body.date,
+      body.note
+    );
+  }
+
+  // 结束操作机器
+  @Post('remove-machine')
+  async removeMachine(@Body() body: { record_id: number }) {
+    console.log('结束操作机器请求:', body);
+    return await this.attendanceService.removeMachine(body.record_id);
   }
 }

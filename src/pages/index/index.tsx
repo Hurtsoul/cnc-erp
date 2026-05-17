@@ -1,457 +1,361 @@
-import { View, Text } from '@tarojs/components';
-import { useState, useEffect } from 'react';
-import Taro from '@tarojs/taro';
-import { Network } from '@/network';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Clock, User, Calendar, ScanLine, Monitor } from 'lucide-react-taro';
-
-interface AttendanceRecord {
-  id: number;
-  employee_id: number;
-  clock_in_time: string | null;
-  clock_out_time: string | null;
-  date: string;
-  note: string | null;
-  machine_id: number | null;
-  created_at: string;
-}
+import { useState, useEffect } from 'react'
+import { View, Text, ScrollView } from '@tarojs/components'
+import Taro from '@tarojs/taro'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { QrCode, Clock, LogOut, Minus, User } from 'lucide-react-taro'
+import { Network } from '@/network'
 
 interface Employee {
-  id: number;
-  name: string;
-  employee_no: string;
-  position: string | null;
+  id: number
+  name: string
+  employee_no: string
+  position: string
 }
 
 interface Machine {
-  id: number;
-  name: string;
-  machine_no: string;
+  id: number
+  name: string
+  machine_no: string
+  status: string
 }
 
-const IndexPage = () => {
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const [employee, setEmployee] = useState<Employee | null>(null);
-  const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
-  const [currentMachine, setCurrentMachine] = useState<Machine | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  
-  // 检测是否在小程序环境
-  const isMiniApp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP || Taro.getEnv() === Taro.ENV_TYPE.TT;
+interface EmployeeMachine {
+  id: number
+  machine_id: number
+  start_time: string
+  status: string
+  machines: Machine
+}
+
+interface TodayData {
+  record: {
+    id: number
+    clock_in_time: string
+    clock_out_time: string | null
+    date: string
+  } | null
+  machines: EmployeeMachine[]
+}
+
+export default function Index() {
+  const [employee, setEmployee] = useState<Employee | null>(null)
+  const [todayData, setTodayData] = useState<TodayData | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [scanning, setScanning] = useState(false)
+
+  const today = new Date().toISOString().split('T')[0]
 
   // 检查登录状态
   useEffect(() => {
-    const checkLogin = () => {
-      const userInfo = Taro.getStorageSync('userInfo')
-      console.log('[打卡页] 用户信息:', userInfo)
-      
-      if (!userInfo || !userInfo.id) {
-        Taro.redirectTo({ url: '/pages/login/index' })
-        return
-      }
-      
-      setEmployee(userInfo)
+    const emp = Taro.getStorageSync('currentEmployee')
+    if (!emp) {
+      Taro.redirectTo({ url: '/pages/login/index' })
+    } else {
+      setEmployee(emp)
+      fetchTodayData(emp.id)
     }
-    checkLogin()
   }, [])
 
-  // 更新当前时间
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // 加载今日打卡记录
-  useEffect(() => {
-    if (employee?.id) {
-      loadTodayRecord();
-    }
-  }, [employee?.id]);
-
-  const loadTodayRecord = async () => {
-    if (!employee?.id) return
-    
-    try {
-      const today = new Date().toISOString().split('T')[0];
-      const res = await Network.request({
-        url: '/api/attendance/today',
-        method: 'GET',
-        data: { employee_id: employee.id, date: today }
-      });
-      
-      console.log('加载打卡记录响应:', res.data);
-      
-      if (res.data?.data) {
-        const record = res.data.data as AttendanceRecord;
-        setTodayRecord(record);
-        
-        // 如果有关联的机台，加载机台信息
-        if (record.machine_id) {
-          await loadMachineInfo(record.machine_id);
-        }
-      }
-    } catch (error) {
-      console.error('加载打卡记录失败:', error);
-    }
-  };
-
-  const loadMachineInfo = async (machineId: number) => {
+  // 获取今日打卡数据
+  const fetchTodayData = async (employeeId: number) => {
     try {
       const res = await Network.request({
-        url: `/api/machines/${machineId}`,
-        method: 'GET'
-      });
-      
-      if (res.data?.data) {
-        setCurrentMachine(res.data.data as Machine);
-      }
+        url: `/api/attendance/today?employee_id=${employeeId}&date=${today}`
+      })
+      console.log('今日打卡数据:', res.data)
+      setTodayData(res.data.data)
     } catch (error) {
-      console.error('加载机台信息失败:', error);
+      console.error('获取打卡数据失败:', error)
     }
-  };
+  }
 
-  // 扫码打卡
-  const handleScanClockIn = async () => {
-    if (isLoading) return;
-    
-    // 平台检测
-    if (!isMiniApp) {
-      Taro.showToast({
-        title: '扫码功能仅在小程序中可用',
-        icon: 'none'
-      });
-      return;
-    }
-    
-    try {
-      const result = await Taro.scanCode({
-        scanType: ['qrCode']
-      });
-      
-      console.log('扫码结果:', result);
-      
-      // 解析二维码内容: cnc://clock-in?machine_id=1
-      const qrContent = result.result;
-      const urlMatch = qrContent.match(/cnc:\/\/clock-in\?machine_id=(\d+)/);
-      
-      if (!urlMatch) {
-        Taro.showToast({
-          title: '无效的二维码',
-          icon: 'none'
-        });
-        return;
-      }
-      
-      const machineId = parseInt(urlMatch[1]);
-      
-      // 调用打卡接口
-      await doClockIn(machineId);
-      
-    } catch (error) {
-      console.error('扫码失败:', error);
-      Taro.showToast({
-        title: '扫码取消或失败',
-        icon: 'none'
-      });
-    }
-  };
-
-  // 普通打卡（不关联机台）
+  // 上班打卡
   const handleClockIn = async () => {
-    if (isLoading) return;
-    await doClockIn();
-  };
-
-  // 执行打卡
-  const doClockIn = async (machineId?: number) => {
-    if (!employee) {
-      Taro.showToast({ title: '请先登录', icon: 'none' })
-      Taro.redirectTo({ url: '/pages/login/index' })
-      return
-    }
-    
-    setIsLoading(true);
+    if (!employee) return
+    setLoading(true)
     try {
-      const today = new Date().toISOString().split('T')[0];
-      const requestData: any = {
-        employee_id: employee.id,
-        date: today
-      };
-      
-      if (machineId) {
-        requestData.machine_id = machineId;
-      }
-      
       const res = await Network.request({
         url: '/api/attendance/clock-in',
         method: 'POST',
-        data: requestData
-      });
-      
-      console.log('上班打卡响应:', res.data);
-      
-      if (res.data?.data) {
-        const record = res.data.data as AttendanceRecord;
-        setTodayRecord(record);
-        
-        // 如果关联了机台，加载机台信息
-        if (machineId) {
-          await loadMachineInfo(machineId);
-          Taro.showToast({
-            title: '扫码打卡成功',
-            icon: 'success'
-          });
-        } else {
-          Taro.showToast({
-            title: '上班打卡成功',
-            icon: 'success'
-          });
+        data: {
+          employee_id: employee.id,
+          date: today
         }
+      })
+      console.log('上班打卡结果:', res.data)
+      if (res.data.code === 200) {
+        Taro.showToast({ title: '上班打卡成功', icon: 'success' })
+        fetchTodayData(employee.id)
+      } else {
+        Taro.showToast({ title: res.data.msg || '打卡失败', icon: 'none' })
       }
     } catch (error) {
-      console.error('上班打卡失败:', error);
-      Taro.showToast({
-        title: '打卡失败，请重试',
-        icon: 'none'
-      });
+      console.error('上班打卡失败:', error)
+      Taro.showToast({ title: '打卡失败', icon: 'none' })
     } finally {
-      setIsLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
+  // 下班打卡
   const handleClockOut = async () => {
-    if (isLoading || !todayRecord) return;
-    
-    setIsLoading(true);
+    if (!employee) return
+    setLoading(true)
     try {
       const res = await Network.request({
         url: '/api/attendance/clock-out',
         method: 'POST',
         data: {
-          record_id: todayRecord.id
+          employee_id: employee.id,
+          date: today
         }
-      });
-      
-      console.log('下班打卡响应:', res.data);
-      
-      if (res.data?.data) {
-        setTodayRecord(res.data.data as AttendanceRecord);
-        Taro.showToast({
-          title: '下班打卡成功',
-          icon: 'success'
-        });
+      })
+      console.log('下班打卡结果:', res.data)
+      if (res.data.code === 200) {
+        Taro.showToast({ title: '下班打卡成功', icon: 'success' })
+        fetchTodayData(employee.id)
+      } else {
+        Taro.showToast({ title: res.data.msg || '打卡失败', icon: 'none' })
       }
     } catch (error) {
-      console.error('下班打卡失败:', error);
-      Taro.showToast({
-        title: '打卡失败，请重试',
-        icon: 'none'
-      });
+      console.error('下班打卡失败:', error)
+      Taro.showToast({ title: '打卡失败', icon: 'none' })
     } finally {
-      setIsLoading(false);
+      setLoading(false)
     }
-  };
-
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      weekday: 'long'
-    });
-  };
-
-  const formatClockTime = (timeString: string | null) => {
-    if (!timeString) return '--:--';
-    const date = new Date(timeString);
-    return date.toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
-  const getWorkStatus = () => {
-    if (!todayRecord) return '未打卡';
-    if (todayRecord.clock_out_time) return '已下班';
-    if (todayRecord.clock_in_time) return '工作中';
-    return '未打卡';
-  };
-
-  const getStatusBadgeVariant = () => {
-    const status = getWorkStatus();
-    if (status === '工作中') return 'default';
-    if (status === '已下班') return 'secondary';
-    return 'outline';
-  };
-
-  // 未登录时显示加载
-  if (!employee) {
-    return (
-      <View className="flex items-center justify-center min-h-screen bg-gray-50">
-        <Text className="text-gray-500">正在检查登录状态...</Text>
-      </View>
-    );
   }
 
+  // 扫码添加机器
+  const handleScanQrCode = async () => {
+    if (!employee) return
+    setScanning(true)
+    try {
+      const result = await Taro.scanCode({})
+      console.log('扫码结果:', result)
+      
+      // 解析二维码内容
+      const content = result.result
+      const match = content.match(/cnc:\/\/clock-in\?machine_id=(\d+)/)
+      
+      if (match) {
+        const machineId = parseInt(match[1])
+        const res = await Network.request({
+          url: '/api/attendance/add-machine',
+          method: 'POST',
+          data: {
+            employee_id: employee.id,
+            machine_id: machineId,
+            date: today
+          }
+        })
+        console.log('添加机器结果:', res.data)
+        if (res.data.code === 200) {
+          Taro.showToast({ title: res.data.msg || '添加成功', icon: 'success' })
+          fetchTodayData(employee.id)
+        } else {
+          Taro.showToast({ title: res.data.msg || '添加失败', icon: 'none' })
+        }
+      } else {
+        Taro.showToast({ title: '无效的二维码', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('扫码失败:', error)
+    } finally {
+      setScanning(false)
+    }
+  }
+
+  // 结束操作机器
+  const handleRemoveMachine = async (recordId: number, machineName: string) => {
+    try {
+      const res = await Network.request({
+        url: '/api/attendance/remove-machine',
+        method: 'POST',
+        data: { record_id: recordId }
+      })
+      console.log('结束操作结果:', res.data)
+      if (res.data.code === 200) {
+        Taro.showToast({ title: `已结束 ${machineName}`, icon: 'success' })
+        if (employee) {
+          fetchTodayData(employee.id)
+        }
+      } else {
+        Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('结束操作失败:', error)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
+  }
+
+  // 格式化时间
+  const formatTime = (timeStr: string | null | undefined) => {
+    if (!timeStr) return '--:--'
+    const date = new Date(timeStr)
+    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  }
+
+  // 判断是否已打卡
+  const hasClockedIn = todayData?.record?.clock_in_time
+  const hasClockedOut = todayData?.record?.clock_out_time
+
+  // 当前正在操作的机器数量
+  const activeMachines = todayData?.machines?.filter(m => m.status === 'active') || []
+
   return (
-    <View className="min-h-full bg-gray-50 p-4">
-      {/* 顶部：时间和员工信息 */}
-      <Card className="mb-4">
+    <View className="flex flex-col h-full bg-gray-50">
+      {/* 顶部员工信息 */}
+      <Card className="mx-4 mt-4 mb-2">
         <CardContent className="p-4">
-          <View className="flex items-center justify-between mb-4">
-            <View className="flex items-center gap-2">
-              <User size={20} color="#1E40AF" />
-              <Text className="text-base font-semibold">{employee.name}</Text>
-            </View>
-            <Badge variant={getStatusBadgeVariant()}>{getWorkStatus()}</Badge>
-          </View>
-          
-          <View className="flex items-center gap-2 mb-2">
-            <Calendar size={16} color="#6B7280" />
-            <Text className="text-sm text-gray-500">{formatDate(currentTime)}</Text>
-          </View>
-          
-          <View className="flex items-center gap-2">
-            <Clock size={16} color="#6B7280" />
-            <Text className="text-2xl font-bold text-blue-800">{formatTime(currentTime)}</Text>
-          </View>
-        </CardContent>
-      </Card>
-
-      {/* 打卡按钮区域 */}
-      <Card className="mb-4">
-        <CardContent className="p-6">
-          <View className="flex flex-col gap-4">
-            {!todayRecord?.clock_in_time ? (
-              <>
-                {/* 扫码打卡按钮（小程序环境） */}
-                {isMiniApp && (
-                  <Button 
-                    className="w-full h-16 text-lg bg-blue-600 hover:bg-blue-700" 
-                    onClick={handleScanClockIn}
-                    disabled={isLoading}
-                  >
-                    <ScanLine size={24} color="#FFFFFF" className="mr-2" />
-                    <Text className="text-white">扫码打卡</Text>
-                  </Button>
-                )}
-                {/* 普通打卡按钮 */}
-                <Button 
-                  className="w-full h-16 text-lg" 
-                  onClick={handleClockIn}
-                  disabled={isLoading}
-                >
-                  上班打卡
-                </Button>
-                {isMiniApp && (
-                  <Text className="text-center text-xs text-gray-400">
-                    扫描机台二维码可自动关联设备
-                  </Text>
-                )}
-              </>
-            ) : !todayRecord.clock_out_time ? (
-              <>
-                <Button 
-                  className="w-full h-16 text-lg bg-green-600 hover:bg-green-700" 
-                  onClick={handleClockOut}
-                  disabled={isLoading}
-                >
-                  下班打卡
-                </Button>
-                <Text className="text-center text-sm text-gray-500">
-                  上班时间：{formatClockTime(todayRecord.clock_in_time)}
-                </Text>
-              </>
-            ) : (
-              <View className="text-center">
-                <Text className="text-lg font-semibold text-green-600">今日打卡已完成</Text>
-                <Text className="block text-sm text-gray-500 mt-2">
-                  上班：{formatClockTime(todayRecord.clock_in_time)} | 
-                  下班：{formatClockTime(todayRecord.clock_out_time)}
-                </Text>
+          <View className="flex items-center justify-between">
+            <View className="flex items-center">
+              <View className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mr-3">
+                <User size={24} color="#1E40AF" />
               </View>
-            )}
+              <View>
+                <Text className="block text-lg font-semibold">{employee?.name}</Text>
+                <Text className="block text-sm text-gray-500">{employee?.employee_no} · {employee?.position}</Text>
+              </View>
+            </View>
+            <Badge variant={hasClockedIn ? 'default' : 'secondary'}>
+              {hasClockedIn ? (hasClockedOut ? '已下班' : '工作中') : '未打卡'}
+            </Badge>
           </View>
         </CardContent>
       </Card>
 
-      {/* 当前机台信息 */}
-      {currentMachine && (
+      <ScrollView className="flex-1 px-4" scrollY>
+        {/* 打卡时间卡片 */}
         <Card className="mb-4">
-          <CardHeader>
-            <CardTitle>当前工作机台</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">今日打卡</CardTitle>
           </CardHeader>
           <CardContent>
-            <View className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg">
-              <Monitor size={24} color="#1E40AF" />
-              <View>
-                <Text className="text-base font-semibold">{currentMachine.name}</Text>
-                <Text className="text-sm text-gray-500">机台编号：{currentMachine.machine_no}</Text>
+            <View className="flex justify-around">
+              <View className="text-center">
+                <View className="flex items-center justify-center mb-1">
+                  <Clock size={16} className="mr-1" color="#10B981" />
+                  <Text className="text-sm text-gray-500">上班</Text>
+                </View>
+                <Text className="block text-xl font-bold text-green-600">
+                  {formatTime(todayData?.record?.clock_in_time)}
+                </Text>
+              </View>
+              <View className="w-px bg-gray-200" />
+              <View className="text-center">
+                <View className="flex items-center justify-center mb-1">
+                  <Clock size={16} className="mr-1" color="#EF4444" />
+                  <Text className="text-sm text-gray-500">下班</Text>
+                </View>
+                <Text className="block text-xl font-bold text-red-600">
+                  {formatTime(todayData?.record?.clock_out_time)}
+                </Text>
               </View>
             </View>
           </CardContent>
         </Card>
-      )}
 
-      {/* 打卡记录 */}
-      <Card>
-        <CardHeader>
-          <CardTitle>今日打卡记录</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {todayRecord ? (
-            <View className="space-y-3">
-              <View className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <Text className="text-sm text-gray-600">上班打卡</Text>
-                <Text className="text-sm font-semibold">
-                  {formatClockTime(todayRecord.clock_in_time)}
-                </Text>
+        {/* 打卡按钮 */}
+        {!hasClockedIn ? (
+          <Button
+            className="w-full mb-4 h-14 text-lg"
+            onClick={handleClockIn}
+            disabled={loading}
+          >
+            <LogOut className="mr-2" size={20} color="white" />
+            上班打卡
+          </Button>
+        ) : !hasClockedOut ? (
+          <View className="flex gap-3 mb-4">
+            <Button
+              className="flex-1 h-14 text-lg"
+              variant="outline"
+              onClick={handleScanQrCode}
+              disabled={scanning}
+            >
+              <QrCode className="mr-2" size={20} color="#1E40AF" />
+              扫码添加机器
+            </Button>
+            <Button
+              className="flex-1 h-14 text-lg bg-red-500 hover:bg-red-600"
+              onClick={handleClockOut}
+              disabled={loading}
+            >
+              <LogOut className="mr-2" size={20} color="white" />
+              下班打卡
+            </Button>
+          </View>
+        ) : (
+          <View className="bg-gray-100 rounded-lg p-4 mb-4 text-center">
+            <Text className="text-gray-500">今日打卡已完成</Text>
+          </View>
+        )}
+
+        {/* 当前操作的机器 */}
+        {hasClockedIn && !hasClockedOut && (
+          <Card className="mb-4">
+            <CardHeader className="pb-2">
+              <View className="flex items-center justify-between">
+                <CardTitle className="text-base">
+                  正在操作的机器 ({activeMachines.length})
+                </CardTitle>
+                <Text className="text-sm text-gray-500">点击结束操作</Text>
               </View>
-              <View className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <Text className="text-sm text-gray-600">下班打卡</Text>
-                <Text className="text-sm font-semibold">
-                  {formatClockTime(todayRecord.clock_out_time)}
-                </Text>
-              </View>
-              {todayRecord.machine_id && (
-                <View className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                  <Text className="text-sm text-gray-600">关联机台</Text>
-                  <Text className="text-sm font-semibold text-blue-600">
-                    {currentMachine?.machine_no || `机台ID: ${todayRecord.machine_id}`}
-                  </Text>
+            </CardHeader>
+            <CardContent>
+              {activeMachines.length === 0 ? (
+                <View className="text-center py-6">
+                  <Text className="text-gray-400">暂未关联机器</Text>
+                  <Text className="block text-sm text-gray-400 mt-1">扫码添加机台</Text>
+                </View>
+              ) : (
+                <View className="space-y-2">
+                  {activeMachines.map((em) => (
+                    <View
+                      key={em.id}
+                      className="flex items-center justify-between bg-gray-50 rounded-lg p-3"
+                    >
+                      <View className="flex items-center flex-1">
+                        <View className="w-2 h-2 bg-green-500 rounded-full mr-2" />
+                        <View>
+                          <Text className="block font-medium">
+                            {em.machines.machine_no}
+                          </Text>
+                          <Text className="block text-sm text-gray-500">
+                            {em.machines.name} · {formatTime(em.start_time)}开始
+                          </Text>
+                        </View>
+                      </View>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-red-500"
+                        onClick={() => handleRemoveMachine(em.id, em.machines.machine_no)}
+                      >
+                        <Minus size={16} color="#EF4444" />
+                      </Button>
+                    </View>
+                  ))}
                 </View>
               )}
-            </View>
-          ) : (
-            <View className="text-center py-8">
-              <Text className="text-gray-400">暂无打卡记录</Text>
-            </View>
-          )}
-        </CardContent>
-      </Card>
-      
-      {/* H5环境提示 */}
-      {!isMiniApp && (
-        <View className="fixed bottom-20 left-4 right-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-          <Text className="text-xs text-yellow-700 text-center">
-            扫码打卡功能仅在小程序中可用，请在微信或抖音小程序中打开体验完整功能
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-};
+            </CardContent>
+          </Card>
+        )}
 
-export default IndexPage;
+        {/* 提示信息 */}
+        {hasClockedIn && !hasClockedOut && activeMachines.length > 0 && (
+          <View className="bg-blue-50 rounded-lg p-3 mb-4">
+            <Text className="block text-sm text-blue-700">
+              💡 下班打卡时会自动结束所有机器操作
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* 底部导航栏占位 */}
+      <View className="h-14" />
+    </View>
+  )
+}

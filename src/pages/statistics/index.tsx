@@ -176,18 +176,21 @@ export default function StatisticsPage() {
       }
       
       const blob = await response.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
       
-      // 创建隐藏的a标签触发下载
+      // 创建下载链接
+      const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = downloadUrl;
+      link.href = blobUrl;
       link.download = `${type}_${selectedDate}.xlsx`;
+      link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
       
-      // 释放URL对象
-      window.URL.revokeObjectURL(downloadUrl);
+      // 延迟释放URL和移除元素
+      setTimeout(() => {
+        URL.revokeObjectURL(blobUrl);
+        document.body.removeChild(link);
+      }, 100);
       
       Taro.hideLoading();
       Taro.showToast({ title: '导出成功', icon: 'success' });

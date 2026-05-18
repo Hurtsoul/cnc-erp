@@ -163,7 +163,7 @@ export default function Index() {
     }
   }
 
-  // 扫码添加机器
+  // 扫码添加机器（或下机）
   const handleScanQrCode = async () => {
     if (!employee) return
     setScanning(true)
@@ -186,13 +186,18 @@ export default function Index() {
             date: today
           }
         })
-        console.log('添加机器结果:', res.data)
+        console.log('扫码操作结果:', res.data)
         if (res.data.code === 200) {
-          Taro.showToast({ title: res.data.msg || '添加成功', icon: 'success' })
+          // 根据 action 判断是上机还是下机
+          const isClockOut = res.data.action === 'clock_out'
+          Taro.showToast({ 
+            title: res.data.msg || (isClockOut ? '下机成功' : '上机成功'), 
+            icon: 'success' 
+          })
           fetchTodayData(employee.id)
           fetchHistoryMachines(employee.id)
         } else {
-          Taro.showToast({ title: res.data.msg || '添加失败', icon: 'none' })
+          Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
         }
       } else {
         Taro.showToast({ title: '无效的二维码', icon: 'none' })

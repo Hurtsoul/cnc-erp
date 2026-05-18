@@ -68,11 +68,35 @@ export class AttendanceService {
     }
 
     if (existing) {
-      // 已经在操作这台机器
+      // 已经在操作这台机器，执行下机操作
+      const { data: updateData, error: updateError } = await client
+        .from('employee_machines')
+        .update({
+          end_time: new Date().toISOString(),
+          status: 'ended'
+        })
+        .eq('id', existing.id)
+        .select(`
+          id,
+          employee_id,
+          machine_id,
+          date,
+          start_time,
+          end_time,
+          status,
+          machines:cnc_machines!machine_id (id, name, machine_no, status)
+        `)
+        .single();
+
+      if (updateError) {
+        throw new Error(`下机失败: ${updateError.message}`);
+      }
+
       return {
-        code: 400,
-        msg: `您已在操作 ${machine.machine_no} ${machine.name}`,
-        data: { machine, existing }
+        code: 200,
+        msg: `已下机 ${machine.machine_no} ${machine.name}`,
+        data: updateData,
+        action: 'clock_out' // 标识这是下机操作
       };
     }
 

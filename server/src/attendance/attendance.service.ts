@@ -142,69 +142,42 @@ export class AttendanceService {
     };
   }
 
-  // 上班打卡
+  // 上班打卡（支持重复打卡）
   async clockIn(employeeId: number, date: string, note?: string) {
     const client = getSupabaseClient();
     
-    // 检查是否已打卡
-    const { data: existingRecord, error: checkError } = await client
+    // 每次上班都创建新记录，支持一天多次上下班
+    const { data, error } = await client
       .from('attendance_records')
-      .select('*')
-      .eq('employee_id', employeeId)
-      .eq('date', date)
-      .maybeSingle();
+      .insert({
+        employee_id: employeeId,
+        date,
+        clock_in_time: new Date().toISOString(),
+        note
+      })
+      .select(`
+        id,
+        employee_id,
+        date,
+        clock_in_time,
+        clock_out_time,
+        note,
+        employees (id, name, employee_no, position)
+      `)
+      .single();
 
-    if (checkError) {
-      throw new Error(`检查打卡记录失败: ${checkError.message}`);
+    if (error) {
+      throw new Error(`打卡失败: ${error.message}`);
     }
 
-    if (existingRecord) {
-      // 已有记录，更新上班时间
-      const { data, error } = await client
-        .from('attendance_records')
-        .update({
-          clock_in_time: new Date().toISOString(),
-          note
-        })
-        .eq('id', existingRecord.id)
-        .select()
-        .single();
-
-      if (error) {
-        throw new Error(`更新打卡记录失败: ${error.message}`);
-      }
-
-      return {
-        code: 200,
-        msg: '上班打卡成功',
-        data
-      };
-    } else {
-      // 创建新记录
-      const { data, error } = await client
-        .from('attendance_records')
-        .insert({
-          employee_id: employeeId,
-          date,
-          clock_in_time: new Date().toISOString(),
-          note
-        })
-        .select()
-        .single();
-
-      if (error) {
-        throw new Error(`打卡失败: ${error.message}`);
-      }
-
-      return {
-        code: 200,
-        msg: '上班打卡成功',
-        data
-      };
-    }
+    return {
+      code: 200,
+      msg: '上班打卡成功',
+      data
+    };
   }
 
-  // 下班打卡（自动结束所有机器操作）
+  // 下班打卡（更新最近一条未下班的记录，自动结束所有机器操作）
   async clockOut(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
@@ -224,25 +197,29 @@ export class AttendanceService {
       console.error('结束机器操作失败:', machinesError);
     }
 
-    // 更新打卡记录
-    const { data: record, error: recordError } = await client
+    // 查找最近一条没有下班时间的记录
+    const { data: records, error: recordError } = await client
       .from('attendance_records')
       .select('*')
       .eq('employee_id', employeeId)
       .eq('date', date)
-      .maybeSingle();
+      .is('clock_out_time', null)
+      .order('clock_in_time', { ascending: false })
+      .limit(1);
 
     if (recordError) {
       throw new Error(`查询打卡记录失败: ${recordError.message}`);
     }
 
-    if (!record) {
+    if (!records || records.length === 0) {
       return {
         code: 400,
-        msg: '请先上班打卡',
+        msg: '没有待下班的记录，请先上班打卡',
         data: null
       };
     }
+
+    const record = records[0];
 
     const { data, error } = await client
       .from('attendance_records')
@@ -250,7 +227,15 @@ export class AttendanceService {
         clock_out_time: new Date().toISOString()
       })
       .eq('id', record.id)
-      .select()
+      .select(`
+        id,
+        employee_id,
+        date,
+        clock_in_time,
+        clock_out_time,
+        note,
+        employees (id, name, employee_no, position)
+      `)
       .single();
 
     if (error) {
@@ -264,17 +249,25 @@ export class AttendanceService {
     };
   }
 
-  // 获取今日打卡记录
+  // 获取今日打卡记录（支持多次打卡，返回所有记录）
   async getTodayRecord(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
-    // 获取打卡记录
-    const { data: record, error: recordError } = await client
+    // 获取所有打卡记录
+    const { data: records, error: recordError } = await client
       .from('attendance_records')
-      .select('*')
+      .select(`
+        id,
+        employee_id,
+        date,
+        clock_in_time,
+        clock_out_time,
+        note,
+        employees (id, name, employee_no, position)
+      `)
       .eq('employee_id', employeeId)
       .eq('date', date)
-      .maybeSingle();
+      .order('clock_in_time', { ascending: true });
 
     if (recordError) {
       throw new Error(`查询打卡记录失败: ${recordError.message}`);
@@ -300,12 +293,16 @@ export class AttendanceService {
       throw new Error(`查询机器列表失败: ${machinesError.message}`);
     }
 
+    // 判断当前状态：是否有未下班的记录
+    const hasActiveRecord = records?.some(r => !r.clock_out_time);
+
     return {
       code: 200,
       msg: 'success',
       data: {
-        record,
-        machines: machines || []
+        records: records || [],
+        machines: machines || [],
+        hasActiveRecord // 是否有待下班的记录
       }
     };
   }

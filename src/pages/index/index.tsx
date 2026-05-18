@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { QrCode, Clock, LogOut, Minus, User } from 'lucide-react-taro'
+import { QrCode, Clock, LogOut, Minus, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface Employee {
@@ -29,14 +29,25 @@ interface EmployeeMachine {
   machines: Machine
 }
 
-interface TodayData {
-  record: {
+interface AttendanceRecord {
+  id: number
+  employee_id: number
+  date: string
+  clock_in_time: string
+  clock_out_time: string | null
+  note: string | null
+  employees: {
     id: number
-    clock_in_time: string
-    clock_out_time: string | null
-    date: string
-  } | null
+    name: string
+    employee_no: string
+    position: string
+  }
+}
+
+interface TodayData {
+  records: AttendanceRecord[]
   machines: EmployeeMachine[]
+  hasActiveRecord: boolean
 }
 
 export default function Index() {
@@ -99,7 +110,7 @@ export default function Index() {
     }
   }
 
-  // 下班打卡
+  // 下班打卡（针对最新的未下班记录）
   const handleClockOut = async () => {
     if (!employee) return
     setLoading(true)
@@ -197,11 +208,9 @@ export default function Index() {
     return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   }
 
-  // 判断是否已打卡
-  const hasClockedIn = todayData?.record?.clock_in_time
-  const hasClockedOut = todayData?.record?.clock_out_time
-
-  // 当前正在操作的机器数量
+  // 判断当前状态
+  const hasActiveRecord = todayData?.hasActiveRecord || false
+  const records = todayData?.records || []
   const activeMachines = todayData?.machines?.filter(m => m.status === 'active') || []
 
   return (
@@ -219,55 +228,77 @@ export default function Index() {
                 <Text className="block text-sm text-gray-500">{employee?.employee_no} · {employee?.position}</Text>
               </View>
             </View>
-            <Badge variant={hasClockedIn ? 'default' : 'secondary'}>
-              {hasClockedIn ? (hasClockedOut ? '已下班' : '工作中') : '未打卡'}
+            <Badge variant={records.length > 0 ? 'default' : 'secondary'}>
+              {hasActiveRecord ? '工作中' : (records.length > 0 ? '已下班' : '未打卡')}
             </Badge>
           </View>
         </CardContent>
       </Card>
 
       <ScrollView className="flex-1 px-4" scrollY>
-        {/* 打卡时间卡片 */}
+        {/* 打卡记录列表 */}
         <Card className="mb-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">今日打卡</CardTitle>
+            <View className="flex items-center justify-between">
+              <CardTitle className="text-base">今日打卡记录 ({records.length})</CardTitle>
+            </View>
           </CardHeader>
           <CardContent>
-            <View className="flex justify-around">
-              <View className="text-center">
-                <View className="flex items-center justify-center mb-1">
-                  <Clock size={16} className="mr-1" color="#10B981" />
-                  <Text className="text-sm text-gray-500">上班</Text>
-                </View>
-                <Text className="block text-xl font-bold text-green-600">
-                  {formatTime(todayData?.record?.clock_in_time)}
-                </Text>
+            {records.length === 0 ? (
+              <View className="text-center py-6">
+                <Text className="text-gray-400">今日暂无打卡记录</Text>
               </View>
-              <View className="w-px bg-gray-200" />
-              <View className="text-center">
-                <View className="flex items-center justify-center mb-1">
-                  <Clock size={16} className="mr-1" color="#EF4444" />
-                  <Text className="text-sm text-gray-500">下班</Text>
-                </View>
-                <Text className="block text-xl font-bold text-red-600">
-                  {formatTime(todayData?.record?.clock_out_time)}
-                </Text>
+            ) : (
+              <View className="space-y-3">
+                {records.map((record, index) => (
+                  <View key={record.id} className="bg-gray-50 rounded-lg p-3">
+                    <View className="flex items-center justify-between mb-2">
+                      <Text className="text-sm text-gray-500">第 {index + 1} 次</Text>
+                      <Badge variant={record.clock_out_time ? 'secondary' : 'default'} className="text-xs">
+                        {record.clock_out_time ? '已完成' : '进行中'}
+                      </Badge>
+                    </View>
+                    <View className="flex justify-around">
+                      <View className="text-center">
+                        <View className="flex items-center justify-center mb-1">
+                          <Clock size={14} className="mr-1" color="#10B981" />
+                          <Text className="text-xs text-gray-500">上班</Text>
+                        </View>
+                        <Text className="block text-base font-bold text-green-600">
+                          {formatTime(record.clock_in_time)}
+                        </Text>
+                      </View>
+                      <View className="w-px bg-gray-200" />
+                      <View className="text-center">
+                        <View className="flex items-center justify-center mb-1">
+                          <Clock size={14} className="mr-1" color="#EF4444" />
+                          <Text className="text-xs text-gray-500">下班</Text>
+                        </View>
+                        <Text className="block text-base font-bold text-red-600">
+                          {formatTime(record.clock_out_time)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                ))}
               </View>
-            </View>
+            )}
           </CardContent>
         </Card>
 
         {/* 打卡按钮 */}
-        {!hasClockedIn ? (
+        {!hasActiveRecord ? (
+          // 没有进行中的记录，可以上班打卡
           <Button
             className="w-full mb-4 h-14 text-lg"
             onClick={handleClockIn}
             disabled={loading}
           >
-            <LogOut className="mr-2" size={20} color="white" />
+            <Plus className="mr-2" size={20} color="white" />
             上班打卡
           </Button>
-        ) : !hasClockedOut ? (
+        ) : (
+          // 有进行中的记录，显示扫码和下班按钮
           <View className="flex gap-3 mb-4">
             <Button
               className="flex-1 h-14 text-lg"
@@ -287,14 +318,10 @@ export default function Index() {
               下班打卡
             </Button>
           </View>
-        ) : (
-          <View className="bg-gray-100 rounded-lg p-4 mb-4 text-center">
-            <Text className="text-gray-500">今日打卡已完成</Text>
-          </View>
         )}
 
         {/* 当前操作的机器 */}
-        {hasClockedIn && !hasClockedOut && (
+        {hasActiveRecord && (
           <Card className="mb-4">
             <CardHeader className="pb-2">
               <View className="flex items-center justify-between">
@@ -345,17 +372,15 @@ export default function Index() {
         )}
 
         {/* 提示信息 */}
-        {hasClockedIn && !hasClockedOut && activeMachines.length > 0 && (
-          <View className="bg-blue-50 rounded-lg p-3 mb-4">
-            <Text className="block text-sm text-blue-700">
-              💡 下班打卡时会自动结束所有机器操作
-            </Text>
-          </View>
-        )}
+        <View className="bg-blue-50 rounded-lg p-3 mb-4">
+          <Text className="block text-sm text-blue-600">
+            提示：下班打卡时会自动结束所有机器操作
+          </Text>
+          <Text className="block text-sm text-blue-600 mt-1">
+            支持多次上下班打卡，每次打卡都会生成新记录
+          </Text>
+        </View>
       </ScrollView>
-
-      {/* 底部导航栏占位 */}
-      <View className="h-14" />
     </View>
   )
 }

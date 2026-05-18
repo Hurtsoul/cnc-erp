@@ -137,7 +137,7 @@ export class MachineService {
     // 2. 获取当前正在操作的机器（employee_machines中未结束且状态为active的记录）
     const { data: activeOperations, error: opError } = await client
       .from('employee_machines')
-      .select('id, machine_id, employee_id, start_time')
+      .select('id, machine_id, employee_id, start_time, part_number, process_name, cavity_count, setup_time, output_quantity')
       .is('end_time', null)
       .eq('status', 'active');
 
@@ -167,10 +167,16 @@ export class MachineService {
         if (op.machine_id && op.employee_id) {
           const emp = employeesMap.get(op.employee_id);
           machineOperatorMap.set(op.machine_id, {
+            recordId: op.id,
             employeeId: op.employee_id,
             employeeName: emp?.name || '未知',
             employeeNo: emp?.employee_no || '-',
-            startTime: op.start_time
+            startTime: op.start_time,
+            partNumber: op.part_number,
+            processName: op.process_name,
+            cavityCount: op.cavity_count,
+            setupTime: op.setup_time,
+            outputQuantity: op.output_quantity
           });
         }
       }

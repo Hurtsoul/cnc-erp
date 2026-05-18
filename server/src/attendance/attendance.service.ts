@@ -166,6 +166,51 @@ export class AttendanceService {
     };
   }
 
+  // 更新员工机器的生产信息
+  async updateMachineInfo(
+    recordId: number,
+    body: {
+      part_number?: string;
+      process_name?: string;
+      cavity_count?: number;
+      setup_time?: number;
+      output_quantity?: number;
+    }
+  ) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('employee_machines')
+      .update(body)
+      .eq('id', recordId)
+      .select(`
+        id,
+        employee_id,
+        machine_id,
+        date,
+        start_time,
+        end_time,
+        status,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        machines:cnc_machines!machine_id (id, name, machine_no, status)
+      `)
+      .single();
+
+    if (error) {
+      throw new Error(`更新生产信息失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: '更新成功',
+      data
+    };
+  }
+
   // 上班打卡（支持重复打卡）
   async clockIn(employeeId: number, date: string, note?: string) {
     const client = getSupabaseClient();

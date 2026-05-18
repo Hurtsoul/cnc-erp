@@ -94,6 +94,28 @@ export class AttendanceController {
     return await this.attendanceService.removeMachine(body.record_id);
   }
 
+  // 更新机器生产信息
+  @Post('update-machine-info')
+  async updateMachineInfo(
+    @Body() body: {
+      record_id: number;
+      part_number?: string;
+      process_name?: string;
+      cavity_count?: number;
+      setup_time?: number;
+      output_quantity?: number;
+    }
+  ) {
+    console.log('更新机器生产信息请求:', body);
+    return await this.attendanceService.updateMachineInfo(body.record_id, {
+      part_number: body.part_number,
+      process_name: body.process_name,
+      cavity_count: body.cavity_count,
+      setup_time: body.setup_time,
+      output_quantity: body.output_quantity,
+    });
+  }
+
   // 获取员工历史操作过的机台
   @Get('history-machines')
   async getHistoryMachines(@Query('employee_id') employeeId: string) {

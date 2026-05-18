@@ -1,24 +1,23 @@
 import { useState, useEffect } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Network } from '@/network'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Clock, User } from 'lucide-react-taro'
+import { User, Pencil, Save } from 'lucide-react-taro'
 
-interface Schedule {
-  id: number
-  order_id: number
-  machine_id: number
-  process_name: string
-  start_time: string
-  end_time: string
-  status: string
-  progress: number
-  order_no?: string
-  machine_name?: string
+interface MachineOperator {
+  employeeId: number
+  employeeName: string
+  employeeNo: string
+  startTime: string
+  recordId: number
+  partNumber?: string
+  processName?: string
+  cavityCount?: number
+  setupTime?: number
+  outputQuantity?: number
 }
 
 interface Machine {
@@ -26,67 +25,39 @@ interface Machine {
   name: string
   machine_no: string
   status: string
-  currentOperator?: {
-    employeeId: number
-    employeeName: string
-    employeeNo: string
-    startTime: string
-  } | null
+  currentOperator?: MachineOperator | null
   isRunning: boolean
   totalProduced?: number
 }
 
+interface EditingInfo {
+  partNumber: string
+  processName: string
+  cavityCount: string
+  setupTime: string
+  outputQuantity: string
+}
+
 export default function SchedulePage() {
-  const [schedules, setSchedules] = useState<Schedule[]>([])
   const [machines, setMachines] = useState<Machine[]>([])
   const [selectedDate] = useState(new Date().toISOString().split('T')[0])
   const [isLoading, setIsLoading] = useState(false)
-  const [reportingMachine, setReportingMachine] = useState<number | null>(null)
-  const [reportQuantity, setReportQuantity] = useState('')
+  const [editingMachine, setEditingMachine] = useState<number | null>(null)
+  const [editingInfo, setEditingInfo] = useState<EditingInfo>({
+    partNumber: '',
+    processName: '',
+    cavityCount: '1',
+    setupTime: '0',
+    outputQuantity: '0'
+  })
 
   useEffect(() => {
     loadData()
   }, [selectedDate])
 
-  const handleReportProduction = async (machineId: number) => {
-    if (!reportQuantity || Number(reportQuantity) <= 0) {
-      Taro.showToast({ title: '请输入有效数量', icon: 'none' })
-      return
-    }
-
-    const employeeInfo = Taro.getStorageSync('userInfo')
-    const employeeId = employeeInfo?.id
-
-    if (!employeeId) {
-      Taro.showToast({ title: '请先登录', icon: 'none' })
-      return
-    }
-
-    try {
-      await Network.request({
-        url: '/api/production/report',
-        method: 'POST',
-        data: {
-          machine_id: machineId,
-          employee_id: employeeId,
-          quantity: Number(reportQuantity),
-        },
-      })
-
-      Taro.showToast({ title: '报告成功', icon: 'success' })
-      setReportingMachine(null)
-      setReportQuantity('')
-      loadData()
-    } catch (error) {
-      console.error('报告生产数量失败:', error)
-      Taro.showToast({ title: '报告失败', icon: 'error' })
-    }
-  }
-
   const loadData = async () => {
     setIsLoading(true)
     try {
-      // 加载设备列表（包含当前操作员工和生产数量）
       const machinesRes = await Network.request({
         url: '/api/machines/status/operators',
         method: 'GET'
@@ -96,17 +67,6 @@ export default function SchedulePage() {
       
       if (machinesRes.data?.data) {
         setMachines(machinesRes.data.data as Machine[])
-      }
-
-      // 加载排程数据
-      const schedulesRes = await Network.request({
-        url: '/api/schedules',
-        method: 'GET',
-        data: { date: selectedDate }
-      })
-      
-      if (schedulesRes.data?.data) {
-        setSchedules(schedulesRes.data.data as Schedule[])
       }
     } catch (error) {
       console.error('加载数据失败:', error)
@@ -123,16 +83,42 @@ export default function SchedulePage() {
     })
   }
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <Badge className="bg-green-100 text-green-700">已完成</Badge>
-      case 'in_progress':
-        return <Badge className="bg-blue-100 text-blue-700">进行中</Badge>
-      case 'pending':
-        return <Badge variant="outline">待开始</Badge>
-      default:
-        return <Badge variant="outline">未知</Badge>
+  const handleEditInfo = (machine: Machine) => {
+    if (machine.currentOperator) {
+      setEditingInfo({
+        partNumber: machine.currentOperator.partNumber || '',
+        processName: machine.currentOperator.processName || '',
+        cavityCount: String(machine.currentOperator.cavityCount || 1),
+        setupTime: String(machine.currentOperator.setupTime || 0),
+        outputQuantity: String(machine.currentOperator.outputQuantity || 0)
+      })
+      setEditingMachine(machine.id)
+    }
+  }
+
+  const handleSaveInfo = async (machine: Machine) => {
+    if (!machine.currentOperator) return
+
+    try {
+      await Network.request({
+        url: '/api/attendance/update-machine-info',
+        method: 'POST',
+        data: {
+          record_id: machine.currentOperator.recordId,
+          part_number: editingInfo.partNumber || undefined,
+          process_name: editingInfo.processName || undefined,
+          cavity_count: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : undefined,
+          setup_time: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : undefined,
+          output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined
+        }
+      })
+
+      Taro.showToast({ title: '保存成功', icon: 'success' })
+      setEditingMachine(null)
+      loadData()
+    } catch (error) {
+      console.error('保存失败:', error)
+      Taro.showToast({ title: '保存失败', icon: 'error' })
     }
   }
 
@@ -145,7 +131,7 @@ export default function SchedulePage() {
       </View>
 
       {/* 设备状态列表 */}
-      <View className="p-4">
+      <ScrollView scrollY className="p-4" style={{ height: 'calc(100vh - 80px)' }}>
         <Text className="block text-lg font-semibold text-gray-800 mb-3">设备状态</Text>
         
         {isLoading ? (
@@ -157,16 +143,30 @@ export default function SchedulePage() {
             {machines.map((machine) => (
               <Card key={machine.id}>
                 <CardContent className="p-4">
-                  <View className="flex flex-row items-center justify-between">
-                    <View className="flex-1">
+                  {/* 机器标题行 */}
+                  <View className="flex flex-row items-center justify-between mb-3">
+                    <View className="flex flex-row items-center">
+                      <Text className="font-semibold text-gray-800">{machine.machine_no}</Text>
+                      <Text className="text-gray-500 text-sm ml-2">{machine.name}</Text>
+                    </View>
+                    {machine.isRunning ? (
                       <View className="flex flex-row items-center">
-                        <Text className="font-semibold text-gray-800">{machine.machine_no}</Text>
-                        <Text className="text-gray-500 text-sm ml-2">{machine.name}</Text>
+                        <View className="w-2 h-2 rounded-full bg-green-500 mr-2" />
+                        <Text className="text-green-600 text-sm">运行中</Text>
                       </View>
-                      
-                      {/* 操作员工信息 */}
-                      {machine.currentOperator ? (
-                        <View className="mt-2 flex flex-row items-center">
+                    ) : (
+                      <View className="flex flex-row items-center">
+                        <View className="w-2 h-2 rounded-full bg-gray-400 mr-2" />
+                        <Text className="text-gray-500 text-sm">空闲</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* 操作员工信息 */}
+                  {machine.currentOperator && (
+                    <View className="bg-gray-50 rounded-lg p-3 mb-3">
+                      <View className="flex flex-row items-center justify-between mb-2">
+                        <View className="flex flex-row items-center">
                           <User size={14} color="#10B981" className="mr-1" />
                           <Text className="text-green-600 text-sm font-medium">
                             {machine.currentOperator.employeeName}
@@ -175,109 +175,150 @@ export default function SchedulePage() {
                             {formatTime(machine.currentOperator.startTime)} 上机
                           </Text>
                         </View>
-                      ) : (
-                        <View className="mt-2">
-                          <Text className="text-gray-400 text-sm">空闲</Text>
-                        </View>
-                      )}
-
-                      {/* 生产数量 */}
-                      {machine.totalProduced && machine.totalProduced > 0 && (
-                        <View className="mt-2">
-                          <Text className="text-orange-600 text-sm">
-                            已生产: {machine.totalProduced} 件
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-
-                    {/* 状态指示 */}
-                    <View className="flex flex-col items-end">
-                      {machine.isRunning ? (
-                        <View className="flex flex-row items-center">
-                          <View className="w-2 h-2 rounded-full bg-green-500 mr-2" />
-                          <Text className="text-green-600 text-sm">运行中</Text>
-                        </View>
-                      ) : (
-                        <View className="flex flex-row items-center">
-                          <View className="w-2 h-2 rounded-full bg-gray-400 mr-2" />
-                          <Text className="text-gray-500 text-sm">空闲</Text>
-                        </View>
-                      )}
-
-                      {/* 报告产量按钮 */}
-                      {machine.isRunning && (
-                        <View className="mt-2">
-                          {reportingMachine === machine.id ? (
-                            <View className="flex flex-row items-center">
-                              <View className="w-16 mr-2">
-                                <Input
-                                  type="number"
-                                  placeholder="数量"
-                                  value={reportQuantity}
-                                  onInput={(e) => setReportQuantity(e.detail.value)}
-                                />
-                              </View>
-                              <Button 
-                                size="sm" 
-                                onClick={() => handleReportProduction(machine.id)}
-                              >
-                                确认
-                              </Button>
-                            </View>
-                          ) : (
-                            <Button 
-                              size="sm" 
-                              variant="outline"
-                              onClick={() => setReportingMachine(machine.id)}
-                            >
-                              报告产量
-                            </Button>
-                          )}
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                </CardContent>
-              </Card>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* 今日排程 */}
-      <View className="p-4">
-        <Text className="block text-lg font-semibold text-gray-800 mb-3">今日排程</Text>
-        
-        {schedules.length === 0 ? (
-          <Card>
-            <CardContent className="p-8 text-center">
-              <Text className="text-gray-500">暂无排程数据</Text>
-            </CardContent>
-          </Card>
-        ) : (
-          <View className="space-y-2">
-            {schedules.map((schedule) => (
-              <Card key={schedule.id}>
-                <CardContent className="p-3">
-                  <View className="flex flex-row items-center justify-between">
-                    <View className="flex-1">
-                      <Text className="font-medium text-gray-800">{schedule.process_name}</Text>
-                      <View className="flex flex-row items-center mt-1">
-                        <Clock size={12} color="#6B7280" className="mr-1" />
-                        <Text className="text-gray-500 text-xs">
-                          {formatTime(schedule.start_time)} - {formatTime(schedule.end_time)}
-                        </Text>
                       </View>
+
+                      {/* 生产信息展示/编辑 */}
+                      {editingMachine === machine.id ? (
+                        <View className="mt-3 space-y-2">
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">料号:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                placeholder="请输入料号"
+                                value={editingInfo.partNumber}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                              />
+                            </View>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">工序:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                placeholder="请输入工序"
+                                value={editingInfo.processName}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value })}
+                              />
+                            </View>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">一模出:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="个"
+                                value={editingInfo.cavityCount}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, cavityCount: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">个</Text>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">装夹时间:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="分钟"
+                                value={editingInfo.setupTime}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">分钟</Text>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">当班产量:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="件"
+                                value={editingInfo.outputQuantity}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, outputQuantity: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">件</Text>
+                          </View>
+                          <View className="flex flex-row gap-2 mt-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="flex-1"
+                              onClick={() => setEditingMachine(null)}
+                            >
+                              取消
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="flex-1 bg-green-500"
+                              onClick={() => handleSaveInfo(machine)}
+                            >
+                              <Save size={14} color="white" className="mr-1" />
+                              保存
+                            </Button>
+                          </View>
+                        </View>
+                      ) : (
+                        <View>
+                          {/* 已填写的信息 */}
+                          {(machine.currentOperator.partNumber || machine.currentOperator.processName || 
+                            machine.currentOperator.outputQuantity) && (
+                            <View className="mt-2 space-y-1">
+                              {machine.currentOperator.partNumber && (
+                                <View className="flex flex-row">
+                                  <Text className="text-gray-500 text-xs w-16">料号:</Text>
+                                  <Text className="text-gray-700 text-xs">{machine.currentOperator.partNumber}</Text>
+                                </View>
+                              )}
+                              {machine.currentOperator.processName && (
+                                <View className="flex flex-row">
+                                  <Text className="text-gray-500 text-xs w-16">工序:</Text>
+                                  <Text className="text-gray-700 text-xs">{machine.currentOperator.processName}</Text>
+                                </View>
+                              )}
+                              {machine.currentOperator.cavityCount && machine.currentOperator.cavityCount > 1 && (
+                                <View className="flex flex-row">
+                                  <Text className="text-gray-500 text-xs w-16">一模出:</Text>
+                                  <Text className="text-gray-700 text-xs">{machine.currentOperator.cavityCount} 个</Text>
+                                </View>
+                              )}
+                              {machine.currentOperator.setupTime && machine.currentOperator.setupTime > 0 && (
+                                <View className="flex flex-row">
+                                  <Text className="text-gray-500 text-xs w-16">装夹:</Text>
+                                  <Text className="text-gray-700 text-xs">{machine.currentOperator.setupTime} 分钟</Text>
+                                </View>
+                              )}
+                              {machine.currentOperator.outputQuantity && machine.currentOperator.outputQuantity > 0 && (
+                                <View className="flex flex-row">
+                                  <Text className="text-gray-500 text-xs w-16">产量:</Text>
+                                  <Text className="text-orange-600 text-xs font-medium">{machine.currentOperator.outputQuantity} 件</Text>
+                                </View>
+                              )}
+                            </View>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-2 w-full"
+                            onClick={() => handleEditInfo(machine)}
+                          >
+                            <Pencil size={14} color="#3B82F6" className="mr-1" />
+                            填写生产信息
+                          </Button>
+                        </View>
+                      )}
                     </View>
-                    {getStatusBadge(schedule.status)}
-                  </View>
+                  )}
+
+                  {/* 空闲机器 */}
+                  {!machine.currentOperator && (
+                    <View className="bg-gray-50 rounded-lg p-3">
+                      <Text className="text-gray-400 text-sm">空闲中</Text>
+                    </View>
+                  )}
                 </CardContent>
               </Card>
             ))}
           </View>
         )}
-      </View>
+      </ScrollView>
     </View>
   )
 }

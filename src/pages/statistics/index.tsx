@@ -110,9 +110,10 @@ export default function StatisticsPage() {
       console.log('Machine response:', machineRes.data);
       console.log('Order response:', orderRes.data);
 
-      setAttendanceStats(attRes.data.data);
-      setMachineStats(machineRes.data.data);
-      setOrderStats(orderRes.data.data);
+      // API直接返回数据对象，不需要再访问 .data
+      setAttendanceStats(attRes.data as AttendanceStats);
+      setMachineStats(machineRes.data as MachineStats);
+      setOrderStats(orderRes.data as OrderStats);
     } catch (error) {
       console.error('Failed to load statistics:', error);
       Taro.showToast({ title: '加载失败', icon: 'error' });
@@ -161,18 +162,40 @@ export default function StatisticsPage() {
   };
 
   // H5端直接打开下载链接
-  const handleExportH5 = (type: string) => {
-    // H5端直接下载Excel
-    const baseUrl = 'http://localhost:3000';
-    const url = `${baseUrl}/api/export/${type}?date=${selectedDate}`;
-    
-    // 创建隐藏的a标签触发下载
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${type}_${selectedDate}.xlsx`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportH5 = async (type: string) => {
+    try {
+      Taro.showLoading({ title: '导出中...' });
+      
+      // 使用相对路径，让Vite proxy处理
+      const url = `/api/export/${type}?date=${selectedDate}`;
+      
+      // 使用fetch下载
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error('导出失败');
+      }
+      
+      const blob = await response.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      
+      // 创建隐藏的a标签触发下载
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `${type}_${selectedDate}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      // 释放URL对象
+      window.URL.revokeObjectURL(downloadUrl);
+      
+      Taro.hideLoading();
+      Taro.showToast({ title: '导出成功', icon: 'success' });
+    } catch (error) {
+      Taro.hideLoading();
+      console.error('Export error:', error);
+      Taro.showToast({ title: '导出失败', icon: 'error' });
+    }
   };
 
   return (

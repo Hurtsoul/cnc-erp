@@ -134,11 +134,12 @@ export class MachineService {
       throw new Error(`查询设备失败: ${machineError.message}`);
     }
 
-    // 2. 获取当前正在操作的机器（employee_machines中未结束的记录）
+    // 2. 获取当前正在操作的机器（employee_machines中未结束且状态为active的记录）
     const { data: activeOperations, error: opError } = await client
       .from('employee_machines')
       .select('id, machine_id, employee_id, start_time')
-      .is('end_time', null);
+      .is('end_time', null)
+      .eq('status', 'active');
 
     if (opError) {
       console.error('查询操作记录失败:', opError);

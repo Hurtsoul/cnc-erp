@@ -357,7 +357,7 @@ export class AttendanceService {
       `)
       .eq('employee_id', employeeId)
       .eq('date', date)
-      .order('clock_in_time', { ascending: true });
+      .order('clock_in_time', { ascending: false });
 
     if (recordError) {
       throw new Error(`查询打卡记录失败: ${recordError.message}`);

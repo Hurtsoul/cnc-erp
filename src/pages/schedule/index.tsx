@@ -18,6 +18,7 @@ interface MachineOperator {
   cavityCount?: number
   setupTime?: number
   outputQuantity?: number
+  productionTime?: number
 }
 
 interface Machine {
@@ -36,6 +37,7 @@ interface EditingInfo {
   cavityCount: string
   setupTime: string
   outputQuantity: string
+  productionTime: string
 }
 
 export default function SchedulePage() {
@@ -48,7 +50,8 @@ export default function SchedulePage() {
     processName: '',
     cavityCount: '1',
     setupTime: '0',
-    outputQuantity: '0'
+    outputQuantity: '0',
+    productionTime: '0'
   })
 
   useEffect(() => {
@@ -89,7 +92,8 @@ export default function SchedulePage() {
       processName: machine.currentOperator?.processName || '',
       cavityCount: String(machine.currentOperator?.cavityCount || 1),
       setupTime: String(machine.currentOperator?.setupTime || 0),
-      outputQuantity: String(machine.currentOperator?.outputQuantity || 0)
+      outputQuantity: String(machine.currentOperator?.outputQuantity || 0),
+      productionTime: String(machine.currentOperator?.productionTime || 0)
     })
     setEditingMachine(machine.id)
   }
@@ -105,7 +109,8 @@ export default function SchedulePage() {
           process_name: editingInfo.processName || undefined,
           cavity_count: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : undefined,
           setup_time: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : undefined,
-          output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined
+          output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined,
+          production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined
         }
       })
 
@@ -232,6 +237,18 @@ export default function SchedulePage() {
                             </View>
                             <Text className="text-gray-500 text-sm ml-1">件</Text>
                           </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">生产时间:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="秒"
+                                value={editingInfo.productionTime}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, productionTime: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
+                          </View>
                           <View className="flex flex-row gap-2 mt-2">
                             <Button
                               size="sm"
@@ -285,6 +302,12 @@ export default function SchedulePage() {
                                 <View className="flex flex-row">
                                   <Text className="text-gray-500 text-xs w-16">产量:</Text>
                                   <Text className="text-orange-600 text-xs font-medium">{machine.currentOperator.outputQuantity} 件</Text>
+                                </View>
+                              )}
+                              {machine.currentOperator.productionTime && machine.currentOperator.productionTime > 0 && (
+                                <View className="flex flex-row">
+                                  <Text className="text-gray-500 text-xs w-16">生产时间:</Text>
+                                  <Text className="text-blue-600 text-xs font-medium">{machine.currentOperator.productionTime} 秒</Text>
                                 </View>
                               )}
                             </View>
@@ -363,6 +386,18 @@ export default function SchedulePage() {
                               />
                             </View>
                             <Text className="text-gray-500 text-sm ml-1">件</Text>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">生产时间:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="秒"
+                                value={editingInfo.productionTime}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, productionTime: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
                           </View>
                           <View className="flex flex-row gap-2 mt-2">
                             <Button

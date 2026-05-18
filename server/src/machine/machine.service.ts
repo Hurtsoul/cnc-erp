@@ -137,7 +137,7 @@ export class MachineService {
     // 2. 获取当前正在操作的机器（employee_machines中未结束且状态为active的记录）
     const { data: activeOperations, error: opError } = await client
       .from('employee_machines')
-      .select('id, machine_id, employee_id, start_time, part_number, process_name, cavity_count, setup_time, output_quantity')
+      .select('id, machine_id, employee_id, start_time, part_number, process_name, cavity_count, setup_time, output_quantity, production_time')
       .is('end_time', null)
       .eq('status', 'active');
 
@@ -176,7 +176,8 @@ export class MachineService {
             processName: op.process_name,
             cavityCount: op.cavity_count,
             setupTime: op.setup_time,
-            outputQuantity: op.output_quantity
+            outputQuantity: op.output_quantity,
+            productionTime: op.production_time
           });
         }
       }
@@ -211,6 +212,7 @@ export class MachineService {
     cavity_count?: number;
     setup_time?: number;
     output_quantity?: number;
+    production_time?: number;
   }) {
     const client = getSupabaseClient();
     const today = new Date().toISOString().split('T')[0];
@@ -234,6 +236,7 @@ export class MachineService {
       if (data.cavity_count !== undefined) updateData.cavity_count = data.cavity_count;
       if (data.setup_time !== undefined) updateData.setup_time = data.setup_time;
       if (data.output_quantity !== undefined) updateData.output_quantity = data.output_quantity;
+      if (data.production_time !== undefined) updateData.production_time = data.production_time;
 
       const { error: updateError } = await client
         .from('employee_machines')
@@ -261,7 +264,8 @@ export class MachineService {
         process_name: data.process_name || null,
         cavity_count: data.cavity_count || 1,
         setup_time: data.setup_time || 0,
-        output_quantity: data.output_quantity || 0
+        output_quantity: data.output_quantity || 0,
+        production_time: data.production_time || 0
       };
 
       const { data: result, error: insertError } = await client

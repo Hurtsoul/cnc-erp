@@ -146,7 +146,28 @@ export class AttendanceService {
   async clockIn(employeeId: number, date: string, note?: string) {
     const client = getSupabaseClient();
     
-    // 每次上班都创建新记录，支持一天多次上下班
+    // 检查是否有未下班的记录（同一时间只能有一条进行中的记录）
+    const { data: activeRecords, error: checkError } = await client
+      .from('attendance_records')
+      .select('id, clock_in_time')
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .is('clock_out_time', null)
+      .limit(1);
+
+    if (checkError) {
+      throw new Error(`检查打卡状态失败: ${checkError.message}`);
+    }
+
+    if (activeRecords && activeRecords.length > 0) {
+      return {
+        code: 400,
+        msg: '您有未下班的打卡记录，请先下班打卡后再上班',
+        data: activeRecords[0]
+      };
+    }
+    
+    // 创建新的打卡记录
     const { data, error } = await client
       .from('attendance_records')
       .insert({
@@ -335,6 +356,45 @@ export class AttendanceService {
       code: 200,
       msg: 'success',
       data: data || []
+    };
+  }
+
+  // 获取员工历史操作过的机台（去重）
+  async getHistoryMachines(employeeId: number) {
+    const client = getSupabaseClient();
+    
+    // 查询该员工操作过的所有机台（最近操作的排前面）
+    const { data, error } = await client
+      .from('employee_machines')
+      .select(`
+        machine_id,
+        start_time,
+        end_time,
+        cnc_machines (id, machine_no, name, status)
+      `)
+      .eq('employee_id', employeeId)
+      .order('start_time', { ascending: false });
+
+    if (error) {
+      throw new Error(`查询历史机台失败: ${error.message}`);
+    }
+
+    // 去重，只保留每个机台的最近一次操作记录
+    const machineMap = new Map();
+    for (const record of (data || [])) {
+      if (!machineMap.has(record.machine_id)) {
+        machineMap.set(record.machine_id, {
+          machine_id: record.machine_id,
+          last_operate_time: record.start_time,
+          ...record.cnc_machines
+        });
+      }
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: Array.from(machineMap.values())
     };
   }
 }

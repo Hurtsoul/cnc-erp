@@ -93,4 +93,10 @@ export class AttendanceController {
     console.log('结束操作机器请求:', body);
     return await this.attendanceService.removeMachine(body.record_id);
   }
+
+  // 获取员工历史操作过的机台
+  @Get('history-machines')
+  async getHistoryMachines(@Query('employee_id') employeeId: string) {
+    return await this.attendanceService.getHistoryMachines(parseInt(employeeId));
+  }
 }

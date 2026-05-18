@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { QrCode, Clock, LogOut, Minus, User, Plus } from 'lucide-react-taro'
+import { QrCode, Clock, LogOut, Minus, User, Plus, History, Check } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface Employee {
@@ -44,6 +44,14 @@ interface AttendanceRecord {
   }
 }
 
+interface HistoryMachine {
+  machine_id: number
+  machine_no: string
+  machine_name: string
+  use_count: number
+  last_used: string
+}
+
 interface TodayData {
   records: AttendanceRecord[]
   machines: EmployeeMachine[]
@@ -53,8 +61,10 @@ interface TodayData {
 export default function Index() {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [todayData, setTodayData] = useState<TodayData | null>(null)
+  const [historyMachines, setHistoryMachines] = useState<HistoryMachine[]>([])
   const [loading, setLoading] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [addingMachine, setAddingMachine] = useState<number | null>(null)
 
   const today = new Date().toISOString().split('T')[0]
 
@@ -66,6 +76,7 @@ export default function Index() {
     } else {
       setEmployee(emp)
       fetchTodayData(emp.id)
+      fetchHistoryMachines(emp.id)
     }
   }, [])
 
@@ -79,6 +90,19 @@ export default function Index() {
       setTodayData(res.data.data)
     } catch (error) {
       console.error('获取打卡数据失败:', error)
+    }
+  }
+
+  // 获取历史机台
+  const fetchHistoryMachines = async (employeeId: number) => {
+    try {
+      const res = await Network.request({
+        url: `/api/attendance/history-machines?employee_id=${employeeId}`
+      })
+      console.log('历史机台:', res.data)
+      setHistoryMachines(res.data.data || [])
+    } catch (error) {
+      console.error('获取历史机台失败:', error)
     }
   }
 
@@ -127,6 +151,7 @@ export default function Index() {
       if (res.data.code === 200) {
         Taro.showToast({ title: '下班打卡成功', icon: 'success' })
         fetchTodayData(employee.id)
+        fetchHistoryMachines(employee.id)
       } else {
         Taro.showToast({ title: res.data.msg || '打卡失败', icon: 'none' })
       }
@@ -165,6 +190,7 @@ export default function Index() {
         if (res.data.code === 200) {
           Taro.showToast({ title: res.data.msg || '添加成功', icon: 'success' })
           fetchTodayData(employee.id)
+          fetchHistoryMachines(employee.id)
         } else {
           Taro.showToast({ title: res.data.msg || '添加失败', icon: 'none' })
         }
@@ -175,6 +201,36 @@ export default function Index() {
       console.error('扫码失败:', error)
     } finally {
       setScanning(false)
+    }
+  }
+
+  // 快速添加历史机台
+  const handleQuickAddMachine = async (machineId: number, machineNo: string) => {
+    if (!employee) return
+    setAddingMachine(machineId)
+    try {
+      const res = await Network.request({
+        url: '/api/attendance/add-machine',
+        method: 'POST',
+        data: {
+          employee_id: employee.id,
+          machine_id: machineId,
+          date: today
+        }
+      })
+      console.log('快速添加机器结果:', res.data)
+      if (res.data.code === 200) {
+        Taro.showToast({ title: `已添加 ${machineNo}`, icon: 'success' })
+        fetchTodayData(employee.id)
+        fetchHistoryMachines(employee.id)
+      } else {
+        Taro.showToast({ title: res.data.msg || '添加失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('添加机器失败:', error)
+      Taro.showToast({ title: '添加失败', icon: 'none' })
+    } finally {
+      setAddingMachine(null)
     }
   }
 
@@ -212,6 +268,7 @@ export default function Index() {
   const hasActiveRecord = todayData?.hasActiveRecord || false
   const records = todayData?.records || []
   const activeMachines = todayData?.machines?.filter(m => m.status === 'active') || []
+  const activeMachineIds = activeMachines.map(m => m.machine_id)
 
   return (
     <View className="flex flex-col h-full bg-gray-50">
@@ -307,7 +364,7 @@ export default function Index() {
               disabled={scanning}
             >
               <QrCode className="mr-2" size={20} color="#1E40AF" />
-              扫码添加机器
+              扫码
             </Button>
             <Button
               className="flex-1 h-14 text-lg bg-red-500 hover:bg-red-600"
@@ -315,9 +372,50 @@ export default function Index() {
               disabled={loading}
             >
               <LogOut className="mr-2" size={20} color="white" />
-              下班打卡
+              下班
             </Button>
           </View>
+        )}
+
+        {/* 历史机台快速选择 */}
+        {hasActiveRecord && historyMachines.length > 0 && (
+          <Card className="mb-4">
+            <CardHeader className="pb-2">
+              <View className="flex items-center">
+                <History size={16} color="#6B7280" />
+                <CardTitle className="text-base ml-2">常用机台 (快速上机)</CardTitle>
+              </View>
+            </CardHeader>
+            <CardContent>
+              <View className="flex flex-wrap gap-2">
+                {historyMachines.slice(0, 6).map((hm) => {
+                  const isActive = activeMachineIds.includes(hm.machine_id)
+                  return (
+                    <Button
+                      key={hm.machine_id}
+                      size="sm"
+                      variant={isActive ? 'default' : 'outline'}
+                      className="mb-1"
+                      disabled={addingMachine !== null || isActive}
+                      onClick={() => handleQuickAddMachine(hm.machine_id, hm.machine_no)}
+                    >
+                      {isActive ? (
+                        <>
+                          <Check size={14} className="mr-1" color="white" />
+                          <Text className="text-white">{hm.machine_no}</Text>
+                        </>
+                      ) : (
+                        <Text>{hm.machine_no}</Text>
+                      )}
+                    </Button>
+                  )
+                })}
+              </View>
+              <Text className="block text-xs text-gray-400 mt-2">
+                显示最近操作过的机台，点击快速上机
+              </Text>
+            </CardContent>
+          </Card>
         )}
 
         {/* 当前操作的机器 */}
@@ -335,7 +433,7 @@ export default function Index() {
               {activeMachines.length === 0 ? (
                 <View className="text-center py-6">
                   <Text className="text-gray-400">暂未关联机器</Text>
-                  <Text className="block text-sm text-gray-400 mt-1">扫码添加机台</Text>
+                  <Text className="block text-sm text-gray-400 mt-1">扫码或选择常用机台</Text>
                 </View>
               ) : (
                 <View className="space-y-2">

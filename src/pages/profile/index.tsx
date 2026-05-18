@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar } from 'lucide-react-taro';
+import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Employee {
@@ -13,6 +13,16 @@ interface Employee {
   employee_no: string;
   position: string | null;
   phone?: string;
+}
+
+interface AllEmployee {
+  id: number;
+  name: string;
+  employee_no: string;
+  position: string | null;
+  phone: string | null;
+  is_active: boolean;
+  created_at: string;
 }
 
 interface AttendanceRecord {
@@ -38,6 +48,8 @@ const ProfilePage = () => {
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(false);
+  const [allEmployees, setAllEmployees] = useState<AllEmployee[]>([]);
+  const [loadingEmployees, setLoadingEmployees] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -51,7 +63,26 @@ const ProfilePage = () => {
     
     setEmployee(userInfo)
     fetchAttendanceHistory(userInfo.id)
+    fetchAllEmployees()
   }, [])
+
+  // 获取所有员工列表
+  const fetchAllEmployees = async () => {
+    setLoadingEmployees(true);
+    try {
+      const res = await Network.request({
+        url: '/api/auth/employees'
+      });
+      console.log('员工列表:', res.data);
+      if (res.data?.data) {
+        setAllEmployees(res.data.data);
+      }
+    } catch (error) {
+      console.error('获取员工列表失败:', error);
+    } finally {
+      setLoadingEmployees(false);
+    }
+  };
 
   // 获取打卡记录历史
   const fetchAttendanceHistory = async (employeeId: number) => {
@@ -236,6 +267,64 @@ const ProfilePage = () => {
                     <Badge variant={record.clock_out_time ? 'secondary' : 'default'} className="text-xs">
                       {record.clock_out_time ? '已完成' : '进行中'}
                     </Badge>
+                  </View>
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        </CardContent>
+      </Card>
+
+      {/* 已注册用户列表 */}
+      <Card className="mb-4">
+        <CardHeader className="pb-2">
+          <View className="flex items-center justify-between">
+            <View className="flex items-center">
+              <Users size={18} color="#1E40AF" className="mr-2" />
+              <CardTitle className="text-base">已注册用户</CardTitle>
+            </View>
+            <Badge variant="secondary" className="text-xs">
+              共 {allEmployees.length} 人
+            </Badge>
+          </View>
+        </CardHeader>
+        <CardContent className="p-0">
+          <ScrollView scrollY className="max-h-80">
+            {loadingEmployees ? (
+              <View className="p-4 text-center">
+                <Text className="text-gray-400">加载中...</Text>
+              </View>
+            ) : allEmployees.length === 0 ? (
+              <View className="p-4 text-center">
+                <Text className="text-gray-400">暂无注册用户</Text>
+              </View>
+            ) : (
+              <View>
+                {allEmployees.map((emp) => (
+                  <View 
+                    key={emp.id} 
+                    className="flex items-center justify-between p-3 border-b border-gray-50"
+                  >
+                    <View className="flex items-center">
+                      <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+                        <User size={20} color="#1E40AF" />
+                      </View>
+                      <View>
+                        <View className="flex items-center">
+                          <Text className="text-sm font-medium">{emp.name}</Text>
+                          {emp.id === employee?.id && (
+                            <Badge variant="default" className="ml-2 text-xs">我</Badge>
+                          )}
+                        </View>
+                        <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
+                      </View>
+                    </View>
+                    <View className="text-right">
+                      <Text className="text-xs text-gray-500">{emp.position || '操作员'}</Text>
+                      <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs mt-1">
+                        {emp.is_active ? '在职' : '离职'}
+                      </Badge>
+                    </View>
                   </View>
                 ))}
               </View>

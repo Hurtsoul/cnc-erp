@@ -29,6 +29,64 @@ export class AuthController {
   }
 
   /**
+   * 员工注册
+   * POST /api/auth/register
+   */
+  @Post('register')
+  @HttpCode(HttpStatus.OK)
+  async register(
+    @Body() body: { name: string; employee_no: string; password: string; phone?: string; position?: string }
+  ) {
+    console.log('[AuthController] 注册请求:', { name: body.name, employee_no: body.employee_no })
+    
+    if (!body.name?.trim()) {
+      return { code: 400, msg: '请输入姓名' }
+    }
+    if (!body.employee_no?.trim()) {
+      return { code: 400, msg: '请输入工号' }
+    }
+    if (!body.password?.trim()) {
+      return { code: 400, msg: '请输入密码' }
+    }
+    
+    const result = await this.authService.register(
+      body.name.trim(),
+      body.employee_no.trim(),
+      body.password,
+      body.phone,
+      body.position
+    )
+    
+    console.log('[AuthController] 注册成功:', { 
+      employee_id: result.employee.id,
+      employee_name: result.employee.name 
+    })
+    
+    return {
+      code: 200,
+      msg: '注册成功',
+      data: result,
+    }
+  }
+
+  /**
+   * 获取所有员工列表
+   * GET /api/auth/employees
+   */
+  @Get('employees')
+  async getAllEmployees() {
+    console.log('[AuthController] 获取员工列表')
+    
+    const employees = await this.authService.getAllEmployees()
+    
+    return {
+      code: 200,
+      msg: 'success',
+      data: employees,
+    }
+  }
+
+  /**
    * 获取当前员工信息
    * GET /api/auth/me?employee_id=1
    */

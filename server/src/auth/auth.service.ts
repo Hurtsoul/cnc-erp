@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common'
+import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common'
 import { getSupabaseClient } from '../storage/database/supabase-client'
 
 @Injectable()
@@ -25,6 +25,69 @@ export class AuthService {
       employee,
       token: `emp_${employee.id}_${Date.now()}`, // 简单token，实际项目应使用JWT
     }
+  }
+
+  /**
+   * 员工注册
+   */
+  async register(name: string, employeeNo: string, password: string, phone?: string, position?: string) {
+    const supabase = getSupabaseClient()
+    
+    // 检查工号是否已存在
+    const { data: existingEmployee, error: checkError } = await supabase
+      .from('employees')
+      .select('id')
+      .eq('employee_no', employeeNo)
+      .single()
+
+    if (existingEmployee) {
+      throw new BadRequestException('工号已存在，请更换工号')
+    }
+
+    // 创建新员工
+    const { data: newEmployee, error: createError } = await supabase
+      .from('employees')
+      .insert({
+        name,
+        employee_no: employeeNo,
+        password,
+        phone: phone || null,
+        position: position || '操作员',
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .select('id, name, employee_no, position, phone, is_active')
+      .single()
+
+    if (createError || !newEmployee) {
+      console.error('[注册失败]', createError)
+      throw new Error('注册失败，请稍后重试')
+    }
+
+    return {
+      employee: newEmployee,
+      token: `emp_${newEmployee.id}_${Date.now()}`,
+    }
+  }
+
+  /**
+   * 获取所有员工列表
+   */
+  async getAllEmployees() {
+    const supabase = getSupabaseClient()
+    
+    const { data: employees, error } = await supabase
+      .from('employees')
+      .select('id, name, employee_no, position, phone, is_active, created_at')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('[获取员工列表失败]', error)
+      throw new Error('获取员工列表失败')
+    }
+
+    return employees
   }
 
   /**

@@ -84,27 +84,23 @@ export default function SchedulePage() {
   }
 
   const handleEditInfo = (machine: Machine) => {
-    if (machine.currentOperator) {
-      setEditingInfo({
-        partNumber: machine.currentOperator.partNumber || '',
-        processName: machine.currentOperator.processName || '',
-        cavityCount: String(machine.currentOperator.cavityCount || 1),
-        setupTime: String(machine.currentOperator.setupTime || 0),
-        outputQuantity: String(machine.currentOperator.outputQuantity || 0)
-      })
-      setEditingMachine(machine.id)
-    }
+    setEditingInfo({
+      partNumber: machine.currentOperator?.partNumber || '',
+      processName: machine.currentOperator?.processName || '',
+      cavityCount: String(machine.currentOperator?.cavityCount || 1),
+      setupTime: String(machine.currentOperator?.setupTime || 0),
+      outputQuantity: String(machine.currentOperator?.outputQuantity || 0)
+    })
+    setEditingMachine(machine.id)
   }
 
   const handleSaveInfo = async (machine: Machine) => {
-    if (!machine.currentOperator) return
-
     try {
+      // 使用新的 API，无需员工关联
       await Network.request({
-        url: '/api/attendance/update-machine-info',
+        url: `/api/machines/${machine.id}/production-info`,
         method: 'POST',
         data: {
-          record_id: machine.currentOperator.recordId,
           part_number: editingInfo.partNumber || undefined,
           process_name: editingInfo.processName || undefined,
           cavity_count: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : undefined,
@@ -310,7 +306,96 @@ export default function SchedulePage() {
                   {/* 空闲机器 */}
                   {!machine.currentOperator && (
                     <View className="bg-gray-50 rounded-lg p-3">
-                      <Text className="text-gray-400 text-sm">空闲中</Text>
+                      {editingMachine === machine.id ? (
+                        <View className="space-y-2">
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">料号:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                placeholder="请输入料号"
+                                value={editingInfo.partNumber}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                              />
+                            </View>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">工序:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                placeholder="请输入工序"
+                                value={editingInfo.processName}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value })}
+                              />
+                            </View>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">一模出:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="个"
+                                value={editingInfo.cavityCount}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, cavityCount: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">个</Text>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">装夹时间:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="秒"
+                                value={editingInfo.setupTime}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
+                          </View>
+                          <View className="flex flex-row items-center">
+                            <Text className="text-gray-600 text-sm w-20">当班产量:</Text>
+                            <View className="flex-1 bg-white rounded px-2 py-1">
+                              <Input
+                                type="number"
+                                placeholder="件"
+                                value={editingInfo.outputQuantity}
+                                onInput={(e) => setEditingInfo({ ...editingInfo, outputQuantity: e.detail.value })}
+                              />
+                            </View>
+                            <Text className="text-gray-500 text-sm ml-1">件</Text>
+                          </View>
+                          <View className="flex flex-row gap-2 mt-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="flex-1"
+                              onClick={() => setEditingMachine(null)}
+                            >
+                              取消
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="flex-1 bg-green-500"
+                              onClick={() => handleSaveInfo(machine)}
+                            >
+                              <Save size={14} color="white" className="mr-1" />
+                              保存
+                            </Button>
+                          </View>
+                        </View>
+                      ) : (
+                        <View className="flex flex-row items-center justify-between">
+                          <Text className="text-gray-400 text-sm">空闲中</Text>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleEditInfo(machine)}
+                          >
+                            <Pencil size={14} color="#3B82F6" className="mr-1" />
+                            填写生产信息
+                          </Button>
+                        </View>
+                      )}
                     </View>
                   )}
                 </CardContent>

@@ -164,13 +164,13 @@ export class MachineService {
     const machineOperatorMap = new Map();
     if (activeOperations) {
       for (const op of activeOperations) {
-        if (op.machine_id && op.employee_id) {
-          const emp = employeesMap.get(op.employee_id);
+        if (op.machine_id) {
+          const emp = op.employee_id ? employeesMap.get(op.employee_id) : null;
           machineOperatorMap.set(op.machine_id, {
             recordId: op.id,
             employeeId: op.employee_id,
-            employeeName: emp?.name || '未知',
-            employeeNo: emp?.employee_no || '-',
+            employeeName: emp?.name || null,
+            employeeNo: emp?.employee_no || null,
             startTime: op.start_time,
             partNumber: op.part_number,
             processName: op.process_name,
@@ -188,7 +188,7 @@ export class MachineService {
       return {
         ...machine,
         currentOperator: operator || null,
-        isRunning: !!operator
+        isRunning: !!(operator && operator.employeeId)  // 有员工才算运行中
       };
     });
 
@@ -202,5 +202,83 @@ export class MachineService {
         idle: machines.length - machineOperatorMap.size
       }
     };
+  }
+
+  // 更新机器生产信息（无需员工关联）
+  async updateProductionInfo(machineId: number, data: {
+    part_number?: string;
+    process_name?: string;
+    cavity_count?: number;
+    setup_time?: number;
+    output_quantity?: number;
+  }) {
+    const client = getSupabaseClient();
+    const today = new Date().toISOString().split('T')[0];
+    
+    // 查找今天的活跃记录
+    const { data: existingRecords, error: queryError } = await client
+      .from('employee_machines')
+      .select('*')
+      .eq('machine_id', machineId)
+      .eq('status', 'active');
+
+    if (queryError) {
+      throw new Error(`查询记录失败: ${queryError.message}`);
+    }
+
+    if (existingRecords && existingRecords.length > 0) {
+      // 更新现有记录
+      const updateData: Record<string, unknown> = {};
+      if (data.part_number !== undefined) updateData.part_number = data.part_number;
+      if (data.process_name !== undefined) updateData.process_name = data.process_name;
+      if (data.cavity_count !== undefined) updateData.cavity_count = data.cavity_count;
+      if (data.setup_time !== undefined) updateData.setup_time = data.setup_time;
+      if (data.output_quantity !== undefined) updateData.output_quantity = data.output_quantity;
+
+      const { error: updateError } = await client
+        .from('employee_machines')
+        .update(updateData)
+        .eq('id', existingRecords[0].id);
+
+      if (updateError) {
+        throw new Error(`更新失败: ${updateError.message}`);
+      }
+
+      return { 
+        code: 200,
+        msg: '生产信息已更新',
+        data: { recordId: existingRecords[0].id }
+      };
+    } else {
+      // 创建新的记录（无员工关联）
+      const newRecord = {
+        machine_id: machineId,
+        employee_id: null,
+        date: today,
+        start_time: new Date().toISOString(),
+        status: 'active',
+        part_number: data.part_number || null,
+        process_name: data.process_name || null,
+        cavity_count: data.cavity_count || 1,
+        setup_time: data.setup_time || 0,
+        output_quantity: data.output_quantity || 0
+      };
+
+      const { data: result, error: insertError } = await client
+        .from('employee_machines')
+        .insert(newRecord)
+        .select()
+        .single();
+
+      if (insertError) {
+        throw new Error(`创建失败: ${insertError.message}`);
+      }
+
+      return { 
+        code: 200,
+        msg: '生产信息已创建',
+        data: { recordId: result.id }
+      };
+    }
   }
 }

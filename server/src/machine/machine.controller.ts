@@ -48,4 +48,19 @@ export class MachineController {
   async deleteMachine(@Param('id') id: string) {
     return await this.machineService.deleteMachine(parseInt(id));
   }
+
+  // 更新机器生产信息（无需员工关联）
+  @Post(':id/production-info')
+  async updateProductionInfo(
+    @Param('id') id: string,
+    @Body() body: {
+      part_number?: string;
+      process_name?: string;
+      cavity_count?: number;
+      setup_time?: number;
+      output_quantity?: number;
+    }
+  ) {
+    return await this.machineService.updateProductionInfo(parseInt(id), body);
+  }
 }

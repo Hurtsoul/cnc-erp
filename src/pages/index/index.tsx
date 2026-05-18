@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { QrCode, Clock, LogOut, Minus, User, Plus, History, Check } from 'lucide-react-taro'
+import { QrCode, Clock, LogOut, User, Plus, History, Check } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface Employee {
@@ -430,7 +430,6 @@ export default function Index() {
                 <CardTitle className="text-base">
                   正在操作的机器 ({activeMachines.length})
                 </CardTitle>
-                <Text className="text-sm text-gray-500">点击结束操作</Text>
               </View>
             </CardHeader>
             <CardContent>
@@ -459,11 +458,10 @@ export default function Index() {
                       </View>
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="text-red-500"
+                        className="bg-red-500 hover:bg-red-600"
                         onClick={() => handleRemoveMachine(em.id, em.machines.machine_no)}
                       >
-                        <Minus size={16} color="#EF4444" />
+                        <Text className="text-white text-sm">结束</Text>
                       </Button>
                     </View>
                   ))}

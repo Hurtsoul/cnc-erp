@@ -75,7 +75,7 @@ export class OrderService {
         quantity: body.quantity || 1,
         priority: body.priority || 1,
         description: body.description,
-        deadline: body.deadline,
+        deadline: body.deadline || null,
         arrival_date: arrivalDate,
         status: 'pending'
       })

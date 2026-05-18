@@ -14,11 +14,12 @@ interface Order {
   order_no: string;
   customer_name: string;
   product_name: string;
-  material_no: string;
+  part_number: string;
   quantity: number;
   completed_quantity: number;
   priority: number;
   deadline: string;
+  arrival_date: string;
   status: string;
   created_at: string;
 }
@@ -43,7 +44,7 @@ const OrdersPage = () => {
     order_no: '',
     customer_name: '',
     product_name: '',
-    material_no: '',
+    part_number: '',
     quantity: 100,
     priority: 3,
     deadline: '',
@@ -72,16 +73,29 @@ const OrdersPage = () => {
   };
 
   const handleCreateOrder = async () => {
-    if (!formData.order_no || !formData.customer_name || !formData.product_name || !formData.material_no || !formData.deadline) {
-      Taro.showToast({ title: '请填写完整信息', icon: 'none' });
+    if (!formData.order_no || !formData.customer_name || !formData.part_number) {
+      Taro.showToast({ title: '请填写订单号、客户名称和料号', icon: 'none' });
       return;
     }
 
     try {
+      // 到货日期自动使用当前系统时间
+      const now = new Date();
+      const arrivalDate = now.toISOString().split('T')[0];
+      
       const res = await Network.request({
         url: '/api/orders',
         method: 'POST',
-        data: formData,
+        data: {
+          order_no: formData.order_no,
+          customer_name: formData.customer_name,
+          product_name: formData.product_name,
+          part_number: formData.part_number,
+          quantity: formData.quantity,
+          priority: formData.priority,
+          deadline: formData.deadline,
+          arrival_date: arrivalDate,
+        },
       });
       console.log('创建订单:', res.data);
       if (res.data?.code === 200) {
@@ -137,7 +151,7 @@ const OrdersPage = () => {
       order_no: '',
       customer_name: '',
       product_name: '',
-      material_no: '',
+      part_number: '',
       quantity: 100,
       priority: 3,
       deadline: '',
@@ -214,12 +228,12 @@ const OrdersPage = () => {
                     <View className="flex items-center gap-2 text-sm">
                       <Hash size={14} color="#6B7280" />
                       <Text className="text-gray-600">产品:</Text>
-                      <Text className="text-gray-800">{order.product_name}</Text>
+                      <Text className="text-gray-800">{order.product_name || '-'}</Text>
                     </View>
                     <View className="flex items-center gap-2 text-sm">
                       <Package size={14} color="#6B7280" />
                       <Text className="text-gray-600">料号:</Text>
-                      <Text className="text-gray-800 font-mono">{order.material_no}</Text>
+                      <Text className="text-gray-800 font-mono">{order.part_number || '-'}</Text>
                     </View>
                     <View className="flex items-center gap-2 text-sm">
                       <Text className="text-gray-600">数量:</Text>
@@ -235,7 +249,7 @@ const OrdersPage = () => {
                     <View className="flex items-center gap-2 text-sm">
                       <Calendar size={14} color="#6B7280" />
                       <Text className="text-gray-600">到货日期:</Text>
-                      <Text className="text-gray-800">{formatDate(order.deadline)}</Text>
+                      <Text className="text-gray-800">{formatDate(order.arrival_date)}</Text>
                     </View>
                   </View>
 
@@ -278,9 +292,9 @@ const OrdersPage = () => {
               />
             </View>
             <View>
-              <Text className="text-sm text-gray-600 mb-1">产品名称 *</Text>
+              <Text className="text-sm text-gray-600 mb-1">产品名称</Text>
               <Input
-                placeholder="产品名称"
+                placeholder="产品名称（选填）"
                 value={formData.product_name}
                 onInput={(e) => setFormData({ ...formData, product_name: e.detail.value })}
               />
@@ -289,8 +303,8 @@ const OrdersPage = () => {
               <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
               <Input
                 placeholder="如: M2026-001"
-                value={formData.material_no}
-                onInput={(e) => setFormData({ ...formData, material_no: e.detail.value })}
+                value={formData.part_number}
+                onInput={(e) => setFormData({ ...formData, part_number: e.detail.value })}
               />
             </View>
             <View>
@@ -300,14 +314,6 @@ const OrdersPage = () => {
                 placeholder="数量"
                 value={String(formData.quantity)}
                 onInput={(e) => setFormData({ ...formData, quantity: parseInt(e.detail.value) || 0 })}
-              />
-            </View>
-            <View>
-              <Text className="text-sm text-gray-600 mb-1">到货日期 *</Text>
-              <Input
-                placeholder="格式: 2024-01-01"
-                value={formData.deadline}
-                onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
               />
             </View>
             <View>

@@ -52,8 +52,8 @@ export class OrderService {
   async createOrder(body: {
     order_no: string;
     customer_name: string;
-    product_name: string;
-    material_no?: string;
+    product_name?: string;
+    part_number?: string;
     quantity?: number;
     priority?: number;
     description?: string;
@@ -62,18 +62,21 @@ export class OrderService {
   }) {
     const client = getSupabaseClient();
     
+    // 到货日期默认使用当前系统时间
+    const arrivalDate = body.arrival_date || new Date().toISOString().split('T')[0];
+    
     const { data, error } = await client
       .from('orders')
       .insert({
         order_no: body.order_no,
         customer_name: body.customer_name,
-        product_name: body.product_name,
-        material_no: body.material_no,
+        product_name: body.product_name || '',
+        part_number: body.part_number,
         quantity: body.quantity || 1,
         priority: body.priority || 1,
         description: body.description,
         deadline: body.deadline,
-        arrival_date: body.arrival_date,
+        arrival_date: arrivalDate,
         status: 'pending'
       })
       .select()

@@ -20,11 +20,13 @@ export class OrderController {
     @Body() body: {
       order_no: string;
       customer_name: string;
-      product_name: string;
+      product_name?: string;
+      part_number?: string;
       quantity?: number;
       priority?: number;
       description?: string;
       deadline?: string;
+      arrival_date?: string;
     }
   ) {
     return await this.orderService.createOrder(body);

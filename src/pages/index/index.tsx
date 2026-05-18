@@ -49,7 +49,7 @@ export default function Index() {
 
   // 检查登录状态
   useEffect(() => {
-    const emp = Taro.getStorageSync('currentEmployee')
+    const emp = Taro.getStorageSync('userInfo')
     if (!emp) {
       Taro.redirectTo({ url: '/pages/login/index' })
     } else {

@@ -53,10 +53,12 @@ export class OrderService {
     order_no: string;
     customer_name: string;
     product_name: string;
+    material_no?: string;
     quantity?: number;
     priority?: number;
     description?: string;
     deadline?: string;
+    arrival_date?: string;
   }) {
     const client = getSupabaseClient();
     
@@ -66,10 +68,12 @@ export class OrderService {
         order_no: body.order_no,
         customer_name: body.customer_name,
         product_name: body.product_name,
+        material_no: body.material_no,
         quantity: body.quantity || 1,
         priority: body.priority || 1,
         description: body.description,
         deadline: body.deadline,
+        arrival_date: body.arrival_date,
         status: 'pending'
       })
       .select()

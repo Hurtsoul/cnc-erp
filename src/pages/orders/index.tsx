@@ -1,19 +1,374 @@
 import { View, Text } from '@tarojs/components';
+import { useState, useEffect } from 'react';
+import Taro from '@tarojs/taro';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { ClipboardList } from 'lucide-react-taro';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Plus, Package, Calendar, Hash, Trash2 } from 'lucide-react-taro';
+import { Network } from '@/network';
+
+interface Order {
+  id: number;
+  order_no: string;
+  customer_name: string;
+  product_name: string;
+  material_no: string;
+  quantity: number;
+  completed_quantity: number;
+  priority: number;
+  deadline: string;
+  status: string;
+  created_at: string;
+}
+
+interface ProductionRecord {
+  machine_id: number;
+  machine_no: string;
+  machine_name: string;
+  quantity: number;
+  recorded_at: string;
+  employee_name: string;
+}
 
 const OrdersPage = () => {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showDialog, setShowDialog] = useState(false);
+  const [showProductionDialog, setShowProductionDialog] = useState(false);
+  const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
+  const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>([]);
+  const [formData, setFormData] = useState({
+    order_no: '',
+    customer_name: '',
+    product_name: '',
+    material_no: '',
+    quantity: 100,
+    priority: 3,
+    deadline: '',
+  });
+
+  useEffect(() => {
+    fetchOrders();
+  }, []);
+
+  const fetchOrders = async () => {
+    try {
+      setLoading(true);
+      const res = await Network.request({
+        url: '/api/orders',
+        method: 'GET',
+      });
+      console.log('订单列表:', res.data);
+      if (res.data?.data) {
+        setOrders(res.data.data);
+      }
+    } catch (error) {
+      console.error('获取订单失败:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateOrder = async () => {
+    if (!formData.order_no || !formData.customer_name || !formData.product_name || !formData.material_no || !formData.deadline) {
+      Taro.showToast({ title: '请填写完整信息', icon: 'none' });
+      return;
+    }
+
+    try {
+      const res = await Network.request({
+        url: '/api/orders',
+        method: 'POST',
+        data: formData,
+      });
+      console.log('创建订单:', res.data);
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '创建成功', icon: 'success' });
+        setShowDialog(false);
+        resetForm();
+        fetchOrders();
+      }
+    } catch (error) {
+      console.error('创建订单失败:', error);
+      Taro.showToast({ title: '创建失败', icon: 'none' });
+    }
+  };
+
+  const handleViewProduction = async (order: Order) => {
+    setCurrentOrder(order);
+    try {
+      const res = await Network.request({
+        url: `/api/production/order/${order.id}`,
+        method: 'GET',
+      });
+      console.log('生产记录:', res.data);
+      if (res.data?.data) {
+        setProductionRecords(res.data.data);
+      }
+    } catch (error) {
+      console.error('获取生产记录失败:', error);
+    }
+    setShowProductionDialog(true);
+  };
+
+  const handleDeleteOrder = async (orderId: number) => {
+    const result = await Taro.showModal({
+      title: '确认删除',
+      content: '确定要删除这个订单吗？',
+    });
+    if (result.confirm) {
+      try {
+        await Network.request({
+          url: `/api/orders/${orderId}`,
+          method: 'DELETE',
+        });
+        Taro.showToast({ title: '删除成功', icon: 'success' });
+        fetchOrders();
+      } catch (error) {
+        Taro.showToast({ title: '删除失败', icon: 'none' });
+      }
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      order_no: '',
+      customer_name: '',
+      product_name: '',
+      material_no: '',
+      quantity: 100,
+      priority: 3,
+      deadline: '',
+    });
+    setCurrentOrder(null);
+  };
+
+  const getPriorityBadge = (priority: number) => {
+    if (priority >= 4) return { variant: 'destructive' as const, text: '紧急' };
+    if (priority === 3) return { variant: 'default' as const, text: '高' };
+    if (priority === 2) return { variant: 'secondary' as const, text: '中' };
+    return { variant: 'outline' as const, text: '低' };
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'pending': return { variant: 'secondary' as const, text: '待开始' };
+      case 'in_progress': return { variant: 'default' as const, text: '进行中' };
+      case 'completed': return { variant: 'outline' as const, text: '已完成' };
+      default: return { variant: 'outline' as const, text: status };
+    }
+  };
+
+  const formatDate = (dateStr: string) => {
+    if (!dateStr) return '-';
+    return dateStr.split('T')[0];
+  };
+
   return (
-    <View className="min-h-full bg-gray-50 p-4 flex items-center justify-center">
-      <Card className="w-full">
-        <CardContent className="py-12">
-          <View className="text-center">
-            <ClipboardList size={48} color="#1E40AF" className="mx-auto mb-4" />
-            <Text className="text-lg font-semibold">订单管理</Text>
-            <Text className="text-sm text-gray-500 mt-2">功能开发中...</Text>
+    <View className="min-h-full bg-gray-50 p-4 pb-20">
+      <View className="flex items-center justify-between mb-4">
+        <Text className="text-xl font-bold text-gray-800">订单管理</Text>
+        <Button size="sm" onClick={() => setShowDialog(true)}>
+          <Plus size={16} color="#fff" />
+          <Text className="ml-1 text-white">新建订单</Text>
+        </Button>
+      </View>
+
+      {loading ? (
+        <View className="text-center py-8">
+          <Text className="text-gray-500">加载中...</Text>
+        </View>
+      ) : orders.length === 0 ? (
+        <Card>
+          <CardContent className="py-12">
+            <View className="text-center">
+              <Package size={48} color="#9CA3AF" />
+              <Text className="block mt-2 text-gray-500">暂无订单</Text>
+            </View>
+          </CardContent>
+        </Card>
+      ) : (
+        <View className="space-y-3">
+          {orders.map((order) => {
+            const priorityBadge = getPriorityBadge(order.priority);
+            const statusBadge = getStatusBadge(order.status);
+            const progress = order.quantity > 0 ? Math.round((order.completed_quantity / order.quantity) * 100) : 0;
+
+            return (
+              <Card key={order.id} className="overflow-hidden">
+                <CardContent className="p-4">
+                  <View className="flex items-start justify-between mb-2">
+                    <View className="flex-1">
+                      <View className="flex items-center gap-2">
+                        <Text className="font-semibold text-gray-800">{order.order_no}</Text>
+                        <Badge variant={statusBadge.variant}>{statusBadge.text}</Badge>
+                        <Badge variant={priorityBadge.variant}>{priorityBadge.text}</Badge>
+                      </View>
+                      <Text className="text-sm text-gray-500 mt-1">{order.customer_name}</Text>
+                    </View>
+                  </View>
+
+                  <View className="mt-3 space-y-2">
+                    <View className="flex items-center gap-2 text-sm">
+                      <Hash size={14} color="#6B7280" />
+                      <Text className="text-gray-600">产品:</Text>
+                      <Text className="text-gray-800">{order.product_name}</Text>
+                    </View>
+                    <View className="flex items-center gap-2 text-sm">
+                      <Package size={14} color="#6B7280" />
+                      <Text className="text-gray-600">料号:</Text>
+                      <Text className="text-gray-800 font-mono">{order.material_no}</Text>
+                    </View>
+                    <View className="flex items-center gap-2 text-sm">
+                      <Text className="text-gray-600">数量:</Text>
+                      <Text className="text-gray-800 font-semibold">{order.completed_quantity || 0} / {order.quantity}</Text>
+                      <View className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <View 
+                          className="h-full bg-blue-500 rounded-full" 
+                          style={{ width: `${progress}%` }}
+                        />
+                      </View>
+                      <Text className="text-blue-600 text-xs">{progress}%</Text>
+                    </View>
+                    <View className="flex items-center gap-2 text-sm">
+                      <Calendar size={14} color="#6B7280" />
+                      <Text className="text-gray-600">到货日期:</Text>
+                      <Text className="text-gray-800">{formatDate(order.deadline)}</Text>
+                    </View>
+                  </View>
+
+                  <View className="flex gap-2 mt-3 pt-3 border-t border-gray-100">
+                    <Button size="sm" variant="outline" className="flex-1" onClick={() => handleViewProduction(order)}>
+                      <Text className="text-blue-600">查看生产记录</Text>
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => handleDeleteOrder(order.id)}>
+                      <Trash2 size={14} color="#EF4444" />
+                    </Button>
+                  </View>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </View>
+      )}
+
+      {/* 新建订单对话框 */}
+      <Dialog open={showDialog} onOpenChange={setShowDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>新建订单</DialogTitle>
+          </DialogHeader>
+          <View className="space-y-4 py-4">
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">订单号 *</Text>
+              <Input
+                placeholder="如: ORD-2026001"
+                value={formData.order_no}
+                onInput={(e) => setFormData({ ...formData, order_no: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">客户名称 *</Text>
+              <Input
+                placeholder="客户名称"
+                value={formData.customer_name}
+                onInput={(e) => setFormData({ ...formData, customer_name: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">产品名称 *</Text>
+              <Input
+                placeholder="产品名称"
+                value={formData.product_name}
+                onInput={(e) => setFormData({ ...formData, product_name: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
+              <Input
+                placeholder="如: M2026-001"
+                value={formData.material_no}
+                onInput={(e) => setFormData({ ...formData, material_no: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">数量</Text>
+              <Input
+                type="number"
+                placeholder="数量"
+                value={String(formData.quantity)}
+                onInput={(e) => setFormData({ ...formData, quantity: parseInt(e.detail.value) || 0 })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">到货日期 *</Text>
+              <Input
+                placeholder="格式: 2024-01-01"
+                value={formData.deadline}
+                onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">优先级 (1-5)</Text>
+              <Input
+                type="number"
+                placeholder="1-5，数字越大越紧急"
+                value={String(formData.priority)}
+                onInput={(e) => setFormData({ ...formData, priority: parseInt(e.detail.value) || 3 })}
+              />
+            </View>
           </View>
-        </CardContent>
-      </Card>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDialog(false)}>取消</Button>
+            <Button onClick={handleCreateOrder}>创建</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 生产记录对话框 */}
+      <Dialog open={showProductionDialog} onOpenChange={setShowProductionDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>生产记录 - {currentOrder?.order_no}</DialogTitle>
+          </DialogHeader>
+          <View className="py-4">
+            <View className="mb-4 p-3 bg-blue-50 rounded-lg">
+              <Text className="text-sm text-gray-600">订单进度</Text>
+              <Text className="text-lg font-semibold text-blue-600">
+                {currentOrder?.completed_quantity || 0} / {currentOrder?.quantity}
+              </Text>
+            </View>
+            {productionRecords.length === 0 ? (
+              <View className="text-center py-8">
+                <Text className="text-gray-500">暂无生产记录</Text>
+              </View>
+            ) : (
+              <View className="space-y-2 max-h-64 overflow-y-auto">
+                {productionRecords.map((record, index) => (
+                  <View key={index} className="p-3 bg-gray-50 rounded-lg">
+                    <View className="flex justify-between items-center">
+                      <View>
+                        <Text className="font-medium text-gray-800">{record.machine_no}</Text>
+                        <Text className="text-xs text-gray-500">{record.machine_name}</Text>
+                      </View>
+                      <Text className="text-lg font-semibold text-green-600">+{record.quantity}</Text>
+                    </View>
+                    <View className="flex justify-between mt-2 text-xs text-gray-500">
+                      <Text>操作: {record.employee_name || '-'}</Text>
+                      <Text>{record.recorded_at}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+          <DialogFooter>
+            <Button onClick={() => setShowProductionDialog(false)}>关闭</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </View>
   );
 };

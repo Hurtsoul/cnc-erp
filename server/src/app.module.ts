@@ -9,9 +9,10 @@ import { QrcodeModule } from '@/qrcode/qrcode.module';
 import { StatisticsModule } from '@/statistics/statistics.module';
 import { AuthModule } from '@/auth/auth.module';
 import { ExportModule } from '@/export/export.module';
+import { ProductionModule } from '@/production/production.module';
 
 @Module({
-  imports: [AttendanceModule, ScheduleModule, MachineModule, OrderModule, QrcodeModule, StatisticsModule, AuthModule, ExportModule],
+  imports: [AttendanceModule, ScheduleModule, MachineModule, OrderModule, QrcodeModule, StatisticsModule, AuthModule, ExportModule, ProductionModule],
   controllers: [AppController],
   providers: [AppService],
 })

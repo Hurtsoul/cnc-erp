@@ -74,11 +74,14 @@ export const orders = pgTable(
 		order_no: varchar("order_no", { length: 50 }).notNull().unique(),
 		customer_name: varchar("customer_name", { length: 200 }).notNull(),
 		product_name: varchar("product_name", { length: 200 }).notNull(),
+		part_number: varchar("part_number", { length: 100 }), // 料号
 		quantity: integer("quantity").notNull().default(1),
+		completed_quantity: integer("completed_quantity").notNull().default(0), // 已完成数量
 		priority: integer("priority").notNull().default(1), // 1-低, 2-中, 3-高
 		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, processing, completed
 		description: text("description"),
 		deadline: timestamp("deadline", { withTimezone: true }),
+		arrival_date: timestamp("arrival_date", { withTimezone: true }), // 到货日期
 		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updated_at: timestamp("updated_at", { withTimezone: true }),
 	},
@@ -87,6 +90,7 @@ export const orders = pgTable(
 		index("orders_status_idx").on(table.status),
 		index("orders_priority_idx").on(table.priority),
 		index("orders_deadline_idx").on(table.deadline),
+		index("orders_part_number_idx").on(table.part_number),
 	]
 );
 
@@ -102,6 +106,8 @@ export const schedules = pgTable(
 		end_time: timestamp("end_time", { withTimezone: true }).notNull(),
 		status: varchar("status", { length: 20 }).notNull().default('pending'), // pending, in_progress, completed
 		progress: numeric("progress", { precision: 5, scale: 2 }).notNull().default('0'), // 0.00 - 100.00
+		planned_quantity: integer("planned_quantity").notNull().default(0), // 计划生产数量
+		completed_quantity: integer("completed_quantity").notNull().default(0), // 已完成数量
 		assigned_employee_id: integer("assigned_employee_id").references(() => employees.id),
 		note: text("note"),
 		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -135,5 +141,28 @@ export const employeeMachines = pgTable(
 		index("employee_machines_machine_id_idx").on(table.machine_id),
 		index("employee_machines_date_idx").on(table.date),
 		index("employee_machines_status_idx").on(table.status),
+	]
+);
+
+// 生产记录表（记录每台机器的生产数量）
+export const productionRecords = pgTable(
+	"production_records",
+	{
+		id: serial().primaryKey(),
+		schedule_id: integer("schedule_id").notNull().references(() => schedules.id),
+		machine_id: integer("machine_id").notNull().references(() => cncMachines.id),
+		order_id: integer("order_id").notNull().references(() => orders.id),
+		employee_id: integer("employee_id").notNull().references(() => employees.id),
+		quantity: integer("quantity").notNull().default(0), // 本次生产数量
+		record_time: timestamp("record_time", { withTimezone: true }).defaultNow().notNull(),
+		note: text("note"),
+		created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		index("production_records_schedule_id_idx").on(table.schedule_id),
+		index("production_records_machine_id_idx").on(table.machine_id),
+		index("production_records_order_id_idx").on(table.order_id),
+		index("production_records_employee_id_idx").on(table.employee_id),
+		index("production_records_record_time_idx").on(table.record_time),
 	]
 );

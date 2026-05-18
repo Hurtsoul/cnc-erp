@@ -6,8 +6,9 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 export class QrcodeService {
   /**
    * 生成单个机台的二维码
-   * 小程序码格式: scene 参数直接包含 machine_id
-   * 小程序启动时会收到 scene=machine_id%3D1 格式的参数
+   * 
+   * 二维码内容格式: /pages/index/index?machine_id=1
+   * 用户在小程序内使用"扫一扫"功能扫描后，会自动跳转到打卡页面并处理参数
    */
   async generateMachineQrcode(machineId: number): Promise<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> {
     const client = getSupabaseClient();
@@ -23,14 +24,12 @@ export class QrcodeService {
       throw new Error(`机台不存在: ${machineId}`);
     }
     
-    // 生成小程序码内容
-    // scene 参数格式: machine_id=1
-    // 小程序会收到 base64 编码后的 scene 参数
-    const sceneParam = `machine_id=${machineId}`;
+    // 生成小程序内可识别的路径格式
+    // 用户在小程序内扫描后，会跳转到打卡页面
+    const jumpPath = `/pages/index/index?machine_id=${machineId}`;
     
     // 生成二维码 Data URL
-    // 内容就是 scene 参数，小程序扫码后会收到这个 scene 值
-    const qrcodeDataUrl = await QRCode.toDataURL(sceneParam, {
+    const qrcodeDataUrl = await QRCode.toDataURL(jumpPath, {
       width: 300,
       margin: 2,
       color: {
@@ -67,9 +66,9 @@ export class QrcodeService {
     // 批量生成二维码
     const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> = [];
     for (const machine of machines) {
-      // scene 参数格式: machine_id=1
-      const sceneParam = `machine_id=${machine.id}`;
-      const qrcodeDataUrl = await QRCode.toDataURL(sceneParam, {
+      // 小程序内可识别的路径格式
+      const jumpPath = `/pages/index/index?machine_id=${machine.id}`;
+      const qrcodeDataUrl = await QRCode.toDataURL(jumpPath, {
         width: 300,
         margin: 2,
         color: {

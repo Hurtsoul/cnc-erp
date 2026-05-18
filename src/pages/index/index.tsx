@@ -108,29 +108,54 @@ export default function Index() {
 
   // 处理小程序码扫码进入的场景参数
   const handleSceneParams = async (emp: Employee) => {
-    // 获取场景值
+    // 获取参数 - 支持多种方式
     const instance = Taro.getCurrentInstance()
-    const scene = instance.router?.params?.scene || router.params?.scene
+    const routerParams = instance.router?.params || router.params || {}
     
-    if (scene) {
+    // 方式1: 直接 URL 参数（从小程序内扫码跳转）
+    let machineId = routerParams.machine_id ? parseInt(routerParams.machine_id as string) : null
+    
+    // 方式2: scene 参数（从外部扫描小程序码进入）
+    const scene = routerParams.scene
+    if (!machineId && scene) {
       console.log('收到场景值:', scene)
       const params = parseSceneParams(scene as string)
       console.log('解析后的参数:', params)
-      
-      // 如果有 machine_id，自动执行上机操作
       if (params.machine_id) {
-        const machineId = parseInt(params.machine_id)
-        if (!Number.isNaN(machineId) && machineId > 0) {
-          Taro.showModal({
-            title: '扫码上机',
-            content: `检测到扫码上机请求，是否立即开始操作机台？`,
-            success: (res) => {
-              if (res.confirm) {
-                autoAddMachine(emp.id, machineId)
-              }
+        machineId = parseInt(params.machine_id)
+      }
+    }
+    
+    // 如果有有效的 machine_id，自动执行上机操作
+    if (machineId && !Number.isNaN(machineId) && machineId > 0) {
+      // 查询机器信息用于显示
+      try {
+        const machineRes = await Network.request({
+          url: `/api/machines/${machineId}`
+        })
+        const machineName = machineRes.data?.data?.name || `机台${machineId}`
+        const machineNo = machineRes.data?.data?.machine_no || `ID:${machineId}`
+        
+        Taro.showModal({
+          title: '扫码上机',
+          content: `检测到扫码上机请求\n机台: ${machineNo} ${machineName}\n\n是否立即开始操作？`,
+          success: (res) => {
+            if (res.confirm) {
+              autoAddMachine(emp.id, machineId as number)
             }
-          })
-        }
+          }
+        })
+      } catch (error) {
+        // 如果查询失败，仍然显示确认框
+        Taro.showModal({
+          title: '扫码上机',
+          content: `检测到扫码上机请求，是否立即开始操作机台？`,
+          success: (res) => {
+            if (res.confirm) {
+              autoAddMachine(emp.id, machineId as number)
+            }
+          }
+        })
       }
     }
   }

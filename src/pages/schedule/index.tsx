@@ -87,14 +87,50 @@ export default function SchedulePage() {
   }
 
   const handleEditInfo = (machine: Machine) => {
-    setEditingInfo({
-      partNumber: machine.currentOperator?.partNumber || '',
-      processName: machine.currentOperator?.processName || '',
-      cavityCount: String(machine.currentOperator?.cavityCount || 1),
-      setupTime: String(machine.currentOperator?.setupTime || 0),
-      outputQuantity: String(machine.currentOperator?.outputQuantity || 0),
-      productionTime: String(machine.currentOperator?.productionTime || 0)
-    })
+    // 如果机器有现有数据，使用现有数据
+    if (machine.currentOperator?.partNumber) {
+      setEditingInfo({
+        partNumber: machine.currentOperator?.partNumber || '',
+        processName: machine.currentOperator?.processName || '',
+        cavityCount: String(machine.currentOperator?.cavityCount || 1),
+        setupTime: String(machine.currentOperator?.setupTime || 0),
+        outputQuantity: String(machine.currentOperator?.outputQuantity || 0),
+        productionTime: String(machine.currentOperator?.productionTime || 0)
+      })
+    } else {
+      // 否则从本地存储读取上次填写的数据
+      try {
+        const lastData = Taro.getStorageSync('schedule_last_input')
+        if (lastData) {
+          setEditingInfo({
+            partNumber: lastData.partNumber || '',
+            processName: lastData.processName || '',
+            cavityCount: String(lastData.cavityCount || 1),
+            setupTime: String(lastData.setupTime || 0),
+            outputQuantity: String(lastData.outputQuantity || 0),
+            productionTime: String(lastData.productionTime || 0)
+          })
+        } else {
+          setEditingInfo({
+            partNumber: '',
+            processName: '',
+            cavityCount: '1',
+            setupTime: '0',
+            outputQuantity: '0',
+            productionTime: '0'
+          })
+        }
+      } catch {
+        setEditingInfo({
+          partNumber: '',
+          processName: '',
+          cavityCount: '1',
+          setupTime: '0',
+          outputQuantity: '0',
+          productionTime: '0'
+        })
+      }
+    }
     setEditingMachine(machine.id)
   }
 
@@ -112,6 +148,16 @@ export default function SchedulePage() {
           output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined,
           production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined
         }
+      })
+
+      // 保存到本地存储，下次自动填充
+      Taro.setStorageSync('schedule_last_input', {
+        partNumber: editingInfo.partNumber,
+        processName: editingInfo.processName,
+        cavityCount: editingInfo.cavityCount,
+        setupTime: editingInfo.setupTime,
+        outputQuantity: editingInfo.outputQuantity,
+        productionTime: editingInfo.productionTime
       })
 
       Taro.showToast({ title: '保存成功', icon: 'success' })

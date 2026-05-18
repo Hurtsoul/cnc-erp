@@ -24,10 +24,12 @@ interface Machine {
   name: string;
   machine_no: string;
   status: string;
-  current_employee?: {
-    id: number;
-    name: string;
-    employee_no: string;
+  isRunning?: boolean;
+  currentOperator?: {
+    employeeId: number;
+    employeeName: string;
+    employeeNo: string;
+    startTime: string;
   } | null;
 }
 
@@ -111,7 +113,7 @@ const SchedulePage = () => {
   };
 
   const getMachineStatusBadge = (machine: Machine) => {
-    if (machine.current_employee) {
+    if (machine.currentOperator) {
       return <Badge className="bg-green-500 text-white">运行中</Badge>;
     }
     switch (machine.status) {
@@ -181,7 +183,7 @@ const SchedulePage = () => {
   };
 
   // 统计信息
-  const runningMachines = machines.filter(m => m.current_employee).length;
+  const runningMachines = machines.filter(m => m.currentOperator).length;
   const totalMachines = machines.length;
 
   return (
@@ -250,17 +252,20 @@ const SchedulePage = () => {
               </CardHeader>
               <CardContent>
                 {/* 当前操作员工 */}
-                {machine.current_employee ? (
+                {machine.currentOperator ? (
                   <View className="mb-3 p-3 bg-green-50 rounded-lg border border-green-200">
                     <View className="flex items-center gap-2">
                       <User size={16} color="#16A34A" />
                       <Text className="text-sm font-semibold text-green-700">
-                        当前操作: {machine.current_employee.name}
+                        当前操作: {machine.currentOperator.employeeName}
                       </Text>
                       <Text className="text-xs text-green-600">
-                        ({machine.current_employee.employee_no})
+                        ({machine.currentOperator.employeeNo})
                       </Text>
                     </View>
+                    <Text className="text-xs text-green-500 mt-1">
+                      开始于 {formatTime(machine.currentOperator.startTime)}
+                    </Text>
                   </View>
                 ) : (
                   <View className="mb-3 p-3 bg-gray-50 rounded-lg border border-gray-200">

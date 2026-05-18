@@ -222,7 +222,7 @@ export default function SchedulePage() {
                                 onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-500 text-sm ml-1">分钟</Text>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-600 text-sm w-20">当班产量:</Text>
@@ -282,7 +282,7 @@ export default function SchedulePage() {
                               {machine.currentOperator.setupTime && machine.currentOperator.setupTime > 0 && (
                                 <View className="flex flex-row">
                                   <Text className="text-gray-500 text-xs w-16">装夹:</Text>
-                                  <Text className="text-gray-700 text-xs">{machine.currentOperator.setupTime} 分钟</Text>
+                                  <Text className="text-gray-700 text-xs">{machine.currentOperator.setupTime} 秒</Text>
                                 </View>
                               )}
                               {machine.currentOperator.outputQuantity && machine.currentOperator.outputQuantity > 0 && (

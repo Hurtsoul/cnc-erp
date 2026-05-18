@@ -108,6 +108,28 @@ export class StatisticsService {
 
     if (scheduleError) throw scheduleError;
 
+    // 获取当天的生产记录（包含员工和生产信息）
+    const { data: productionRecords } = await supabase
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        start_time,
+        end_time,
+        status,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        production_time,
+        employees(name, employee_no),
+        machines:machine_id(machine_no, name)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`);
+
     // 统计每个设备的使用情况
     const machineStats = machines?.map(machine => {
       const machineSchedules = schedules?.filter(s => s.machine_id === machine.id) || [];
@@ -148,6 +170,25 @@ export class StatisticsService {
         ? (machineStats.reduce((sum, m) => sum + parseFloat(m.utilizationRate), 0) / totalMachines).toFixed(1)
         : '0',
       machines: machineStats,
+      // 新增：生产记录详情（关联员工和生产信息）
+      productionRecords: (productionRecords || []).map(r => ({
+        id: r.id,
+        machineId: r.machine_id,
+        machineNo: (r.machines as any)?.machine_no,
+        machineName: (r.machines as any)?.name,
+        employeeId: r.employee_id,
+        employeeName: (r.employees as any)?.name,
+        employeeNo: (r.employees as any)?.employee_no,
+        startTime: r.start_time,
+        endTime: r.end_time,
+        status: r.status,
+        partNumber: r.part_number,
+        processName: r.process_name,
+        cavityCount: r.cavity_count,
+        setupTime: r.setup_time,
+        outputQuantity: r.output_quantity,
+        productionTime: r.production_time,
+      })),
     };
   }
 

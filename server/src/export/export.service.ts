@@ -40,6 +40,12 @@ export class ExportService {
         start_time,
         end_time,
         status,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        production_time,
         machines (
           machine_no,
           name
@@ -53,7 +59,7 @@ export class ExportService {
       ['考勤统计报表'],
       ['日期', date],
       [],
-      ['工号', '姓名', '职位', '上班时间', '下班时间', '操作机台', '备注'],
+      ['工号', '姓名', '职位', '上班时间', '下班时间', '操作机台', '料号', '工序', '当班产量', '生产时间(秒)', '备注'],
     ];
 
     for (const record of records || []) {
@@ -67,6 +73,13 @@ export class ExportService {
         .filter(Boolean)
         .join(', ');
 
+      // 获取生产信息（取第一条记录）
+      const firstMachineRecord = empMachineRecords[0];
+      const partNumber = firstMachineRecord?.part_number || '';
+      const processName = firstMachineRecord?.process_name || '';
+      const outputQuantity = firstMachineRecord?.output_quantity || '';
+      const productionTime = firstMachineRecord?.production_time || '';
+
       worksheetData.push([
         employee?.employee_no || '',
         employee?.name || '',
@@ -74,6 +87,10 @@ export class ExportService {
         record.clock_in_time ? new Date(record.clock_in_time).toLocaleTimeString('zh-CN') : '',
         record.clock_out_time ? new Date(record.clock_out_time).toLocaleTimeString('zh-CN') : '',
         machines,
+        partNumber,
+        processName,
+        outputQuantity,
+        productionTime,
         record.note || '',
       ]);
     }
@@ -110,6 +127,12 @@ export class ExportService {
         start_time,
         end_time,
         status,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        production_time,
         employees (
           name,
           employee_no
@@ -120,10 +143,10 @@ export class ExportService {
 
     // 构建Excel数据
     const worksheetData = [
-      ['设备使用统计报表'],
+      ['设备生产统计报表'],
       ['日期', date],
       [],
-      ['设备编号', '设备名称', '状态', '操作员工', '开始时间', '结束时间', '工时(小时)'],
+      ['设备编号', '设备名称', '状态', '操作员工', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '开始时间', '结束时间', '工时(小时)'],
     ];
 
     let totalWorkHours = 0;
@@ -148,6 +171,12 @@ export class ExportService {
             machine.name,
             this.getStatusText(record.status),
             employee?.name || '',
+            record.part_number || '',
+            record.process_name || '',
+            record.cavity_count || '',
+            record.setup_time || '',
+            record.output_quantity || '',
+            record.production_time || '',
             startTime.toLocaleTimeString('zh-CN'),
             record.end_time ? endTime.toLocaleTimeString('zh-CN') : '运行中',
             hours,
@@ -158,6 +187,12 @@ export class ExportService {
           machine.machine_no,
           machine.name,
           '空闲',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
           '',
           '',
           '',

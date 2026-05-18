@@ -1,9 +1,11 @@
-import { View, Text } from '@tarojs/components';
+import { View, Text, ScrollView } from '@tarojs/components';
 import { useState, useEffect } from 'react';
 import Taro from '@tarojs/taro';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar } from 'lucide-react-taro';
+import { Badge } from '@/components/ui/badge';
+import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar } from 'lucide-react-taro';
+import { Network } from '@/network';
 
 interface Employee {
   id: number;
@@ -11,6 +13,17 @@ interface Employee {
   employee_no: string;
   position: string | null;
   phone?: string;
+}
+
+interface AttendanceRecord {
+  id: number;
+  date: string;
+  clock_in_time: string;
+  clock_out_time: string | null;
+  employees: {
+    name: string;
+    employee_no: string;
+  };
 }
 
 interface MenuItem {
@@ -23,6 +36,8 @@ interface MenuItem {
 
 const ProfilePage = () => {
   const [employee, setEmployee] = useState<Employee | null>(null);
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [loadingRecords, setLoadingRecords] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -35,7 +50,48 @@ const ProfilePage = () => {
     }
     
     setEmployee(userInfo)
+    fetchAttendanceHistory(userInfo.id)
   }, [])
+
+  // 获取打卡记录历史
+  const fetchAttendanceHistory = async (employeeId: number) => {
+    setLoadingRecords(true);
+    try {
+      const res = await Network.request({
+        url: `/api/attendance/history?employee_id=${employeeId}&limit=30`
+      });
+      console.log('打卡记录历史:', res.data);
+      if (res.data?.data) {
+        setAttendanceRecords(res.data.data);
+      }
+    } catch (error) {
+      console.error('获取打卡记录失败:', error);
+    } finally {
+      setLoadingRecords(false);
+    }
+  };
+
+  // 格式化时间
+  const formatTime = (timeStr: string | null | undefined) => {
+    if (!timeStr) return '--:--';
+    const date = new Date(timeStr);
+    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  // 格式化日期
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    
+    if (dateStr === today.toISOString().split('T')[0]) {
+      return '今天';
+    } else if (dateStr === yesterday.toISOString().split('T')[0]) {
+      return '昨天';
+    }
+    return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+  };
 
   const menuItems: MenuItem[] = [
     {
@@ -128,6 +184,63 @@ const ProfilePage = () => {
               )}
             </View>
           </View>
+        </CardContent>
+      </Card>
+
+      {/* 打卡记录历史 */}
+      <Card className="mb-4">
+        <CardHeader className="pb-2">
+          <View className="flex items-center">
+            <Calendar size={18} color="#1E40AF" className="mr-2" />
+            <CardTitle className="text-base">打卡记录</CardTitle>
+          </View>
+        </CardHeader>
+        <CardContent className="p-0">
+          <ScrollView scrollY className="max-h-64">
+            {loadingRecords ? (
+              <View className="p-4 text-center">
+                <Text className="text-gray-400">加载中...</Text>
+              </View>
+            ) : attendanceRecords.length === 0 ? (
+              <View className="p-4 text-center">
+                <Text className="text-gray-400">暂无打卡记录</Text>
+              </View>
+            ) : (
+              <View>
+                {attendanceRecords.map((record) => (
+                  <View 
+                    key={record.id} 
+                    className="flex items-center justify-between p-3 border-b border-gray-50"
+                  >
+                    <View className="flex items-center">
+                      <View className="w-8 text-center mr-3">
+                        <Text className="text-xs text-gray-400">{formatDate(record.date)}</Text>
+                      </View>
+                      <View className="flex items-center">
+                        <View className="text-center">
+                          <View className="flex items-center">
+                            <Clock size={12} color="#10B981" className="mr-1" />
+                            <Text className="text-sm font-medium text-green-600">
+                              {formatTime(record.clock_in_time)}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text className="mx-2 text-gray-300">-</Text>
+                        <View className="text-center">
+                          <Text className="text-sm font-medium text-red-500">
+                            {formatTime(record.clock_out_time)}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    <Badge variant={record.clock_out_time ? 'secondary' : 'default'} className="text-xs">
+                      {record.clock_out_time ? '已完成' : '进行中'}
+                    </Badge>
+                  </View>
+                ))}
+              </View>
+            )}
+          </ScrollView>
         </CardContent>
       </Card>
 

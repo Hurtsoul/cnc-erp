@@ -421,4 +421,34 @@ export class AttendanceService {
       data: Array.from(machineMap.values())
     };
   }
+
+  // 获取员工打卡记录历史
+  async getAttendanceHistory(employeeId: number, limit: number = 30) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('attendance_records')
+      .select(`
+        id,
+        date,
+        clock_in_time,
+        clock_out_time,
+        note,
+        employees (id, name, employee_no)
+      `)
+      .eq('employee_id', employeeId)
+      .order('date', { ascending: false })
+      .order('clock_in_time', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      throw new Error(`查询打卡记录历史失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: data || []
+    };
+  }
 }

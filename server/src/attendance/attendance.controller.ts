@@ -99,4 +99,16 @@ export class AttendanceController {
   async getHistoryMachines(@Query('employee_id') employeeId: string) {
     return await this.attendanceService.getHistoryMachines(parseInt(employeeId));
   }
+
+  // 获取员工打卡记录历史
+  @Get('history')
+  async getAttendanceHistory(
+    @Query('employee_id') employeeId: string,
+    @Query('limit') limit?: string
+  ) {
+    return await this.attendanceService.getAttendanceHistory(
+      parseInt(employeeId),
+      limit ? parseInt(limit) : 30
+    );
+  }
 }

@@ -298,11 +298,14 @@ export default function Index() {
       </Card>
 
       <ScrollView className="flex-1 px-4" scrollY>
-        {/* 打卡记录列表 */}
+        {/* 最新打卡记录 */}
         <Card className="mb-4">
           <CardHeader className="pb-2">
             <View className="flex items-center justify-between">
-              <CardTitle className="text-base">今日打卡记录 ({records.length})</CardTitle>
+              <CardTitle className="text-base">当前打卡状态</CardTitle>
+              {records.length > 1 && (
+                <Text className="text-xs text-gray-400">今日共 {records.length} 次</Text>
+              )}
             </View>
           </CardHeader>
           <CardContent>
@@ -311,38 +314,34 @@ export default function Index() {
                 <Text className="text-gray-400">今日暂无打卡记录</Text>
               </View>
             ) : (
-              <View className="space-y-3">
-                {records.map((record, index) => (
-                  <View key={record.id} className="bg-gray-50 rounded-lg p-3">
-                    <View className="flex items-center justify-between mb-2">
-                      <Text className="text-sm text-gray-500">第 {index + 1} 次</Text>
-                      <Badge variant={record.clock_out_time ? 'secondary' : 'default'} className="text-xs">
-                        {record.clock_out_time ? '已完成' : '进行中'}
-                      </Badge>
+              <View className="bg-gray-50 rounded-lg p-3">
+                <View className="flex items-center justify-between mb-2">
+                  <Text className="text-sm text-gray-500">最新记录</Text>
+                  <Badge variant={records[0].clock_out_time ? 'secondary' : 'default'} className="text-xs">
+                    {records[0].clock_out_time ? '已完成' : '进行中'}
+                  </Badge>
+                </View>
+                <View className="flex justify-around">
+                  <View className="text-center">
+                    <View className="flex items-center justify-center mb-1">
+                      <Clock size={14} className="mr-1" color="#10B981" />
+                      <Text className="text-xs text-gray-500">上班</Text>
                     </View>
-                    <View className="flex justify-around">
-                      <View className="text-center">
-                        <View className="flex items-center justify-center mb-1">
-                          <Clock size={14} className="mr-1" color="#10B981" />
-                          <Text className="text-xs text-gray-500">上班</Text>
-                        </View>
-                        <Text className="block text-base font-bold text-green-600">
-                          {formatTime(record.clock_in_time)}
-                        </Text>
-                      </View>
-                      <View className="w-px bg-gray-200" />
-                      <View className="text-center">
-                        <View className="flex items-center justify-center mb-1">
-                          <Clock size={14} className="mr-1" color="#EF4444" />
-                          <Text className="text-xs text-gray-500">下班</Text>
-                        </View>
-                        <Text className="block text-base font-bold text-red-600">
-                          {formatTime(record.clock_out_time)}
-                        </Text>
-                      </View>
-                    </View>
+                    <Text className="block text-base font-bold text-green-600">
+                      {formatTime(records[0].clock_in_time)}
+                    </Text>
                   </View>
-                ))}
+                  <View className="w-px bg-gray-200" />
+                  <View className="text-center">
+                    <View className="flex items-center justify-center mb-1">
+                      <Clock size={14} className="mr-1" color="#EF4444" />
+                      <Text className="text-xs text-gray-500">下班</Text>
+                    </View>
+                    <Text className="block text-base font-bold text-red-600">
+                      {formatTime(records[0].clock_out_time)}
+                    </Text>
+                  </View>
+                </View>
               </View>
             )}
           </CardContent>

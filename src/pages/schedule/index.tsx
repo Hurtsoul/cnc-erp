@@ -87,18 +87,18 @@ export default function SchedulePage() {
   }
 
   const handleEditInfo = (machine: Machine) => {
-    // 如果机器有现有数据，使用现有数据
-    if (machine.currentOperator?.partNumber) {
+    // 如果机器有现有记录（不管有没有生产信息），优先使用机器自己的数据
+    if (machine.currentOperator) {
       setEditingInfo({
-        partNumber: machine.currentOperator?.partNumber || '',
-        processName: machine.currentOperator?.processName || '',
-        cavityCount: String(machine.currentOperator?.cavityCount || 1),
-        setupTime: String(machine.currentOperator?.setupTime || 0),
-        outputQuantity: String(machine.currentOperator?.outputQuantity || 0),
-        productionTime: String(machine.currentOperator?.productionTime || 0)
+        partNumber: machine.currentOperator.partNumber || '',
+        processName: machine.currentOperator.processName || '',
+        cavityCount: String(machine.currentOperator.cavityCount || 1),
+        setupTime: String(machine.currentOperator.setupTime || 0),
+        outputQuantity: String(machine.currentOperator.outputQuantity || 0),
+        productionTime: String(machine.currentOperator.productionTime || 0)
       })
     } else {
-      // 否则从本地存储读取上次填写的数据
+      // 机器完全没有记录时，从本地存储读取上次填写的数据
       try {
         const lastData = Taro.getStorageSync('schedule_last_input')
         if (lastData) {

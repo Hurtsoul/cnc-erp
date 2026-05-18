@@ -70,9 +70,6 @@ export default function Index() {
   const router = useRouter()
 
   // 解析 scene 参数
-  // 支持两种格式：
-  // 1. m=1 (微信小程序码格式)
-  // 2. machine_id=1 (普通二维码格式)
   const parseSceneParams = (scene: string): Record<string, string> => {
     const params: Record<string, string> = {}
     if (!scene) return params
@@ -91,12 +88,6 @@ export default function Index() {
         params[key] = value
       })
     }
-    
-    // 兼容新旧格式：m=机器ID 转换为 machine_id
-    if (params.m && !params.machine_id) {
-      params.machine_id = params.m
-    }
-    
     return params
   }
 

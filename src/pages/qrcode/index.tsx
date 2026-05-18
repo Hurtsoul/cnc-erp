@@ -129,13 +129,10 @@ const QrcodePage = () => {
         <CardContent className="p-4">
           <View className="flex items-center gap-2 mb-2">
             <QrCode size={20} color="#1E40AF" />
-            <Text className="text-lg font-bold text-blue-800">机台小程序码管理</Text>
+            <Text className="text-lg font-bold text-blue-800">机台二维码管理</Text>
           </View>
           <Text className="text-sm text-gray-500">
-            共 {qrcodes.length} 台设备，微信/抖音扫码可直接跳转小程序并自动上机
-          </Text>
-          <Text className="text-xs text-gray-400 mt-1">
-            需在环境变量配置 WECHAT_APP_ID 和 WECHAT_APP_SECRET 才能生成小程序码
+            共 {qrcodes.length} 台设备，扫描二维码可直接跳转小程序并自动上机
           </Text>
           <View className="flex gap-2 mt-3">
             <Button 
@@ -144,7 +141,7 @@ const QrcodePage = () => {
               onClick={handlePrintTip}
             >
               <Printer size={16} color="#6B7280" />
-              <Text className="ml-1">使用说明</Text>
+              <Text className="ml-1">打印提示</Text>
             </Button>
           </View>
         </CardContent>
@@ -190,7 +187,7 @@ const QrcodePage = () => {
       {/* 底部提示 */}
       <View className="fixed bottom-16 left-4 right-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
         <Text className="text-xs text-blue-700 text-center">
-          将小程序码打印后贴在对应机台上，员工扫码即可自动上机/下机
+          建议将二维码打印后贴在对应机台上，方便员工扫码打卡
         </Text>
       </View>
     </View>

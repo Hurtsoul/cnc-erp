@@ -6,7 +6,8 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 export class QrcodeService {
   /**
    * 生成单个机台的二维码
-   * 二维码内容格式: cnc://clock-in?machine_id=1
+   * 小程序码格式: scene 参数直接包含 machine_id
+   * 小程序启动时会收到 scene=machine_id%3D1 格式的参数
    */
   async generateMachineQrcode(machineId: number): Promise<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> {
     const client = getSupabaseClient();
@@ -22,11 +23,14 @@ export class QrcodeService {
       throw new Error(`机台不存在: ${machineId}`);
     }
     
-    // 生成二维码内容
-    const qrcodeContent = `cnc://clock-in?machine_id=${machineId}`;
+    // 生成小程序码内容
+    // scene 参数格式: machine_id=1
+    // 小程序会收到 base64 编码后的 scene 参数
+    const sceneParam = `machine_id=${machineId}`;
     
     // 生成二维码 Data URL
-    const qrcodeDataUrl = await QRCode.toDataURL(qrcodeContent, {
+    // 内容就是 scene 参数，小程序扫码后会收到这个 scene 值
+    const qrcodeDataUrl = await QRCode.toDataURL(sceneParam, {
       width: 300,
       margin: 2,
       color: {
@@ -49,10 +53,11 @@ export class QrcodeService {
   async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }>> {
     const client = getSupabaseClient();
     
-    // 查询所有机台
+    // 查询所有活跃机台
     const { data: machines, error } = await client
       .from('cnc_machines')
       .select('id, name, machine_no')
+      .eq('is_active', true)
       .order('machine_no', { ascending: true });
     
     if (error) {
@@ -62,8 +67,9 @@ export class QrcodeService {
     // 批量生成二维码
     const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> = [];
     for (const machine of machines) {
-      const qrcodeContent = `cnc://clock-in?machine_id=${machine.id}`;
-      const qrcodeDataUrl = await QRCode.toDataURL(qrcodeContent, {
+      // scene 参数格式: machine_id=1
+      const sceneParam = `machine_id=${machine.id}`;
+      const qrcodeDataUrl = await QRCode.toDataURL(sceneParam, {
         width: 300,
         margin: 2,
         color: {
@@ -92,6 +98,7 @@ export class QrcodeService {
     const { data, error } = await client
       .from('cnc_machines')
       .select('id, name, machine_no, description, status')
+      .eq('is_active', true)
       .order('machine_no', { ascending: true });
     
     if (error) {

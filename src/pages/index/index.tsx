@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useRouter } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -67,6 +67,29 @@ export default function Index() {
   const [addingMachine, setAddingMachine] = useState<number | null>(null)
 
   const today = new Date().toISOString().split('T')[0]
+  const router = useRouter()
+
+  // 解析 scene 参数
+  const parseSceneParams = (scene: string): Record<string, string> => {
+    const params: Record<string, string> = {}
+    if (!scene) return params
+    
+    try {
+      // scene 可能是 base64 编码的，需要解码
+      const decoded = decodeURIComponent(atob(scene))
+      const searchParams = new URLSearchParams(decoded)
+      searchParams.forEach((value, key) => {
+        params[key] = value
+      })
+    } catch {
+      // 如果解码失败，直接解析
+      const searchParams = new URLSearchParams(scene)
+      searchParams.forEach((value, key) => {
+        params[key] = value
+      })
+    }
+    return params
+  }
 
   // 检查登录状态
   useEffect(() => {
@@ -77,8 +100,73 @@ export default function Index() {
       setEmployee(emp)
       fetchTodayData(emp.id)
       fetchHistoryMachines(emp.id)
+      
+      // 处理小程序码扫码进入的场景
+      handleSceneParams(emp)
     }
   }, [])
+
+  // 处理小程序码扫码进入的场景参数
+  const handleSceneParams = async (emp: Employee) => {
+    // 获取场景值
+    const instance = Taro.getCurrentInstance()
+    const scene = instance.router?.params?.scene || router.params?.scene
+    
+    if (scene) {
+      console.log('收到场景值:', scene)
+      const params = parseSceneParams(scene as string)
+      console.log('解析后的参数:', params)
+      
+      // 如果有 machine_id，自动执行上机操作
+      if (params.machine_id) {
+        const machineId = parseInt(params.machine_id)
+        if (!Number.isNaN(machineId) && machineId > 0) {
+          Taro.showModal({
+            title: '扫码上机',
+            content: `检测到扫码上机请求，是否立即开始操作机台？`,
+            success: (res) => {
+              if (res.confirm) {
+                autoAddMachine(emp.id, machineId)
+              }
+            }
+          })
+        }
+      }
+    }
+  }
+
+  // 自动添加机器（扫码上机）
+  const autoAddMachine = async (employeeId: number, machineId: number) => {
+    try {
+      const res = await Network.request({
+        url: '/api/attendance/add-machine',
+        method: 'POST',
+        data: {
+          employee_id: employeeId,
+          machine_id: machineId,
+          date: today
+        }
+      })
+      
+      console.log('自动上机结果:', res.data)
+      
+      if (res.data.code === 200) {
+        const result = res.data.data
+        if (result.action === 'clock_out') {
+          Taro.showToast({ title: `已下机 ${result.machine_no}`, icon: 'success' })
+        } else {
+          Taro.showToast({ title: `已上机 ${result.machine_no}`, icon: 'success' })
+        }
+        fetchTodayData(employeeId)
+        fetchHistoryMachines(employeeId)
+      } else {
+        Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('自动上机失败:', error)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
+  }
 
   // 获取今日打卡数据
   const fetchTodayData = async (employeeId: number) => {

@@ -107,8 +107,8 @@ const QrcodePage = () => {
   // 打印提示
   const handlePrintTip = () => {
     Taro.showModal({
-      title: '打印提示',
-      content: '请先下载二维码图片，然后使用打印机打印。建议尺寸：5cm x 5cm，材质选择防水贴纸。',
+      title: '使用说明',
+      content: '1. 下载并打印二维码贴在对应机台上\n2. 员工使用微信/抖音扫描二维码\n3. 自动打开小程序并弹出上机确认\n4. 确认后即可开始操作\n\n建议尺寸：5cm x 5cm，材质选择防水贴纸。',
       showCancel: false,
       confirmText: '知道了'
     });
@@ -132,7 +132,7 @@ const QrcodePage = () => {
             <Text className="text-lg font-bold text-blue-800">机台二维码管理</Text>
           </View>
           <Text className="text-sm text-gray-500">
-            共 {qrcodes.length} 台设备，扫描二维码可快速打卡并关联机台
+            共 {qrcodes.length} 台设备，扫描二维码可直接跳转小程序并自动上机
           </Text>
           <View className="flex gap-2 mt-3">
             <Button 

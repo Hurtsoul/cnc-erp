@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
 import { MachineService } from './machine.service';
 
 @Controller('machines')
@@ -8,6 +8,12 @@ export class MachineController {
   @Get()
   async getMachines() {
     return await this.machineService.getMachines();
+  }
+
+  // 获取机器状态和当前操作员工
+  @Get('status/operators')
+  async getMachinesWithOperators() {
+    return await this.machineService.getMachinesWithOperators();
   }
 
   @Get(':id')

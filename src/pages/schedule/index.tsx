@@ -4,7 +4,7 @@ import { Network } from '@/network';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Wrench } from 'lucide-react-taro';
+import { Calendar, Clock, Wrench, User } from 'lucide-react-taro';
 
 interface Schedule {
   id: number;
@@ -24,6 +24,11 @@ interface Machine {
   name: string;
   machine_no: string;
   status: string;
+  current_employee?: {
+    id: number;
+    name: string;
+    employee_no: string;
+  } | null;
 }
 
 const SchedulePage = () => {
@@ -34,16 +39,21 @@ const SchedulePage = () => {
 
   useEffect(() => {
     loadData();
+    // 每30秒刷新一次数据，保持状态最新
+    const interval = setInterval(loadData, 30000);
+    return () => clearInterval(interval);
   }, [selectedDate]);
 
   const loadData = async () => {
     setIsLoading(true);
     try {
-      // 加载设备列表
+      // 加载设备列表（包含当前操作员工）
       const machinesRes = await Network.request({
-        url: '/api/machines',
+        url: '/api/machines/status/operators',
         method: 'GET'
       });
+      
+      console.log('Machines response:', machinesRes.data);
       
       if (machinesRes.data?.data) {
         setMachines(machinesRes.data.data as Machine[]);
@@ -100,8 +110,11 @@ const SchedulePage = () => {
     }
   };
 
-  const getMachineStatusBadge = (status: string) => {
-    switch (status) {
+  const getMachineStatusBadge = (machine: Machine) => {
+    if (machine.current_employee) {
+      return <Badge className="bg-green-500 text-white">运行中</Badge>;
+    }
+    switch (machine.status) {
       case 'running':
         return <Badge className="bg-green-500 text-white">运行中</Badge>;
       case 'idle':
@@ -126,14 +139,12 @@ const SchedulePage = () => {
     const start = new Date(startTime);
     const end = new Date(endTime);
     
-    // 计算相对于当天8:00的偏移（8:00作为甘特图的起始时间）
     const dayStart = new Date(start);
     dayStart.setHours(8, 0, 0, 0);
     
     const startOffset = start.getTime() - dayStart.getTime();
     const duration = end.getTime() - start.getTime();
     
-    // 每小时占100px
     const left = (startOffset / (1000 * 60 * 60)) * 100;
     const width = (duration / (1000 * 60 * 60)) * 100;
     
@@ -145,7 +156,6 @@ const SchedulePage = () => {
     
     return (
       <View className="relative h-16 bg-gray-50 rounded overflow-hidden">
-        {/* 时间刻度线 */}
         <View className="absolute top-0 left-0 right-0 bottom-0 flex">
           {[8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((hour) => (
             <View key={hour} className="flex-1 border-l border-gray-200 relative">
@@ -154,7 +164,6 @@ const SchedulePage = () => {
           ))}
         </View>
         
-        {/* 工序条 */}
         {machineSchedules.map((schedule) => {
           const position = calculatePosition(schedule.start_time, schedule.end_time);
           return (
@@ -171,6 +180,10 @@ const SchedulePage = () => {
     );
   };
 
+  // 统计信息
+  const runningMachines = machines.filter(m => m.current_employee).length;
+  const totalMachines = machines.length;
+
   return (
     <View className="min-h-full bg-gray-50 p-4">
       {/* 日期选择 */}
@@ -182,6 +195,26 @@ const SchedulePage = () => {
               <Text className="text-base font-semibold">排程视图</Text>
             </View>
             <Text className="text-sm text-gray-500">{selectedDate}</Text>
+          </View>
+        </CardContent>
+      </Card>
+
+      {/* 运行状态统计 */}
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <View className="flex items-center justify-around">
+            <View className="text-center">
+              <Text className="block text-2xl font-bold text-blue-600">{totalMachines}</Text>
+              <Text className="block text-xs text-gray-500">设备总数</Text>
+            </View>
+            <View className="text-center">
+              <Text className="block text-2xl font-bold text-green-600">{runningMachines}</Text>
+              <Text className="block text-xs text-gray-500">运行中</Text>
+            </View>
+            <View className="text-center">
+              <Text className="block text-2xl font-bold text-gray-400">{totalMachines - runningMachines}</Text>
+              <Text className="block text-xs text-gray-500">空闲</Text>
+            </View>
           </View>
         </CardContent>
       </Card>
@@ -212,10 +245,33 @@ const SchedulePage = () => {
                     <CardTitle className="text-base">{machine.name}</CardTitle>
                     <Text className="text-xs text-gray-500">({machine.machine_no})</Text>
                   </View>
-                  {getMachineStatusBadge(machine.status)}
+                  {getMachineStatusBadge(machine)}
                 </View>
               </CardHeader>
               <CardContent>
+                {/* 当前操作员工 */}
+                {machine.current_employee ? (
+                  <View className="mb-3 p-3 bg-green-50 rounded-lg border border-green-200">
+                    <View className="flex items-center gap-2">
+                      <User size={16} color="#16A34A" />
+                      <Text className="text-sm font-semibold text-green-700">
+                        当前操作: {machine.current_employee.name}
+                      </Text>
+                      <Text className="text-xs text-green-600">
+                        ({machine.current_employee.employee_no})
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View className="mb-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                    <View className="flex items-center gap-2">
+                      <User size={16} color="#9CA3AF" />
+                      <Text className="text-sm text-gray-500">当前无人操作</Text>
+                    </View>
+                  </View>
+                )}
+                
+                {/* 甘特图 */}
                 {renderGanttChart(machine.id)}
                 
                 {/* 工序列表 */}

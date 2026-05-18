@@ -162,8 +162,17 @@ export default function StatisticsPage() {
 
   // H5端直接打开下载链接
   const handleExportH5 = (type: string) => {
-    const url = `/api/export/${type}?date=${selectedDate}`;
-    window.open(url, '_blank');
+    // H5端直接下载Excel
+    const baseUrl = 'http://localhost:3000';
+    const url = `${baseUrl}/api/export/${type}?date=${selectedDate}`;
+    
+    // 创建隐藏的a标签触发下载
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${type}_${selectedDate}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (

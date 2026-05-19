@@ -64,11 +64,11 @@ export default function SchedulePage() {
       if (!userInfo?.role) {
         try {
           const res = await Network.request({
-            url: '/api/auth/check-admin'
+            url: `/api/auth/check-admin?employee_id=${userInfo?.id}`
           })
           if (res.data?.data) {
-            const { role } = res.data.data
-            userInfo = { ...userInfo, role: role || 'employee' }
+            const { isAdmin: isAdminRes, role } = res.data.data
+            userInfo = { ...userInfo, role: role || (isAdminRes ? 'admin' : 'employee') }
             Taro.setStorageSync('userInfo', userInfo)
           }
         } catch (error) {

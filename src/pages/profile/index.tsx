@@ -97,12 +97,12 @@ const ProfilePage = () => {
       const refreshUserRole = async () => {
         try {
           const res = await Network.request({
-            url: '/api/auth/check-admin'
+            url: `/api/auth/check-admin?employee_id=${userInfo.id}`
           })
           console.log('[个人中心] 权限检查:', res.data)
           if (res.data?.data) {
-            const { is_admin, role } = res.data.data
-            const newRole = role || (is_admin ? 'admin' : 'employee')
+            const { isAdmin, role } = res.data.data
+            const newRole = role || (isAdmin ? 'admin' : 'employee')
             // 更新本地存储
             const updatedUserInfo = { ...userInfo, role: newRole }
             Taro.setStorageSync('userInfo', updatedUserInfo)

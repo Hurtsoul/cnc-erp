@@ -55,24 +55,37 @@ const OrdersPage = () => {
   useEffect(() => {
     const initAuth = async () => {
       let userInfo = Taro.getStorageSync('userInfo');
+      console.log('[订单页面] 本地用户信息:', userInfo);
+      
+      // 如果没有用户信息，跳转登录
+      if (!userInfo?.id) {
+        console.log('[订单页面] 无用户信息，跳转登录');
+        Taro.redirectTo({ url: '/pages/login/index' });
+        return;
+      }
       
       // 如果本地没有 role 字段，从服务器刷新
       if (!userInfo?.role) {
+        console.log('[订单页面] 本地无权限，正在刷新...');
         try {
           const res = await Network.request({
-            url: `/api/auth/check-admin?employee_id=${userInfo?.id}`
+            url: `/api/auth/check-admin?employee_id=${userInfo.id}`
           });
+          console.log('[订单页面] 权限刷新结果:', res.data);
           if (res.data?.data) {
             const { isAdmin: isAdminRes, role } = res.data.data;
             userInfo = { ...userInfo, role: role || (isAdminRes ? 'admin' : 'employee') };
             Taro.setStorageSync('userInfo', userInfo);
           }
         } catch (error) {
-          console.error('获取权限失败:', error);
+          console.error('[订单页面] 获取权限失败:', error);
         }
       }
       
-      setIsAdmin(userInfo?.role === 'admin');
+      // 在权限刷新完成后设置状态
+      const isAdminUser = userInfo?.role === 'admin';
+      console.log('[订单页面] 最终权限判断:', { role: userInfo?.role, isAdmin: isAdminUser });
+      setIsAdmin(isAdminUser);
       fetchOrders();
     };
     

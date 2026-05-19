@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro';
 import { Network } from '@/network';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { QrCode, Download, Printer, Monitor } from 'lucide-react-taro';
+import { QrCode, Download, Printer, Monitor, ScanLine } from 'lucide-react-taro';
 
 interface MachineQrcode {
   machineId: number;
@@ -108,9 +108,16 @@ const QrcodePage = () => {
   const handlePrintTip = () => {
     Taro.showModal({
       title: '使用说明',
-      content: '【使用方法】\n1. 下载并打印二维码贴在对应机台上\n2. 打开小程序，点击"扫一扫"按钮\n3. 扫描机台上的二维码\n4. 自动弹出上机确认框\n5. 确认后即可开始操作\n\n【注意事项】\n• 请在小程序内使用扫一扫功能\n• 二维码内容为小程序路径格式\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
+      content: '【使用方法】\n1. 下载并打印二维码贴在对应机台上\n2. 打开小程序，点击"扫码上机"按钮\n3. 扫描机台上的二维码\n4. 自动弹出上机确认框\n5. 确认后即可开始操作\n\n【注意事项】\n• 必须在小程序内使用扫码功能\n• 微信/抖音直接扫描只会显示文本\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
       showCancel: false,
       confirmText: '知道了'
+    });
+  };
+
+  // 跳转到打卡页面进行扫码
+  const handleGoToScan = () => {
+    Taro.switchTab({
+      url: '/pages/index/index'
     });
   };
 
@@ -131,10 +138,22 @@ const QrcodePage = () => {
             <QrCode size={20} color="#1E40AF" />
             <Text className="text-lg font-bold text-blue-800">机台二维码管理</Text>
           </View>
-          <Text className="text-sm text-gray-500">
-            共 {qrcodes.length} 台设备。在小程序内扫描二维码可直接跳转并自动上机。
+          <Text className="text-sm text-gray-500 block mb-3">
+            共 {qrcodes.length} 台设备。下载打印后，在小程序内扫码可快速上机。
           </Text>
-          <View className="flex gap-2 mt-3">
+          
+          {/* 扫码上机按钮 */}
+          {isMiniApp && (
+            <Button 
+              className="w-full mb-3 bg-green-600"
+              onClick={handleGoToScan}
+            >
+              <ScanLine size={18} color="#FFFFFF" />
+              <Text className="ml-2 text-white font-bold">扫码上机</Text>
+            </Button>
+          )}
+          
+          <View className="flex gap-2">
             <Button 
               size="sm" 
               variant="outline"
@@ -185,9 +204,9 @@ const QrcodePage = () => {
       </View>
       
       {/* 底部提示 */}
-      <View className="fixed bottom-16 left-4 right-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <Text className="text-xs text-blue-700 text-center">
-          在小程序内点击「扫一扫」扫描二维码，即可快速上机/下机
+      <View className="fixed bottom-16 left-4 right-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+        <Text className="text-xs text-yellow-800 text-center block">
+          ⚠️ 微信/抖音直接扫描只会显示文本，必须在小程序内点击「扫码上机」才能识别
         </Text>
       </View>
     </View>

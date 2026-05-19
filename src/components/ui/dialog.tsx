@@ -98,7 +98,7 @@ const DialogOverlay = React.forwardRef<
           ref={ref}
           data-state={state}
           className={cn(
-                "fixed inset-0 isolate z-50 bg-black bg-opacity-10 transition-opacity duration-100 supports-[backdrop-filter]:backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+                "fixed inset-0 isolate z-50 bg-black bg-opacity-5 transition-opacity duration-100 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
                 className
             )}
           onClick={(e) => {

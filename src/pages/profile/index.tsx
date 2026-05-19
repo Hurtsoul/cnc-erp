@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogOverlay } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
@@ -458,7 +458,6 @@ const ProfilePage = () => {
 
       {/* 通知设置对话框 */}
       <Dialog open={showNotifyDialog} onOpenChange={setShowNotifyDialog}>
-        <DialogOverlay />
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>日报通知设置</DialogTitle>

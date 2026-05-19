@@ -426,20 +426,20 @@ export default function Index() {
           // 有进行中的记录，显示扫码和下班按钮
           <View className="flex gap-3 mb-4">
             <Button
-              className="flex-1 h-14 text-lg"
+              className="flex-1 h-28 text-2xl"
               variant="outline"
               onClick={handleScanQrCode}
               disabled={scanning}
             >
-              <QrCode className="mr-2" size={20} color="#1E40AF" />
+              <QrCode className="mr-2" size={40} color="#1E40AF" />
               扫码
             </Button>
             <Button
-              className="flex-1 h-14 text-lg bg-red-500 hover:bg-red-600"
+              className="flex-1 h-28 text-2xl bg-red-500 hover:bg-red-600"
               onClick={handleClockOut}
               disabled={loading}
             >
-              <LogOut className="mr-2" size={20} color="white" />
+              <LogOut className="mr-2" size={40} color="white" />
               下班
             </Button>
           </View>

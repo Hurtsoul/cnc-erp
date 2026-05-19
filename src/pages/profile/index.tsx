@@ -26,6 +26,7 @@ interface AllEmployee {
   position: string | null;
   phone: string | null;
   is_active: boolean;
+  role?: string;
   created_at: string;
 }
 
@@ -394,6 +395,9 @@ const ProfilePage = () => {
                       <View>
                         <View className="flex items-center">
                           <Text className="text-sm font-medium">{emp.name}</Text>
+                          {emp.role === 'admin' && (
+                            <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
+                          )}
                           {emp.id === employee?.id && (
                             <Badge variant="default" className="ml-2 text-xs">我</Badge>
                           )}

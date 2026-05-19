@@ -57,7 +57,7 @@ export class AuthService {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
-      .select('id, name, employee_no, position, phone, is_active')
+      .select('id, name, employee_no, position, phone, is_active, role')
       .single()
 
     if (createError || !newEmployee) {
@@ -79,7 +79,7 @@ export class AuthService {
     
     const { data: employees, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, created_at')
+      .select('id, name, employee_no, position, phone, is_active, role, created_at')
       .order('created_at', { ascending: false })
 
     if (error) {

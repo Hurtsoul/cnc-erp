@@ -11,7 +11,7 @@ export class AuthService {
     
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active')
+      .select('id, name, employee_no, position, phone, is_active, role')
       .eq('employee_no', employeeNo)
       .eq('password', password)
       .eq('is_active', true)

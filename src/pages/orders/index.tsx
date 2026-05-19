@@ -9,12 +9,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Plus, Package, Calendar, Hash, Trash2 } from 'lucide-react-taro';
 import { Network } from '@/network';
 
-// 检查是否是管理员
-const isAdmin = () => {
-  const userInfo = Taro.getStorageSync('userInfo');
-  return userInfo?.role === 'admin';
-};
-
 interface Order {
   id: number;
   order_no: string;
@@ -46,6 +40,7 @@ const OrdersPage = () => {
   const [showProductionDialog, setShowProductionDialog] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [formData, setFormData] = useState({
     order_no: '',
     customer_name: '',
@@ -56,8 +51,32 @@ const OrdersPage = () => {
     deadline: '',
   });
 
+  // 初始化权限
   useEffect(() => {
-    fetchOrders();
+    const initAuth = async () => {
+      let userInfo = Taro.getStorageSync('userInfo');
+      
+      // 如果本地没有 role 字段，从服务器刷新
+      if (!userInfo?.role) {
+        try {
+          const res = await Network.request({
+            url: '/api/auth/check-admin'
+          });
+          if (res.data?.data) {
+            const { role } = res.data.data;
+            userInfo = { ...userInfo, role: role || 'employee' };
+            Taro.setStorageSync('userInfo', userInfo);
+          }
+        } catch (error) {
+          console.error('获取权限失败:', error);
+        }
+      }
+      
+      setIsAdmin(userInfo?.role === 'admin');
+      fetchOrders();
+    };
+    
+    initAuth();
   }, []);
 
   const fetchOrders = async () => {
@@ -190,7 +209,7 @@ const OrdersPage = () => {
     <View className="min-h-full bg-gray-50 p-4 pb-20">
       <View className="flex items-center justify-between mb-4">
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
-        {isAdmin() && (
+        {isAdmin && (
           <Button size="sm" onClick={() => setShowDialog(true)}>
             <Plus size={16} color="#fff" />
             <Text className="ml-1 text-white">新建订单</Text>

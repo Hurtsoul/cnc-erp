@@ -76,9 +76,9 @@ const ProfilePage = () => {
   const [savingNotify, setSavingNotify] = useState(false);
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
 
-  // 检查登录状态
+  // 检查登录状态并刷新权限
   useEffect(() => {
-    const userInfo = Taro.getStorageSync('userInfo')
+    let userInfo = Taro.getStorageSync('userInfo')
     console.log('[个人中心] 用户信息:', userInfo)
     
     if (!userInfo || !userInfo.id) {
@@ -86,7 +86,37 @@ const ProfilePage = () => {
       return
     }
     
-    setEmployee(userInfo)
+    // 如果本地没有 role 字段，从服务器刷新
+    const refreshUserRole = async () => {
+      try {
+        const res = await Network.request({
+          url: '/api/auth/check-admin'
+        })
+        console.log('[个人中心] 权限检查:', res.data)
+        if (res.data?.data) {
+          const { is_admin, role } = res.data.data
+          const newRole = role || (is_admin ? 'admin' : 'employee')
+          // 更新本地存储
+          userInfo = { ...userInfo, role: newRole }
+          Taro.setStorageSync('userInfo', userInfo)
+          setEmployee(userInfo)
+          console.log('[个人中心] 已更新用户权限:', newRole)
+        } else {
+          setEmployee(userInfo)
+        }
+      } catch (error) {
+        console.error('[个人中心] 获取权限失败:', error)
+        setEmployee(userInfo)
+      }
+    }
+    
+    if (!userInfo.role) {
+      console.log('[个人中心] 本地无权限信息，正在刷新...')
+      refreshUserRole()
+    } else {
+      setEmployee(userInfo)
+    }
+    
     fetchAttendanceHistory(userInfo.id)
     fetchAllEmployees()
   }, [])

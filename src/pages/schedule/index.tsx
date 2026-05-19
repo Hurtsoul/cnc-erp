@@ -7,16 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { User, Pencil, Save } from 'lucide-react-taro'
 
-// 检查是否为管理员
-const isAdmin = () => {
-  try {
-    const userInfo = Taro.getStorageSync('userInfo')
-    return userInfo?.role === 'admin'
-  } catch {
-    return false
-  }
-}
-
 interface MachineOperator {
   employeeId: number
   employeeName: string
@@ -55,6 +45,7 @@ export default function SchedulePage() {
   const [selectedDate] = useState(new Date().toISOString().split('T')[0])
   const [isLoading, setIsLoading] = useState(false)
   const [editingMachine, setEditingMachine] = useState<number | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [editingInfo, setEditingInfo] = useState<EditingInfo>({
     partNumber: '',
     processName: '',
@@ -63,6 +54,33 @@ export default function SchedulePage() {
     outputQuantity: '0',
     productionTime: '0'
   })
+
+  // 初始化权限
+  useEffect(() => {
+    const initAuth = async () => {
+      let userInfo = Taro.getStorageSync('userInfo')
+      
+      // 如果本地没有 role 字段，从服务器刷新
+      if (!userInfo?.role) {
+        try {
+          const res = await Network.request({
+            url: '/api/auth/check-admin'
+          })
+          if (res.data?.data) {
+            const { role } = res.data.data
+            userInfo = { ...userInfo, role: role || 'employee' }
+            Taro.setStorageSync('userInfo', userInfo)
+          }
+        } catch (error) {
+          console.error('获取权限失败:', error)
+        }
+      }
+      
+      setIsAdmin(userInfo?.role === 'admin')
+    }
+    
+    initAuth()
+  }, [])
 
   useEffect(() => {
     loadData()
@@ -375,7 +393,7 @@ export default function SchedulePage() {
                               )}
                             </View>
                           )}
-                          {isAdmin() && (
+                          {isAdmin && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -486,7 +504,7 @@ export default function SchedulePage() {
                       ) : (
                         <View className="flex flex-row items-center justify-between">
                           <Text className="text-gray-400 text-sm">空闲中</Text>
-                          {isAdmin() && (
+                          {isAdmin && (
                             <Button
                               size="sm"
                               variant="outline"

@@ -9,6 +9,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Plus, Package, Calendar, Hash, Trash2 } from 'lucide-react-taro';
 import { Network } from '@/network';
 
+// 检查是否是管理员
+const isAdmin = () => {
+  const userInfo = Taro.getStorageSync('userInfo');
+  return userInfo?.role === 'admin';
+};
+
 interface Order {
   id: number;
   order_no: string;
@@ -184,10 +190,12 @@ const OrdersPage = () => {
     <View className="min-h-full bg-gray-50 p-4 pb-20">
       <View className="flex items-center justify-between mb-4">
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
-        <Button size="sm" onClick={() => setShowDialog(true)}>
-          <Plus size={16} color="#fff" />
-          <Text className="ml-1 text-white">新建订单</Text>
-        </Button>
+        {isAdmin() && (
+          <Button size="sm" onClick={() => setShowDialog(true)}>
+            <Plus size={16} color="#fff" />
+            <Text className="ml-1 text-white">新建订单</Text>
+          </Button>
+        )}
       </View>
 
       {loading ? (

@@ -7,6 +7,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { User, Pencil, Save } from 'lucide-react-taro'
 
+// 检查是否为管理员
+const isAdmin = () => {
+  try {
+    const userInfo = Taro.getStorageSync('userInfo')
+    return userInfo?.role === 'admin'
+  } catch {
+    return false
+  }
+}
+
 interface MachineOperator {
   employeeId: number
   employeeName: string
@@ -365,15 +375,17 @@ export default function SchedulePage() {
                               )}
                             </View>
                           )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="mt-2 w-full"
-                            onClick={() => handleEditInfo(machine)}
-                          >
-                            <Pencil size={14} color="#3B82F6" className="mr-1" />
-                            填写生产信息
-                          </Button>
+                          {isAdmin() && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-2 w-full"
+                              onClick={() => handleEditInfo(machine)}
+                            >
+                              <Pencil size={14} color="#3B82F6" className="mr-1" />
+                              填写生产信息
+                            </Button>
+                          )}
                         </View>
                       )}
                     </View>
@@ -474,14 +486,16 @@ export default function SchedulePage() {
                       ) : (
                         <View className="flex flex-row items-center justify-between">
                           <Text className="text-gray-400 text-sm">空闲中</Text>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleEditInfo(machine)}
-                          >
-                            <Pencil size={14} color="#3B82F6" className="mr-1" />
-                            填写生产信息
-                          </Button>
+                          {isAdmin() && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleEditInfo(machine)}
+                            >
+                              <Pencil size={14} color="#3B82F6" className="mr-1" />
+                              填写生产信息
+                            </Button>
+                          )}
                         </View>
                       )}
                     </View>

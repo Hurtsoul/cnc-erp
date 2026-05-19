@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Query, HttpCode, HttpStatus } from '@nestjs/common'
+import { Controller, Post, Get, Put, Body, Param, Query, HttpCode, HttpStatus } from '@nestjs/common'
 import { AuthService } from './auth.service'
 
 @Controller('auth')
@@ -104,6 +104,23 @@ export class AuthController {
   }
 
   /**
+   * 检查用户是否为管理员
+   * GET /api/auth/check-admin?employee_id=1
+   */
+  @Get('check-admin')
+  async checkAdmin(@Query('employee_id') employeeId: number) {
+    console.log('[AuthController] 检查管理员权限:', { employee_id: employeeId })
+    
+    const result = await this.authService.checkAdmin(employeeId)
+    
+    return {
+      code: 200,
+      msg: 'success',
+      data: result,
+    }
+  }
+
+  /**
    * 修改密码
    * POST /api/auth/change-password
    */
@@ -123,6 +140,36 @@ export class AuthController {
     return {
       code: 200,
       msg: result.message,
+      data: result,
+    }
+  }
+
+  /**
+   * 更新员工角色（仅管理员）
+   * POST /api/auth/update-role
+   */
+  @Post('update-role')
+  @HttpCode(HttpStatus.OK)
+  async updateRole(
+    @Body() body: { admin_id: number; employee_id: number; role: string }
+  ) {
+    console.log('[AuthController] 更新员工角色:', body)
+    
+    // 验证操作者是否为管理员
+    const admin = await this.authService.getCurrentEmployee(body.admin_id)
+    if (!admin || admin.role !== 'admin') {
+      return {
+        code: 403,
+        msg: '权限不足，只有管理员才能执行此操作',
+        data: null,
+      }
+    }
+    
+    const result = await this.authService.updateEmployeeRole(body.employee_id, body.role)
+    
+    return {
+      code: 200,
+      msg: '角色更新成功',
       data: result,
     }
   }

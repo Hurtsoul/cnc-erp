@@ -98,7 +98,7 @@ export class AuthService {
     
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active')
+      .select('id, name, employee_no, position, phone, is_active, role')
       .eq('id', employeeId)
       .single()
 
@@ -138,5 +138,47 @@ export class AuthService {
     }
 
     return { success: true, message: '密码修改成功' }
+  }
+
+  /**
+   * 更新员工角色
+   */
+  async updateEmployeeRole(employeeId: number, role: string) {
+    const supabase = getSupabaseClient()
+    
+    const { data, error } = await supabase
+      .from('employees')
+      .update({ role, updated_at: new Date().toISOString() })
+      .eq('id', employeeId)
+      .select('id, name, employee_no, role')
+      .single()
+
+    if (error) {
+      throw new Error('角色更新失败')
+    }
+
+    return data
+  }
+
+  /**
+   * 检查用户是否为管理员
+   */
+  async checkAdmin(employeeId: number) {
+    const supabase = getSupabaseClient()
+    
+    const { data, error } = await supabase
+      .from('employees')
+      .select('id, name, employee_no, role')
+      .eq('id', employeeId)
+      .single()
+
+    if (error) {
+      return { isAdmin: false, role: 'employee' }
+    }
+
+    return {
+      isAdmin: data?.role === 'admin',
+      role: data?.role || 'employee'
+    }
   }
 }

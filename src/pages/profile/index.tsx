@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell } from 'lucide-react-taro';
+import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Employee {
@@ -17,6 +17,7 @@ interface Employee {
   employee_no: string;
   position: string | null;
   phone?: string;
+  role?: string;
 }
 
 interface AllEmployee {
@@ -48,6 +49,7 @@ interface MenuItem {
   path?: string;
   action?: () => void;
   onClick?: () => void;
+  adminOnly?: boolean; // 仅管理员可见
 }
 
 interface NotificationSettings {
@@ -72,6 +74,7 @@ const ProfilePage = () => {
   const [showNotifyDialog, setShowNotifyDialog] = useState(false);
   const [notifySettings, setNotifySettings] = useState<NotificationSettings | null>(null);
   const [savingNotify, setSavingNotify] = useState(false);
+  const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -198,7 +201,7 @@ const ProfilePage = () => {
     return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
   };
 
-  const menuItems: MenuItem[] = [
+  const allMenuItems: MenuItem[] = [
     {
       icon: <ChartBar size={24} color="#1E40AF" />,
       title: '统计报表',
@@ -215,6 +218,7 @@ const ProfilePage = () => {
       icon: <Bell size={24} color="#1E40AF" />,
       title: '日报通知',
       subtitle: '每天自动发送综合日报给管理员',
+      adminOnly: true,
       onClick: () => {
         fetchNotificationSettings();
         setShowNotifyDialog(true);
@@ -224,13 +228,22 @@ const ProfilePage = () => {
       icon: <Monitor size={24} color="#1E40AF" />,
       title: '设备管理',
       subtitle: '管理CNC设备信息',
-      path: '/pages/schedule/index'
+      path: '/pages/schedule/index',
+      adminOnly: true
+    },
+    {
+      icon: <UserPlus size={24} color="#1E40AF" />,
+      title: '添加管理员',
+      subtitle: '将员工升级为管理员',
+      adminOnly: true,
+      onClick: () => setShowAddAdminDialog(true)
     },
     {
       icon: <Settings size={24} color="#6B7280" />,
       title: '设置',
       subtitle: '应用设置与偏好',
-      path: ''
+      path: '',
+      adminOnly: true
     },
     {
       icon: <HandHelping size={24} color="#6B7280" />,
@@ -239,6 +252,33 @@ const ProfilePage = () => {
       path: ''
     }
   ];
+
+  // 根据角色过滤菜单
+  const menuItems = allMenuItems.filter(item => {
+    if (item.adminOnly) {
+      return employee?.role === 'admin';
+    }
+    return true;
+  });
+
+  // 添加管理员
+  const handleAddAdmin = async (empId: number) => {
+    try {
+      const res = await Network.request({
+        url: '/api/auth/employees/' + empId + '/role',
+        method: 'PUT',
+        data: { role: 'admin' }
+      });
+      if (res.data) {
+        Taro.showToast({ title: '已设为管理员', icon: 'success' });
+        setShowAddAdminDialog(false);
+        // 刷新员工列表
+        fetchAllEmployees();
+      }
+    } catch (error) {
+      Taro.showToast({ title: '操作失败', icon: 'none' });
+    }
+  };
 
   const handleMenuClick = (item: MenuItem) => {
     if (item.onClick) {
@@ -548,6 +588,51 @@ const ProfilePage = () => {
             </Button>
             <Button onClick={saveNotificationSettings} disabled={savingNotify}>
               <Text>{savingNotify ? '保存中...' : '保存'}</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 添加管理员对话框 */}
+      <Dialog open={showAddAdminDialog} onOpenChange={setShowAddAdminDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>添加管理员</DialogTitle>
+            <DialogDescription>
+              从现有员工中选择并设置为管理员
+            </DialogDescription>
+          </DialogHeader>
+          <View className="py-4">
+            <Text className="text-sm text-gray-500 mb-2">选择员工</Text>
+            <View className="bg-gray-50 rounded-lg max-h-60 overflow-y-auto">
+              {allEmployees.filter(e => e.role !== 'admin').map(emp => (
+                <View
+                  key={emp.id}
+                  className="flex flex-row items-center justify-between p-3 border-b border-gray-100 last:border-b-0"
+                  onClick={() => handleAddAdmin(emp.id)}
+                >
+                  <View className="flex flex-row items-center">
+                    <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
+                      <Text className="text-xs">{emp.name.charAt(0)}</Text>
+                    </View>
+                    <View>
+                      <Text className="text-sm font-medium">{emp.name}</Text>
+                      <Text className="text-xs text-gray-400">{emp.employee_no}</Text>
+                    </View>
+                  </View>
+                  <Plus size={18} color="#3b82f6" className="text-blue-500" />
+                </View>
+              ))}
+              {allEmployees.filter(e => e.role !== 'admin').length === 0 && (
+                <View className="p-4 text-center">
+                  <Text className="text-sm text-gray-400">没有可添加的员工</Text>
+                </View>
+              )}
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddAdminDialog(false)}>
+              <Text>关闭</Text>
             </Button>
           </DialogFooter>
         </DialogContent>

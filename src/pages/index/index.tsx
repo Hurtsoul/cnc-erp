@@ -415,11 +415,11 @@ export default function Index() {
         {!hasActiveRecord ? (
           // 没有进行中的记录，可以上班打卡
           <Button
-            className="w-full mb-4 h-14 text-lg"
+            className="w-full mb-4 h-32 text-3xl"
             onClick={handleClockIn}
             disabled={loading}
           >
-            <Plus className="mr-2" size={20} color="white" />
+            <Plus className="mr-2" size={48} color="white" />
             上班打卡
           </Button>
         ) : (

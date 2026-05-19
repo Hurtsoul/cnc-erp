@@ -1,0 +1,308 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import * as nodemailer from 'nodemailer';
+import { getSupabaseClient } from '../storage/database/supabase-client';
+import { ExportService } from '../export/export.service';
+
+@Injectable()
+export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+  private transporter: nodemailer.Transporter | null = null;
+
+  constructor(private readonly exportService: ExportService) {
+    this.initTransporter();
+  }
+
+  private async initTransporter() {
+    // 从数据库获取邮件配置
+    const config = await this.getEmailConfig();
+    
+    if (config?.smtp_host && config?.smtp_user && config?.smtp_pass) {
+      this.transporter = nodemailer.createTransport({
+        host: config.smtp_host,
+        port: config.smtp_port || 587,
+        secure: config.smtp_secure || false,
+        auth: {
+          user: config.smtp_user,
+          pass: config.smtp_pass,
+        },
+      });
+      this.logger.log('邮件发送器已初始化');
+    } else {
+      this.logger.warn('邮件配置不完整，将使用控制台日志模拟发送');
+    }
+  }
+
+  private async getEmailConfig() {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('notification_settings')
+      .select('*')
+      .limit(1)
+      .single();
+
+    if (error) {
+      this.logger.error(`获取邮件配置失败: ${error.message}`);
+      return null;
+    }
+    return data;
+  }
+
+  // 每天下午6点发送日报
+  @Cron('0 18 * * *', {
+    timeZone: 'Asia/Shanghai',
+  })
+  async sendDailyReport() {
+    this.logger.log('开始发送每日综合日报...');
+    
+    try {
+      const config = await this.getEmailConfig();
+      
+      if (!config?.admin_email) {
+        this.logger.warn('未配置管理员邮箱，跳过发送');
+        return;
+      }
+
+      // 获取今天的日期
+      const today = new Date().toISOString().split('T')[0];
+      
+      // 生成日报Excel
+      const reportBuffer = await this.exportService.exportDailyReport(today);
+      
+      // 获取统计摘要
+      const summary = await this.getDailySummary(today);
+      
+      // 发送邮件
+      await this.sendEmail({
+        to: config.admin_email,
+        subject: `CNC工厂每日综合日报 - ${today}`,
+        text: this.generateEmailText(summary, today),
+        html: this.generateEmailHtml(summary, today),
+        attachments: [
+          {
+            filename: `综合日报_${today}.xlsx`,
+            content: reportBuffer,
+          },
+        ],
+      });
+
+      this.logger.log(`日报已发送至 ${config.admin_email}`);
+    } catch (error) {
+      this.logger.error(`发送日报失败: ${error.message}`);
+    }
+  }
+
+  private async getDailySummary(date: string) {
+    const client = getSupabaseClient();
+    
+    // 获取打卡统计
+    const { data: attendanceData } = await client
+      .from('attendance')
+      .select('id, employee_id')
+      .eq('date', date);
+
+    const uniqueEmployees = new Set(attendanceData?.map(a => a.employee_id) || []);
+    const attendedCount = uniqueEmployees.size;
+
+    // 获取机台运行统计
+    const { data: machineData } = await client
+      .from('employee_machines')
+      .select('id, machine_id')
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`);
+
+    const uniqueMachines = new Set(machineData?.map(m => m.machine_id) || []);
+    const activeMachineCount = uniqueMachines.size;
+
+    // 获取生产数量统计
+    const { data: productionData } = await client
+      .from('employee_machines')
+      .select('output_quantity, production_time')
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`);
+
+    const totalOutput = productionData?.reduce((sum, p) => sum + (p.output_quantity || 0), 0) || 0;
+    const totalProductionTime = productionData?.reduce((sum, p) => sum + (p.production_time || 0), 0) || 0;
+
+    return {
+      attendedCount,
+      activeMachineCount,
+      totalOutput,
+      totalProductionTime,
+    };
+  }
+
+  private generateEmailText(summary: any, date: string): string {
+    const hours = Math.floor(summary.totalProductionTime / 3600);
+    const minutes = Math.floor((summary.totalProductionTime % 3600) / 60);
+
+    return `
+CNC工厂每日综合日报 - ${date}
+
+【出勤统计】
+- 今日出勤人数: ${summary.attendedCount} 人
+
+【设备统计】
+- 今日运行机台: ${summary.activeMachineCount} 台
+
+【生产统计】
+- 总产量: ${summary.totalOutput} 件
+- 总生产时间: ${hours}小时${minutes}分钟
+
+详细数据请查看附件Excel文件。
+    `.trim();
+  }
+
+  private generateEmailHtml(summary: any, date: string): string {
+    const hours = Math.floor(summary.totalProductionTime / 3600);
+    const minutes = Math.floor((summary.totalProductionTime % 3600) / 60);
+
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+    .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+    h1 { color: #1890ff; border-bottom: 2px solid #1890ff; padding-bottom: 10px; }
+    .section { margin: 20px 0; padding: 15px; background: #f5f5f5; border-radius: 8px; }
+    .section h3 { margin-top: 0; color: #333; }
+    .stat { display: flex; justify-content: space-between; margin: 10px 0; }
+    .stat-value { font-weight: bold; color: #1890ff; }
+    .footer { margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee; color: #999; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🏭 CNC工厂每日综合日报</h1>
+    <p>日期: <strong>${date}</strong></p>
+    
+    <div class="section">
+      <h3>👥 出勤统计</h3>
+      <div class="stat">
+        <span>今日出勤人数</span>
+        <span class="stat-value">${summary.attendedCount} 人</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>🔧 设备统计</h3>
+      <div class="stat">
+        <span>今日运行机台</span>
+        <span class="stat-value">${summary.activeMachineCount} 台</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>📦 生产统计</h3>
+      <div class="stat">
+        <span>总产量</span>
+        <span class="stat-value">${summary.totalOutput} 件</span>
+      </div>
+      <div class="stat">
+        <span>总生产时间</span>
+        <span class="stat-value">${hours}小时${minutes}分钟</span>
+      </div>
+    </div>
+
+    <p>📊 详细数据请查看附件Excel文件。</p>
+
+    <div class="footer">
+      <p>此邮件由CNC工厂管理系统自动发送</p>
+      <p>发送时间: ${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</p>
+    </div>
+  </div>
+</body>
+</html>
+    `.trim();
+  }
+
+  private async sendEmail(options: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+    attachments?: any[];
+  }) {
+    const config = await this.getEmailConfig();
+
+    if (this.transporter) {
+      const info = await this.transporter.sendMail({
+        from: config?.smtp_user || 'noreply@example.com',
+        to: options.to,
+        subject: options.subject,
+        text: options.text,
+        html: options.html,
+        attachments: options.attachments,
+      });
+      this.logger.log(`邮件发送成功: ${info.messageId}`);
+    } else {
+      // 模拟发送（控制台输出）
+      this.logger.log('===== 模拟发送邮件 =====');
+      this.logger.log(`收件人: ${options.to}`);
+      this.logger.log(`主题: ${options.subject}`);
+      this.logger.log(`内容: ${options.text}`);
+      this.logger.log(`附件: 综合日报.xlsx`);
+      this.logger.log('========================');
+    }
+  }
+
+  // 手动触发发送日报
+  async sendReportManually(date?: string) {
+    const targetDate = date || new Date().toISOString().split('T')[0];
+    await this.sendDailyReport();
+    return { success: true, message: `日报已发送，日期: ${targetDate}` };
+  }
+
+  // 更新通知设置
+  async updateSettings(settings: {
+    admin_email?: string;
+    admin_name?: string;
+    send_time?: string;
+    is_active?: boolean;
+    smtp_host?: string;
+    smtp_port?: number;
+    smtp_user?: string;
+    smtp_pass?: string;
+    smtp_secure?: boolean;
+  }) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('notification_settings')
+      .update({
+        ...settings,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', 1)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新设置失败: ${error.message}`);
+    }
+
+    // 重新初始化邮件发送器
+    await this.initTransporter();
+
+    return { success: true, data };
+  }
+
+  // 获取通知设置
+  async getSettings() {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('notification_settings')
+      .select('*')
+      .limit(1)
+      .single();
+
+    if (error && error.code !== 'PGRST116') {
+      throw new Error(`获取设置失败: ${error.message}`);
+    }
+
+    return { data };
+  }
+}

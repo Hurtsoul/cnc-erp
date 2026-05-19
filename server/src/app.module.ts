@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule as NestScheduleModule } from '@nestjs/schedule';
 import { AppController } from '@/app.controller';
 import { AppService } from '@/app.service';
 import { AttendanceModule } from '@/attendance/attendance.module';
@@ -10,9 +11,22 @@ import { StatisticsModule } from '@/statistics/statistics.module';
 import { AuthModule } from '@/auth/auth.module';
 import { ExportModule } from '@/export/export.module';
 import { ProductionModule } from '@/production/production.module';
+import { NotificationModule } from '@/notification/notification.module';
 
 @Module({
-  imports: [AttendanceModule, ScheduleModule, MachineModule, OrderModule, QrcodeModule, StatisticsModule, AuthModule, ExportModule, ProductionModule],
+  imports: [
+    NestScheduleModule.forRoot(),
+    AttendanceModule,
+    ScheduleModule,
+    MachineModule,
+    OrderModule,
+    QrcodeModule,
+    StatisticsModule,
+    AuthModule,
+    ExportModule,
+    ProductionModule,
+    NotificationModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

@@ -4,7 +4,11 @@ import Taro from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users } from 'lucide-react-taro';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogOverlay } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Input } from '@/components/ui/input';
+import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Employee {
@@ -42,6 +46,20 @@ interface MenuItem {
   subtitle: string;
   path?: string;
   action?: () => void;
+  onClick?: () => void;
+}
+
+interface NotificationSettings {
+  id?: number;
+  admin_email?: string;
+  admin_name?: string;
+  send_time?: string;
+  is_active?: boolean;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_user?: string;
+  smtp_pass?: string;
+  smtp_secure?: boolean;
 }
 
 const ProfilePage = () => {
@@ -50,6 +68,9 @@ const ProfilePage = () => {
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [allEmployees, setAllEmployees] = useState<AllEmployee[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
+  const [showNotifyDialog, setShowNotifyDialog] = useState(false);
+  const [notifySettings, setNotifySettings] = useState<NotificationSettings | null>(null);
+  const [savingNotify, setSavingNotify] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -81,6 +102,58 @@ const ProfilePage = () => {
       console.error('获取员工列表失败:', error);
     } finally {
       setLoadingEmployees(false);
+    }
+  };
+
+  // 获取通知设置
+  const fetchNotificationSettings = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/notification/settings'
+      });
+      if (res.data?.data) {
+        setNotifySettings(res.data.data);
+      }
+    } catch (error) {
+      console.error('获取通知设置失败:', error);
+    }
+  };
+
+  // 保存通知设置
+  const saveNotificationSettings = async () => {
+    if (!notifySettings) return;
+    setSavingNotify(true);
+    try {
+      await Network.request({
+        url: '/api/notification/settings',
+        method: 'PUT',
+        data: notifySettings
+      });
+      Taro.showToast({ title: '保存成功', icon: 'success' });
+      setShowNotifyDialog(false);
+    } catch (error) {
+      console.error('保存通知设置失败:', error);
+      Taro.showToast({ title: '保存失败', icon: 'error' });
+    } finally {
+      setSavingNotify(false);
+    }
+  };
+
+  // 手动发送日报
+  const sendDailyReport = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/notification/send-now',
+        method: 'POST'
+      });
+      if (res.data?.success) {
+        Taro.showToast({ title: '发送成功', icon: 'success' });
+      } else {
+        Taro.showToast({ title: res.data?.msg || '发送失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('发送日报失败:', error);
+      Taro.showToast({ title: '发送失败', icon: 'error' });
     }
   };
 
@@ -136,6 +209,15 @@ const ProfilePage = () => {
       title: '机台二维码',
       subtitle: '查看和下载40台CNC机台二维码',
       path: '/pages/qrcode/index'
+    },
+    {
+      icon: <Bell size={24} color="#1E40AF" />,
+      title: '日报通知',
+      subtitle: '每天自动发送综合日报给管理员',
+      onClick: () => {
+        fetchNotificationSettings();
+        setShowNotifyDialog(true);
+      }
     },
     {
       icon: <Monitor size={24} color="#1E40AF" />,
@@ -369,6 +451,102 @@ const ProfilePage = () => {
       <View className="mt-6 text-center">
         <Text className="text-xs text-gray-300">CNC工厂管理系统 v1.0</Text>
       </View>
+
+      {/* 通知设置对话框 */}
+      <Dialog open={showNotifyDialog} onOpenChange={setShowNotifyDialog}>
+        <DialogOverlay />
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>日报通知设置</DialogTitle>
+            <DialogDescription>
+              配置每日综合日报的发送方式
+            </DialogDescription>
+          </DialogHeader>
+          {notifySettings && (
+          <View className="space-y-4">
+            <View>
+              <Label className="text-sm mb-1">管理员邮箱</Label>
+              <Input
+                placeholder="admin@example.com"
+                value={notifySettings.admin_email || ''}
+                onInput={(e) => setNotifySettings({ ...notifySettings, admin_email: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Label className="text-sm mb-1">发送时间</Label>
+              <Input
+                placeholder="18:00"
+                value={notifySettings.send_time || ''}
+                onInput={(e) => setNotifySettings({ ...notifySettings, send_time: e.detail.value })}
+              />
+              <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，如 18:00</Text>
+            </View>
+            <View>
+              <Label className="text-sm mb-1">SMTP服务器</Label>
+              <Input
+                placeholder="smtp.example.com"
+                value={notifySettings.smtp_host || ''}
+                onInput={(e) => setNotifySettings({ ...notifySettings, smtp_host: e.detail.value })}
+              />
+            </View>
+            <View className="flex gap-2">
+              <View className="flex-1">
+                <Label className="text-sm mb-1">端口</Label>
+                <Input
+                  placeholder="587"
+                  value={notifySettings.smtp_port?.toString() || ''}
+                  onInput={(e) => setNotifySettings({ ...notifySettings, smtp_port: parseInt(e.detail.value) || 587 })}
+                />
+              </View>
+              <View className="flex-1">
+                <Label className="text-sm mb-1">安全连接</Label>
+                <View className="flex items-center h-10">
+                  <Switch
+                    checked={notifySettings.smtp_secure || false}
+                    onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, smtp_secure: checked })}
+                  />
+                </View>
+              </View>
+            </View>
+            <View>
+              <Label className="text-sm mb-1">SMTP用户名</Label>
+              <Input
+                placeholder="user@example.com"
+                value={notifySettings.smtp_user || ''}
+                onInput={(e) => setNotifySettings({ ...notifySettings, smtp_user: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Label className="text-sm mb-1">SMTP密码</Label>
+              <Input
+                password
+                placeholder="••••••••"
+                value={notifySettings.smtp_pass || ''}
+                onInput={(e) => setNotifySettings({ ...notifySettings, smtp_pass: e.detail.value })}
+              />
+            </View>
+            <View className="flex items-center">
+              <Switch
+                checked={notifySettings.is_active ?? true}
+                onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, is_active: checked })}
+              />
+              <Text className="ml-2 text-sm">启用每日自动发送</Text>
+            </View>
+          </View>
+          )}
+          <DialogFooter className="flex flex-row gap-2">
+            <Button variant="outline" onClick={sendDailyReport}>
+              <Text>立即发送</Text>
+            </Button>
+            <Button variant="outline" onClick={() => setShowNotifyDialog(false)}>
+              <Text>取消</Text>
+            </Button>
+            <Button onClick={saveNotificationSettings} disabled={savingNotify}>
+              <Text>{savingNotify ? '保存中...' : '保存'}</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </View>
   );
 };

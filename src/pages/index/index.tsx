@@ -423,24 +423,24 @@ export default function Index() {
             上班打卡
           </Button>
         ) : (
-          // 有进行中的记录，显示扫码和下班按钮
-          <View className="flex gap-3 mb-4">
+          // 有进行中的记录，显示扫码和下班按钮（分两行）
+          <View className="flex flex-col gap-4 mb-4">
             <Button
-              className="flex-1 h-28 text-2xl"
+              className="w-full h-32 text-3xl"
               variant="outline"
               onClick={handleScanQrCode}
               disabled={scanning}
             >
-              <QrCode className="mr-2" size={40} color="#1E40AF" />
-              扫码
+              <QrCode className="mr-3" size={48} color="#1E40AF" />
+              扫码上机
             </Button>
             <Button
-              className="flex-1 h-28 text-2xl bg-red-500 hover:bg-red-600"
+              className="w-full h-32 text-3xl bg-red-500 hover:bg-red-600"
               onClick={handleClockOut}
               disabled={loading}
             >
-              <LogOut className="mr-2" size={40} color="white" />
-              下班
+              <LogOut className="mr-3" size={48} color="white" />
+              下班打卡
             </Button>
           </View>
         )}

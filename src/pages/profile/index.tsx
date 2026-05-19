@@ -241,7 +241,9 @@ const ProfilePage = () => {
   ];
 
   const handleMenuClick = (item: MenuItem) => {
-    if (item.path) {
+    if (item.onClick) {
+      item.onClick();
+    } else if (item.path) {
       Taro.navigateTo({ url: item.path });
     } else {
       Taro.showToast({

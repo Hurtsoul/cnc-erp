@@ -302,9 +302,10 @@ export default function Index() {
         console.log('扫码操作结果:', res.data)
         if (res.data.code === 200) {
           // 根据 action 判断是上机还是下机
-          const isClockOut = res.data.action === 'clock_out'
+          const scanData = res.data.data || {}
+          const isClockOut = scanData.action === 'clock_out'
           Taro.showToast({ 
-            title: res.data.msg || (isClockOut ? '下机成功' : '上机成功'), 
+            title: scanData.machine_no ? `${isClockOut ? '已下机' : '已上机'} ${scanData.machine_no}` : (isClockOut ? '下机成功' : '上机成功'), 
             icon: 'success' 
           })
           fetchTodayData(employee.id)

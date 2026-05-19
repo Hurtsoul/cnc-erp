@@ -24,12 +24,12 @@ export class QrcodeService {
       throw new Error(`机台不存在: ${machineId}`);
     }
     
-    // 生成小程序内可识别的路径格式
-    // 用户在小程序内扫描后，会跳转到打卡页面
-    const jumpPath = `/pages/index/index?machine_id=${machineId}`;
+    // 生成小程序内可识别的自定义协议格式
+    // 用户在小程序内扫描后，前端会解析这个格式并执行上机操作
+    const qrContent = `cnc://clock-in?machine_id=${machineId}`;
     
     // 生成二维码 Data URL
-    const qrcodeDataUrl = await QRCode.toDataURL(jumpPath, {
+    const qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
       width: 300,
       margin: 2,
       color: {
@@ -66,9 +66,9 @@ export class QrcodeService {
     // 批量生成二维码
     const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> = [];
     for (const machine of machines) {
-      // 小程序内可识别的路径格式
-      const jumpPath = `/pages/index/index?machine_id=${machine.id}`;
-      const qrcodeDataUrl = await QRCode.toDataURL(jumpPath, {
+      // 小程序内可识别的自定义协议格式
+      const qrContent = `cnc://clock-in?machine_id=${machine.id}`;
+      const qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
         width: 300,
         margin: 2,
         color: {

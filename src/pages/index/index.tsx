@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { View, Text, ScrollView } from '@tarojs/components'
+import { View, Text, ScrollView, Image } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -391,9 +391,17 @@ export default function Index() {
 
   return (
     <View className="flex flex-col h-full bg-gray-50">
-      {/* 顶部员工信息 */}
+      {/* 顶部Logo和员工信息 */}
       <Card className="mx-4 mt-4 mb-2">
         <CardContent className="p-4">
+          {/* 公司Logo */}
+          <View className="flex items-center justify-center mb-3">
+            <Image 
+              src="https://code.coze.cn/api/sandbox/coze_coding/file/proxy?expire_time=-1&file_path=assets%2Flogohumcolor.png&nonce=08ff2509-8bf0-419c-bab3-7e546f3da335&project_id=7640453239866982454&sign=3fee1db69844434785875b0f40ebbdb0a5323e4c1b2f899edebfa4b43a06292f" 
+              className="h-10 w-auto"
+              mode="heightFix"
+            />
+          </View>
           <View className="flex items-center justify-between">
             <View className="flex items-center">
               <View className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mr-3">

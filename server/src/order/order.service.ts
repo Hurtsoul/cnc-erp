@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import * as xlsx from 'xlsx';
 
 @Injectable()
 export class OrderService {
@@ -162,5 +163,152 @@ export class OrderService {
       code: 200,
       msg: '删除成功'
     };
+  }
+
+  /**
+   * 批量导入订单（支持新增和更新）
+   * Excel格式：订单号、客户名称、产品名称、料号、数量、优先级、截止日期
+   */
+  async importOrders(buffer: Buffer) {
+    const client = getSupabaseClient();
+    
+    try {
+      // 解析Excel
+      const workbook = xlsx.read(buffer, { type: 'buffer' });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const rows = xlsx.utils.sheet_to_json(sheet);
+
+      if (rows.length === 0) {
+        return { code: 400, msg: 'Excel文件为空或格式不正确' };
+      }
+
+      const results = {
+        total: rows.length,
+        created: 0,
+        updated: 0,
+        failed: 0,
+        errors: [] as string[]
+      };
+
+      for (const row of rows) {
+        try {
+          // 获取行数据，支持中英文列名
+          const orderNo = row['订单号'] || row['order_no'] || row['订单编号'] || '';
+          const customerName = row['客户名称'] || row['customer_name'] || row['客户'] || '';
+          const productName = row['产品名称'] || row['product_name'] || row['产品'] || '';
+          const partNumber = row['料号'] || row['part_number'] || '';
+          const quantity = parseInt(row['数量'] || row['quantity'] || row['订单数量'] || '1');
+          const priority = parseInt(row['优先级'] || row['priority'] || '3');
+          const deadline = row['截止日期'] || row['deadline'] || row['交期'] || null;
+          const arrivalDate = row['到货日期'] || row['arrival_date'] || new Date().toISOString().split('T')[0];
+
+          // 必填字段校验
+          if (!orderNo || !customerName) {
+            results.failed++;
+            results.errors.push(`行数据缺少必填字段(订单号/客户名称): ${JSON.stringify(row)}`);
+            continue;
+          }
+
+          // 检查订单是否已存在
+          const { data: existingOrder } = await client
+            .from('orders')
+            .select('id')
+            .eq('order_no', orderNo)
+            .single();
+
+          if (existingOrder) {
+            // 更新现有订单
+            const { error } = await client
+              .from('orders')
+              .update({
+                customer_name: customerName,
+                product_name: productName,
+                part_number: partNumber,
+                quantity: quantity || 1,
+                priority: priority || 3,
+                deadline: deadline || null,
+                arrival_date: arrivalDate
+              })
+              .eq('id', existingOrder.id);
+
+            if (error) {
+              results.failed++;
+              results.errors.push(`更新订单 ${orderNo} 失败: ${error.message}`);
+            } else {
+              results.updated++;
+            }
+          } else {
+            // 新增订单
+            const { error } = await client
+              .from('orders')
+              .insert({
+                order_no: orderNo,
+                customer_name: customerName,
+                product_name: productName,
+                part_number: partNumber,
+                quantity: quantity || 1,
+                priority: priority || 3,
+                deadline: deadline || null,
+                arrival_date: arrivalDate || new Date().toISOString().split('T')[0],
+                status: 'pending'
+              });
+
+            if (error) {
+              results.failed++;
+              results.errors.push(`创建订单 ${orderNo} 失败: ${error.message}`);
+            } else {
+              results.created++;
+            }
+          }
+        } catch (err) {
+          results.failed++;
+          results.errors.push(`处理行数据失败: ${err.message}`);
+        }
+      }
+
+      return {
+        code: 200,
+        msg: `导入完成: 新增 ${results.created} 条, 更新 ${results.updated} 条, 失败 ${results.failed} 条`,
+        data: results
+      };
+    } catch (error) {
+      console.error('导入订单失败:', error);
+      return { code: 500, msg: `导入失败: ${error.message}` };
+    }
+  }
+
+  /**
+   * 下载订单导入模板
+   */
+  async downloadTemplate(): Promise<Buffer> {
+    const templateData = [
+      {
+        '订单号': 'ORD-2026001',
+        '客户名称': '示例客户',
+        '产品名称': '示例产品',
+        '料号': 'PN-001',
+        '数量': 100,
+        '优先级': 3,
+        '截止日期': '2026-06-30',
+        '到货日期': '2026-05-21'
+      },
+      {
+        '订单号': 'ORD-2026002',
+        '客户名称': '示例客户2',
+        '产品名称': '示例产品2',
+        '料号': 'PN-002',
+        '数量': 200,
+        '优先级': 2,
+        '截止日期': '2026-07-15',
+        '到货日期': '2026-05-22'
+      }
+    ];
+
+    const worksheet = xlsx.utils.json_to_sheet(templateData);
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, worksheet, '订单导入模板');
+    
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   }
 }

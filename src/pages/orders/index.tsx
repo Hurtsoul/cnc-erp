@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2 } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Order {
@@ -237,6 +237,51 @@ const OrdersPage = () => {
     }
   };
 
+  // 导入订单
+  const handleImportOrders = async () => {
+    try {
+      // 选择文件
+      const res = await Taro.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['xlsx', 'xls'],
+      });
+      
+      if (res.tempFiles && res.tempFiles.length > 0) {
+        const file = res.tempFiles[0];
+        Taro.showLoading({ title: '导入中...' });
+        
+        // 上传文件
+        const uploadRes = await Network.uploadFile({
+          url: '/api/orders/import',
+          filePath: file.path,
+          name: 'file',
+        });
+        
+        Taro.hideLoading();
+        
+        console.log('导入结果:', uploadRes);
+        const data = uploadRes.data ? JSON.parse(uploadRes.data) : uploadRes;
+        
+        if (data.code === 200) {
+          const result = data.data;
+          Taro.showModal({
+            title: '导入成功',
+            content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped} 条`,
+            showCancel: false,
+          });
+          fetchOrders();
+        } else {
+          Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
+        }
+      }
+    } catch (error) {
+      Taro.hideLoading();
+      console.error('导入订单失败:', error);
+      Taro.showToast({ title: '导入失败', icon: 'none' });
+    }
+  };
+
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-';
     return dateStr.split('T')[0];
@@ -247,10 +292,16 @@ const OrdersPage = () => {
       <View className="flex items-center justify-between mb-4">
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
         {isAdmin && (
-          <Button size="sm" onClick={() => setShowDialog(true)}>
-            <Plus size={16} color="#fff" />
-            <Text className="ml-1 text-white">新建订单</Text>
-          </Button>
+          <View className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={handleImportOrders}>
+              <Upload size={16} color="#4B5563" />
+              <Text className="ml-1 text-gray-700">导入</Text>
+            </Button>
+            <Button size="sm" onClick={() => setShowDialog(true)}>
+              <Plus size={16} color="#fff" />
+              <Text className="ml-1 text-white">新建订单</Text>
+            </Button>
+          </View>
         )}
       </View>
 

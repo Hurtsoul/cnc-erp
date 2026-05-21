@@ -18,6 +18,7 @@ interface Employee {
   position: string | null;
   phone?: string;
   role?: string;
+  can_manage?: boolean;
 }
 
 interface AllEmployee {
@@ -51,6 +52,7 @@ interface MenuItem {
   action?: () => void;
   onClick?: () => void;
   adminOnly?: boolean; // 仅管理员可见
+  manageRequired?: boolean; // 需要管理权限可见（管理员或被授权员工）
 }
 
 interface NotificationSettings {
@@ -264,9 +266,9 @@ const ProfilePage = () => {
     {
       icon: <Monitor size={24} color="#1E40AF" />,
       title: '设备管理',
-      subtitle: '管理CNC设备信息',
+      subtitle: '管理CNC设备信息和排程',
       path: '/pages/schedule/index',
-      adminOnly: true
+      manageRequired: true // 管理员和被授权员工可见
     },
     {
       icon: <UserPlus size={24} color="#1E40AF" />,
@@ -300,10 +302,15 @@ const ProfilePage = () => {
     }
   ];
 
-  // 根据角色过滤菜单
+  // 根据角色和权限过滤菜单
   const menuItems = allMenuItems.filter(item => {
+    // 仅管理员可见
     if (item.adminOnly) {
       return employee?.role === 'admin';
+    }
+    // 需要管理权限（管理员或被授权员工）
+    if (item.manageRequired) {
+      return employee?.role === 'admin' || employee?.can_manage === true;
     }
     return true;
   });

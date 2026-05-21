@@ -522,18 +522,18 @@ export default function StatisticsPage() {
             <View className="px-4 pb-4">
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">机台使用时间线</CardTitle>
+                  <CardTitle className="text-lg">机台使用时间线</CardTitle>
                 </CardHeader>
-                <CardContent className="p-2">
+                <CardContent className="p-3">
                   {/* 时间轴头部 */}
-                  <View className="flex border-b border-slate-200 pb-1 mb-1">
-                    <View className="w-16 shrink-0">
-                      <Text className="text-xs text-slate-400">机台</Text>
+                  <View className="flex border-b-2 border-slate-300 pb-2 mb-2">
+                    <View className="w-20 shrink-0">
+                      <Text className="text-sm font-medium text-slate-600">机台</Text>
                     </View>
                     <View className="flex-1 flex">
                       {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
                         <View key={hour} className="flex-1 text-center">
-                          <Text className="text-xs text-slate-400">{hour}:00</Text>
+                          <Text className="text-sm text-slate-600 font-medium">{hour}:00</Text>
                         </View>
                       ))}
                     </View>
@@ -542,15 +542,15 @@ export default function StatisticsPage() {
                   {/* 机台行 */}
                   {ganttData?.ganttData?.map((machine) => (
                     <View key={machine.machineId}>
-                      <View className="flex border-b border-slate-100 py-1">
-                        <View className="w-16 shrink-0">
-                          <Text className="text-xs font-medium text-slate-600">{machine.machineNo}</Text>
+                      <View className="flex border-b border-slate-200 py-2">
+                        <View className="w-20 shrink-0 flex items-center">
+                          <Text className="text-base font-bold text-slate-700">{machine.machineNo}</Text>
                         </View>
-                        <View className="flex-1 relative h-6">
+                        <View className="flex-1 relative h-10">
                           {/* 背景网格 */}
                           <View className="absolute inset-0 flex">
                             {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
-                              <View key={hour} className="flex-1 border-l border-slate-100" />
+                              <View key={hour} className="flex-1 border-l border-slate-100 bg-slate-50" />
                             ))}
                           </View>
                           {/* 使用条 - 可点击 */}
@@ -567,26 +567,26 @@ export default function StatisticsPage() {
                             return (
                               <View
                                 key={idx}
-                                className={`absolute top-1 h-5 rounded px-1 flex items-center ${isExpanded ? 'bg-emerald-600 ring-2 ring-emerald-300' : isActive ? 'bg-emerald-500' : 'bg-emerald-400'}`}
-                                style={{ left: `${left}%`, width: `${Math.max(width, 8)}%`, cursor: 'pointer' }}
+                                className={`absolute top-1 h-8 rounded-lg px-2 flex items-center justify-center ${isExpanded ? 'bg-emerald-600 ring-2 ring-emerald-300 shadow-lg' : isActive ? 'bg-emerald-500 shadow-md' : 'bg-emerald-400 shadow'}`}
+                                style={{ left: `${left}%`, width: `${Math.max(width, 10)}%`, cursor: 'pointer' }}
                                 onClick={() => {
                                   // 所有使用记录都可点击展开
                                   setExpandedRecord(isExpanded ? null : { machineId: machine.machineId, recordId: record.id });
                                 }}
                               >
-                                {width > 10 && (
-                                  <Text className="text-xs text-white truncate">{isActive ? '进行中' : record.employeeName}</Text>
-                                )}
+                                <Text className="text-sm text-white font-medium truncate">
+                                  {isActive ? '● 进行中' : record.employeeName}
+                                </Text>
                                 {isActive && (
-                                  <View className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full" style={{ animation: 'pulse 1s infinite' }} />
+                                  <View className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full" style={{ animation: 'pulse 1s infinite' }} />
                                 )}
                               </View>
                             );
                           })}
                           {/* 空闲提示 */}
                           {machine.machineStatus === 'idle' && !machine.usageRecords?.length && (
-                            <View className="absolute inset-0 flex items-center justify-center">
-                              <Text className="text-xs text-slate-300">空闲</Text>
+                            <View className="absolute inset-0 flex items-center justify-center bg-slate-100 rounded-lg">
+                              <Text className="text-base text-slate-400">空闲</Text>
                             </View>
                           )}
                         </View>
@@ -598,46 +598,48 @@ export default function StatisticsPage() {
                         if (!isExpanded) return null;
                         
                         return (
-                          <View key={`detail-${idx}`} className="bg-emerald-50 border-b border-emerald-200 px-4 py-3">
-                            <View className="flex items-center justify-between mb-2">
-                              <Text className="text-sm font-medium text-emerald-800">排程细节</Text>
-                              <Text className="text-xs text-emerald-600">
-                                {record.startTime ? new Date(record.startTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : ''} - 
-                                {record.endTime ? new Date(record.endTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '进行中'}
-                              </Text>
+                          <View key={`detail-${idx}`} className="bg-gradient-to-r from-emerald-50 to-teal-50 border-l-4 border-emerald-500 px-4 py-4 mb-2 rounded-r-lg">
+                            <View className="flex items-center justify-between mb-3">
+                              <Text className="text-lg font-bold text-emerald-800">排程细节</Text>
+                              <View className="bg-emerald-500 text-white px-3 py-1 rounded-full">
+                                <Text className="text-sm font-medium">
+                                  {record.startTime ? new Date(record.startTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : ''} - 
+                                  {record.endTime ? new Date(record.endTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '进行中'}
+                                </Text>
+                              </View>
                             </View>
-                            <View className="grid grid-cols-2 gap-2">
-                              <View>
-                                <Text className="text-xs text-slate-500">操作员</Text>
-                                <Text className="text-sm text-slate-800">{record.employeeName} ({record.employeeNo})</Text>
+                            <View className="grid grid-cols-2 gap-3">
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">操作员</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.employeeName} ({record.employeeNo})</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">料号</Text>
-                                <Text className="text-sm text-slate-800">{record.partNumber || '-'}</Text>
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">料号</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.partNumber || '-'}</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">工序</Text>
-                                <Text className="text-sm text-slate-800">{record.process || '-'}</Text>
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">工序</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.process || '-'}</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">一模出(个)</Text>
-                                <Text className="text-sm text-slate-800">{record.piecesPerMold || '-'}</Text>
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">一模出(个)</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.piecesPerMold || '-'}</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">装夹时间(秒)</Text>
-                                <Text className="text-sm text-slate-800">{record.setupTime || '-'}</Text>
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">装夹时间(秒)</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.setupTime || '-'}</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">当班产量</Text>
-                                <Text className="text-sm font-medium text-amber-600">{record.outputQuantity || '-'}</Text>
+                              <View className="bg-amber-50 rounded-lg p-3 shadow-sm border border-amber-200">
+                                <Text className="text-xs text-amber-600 mb-1">当班产量</Text>
+                                <Text className="text-lg font-bold text-amber-700">{record.outputQuantity || '-'}</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">生产时间(秒)</Text>
-                                <Text className="text-sm text-slate-800">{record.productionTime || '-'}</Text>
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">生产时间(秒)</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.productionTime || '-'}</Text>
                               </View>
-                              <View>
-                                <Text className="text-xs text-slate-500">提交人</Text>
-                                <Text className="text-sm text-slate-800">{record.updatedBy || '-'}</Text>
+                              <View className="bg-white rounded-lg p-3 shadow-sm">
+                                <Text className="text-xs text-slate-400 mb-1">提交人</Text>
+                                <Text className="text-base font-medium text-slate-800">{record.updatedBy || '-'}</Text>
                               </View>
                             </View>
                           </View>
@@ -648,7 +650,7 @@ export default function StatisticsPage() {
 
                   {!ganttData?.ganttData?.length && (
                     <View className="py-8 text-center">
-                      <Text className="text-slate-400">暂无数据</Text>
+                      <Text className="text-lg text-slate-400">暂无数据</Text>
                     </View>
                   )}
                 </CardContent>
@@ -657,14 +659,18 @@ export default function StatisticsPage() {
 
             {/* 图例 */}
             <View className="px-4 pb-4">
-              <View className="flex items-center gap-4 bg-white rounded-lg p-3">
+              <View className="flex items-center gap-6 bg-white rounded-xl p-4 shadow-sm">
                 <View className="flex items-center">
-                  <View className="w-4 h-3 rounded bg-emerald-400 mr-1" />
-                  <Text className="text-xs text-slate-500">使用中</Text>
+                  <View className="w-6 h-4 rounded bg-emerald-500 mr-2" />
+                  <Text className="text-base text-slate-600">使用中</Text>
                 </View>
                 <View className="flex items-center">
-                  <View className="w-4 h-3 rounded bg-slate-200 mr-1" />
-                  <Text className="text-xs text-slate-500">空闲</Text>
+                  <View className="w-6 h-4 rounded bg-slate-200 mr-2" />
+                  <Text className="text-base text-slate-600">空闲</Text>
+                </View>
+                <View className="flex items-center">
+                  <View className="w-2 h-2 bg-red-500 rounded-full mr-2" />
+                  <Text className="text-base text-slate-600">进行中</Text>
                 </View>
               </View>
             </View>

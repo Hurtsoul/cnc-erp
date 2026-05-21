@@ -210,8 +210,8 @@ export default function SchedulePage() {
   const handleUpdateMachineStatus = async (machineId: number, status: string) => {
     try {
       await Network.request({
-        url: `/api/machines/${machineId}/status`,
-        method: 'PATCH',
+        url: `/api/machines/${machineId}/machine-status`,
+        method: 'PUT',
         data: { machine_status: status }
       })
       Taro.showToast({ title: '状态已更新', icon: 'success' })

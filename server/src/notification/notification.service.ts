@@ -48,6 +48,108 @@ export class NotificationService {
     return data;
   }
 
+  // 发送企业微信机器人消息
+  private async sendWechatWebhook(webhookUrl: string, content: string) {
+    try {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          msgtype: 'markdown',
+          markdown: { content },
+        }),
+      });
+      
+      const result = await response.json();
+      if (result.errcode !== 0) {
+        throw new Error(result.errmsg || '发送失败');
+      }
+      
+      this.logger.log('企业微信消息发送成功');
+      return true;
+    } catch (error) {
+      this.logger.error(`企业微信消息发送失败: ${error.message}`);
+      return false;
+    }
+  }
+
+  // 生成日报Markdown表格
+  private generateDailyReportMarkdown(summary: any, date: string, details: any[]): string {
+    const hours = Math.floor(summary.totalProductionTime / 3600);
+    const minutes = Math.floor((summary.totalProductionTime % 3600) / 60);
+
+    let tableRows = '';
+    if (details.length > 0) {
+      tableRows = details.map(d => 
+        `| ${d.employee_no || '-'} | ${d.employee_name || '-'} | ${d.machine_name || '-'} | ${d.output_quantity || 0} | ${d.production_time || 0}分钟 |`
+      ).join('\n');
+    }
+
+    return `## 🏭 侯门卡诺每日综合日报
+
+**📅 日期：${date}**
+
+### 📊 今日统计
+| 指标 | 数值 |
+|------|------|
+| 👥 出勤人数 | ${summary.attendedCount} 人 |
+| 🔧 运行机台 | ${summary.activeMachineCount} 台 |
+| 📦 总产量 | ${summary.totalOutput} 件 |
+| ⏱️ 总生产时间 | ${hours}小时${minutes}分钟 |
+
+### 📋 详细记录
+| 工号 | 姓名 | 机台 | 产量 | 生产时间 |
+|------|------|------|------|----------|
+${tableRows || '| - | - | - | - | - |'}
+
+---
+⏰ 发送时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`;
+  }
+
+  // 获取日报详细数据
+  private async getDailyDetails(date: string) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('employee_machines')
+      .select(`
+        output_quantity,
+        production_time,
+        start_time,
+        end_time,
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no),
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(name)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .order('start_time', { ascending: false });
+
+    if (error) {
+      this.logger.error(`获取日报详情失败: ${error.message}`);
+      return [];
+    }
+
+    // 过滤掉管理员数据
+    const adminNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+    
+    return (data || [])
+      .filter(d => {
+        const emp = Array.isArray(d.employees) ? d.employees[0] : d.employees;
+        return emp && !adminNos.includes(emp.employee_no);
+      })
+      .map(d => {
+        const emp = Array.isArray(d.employees) ? d.employees[0] : d.employees;
+        const machine = Array.isArray(d.cnc_machines) ? d.cnc_machines[0] : d.cnc_machines;
+        return {
+          employee_no: emp?.employee_no,
+          employee_name: emp?.name,
+          machine_name: machine?.name,
+          output_quantity: d.output_quantity || 0,
+          production_time: d.production_time ? Math.round(d.production_time / 60) : 0,
+        };
+      });
+  }
+
   // 每天下午6点发送日报
   @Cron('0 18 * * *', {
     timeZone: 'Asia/Shanghai',
@@ -57,36 +159,40 @@ export class NotificationService {
     
     try {
       const config = await this.getEmailConfig();
-      
-      if (!config?.admin_email) {
-        this.logger.warn('未配置管理员邮箱，跳过发送');
-        return;
-      }
-
-      // 获取今天的日期
       const today = new Date().toISOString().split('T')[0];
-      
-      // 生成日报Excel
-      const reportBuffer = await this.exportService.exportDailyReport(today);
       
       // 获取统计摘要
       const summary = await this.getDailySummary(today);
-      
-      // 发送邮件
-      await this.sendEmail({
-        to: config.admin_email,
-        subject: `CNC工厂每日综合日报 - ${today}`,
-        text: this.generateEmailText(summary, today),
-        html: this.generateEmailHtml(summary, today),
-        attachments: [
-          {
-            filename: `综合日报_${today}.xlsx`,
-            content: reportBuffer,
-          },
-        ],
-      });
+      const details = await this.getDailyDetails(today);
 
-      this.logger.log(`日报已发送至 ${config.admin_email}`);
+      // 优先发送企业微信消息
+      if (config?.webhook_url) {
+        const markdown = this.generateDailyReportMarkdown(summary, today, details);
+        await this.sendWechatWebhook(config.webhook_url, markdown);
+        this.logger.log('日报已通过企业微信发送');
+      }
+
+      // 同时发送邮件（如果配置了）
+      if (config?.admin_email) {
+        const reportBuffer = await this.exportService.exportDailyReport(today);
+        await this.sendEmail({
+          to: config.admin_email,
+          subject: `侯门卡诺每日综合日报 - ${today}`,
+          text: this.generateEmailText(summary, today),
+          html: this.generateEmailHtml(summary, today),
+          attachments: [
+            {
+              filename: `综合日报_${today}.xlsx`,
+              content: reportBuffer,
+            },
+          ],
+        });
+        this.logger.log(`日报已发送至 ${config.admin_email}`);
+      }
+
+      if (!config?.webhook_url && !config?.admin_email) {
+        this.logger.warn('未配置webhook或邮箱，跳过发送');
+      }
     } catch (error) {
       this.logger.error(`发送日报失败: ${error.message}`);
     }
@@ -266,6 +372,7 @@ CNC工厂每日综合日报 - ${date}
     smtp_user?: string;
     smtp_pass?: string;
     smtp_secure?: boolean;
+    webhook_url?: string;
   }) {
     const client = getSupabaseClient();
     

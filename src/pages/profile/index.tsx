@@ -66,6 +66,7 @@ interface NotificationSettings {
   smtp_user?: string;
   smtp_pass?: string;
   smtp_secure?: boolean;
+  webhook_url?: string;
 }
 
 const ProfilePage = () => {
@@ -190,7 +191,7 @@ const ProfilePage = () => {
   const sendDailyReport = async () => {
     try {
       const res = await Network.request({
-        url: '/api/notification/send-now',
+        url: '/api/notification/send-report',
         method: 'POST'
       });
       if (res.data?.success) {
@@ -624,7 +625,7 @@ const ProfilePage = () => {
 
       {/* 通知设置对话框 */}
       <Dialog open={showNotifyDialog} onOpenChange={setShowNotifyDialog}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>日报通知设置</DialogTitle>
             <DialogDescription>
@@ -633,14 +634,25 @@ const ProfilePage = () => {
           </DialogHeader>
           {notifySettings && (
           <View className="space-y-4">
-            <View>
-              <Label className="text-sm mb-1">管理员邮箱</Label>
-              <Input
-                placeholder="admin@example.com"
-                value={notifySettings.admin_email || ''}
-                onInput={(e) => setNotifySettings({ ...notifySettings, admin_email: e.detail.value })}
-              />
+            {/* 企业微信机器人配置 - 主要方式 */}
+            <View className="bg-green-50 rounded-lg p-4 border border-green-200">
+              <View className="flex flex-row items-center mb-2">
+                <Text className="text-base font-bold text-green-700">📱 企业微信机器人（推荐）</Text>
+              </View>
+              <Text className="text-xs text-gray-500 mb-2">
+                在企业微信群里添加机器人，获取Webhook地址，日报将自动推送到群里
+              </Text>
+              <View>
+                <Label className="text-sm mb-1">机器人Webhook地址</Label>
+                <Input
+                  placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"
+                  value={notifySettings.webhook_url || ''}
+                  onInput={(e) => setNotifySettings({ ...notifySettings, webhook_url: e.detail.value })}
+                />
+              </View>
             </View>
+
+            {/* 发送时间 */}
             <View>
               <Label className="text-sm mb-1">发送时间</Label>
               <Input
@@ -648,58 +660,77 @@ const ProfilePage = () => {
                 value={notifySettings.send_time || ''}
                 onInput={(e) => setNotifySettings({ ...notifySettings, send_time: e.detail.value })}
               />
-              <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，如 18:00</Text>
+              <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，默认18:00</Text>
             </View>
-            <View>
-              <Label className="text-sm mb-1">SMTP服务器</Label>
-              <Input
-                placeholder="smtp.example.com"
-                value={notifySettings.smtp_host || ''}
-                onInput={(e) => setNotifySettings({ ...notifySettings, smtp_host: e.detail.value })}
-              />
-            </View>
-            <View className="flex gap-2">
-              <View className="flex-1">
-                <Label className="text-sm mb-1">端口</Label>
-                <Input
-                  placeholder="587"
-                  value={notifySettings.smtp_port?.toString() || ''}
-                  onInput={(e) => setNotifySettings({ ...notifySettings, smtp_port: parseInt(e.detail.value) || 587 })}
-                />
-              </View>
-              <View className="flex-1">
-                <Label className="text-sm mb-1">安全连接</Label>
-                <View className="flex items-center h-10">
-                  <Switch
-                    checked={notifySettings.smtp_secure || false}
-                    onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, smtp_secure: checked })}
-                  />
-                </View>
-              </View>
-            </View>
-            <View>
-              <Label className="text-sm mb-1">SMTP用户名</Label>
-              <Input
-                placeholder="user@example.com"
-                value={notifySettings.smtp_user || ''}
-                onInput={(e) => setNotifySettings({ ...notifySettings, smtp_user: e.detail.value })}
-              />
-            </View>
-            <View>
-              <Label className="text-sm mb-1">SMTP密码</Label>
-              <Input
-                password
-                placeholder="••••••••"
-                value={notifySettings.smtp_pass || ''}
-                onInput={(e) => setNotifySettings({ ...notifySettings, smtp_pass: e.detail.value })}
-              />
-            </View>
+
+            {/* 启用开关 */}
             <View className="flex items-center">
               <Switch
                 checked={notifySettings.is_active ?? true}
                 onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, is_active: checked })}
               />
               <Text className="ml-2 text-sm">启用每日自动发送</Text>
+            </View>
+
+            {/* 邮件配置 - 可选 */}
+            <View className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+              <View className="flex flex-row items-center mb-2">
+                <Text className="text-sm font-medium text-gray-600">📧 邮件发送（可选）</Text>
+              </View>
+              <View className="space-y-3">
+                <View>
+                  <Label className="text-xs mb-1">管理员邮箱</Label>
+                  <Input
+                    placeholder="admin@example.com"
+                    value={notifySettings.admin_email || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, admin_email: e.detail.value })}
+                  />
+                </View>
+                <View>
+                  <Label className="text-xs mb-1">SMTP服务器</Label>
+                  <Input
+                    placeholder="smtp.example.com"
+                    value={notifySettings.smtp_host || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_host: e.detail.value })}
+                  />
+                </View>
+                <View className="flex gap-2">
+                  <View className="flex-1">
+                    <Label className="text-xs mb-1">端口</Label>
+                    <Input
+                      placeholder="587"
+                      value={notifySettings.smtp_port?.toString() || ''}
+                      onInput={(e) => setNotifySettings({ ...notifySettings, smtp_port: parseInt(e.detail.value) || 587 })}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Label className="text-xs mb-1">SSL</Label>
+                    <View className="flex items-center h-10">
+                      <Switch
+                        checked={notifySettings.smtp_secure || false}
+                        onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, smtp_secure: checked })}
+                      />
+                    </View>
+                  </View>
+                </View>
+                <View>
+                  <Label className="text-xs mb-1">SMTP用户名</Label>
+                  <Input
+                    placeholder="user@example.com"
+                    value={notifySettings.smtp_user || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_user: e.detail.value })}
+                  />
+                </View>
+                <View>
+                  <Label className="text-xs mb-1">SMTP密码</Label>
+                  <Input
+                    password
+                    placeholder="••••••••"
+                    value={notifySettings.smtp_pass || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_pass: e.detail.value })}
+                  />
+                </View>
+              </View>
             </View>
           </View>
           )}

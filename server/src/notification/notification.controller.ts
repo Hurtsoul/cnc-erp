@@ -23,13 +23,14 @@ export class NotificationController {
     smtp_user?: string;
     smtp_pass?: string;
     smtp_secure?: boolean;
+    webhook_url?: string;
   }) {
     return this.notificationService.updateSettings(settings);
   }
 
   // 手动发送日报
   @Post('send-report')
-  async sendReport(@Body() body: { date?: string }) {
-    return this.notificationService.sendReportManually(body.date);
+  async sendReport(@Body() body?: { date?: string }) {
+    return this.notificationService.sendReportManually(body?.date);
   }
 }

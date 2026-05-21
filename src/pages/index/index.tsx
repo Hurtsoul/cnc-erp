@@ -166,12 +166,17 @@ export default function Index() {
       
       if (res.data.code === 200) {
         const result = res.data.data
-        if (result.action === 'clock_out') {
-          Taro.showToast({ title: `已下机 ${result.machine_no}`, icon: 'success' })
-        } else {
-          Taro.showToast({ title: `已上机 ${result.machine_no}`, icon: 'success' })
-        }
+        const isClockOut = result.action === 'clock_out' || res.data.action === 'clock_out'
+        Taro.showToast({ title: `${isClockOut ? '已下机' : '已上机'} ${result.machine_no || ''}`, icon: 'success' })
         fetchTodayData(employeeId)
+      } else if (res.data.code === 400 && res.data.data?.current_operator) {
+        // 机器被其他人占用
+        Taro.showModal({
+          title: '机器仍在运行中',
+          content: `机台: ${res.data.data.machine_no} ${res.data.data.machine_name}\n当前操作员: ${res.data.data.current_operator}\n\n请等待其下机后再操作`,
+          showCancel: false,
+          confirmText: '知道了'
+        })
       } else {
         Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
       }
@@ -277,12 +282,20 @@ export default function Index() {
         if (res.data.code === 200) {
           // 根据 action 判断是上机还是下机
           const scanData = res.data.data || {}
-          const isClockOut = scanData.action === 'clock_out'
+          const isClockOut = scanData.action === 'clock_out' || res.data.action === 'clock_out'
           Taro.showToast({ 
             title: scanData.machine_no ? `${isClockOut ? '已下机' : '已上机'} ${scanData.machine_no}` : (isClockOut ? '下机成功' : '上机成功'), 
             icon: 'success' 
           })
           fetchTodayData(employee.id)
+        } else if (res.data.code === 400 && res.data.data?.current_operator) {
+          // 机器被其他人占用
+          Taro.showModal({
+            title: '机器仍在运行中',
+            content: `机台: ${res.data.data.machine_no} ${res.data.data.machine_name}\n当前操作员: ${res.data.data.current_operator}\n\n请等待其下机后再操作`,
+            showCancel: false,
+            confirmText: '知道了'
+          })
         } else {
           Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
         }

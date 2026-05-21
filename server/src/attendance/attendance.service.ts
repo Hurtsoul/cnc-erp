@@ -100,6 +100,40 @@ export class AttendanceService {
       };
     }
 
+    // 检查这台机器是否已经有其他人在操作
+    const { data: otherUserOnMachine, error: checkOtherError } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        employee_id,
+        start_time,
+        employees!employee_machines_employee_id_employees_id_fk (id, name, employee_no)
+      `)
+      .eq('machine_id', machineId)
+      .eq('status', 'active')
+      .is('end_time', null)
+      .neq('employee_id', employeeId)
+      .maybeSingle();
+
+    if (checkOtherError) {
+      throw new Error(`检查机器占用状态失败: ${checkOtherError.message}`);
+    }
+
+    if (otherUserOnMachine) {
+      // 机器已被其他人占用
+      const otherUser = otherUserOnMachine.employees as any;
+      return {
+        code: 400,
+        msg: `机器仍在运行中，当前操作员: ${otherUser?.name || '未知'}`,
+        data: {
+          machine_no: machine.machine_no,
+          machine_name: machine.name,
+          current_operator: otherUser?.name,
+          start_time: otherUserOnMachine.start_time
+        }
+      };
+    }
+
     // 添加员工-机器关联
     const { data, error } = await client
       .from('employee_machines')

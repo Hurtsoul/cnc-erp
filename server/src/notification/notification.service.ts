@@ -305,4 +305,145 @@ CNC工厂每日综合日报 - ${date}
 
     return { data };
   }
+
+  // 每天早上8点自动下班打卡
+  @Cron('0 8 * * *', {
+    timeZone: 'Asia/Shanghai',
+  })
+  async autoClockOutMorning() {
+    this.logger.log('开始执行早上8点自动下班打卡...');
+    await this.performAutoClockOut('08:00');
+  }
+
+  // 每天晚上8点自动下班打卡
+  @Cron('0 20 * * *', {
+    timeZone: 'Asia/Shanghai',
+  })
+  async autoClockOutEvening() {
+    this.logger.log('开始执行晚上8点自动下班打卡...');
+    await this.performAutoClockOut('20:00');
+  }
+
+  // 执行自动下班打卡
+  private async performAutoClockOut(timeLabel: string) {
+    const client = getSupabaseClient();
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    
+    try {
+      // 1. 查找所有今天已上班但未下班的员工
+      const { data: activeEmployees, error: attendanceError } = await client
+        .from('attendance')
+        .select('id, employee_id, employees!attendance_employee_id_fkey(name, employee_no)')
+        .eq('date', today)
+        .is('clock_out_time', null);
+
+      if (attendanceError) {
+        this.logger.error(`查询在职员工失败: ${attendanceError.message}`);
+        return;
+      }
+
+      if (!activeEmployees || activeEmployees.length === 0) {
+        this.logger.log('没有需要自动下班的员工');
+        return;
+      }
+
+      this.logger.log(`找到 ${activeEmployees.length} 名需要自动下班的员工`);
+
+      // 2. 为每个员工执行下班打卡
+      const clockOutTime = now.toTimeString().split(' ')[0];
+      let successCount = 0;
+      let failCount = 0;
+
+      for (const record of activeEmployees) {
+        try {
+          // 处理 Supabase 返回的关联数据（可能是数组）
+          const employee = Array.isArray(record.employees) 
+            ? record.employees[0] 
+            : record.employees;
+          
+          // 更新打卡记录
+          const { error: updateError } = await client
+            .from('attendance')
+            .update({
+              clock_out_time: clockOutTime,
+              is_auto_clock_out: true,
+              auto_clock_out_reason: `系统自动下班(${timeLabel})`,
+            })
+            .eq('id', record.id);
+
+          if (updateError) {
+            this.logger.error(`员工 ${employee?.employee_no || record.employee_id} 自动下班失败: ${updateError.message}`);
+            failCount++;
+          } else {
+            this.logger.log(`员工 ${employee?.employee_no}(${employee?.name}) 已自动下班`);
+            successCount++;
+          }
+        } catch (err) {
+          this.logger.error(`处理员工 ${record.employee_id} 时出错: ${err.message}`);
+          failCount++;
+        }
+      }
+
+      // 3. 处理仍在运行中的机台（自动下机）
+      await this.autoEndMachineSessions(today, timeLabel);
+
+      this.logger.log(`自动下班完成: 成功 ${successCount} 人, 失败 ${failCount} 人`);
+    } catch (error) {
+      this.logger.error(`自动下班打卡失败: ${error.message}`);
+    }
+  }
+
+  // 自动结束所有运行中的机台
+  private async autoEndMachineSessions(date: string, timeLabel: string) {
+    const client = getSupabaseClient();
+    
+    // 查找所有今天运行中且未结束的机台记录
+    const { data: activeMachines, error: machineError } = await client
+      .from('employee_machines')
+      .select('id, machine_id, employee_id, machines!employee_machines_machine_id_fkey(name)')
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .is('end_time', null);
+
+    if (machineError) {
+      this.logger.error(`查询运行中机台失败: ${machineError.message}`);
+      return;
+    }
+
+    if (!activeMachines || activeMachines.length === 0) {
+      this.logger.log('没有需要自动下机的机台');
+      return;
+    }
+
+    this.logger.log(`找到 ${activeMachines.length} 台需要自动下机的机台`);
+
+    const now = new Date().toISOString();
+
+    for (const machine of activeMachines) {
+      try {
+        // 处理 Supabase 返回的关联数据（可能是数组）
+        const machineInfo = Array.isArray(machine.machines) 
+          ? machine.machines[0] 
+          : machine.machines;
+        
+        const { error: updateError } = await client
+          .from('employee_machines')
+          .update({
+            end_time: now,
+            is_auto_end: true,
+            auto_end_reason: `系统自动下机(${timeLabel})`,
+          })
+          .eq('id', machine.id);
+
+        if (updateError) {
+          this.logger.error(`机台 ${machineInfo?.name || machine.machine_id} 自动下机失败: ${updateError.message}`);
+        } else {
+          this.logger.log(`机台 ${machineInfo?.name} 已自动下机`);
+        }
+      } catch (err) {
+        this.logger.error(`处理机台 ${machine.machine_id} 时出错: ${err.message}`);
+      }
+    }
+  }
 }

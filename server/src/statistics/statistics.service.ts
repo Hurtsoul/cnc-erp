@@ -489,4 +489,79 @@ export class StatisticsService {
 
     return result;
   }
+
+  /**
+   * 获取甘特图数据 - 展示机台使用时间线
+   */
+  async getGanttData(date: string) {
+    const supabase = this.getClient();
+
+    // 获取所有CNC机台
+    const { data: machines, error: machineError } = await supabase
+      .from('cnc_machines')
+      .select('id, machine_no, name, status')
+      .order('machine_no');
+
+    if (machineError) throw machineError;
+
+    // 获取当天所有机台使用记录
+    const startOfDay = `${date}T00:00:00`;
+    const endOfDay = `${date}T23:59:59`;
+
+    const { data: machineUsage, error: usageError } = await supabase
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        start_time,
+        end_time,
+        status,
+        part_number,
+        output_quantity,
+        employees!employee_machines_employee_id_employees_id_fk (
+          name,
+          employee_no
+        )
+      `)
+      .gte('start_time', startOfDay)
+      .lte('start_time', endOfDay)
+      .order('start_time', { ascending: true });
+
+    if (usageError) {
+      console.error('查询机台使用记录失败:', usageError);
+    }
+
+    // 构建甘特图数据
+    const ganttData = (machines || []).map((machine: any) => {
+      const usageRecords = (machineUsage || [])
+        .filter((u: any) => u.machine_id === machine.id)
+        .map((u: any) => ({
+          id: u.id,
+          employeeId: u.employee_id,
+          employeeName: u.employees?.name || '未知',
+          employeeNo: u.employees?.employee_no || '',
+          startTime: u.start_time,
+          endTime: u.end_time,
+          status: u.status,
+          partNumber: u.part_number,
+          outputQuantity: u.output_quantity,
+        }));
+
+      return {
+        machineId: machine.id,
+        machineNo: machine.machine_no,
+        machineName: machine.name,
+        machineStatus: machine.status,
+        usageRecords,
+      };
+    });
+
+    return {
+      date,
+      totalMachines: machines?.length || 0,
+      activeMachines: (machineUsage || []).filter((u: any) => u.status === 'active').length,
+      ganttData,
+    };
+  }
 }

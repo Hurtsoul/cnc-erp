@@ -70,4 +70,13 @@ export class StatisticsController {
   async getReportHistory() {
     return this.statisticsService.getReportHistory();
   }
+
+  /**
+   * 获取甘特图数据
+   * GET /api/statistics/gantt?date=2024-01-15
+   */
+  @Get('gantt')
+  async getGanttData(@Query('date') date: string) {
+    return this.statisticsService.getGanttData(date);
+  }
 }

@@ -122,14 +122,42 @@ interface DailyReportRecord {
   totalRecords: number;
 }
 
+interface UsageRecord {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  employeeNo: string;
+  startTime: string;
+  endTime: string | null;
+  status: string;
+  partNumber?: string;
+  outputQuantity?: number;
+}
+
+interface GanttMachine {
+  machineId: number;
+  machineNo: string;
+  machineName: string;
+  machineStatus: string;
+  usageRecords: UsageRecord[];
+}
+
+interface GanttData {
+  date: string;
+  totalMachines: number;
+  activeMachines: number;
+  ganttData: GanttMachine[];
+}
+
 export default function StatisticsPage() {
-  const [activeTab, setActiveTab] = useState('attendance');
+  const [activeTab, setActiveTab] = useState('gantt');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   
   const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
   const [machineStats, setMachineStats] = useState<MachineStats | null>(null);
   const [orderStats, setOrderStats] = useState<OrderStats | null>(null);
   const [scheduleStats, setScheduleStats] = useState<ScheduleStats | null>(null);
+  const [ganttData, setGanttData] = useState<GanttData | null>(null);
   
   // 日报历史记录
   const [reportHistory, setReportHistory] = useState<DailyReportRecord[]>([]);
@@ -156,7 +184,7 @@ export default function StatisticsPage() {
 
   const loadStatistics = async () => {
     try {
-      const [attRes, machineRes, orderRes, scheduleRes] = await Promise.all([
+      const [attRes, machineRes, orderRes, scheduleRes, ganttRes] = await Promise.all([
         Network.request({
           url: '/api/statistics/attendance',
           method: 'GET',
@@ -177,17 +205,24 @@ export default function StatisticsPage() {
           method: 'GET',
           data: { date: selectedDate },
         }),
+        Network.request({
+          url: '/api/statistics/gantt',
+          method: 'GET',
+          data: { date: selectedDate },
+        }),
       ]);
 
       console.log('Attendance response:', attRes.data);
       console.log('Machine response:', machineRes.data);
       console.log('Order response:', orderRes.data);
       console.log('Schedule response:', scheduleRes.data);
+      console.log('Gantt response:', ganttRes.data);
 
       setAttendanceStats(attRes.data as AttendanceStats);
       setMachineStats(machineRes.data as MachineStats);
       setOrderStats(orderRes.data as OrderStats);
       setScheduleStats(scheduleRes.data as ScheduleStats);
+      setGanttData(ganttRes.data as GanttData);
     } catch (error) {
       console.error('Failed to load statistics:', error);
       Taro.showToast({ title: '加载失败', icon: 'error' });
@@ -432,12 +467,122 @@ export default function StatisticsPage() {
 
       {/* Tab切换 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full grid grid-cols-4">
-          <TabsTrigger value="attendance" className="text-xs">打卡统计</TabsTrigger>
-          <TabsTrigger value="machines" className="text-xs">设备统计</TabsTrigger>
-          <TabsTrigger value="orders" className="text-xs">订单统计</TabsTrigger>
-          <TabsTrigger value="schedules" className="text-xs">排程统计</TabsTrigger>
+        <TabsList className="w-full grid grid-cols-5">
+          <TabsTrigger value="gantt" className="text-xs">甘特图</TabsTrigger>
+          <TabsTrigger value="attendance" className="text-xs">打卡</TabsTrigger>
+          <TabsTrigger value="machines" className="text-xs">设备</TabsTrigger>
+          <TabsTrigger value="orders" className="text-xs">订单</TabsTrigger>
+          <TabsTrigger value="schedules" className="text-xs">排程</TabsTrigger>
         </TabsList>
+
+        {/* 甘特图 */}
+        <TabsContent value="gantt">
+          <ScrollView scrollY className="h-[calc(100vh-400px)]">
+            {/* 汇总 */}
+            <View className="grid grid-cols-2 gap-3 p-4">
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-slate-500 mb-1">总机台数</Text>
+                  <Text className="block text-xl font-bold text-slate-800">{ganttData?.totalMachines || 0}</Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-slate-500 mb-1">运行中</Text>
+                  <Text className="block text-xl font-bold text-emerald-500">{ganttData?.activeMachines || 0}</Text>
+                </CardContent>
+              </Card>
+            </View>
+
+            {/* 甘特图主体 */}
+            <View className="px-4 pb-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">机台使用时间线</CardTitle>
+                </CardHeader>
+                <CardContent className="p-2">
+                  {/* 时间轴头部 */}
+                  <View className="flex border-b border-slate-200 pb-1 mb-1">
+                    <View className="w-16 shrink-0">
+                      <Text className="text-xs text-slate-400">机台</Text>
+                    </View>
+                    <View className="flex-1 flex">
+                      {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
+                        <View key={hour} className="flex-1 text-center">
+                          <Text className="text-xs text-slate-400">{hour}:00</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+
+                  {/* 机台行 */}
+                  {ganttData?.ganttData?.map((machine) => (
+                    <View key={machine.machineId} className="flex border-b border-slate-100 py-1">
+                      <View className="w-16 shrink-0">
+                        <Text className="text-xs font-medium text-slate-600">{machine.machineNo}</Text>
+                      </View>
+                      <View className="flex-1 relative h-6">
+                        {/* 背景网格 */}
+                        <View className="absolute inset-0 flex">
+                          {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
+                            <View key={hour} className="flex-1 border-l border-slate-100" />
+                          ))}
+                        </View>
+                        {/* 使用条 */}
+                        {machine.usageRecords?.map((record, idx) => {
+                          const startHour = new Date(record.startTime).getHours() + new Date(record.startTime).getMinutes() / 60;
+                          const endHour = record.endTime 
+                            ? new Date(record.endTime).getHours() + new Date(record.endTime).getMinutes() / 60
+                            : 24;
+                          const left = Math.max(0, (startHour - 6) / 16 * 100);
+                          const width = Math.min(100 - left, (endHour - Math.max(6, startHour)) / 16 * 100);
+                          
+                          return (
+                            <View
+                              key={idx}
+                              className="absolute top-1 h-5 rounded bg-emerald-400 px-1 flex items-center"
+                              style={{ left: `${left}%`, width: `${width}%` }}
+                            >
+                              {width > 15 && (
+                                <Text className="text-xs text-white truncate">{record.employeeName}</Text>
+                              )}
+                            </View>
+                          );
+                        })}
+                        {/* 空闲提示 */}
+                        {machine.machineStatus === 'idle' && (
+                          <View className="absolute inset-0 flex items-center justify-center">
+                            <Text className="text-xs text-slate-300">空闲</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+
+                  {!ganttData?.ganttData?.length && (
+                    <View className="py-8 text-center">
+                      <Text className="text-slate-400">暂无数据</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            </View>
+
+            {/* 图例 */}
+            <View className="px-4 pb-4">
+              <View className="flex items-center gap-4 bg-white rounded-lg p-3">
+                <View className="flex items-center">
+                  <View className="w-4 h-3 rounded bg-emerald-400 mr-1" />
+                  <Text className="text-xs text-slate-500">使用中</Text>
+                </View>
+                <View className="flex items-center">
+                  <View className="w-4 h-3 rounded bg-slate-200 mr-1" />
+                  <Text className="text-xs text-slate-500">空闲</Text>
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+        </TabsContent>
 
         {/* 打卡统计 */}
         <TabsContent value="attendance">

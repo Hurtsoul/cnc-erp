@@ -346,7 +346,15 @@ export default function SchedulePage() {
         productionTime: editingInfo.productionTime
       })
 
-      Taro.showToast({ title: '保存成功', icon: 'success' })
+      // 根据是否关联订单显示不同的提示
+      if (editingInfo.orderId && editingInfo.outputQuantity) {
+        Taro.showToast({ 
+          title: `已记录${editingInfo.outputQuantity}件到订单`, 
+          icon: 'success' 
+        })
+      } else {
+        Taro.showToast({ title: '保存成功', icon: 'success' })
+      }
       setEditingMachine(null)
       loadData()
     } catch (error) {

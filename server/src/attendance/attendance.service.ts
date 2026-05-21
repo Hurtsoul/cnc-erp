@@ -92,6 +92,12 @@ export class AttendanceService {
         throw new Error(`下机失败: ${updateError.message}`);
       }
 
+      // 更新机台状态为空闲
+      await client
+        .from('cnc_machines')
+        .update({ status: 'idle' })
+        .eq('id', machineId);
+
       return {
         code: 200,
         msg: `已下机 ${machine.machine_no} ${machine.name}`,
@@ -159,6 +165,12 @@ export class AttendanceService {
       throw new Error(`添加机器失败: ${error.message}`);
     }
 
+    // 更新机台状态为运行中
+    await client
+      .from('cnc_machines')
+      .update({ status: 'running' })
+      .eq('id', machineId);
+
     return {
       code: 200,
       msg: `已添加 ${machine.machine_no} ${machine.name}`,
@@ -191,6 +203,14 @@ export class AttendanceService {
 
     if (error) {
       throw new Error(`结束操作失败: ${error.message}`);
+    }
+
+    // 更新机台状态为空闲
+    if (data && data.machine_id) {
+      await client
+        .from('cnc_machines')
+        .update({ status: 'idle' })
+        .eq('id', data.machine_id);
     }
 
     return {

@@ -401,4 +401,92 @@ export class StatisticsService {
 
     return result.sort((a, b) => a.date.localeCompare(b.date));
   }
+
+  /**
+   * 获取历史日报记录列表（最近60天）
+   */
+  async getReportHistory() {
+    const supabase = this.getClient();
+    
+    // 计算日期范围：过去60天
+    const today = new Date();
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - 59); // 包括今天共60天
+    const startDateStr = startDate.toISOString().split('T')[0];
+    const endDateStr = today.toISOString().split('T')[0];
+
+    // 并行查询各表数据
+    const [attendanceResult, machineResult, scheduleResult] = await Promise.all([
+      // 打卡记录
+      supabase
+        .from('attendance_records')
+        .select('date')
+        .gte('date', startDateStr)
+        .lte('date', endDateStr),
+      // 机台使用记录
+      supabase
+        .from('employee_machines')
+        .select('start_time')
+        .gte('start_time', startDateStr + 'T00:00:00')
+        .lte('start_time', endDateStr + 'T23:59:59'),
+      // 排程记录
+      supabase
+        .from('schedules')
+        .select('start_time')
+        .gte('start_time', startDateStr + 'T00:00:00')
+        .lte('start_time', endDateStr + 'T23:59:59'),
+    ]);
+
+    // 构建每天的记录统计
+    const dailyRecords: Record<string, { hasAttendance: boolean; hasMachine: boolean; hasSchedule: boolean; totalRecords: number }> = {};
+
+    // 初始化所有日期
+    for (let i = 0; i < 60; i++) {
+      const date = new Date(today);
+      date.setDate(today.getDate() - i);
+      const dateStr = date.toISOString().split('T')[0];
+      dailyRecords[dateStr] = {
+        hasAttendance: false,
+        hasMachine: false,
+        hasSchedule: false,
+        totalRecords: 0,
+      };
+    }
+
+    // 统计打卡记录
+    attendanceResult.data?.forEach((record: any) => {
+      if (dailyRecords[record.date]) {
+        dailyRecords[record.date].hasAttendance = true;
+        dailyRecords[record.date].totalRecords++;
+      }
+    });
+
+    // 统计机台记录
+    machineResult.data?.forEach((record: any) => {
+      const date = record.start_time.split('T')[0];
+      if (dailyRecords[date]) {
+        dailyRecords[date].hasMachine = true;
+        dailyRecords[date].totalRecords++;
+      }
+    });
+
+    // 统计排程记录
+    scheduleResult.data?.forEach((record: any) => {
+      const date = record.start_time.split('T')[0];
+      if (dailyRecords[date]) {
+        dailyRecords[date].hasSchedule = true;
+        dailyRecords[date].totalRecords++;
+      }
+    });
+
+    // 转换为数组，按日期降序排列
+    const result = Object.entries(dailyRecords)
+      .map(([date, stats]) => ({
+        date,
+        ...stats,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    return result;
+  }
 }

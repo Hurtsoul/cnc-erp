@@ -61,4 +61,13 @@ export class StatisticsController {
   ) {
     return this.statisticsService.getRangeStats(startDate, endDate);
   }
+
+  /**
+   * 获取历史日报记录列表（最近60天）
+   * GET /api/statistics/report-history
+   */
+  @Get('report-history')
+  async getReportHistory() {
+    return this.statisticsService.getReportHistory();
+  }
 }

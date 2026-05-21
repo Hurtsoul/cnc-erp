@@ -362,7 +362,7 @@ export default function SchedulePage() {
                           <View className="flex flex-row gap-2 mt-2">
                             <Button
                               size="sm"
-                              variant="outline"
+                              variant="secondary"
                               className="flex-1"
                               onClick={() => setEditingMachine(null)}
                             >
@@ -425,11 +425,11 @@ export default function SchedulePage() {
                           {isAdmin && (
                             <Button
                               size="sm"
-                              variant="outline"
-                              className="mt-2 w-full border-gray-300 text-white"
+                              variant="secondary"
+                              className="mt-2 w-full"
                               onClick={() => handleEditInfo(machine)}
                             >
-                              <Pencil size={14} color="#60A5FA" className="mr-1" />
+                              <Pencil size={14} color="white" className="mr-1" />
                               填写生产信息
                             </Button>
                           )}
@@ -526,8 +526,8 @@ export default function SchedulePage() {
                           <View className="flex flex-row gap-2 mt-2">
                             <Button
                               size="sm"
-                              variant="outline"
-                              className="flex-1 border-gray-300 text-white"
+                              variant="secondary"
+                              className="flex-1"
                               onClick={() => setEditingMachine(null)}
                             >
                               取消
@@ -548,11 +548,10 @@ export default function SchedulePage() {
                           {isAdmin && (
                             <Button
                               size="sm"
-                              variant="outline"
-                              className="border-gray-300 text-white"
+                              variant="secondary"
                               onClick={() => handleEditInfo(machine)}
                             >
-                              <Pencil size={14} color="#60A5FA" className="mr-1" />
+                              <Pencil size={14} color="white" className="mr-1" />
                               填写生产信息
                             </Button>
                           )}

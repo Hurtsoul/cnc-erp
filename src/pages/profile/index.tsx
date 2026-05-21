@@ -75,6 +75,7 @@ const ProfilePage = () => {
   const [notifySettings, setNotifySettings] = useState<NotificationSettings | null>(null);
   const [savingNotify, setSavingNotify] = useState(false);
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // 检查登录状态并刷新权限
   useEffect(() => {
@@ -88,8 +89,11 @@ const ProfilePage = () => {
     
     // 先设置employee，确保页面能渲染
     setEmployee(userInfo)
+    setIsAdmin(userInfo.role === 'admin')
     fetchAttendanceHistory(userInfo.id)
-    fetchAllEmployees()
+    if (userInfo.role === 'admin') {
+      fetchAllEmployees()
+    }
     
     // 如果本地没有 role 字段，从服务器刷新
     if (!userInfo.role) {
@@ -101,13 +105,18 @@ const ProfilePage = () => {
           })
           console.log('[个人中心] 权限检查:', res.data)
           if (res.data?.data) {
-            const { isAdmin, role } = res.data.data
-            const newRole = role || (isAdmin ? 'admin' : 'employee')
+            const { isAdmin: isAdminResult, role } = res.data.data
+            const newRole = role || (isAdminResult ? 'admin' : 'employee')
             // 更新本地存储
             const updatedUserInfo = { ...userInfo, role: newRole }
             Taro.setStorageSync('userInfo', updatedUserInfo)
             setEmployee(updatedUserInfo)
+            setIsAdmin(newRole === 'admin')
             console.log('[个人中心] 已更新用户权限:', newRole)
+            // 如果是管理员，获取员工列表
+            if (newRole === 'admin') {
+              fetchAllEmployees()
+            }
           }
         } catch (error) {
           console.error('[个人中心] 获取权限失败:', error)
@@ -426,66 +435,68 @@ const ProfilePage = () => {
         </CardContent>
       </Card>
 
-      {/* 已注册用户列表 */}
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <View className="flex items-center justify-between">
-            <View className="flex items-center">
-              <Users size={18} color="#1E40AF" className="mr-2" />
-              <CardTitle className="text-base">已注册用户</CardTitle>
+      {/* 已注册用户列表 - 仅管理员可见 */}
+      {isAdmin && (
+        <Card className="mb-4">
+          <CardHeader className="pb-2">
+            <View className="flex items-center justify-between">
+              <View className="flex items-center">
+                <Users size={18} color="#1E40AF" className="mr-2" />
+                <CardTitle className="text-base">已注册用户</CardTitle>
+              </View>
+              <Badge variant="secondary" className="text-xs">
+                共 {allEmployees.length} 人
+              </Badge>
             </View>
-            <Badge variant="secondary" className="text-xs">
-              共 {allEmployees.length} 人
-            </Badge>
-          </View>
-        </CardHeader>
-        <CardContent className="p-0">
-          <ScrollView scrollY className="max-h-80">
-            {loadingEmployees ? (
-              <View className="p-4 text-center">
-                <Text className="text-gray-400">加载中...</Text>
-              </View>
-            ) : allEmployees.length === 0 ? (
-              <View className="p-4 text-center">
-                <Text className="text-gray-400">暂无注册用户</Text>
-              </View>
-            ) : (
-              <View>
-                {allEmployees.map((emp) => (
-                  <View 
-                    key={emp.id} 
-                    className="flex items-center justify-between p-3 border-b border-gray-50"
-                  >
-                    <View className="flex items-center">
-                      <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-3">
-                        <User size={20} color="#1E40AF" />
-                      </View>
-                      <View>
-                        <View className="flex items-center">
-                          <Text className="text-sm font-medium">{emp.name}</Text>
-                          {emp.role === 'admin' && (
-                            <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
-                          )}
-                          {emp.id === employee?.id && (
-                            <Badge variant="default" className="ml-2 text-xs">我</Badge>
-                          )}
+          </CardHeader>
+          <CardContent className="p-0">
+            <ScrollView scrollY className="max-h-80">
+              {loadingEmployees ? (
+                <View className="p-4 text-center">
+                  <Text className="text-gray-400">加载中...</Text>
+                </View>
+              ) : allEmployees.length === 0 ? (
+                <View className="p-4 text-center">
+                  <Text className="text-gray-400">暂无注册用户</Text>
+                </View>
+              ) : (
+                <View>
+                  {allEmployees.map((emp) => (
+                    <View
+                      key={emp.id}
+                      className="flex items-center justify-between p-3 border-b border-gray-50"
+                    >
+                      <View className="flex items-center">
+                        <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+                          <User size={20} color="#1E40AF" />
                         </View>
-                        <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
+                        <View>
+                          <View className="flex items-center">
+                            <Text className="text-sm font-medium">{emp.name}</Text>
+                            {emp.role === 'admin' && (
+                              <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
+                            )}
+                            {emp.id === employee?.id && (
+                              <Badge variant="default" className="ml-2 text-xs">我</Badge>
+                            )}
+                          </View>
+                          <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
+                        </View>
+                      </View>
+                      <View className="text-right">
+                        <Text className="text-xs text-gray-500">{emp.position || '操作员'}</Text>
+                        <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs mt-1">
+                          {emp.is_active ? '在职' : '离职'}
+                        </Badge>
                       </View>
                     </View>
-                    <View className="text-right">
-                      <Text className="text-xs text-gray-500">{emp.position || '操作员'}</Text>
-                      <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs mt-1">
-                        {emp.is_active ? '在职' : '离职'}
-                      </Badge>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-          </ScrollView>
-        </CardContent>
-      </Card>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          </CardContent>
+        </Card>
+      )}
 
       {/* 快捷功能 */}
       <Card className="mb-4">

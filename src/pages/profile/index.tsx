@@ -139,7 +139,11 @@ const ProfilePage = () => {
       });
       console.log('员工列表:', res.data);
       if (res.data?.data) {
-        setAllEmployees(res.data.data);
+        // 过滤掉HM001-HM005管理员账号
+        const filteredEmployees = res.data.data.filter((emp: AllEmployee) => 
+          !['HM001', 'HM002', 'HM003', 'HM004', 'HM005'].includes(emp.employee_no)
+        );
+        setAllEmployees(filteredEmployees);
       }
     } catch (error) {
       console.error('获取员工列表失败:', error);

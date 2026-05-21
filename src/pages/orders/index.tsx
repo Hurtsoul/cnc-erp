@@ -42,12 +42,19 @@ interface Process {
 }
 
 interface ProductionRecord {
+  id: number;
   machine_id: number;
-  machine_no: string;
-  machine_name: string;
-  quantity: number;
-  recorded_at: string;
-  employee_name: string;
+  machineNo: string;
+  employee_id: number;
+  employeeName: string;
+  employeeNo: string;
+  part_number: string;
+  process_name: string;
+  output_quantity: number;
+  start_time: string;
+  end_time: string;
+  status: string;
+  created_at: string;
 }
 
 const OrdersPage = () => {
@@ -174,15 +181,15 @@ const OrdersPage = () => {
     setCurrentOrder(order);
     try {
       const res = await Network.request({
-        url: `/api/production/order/${order.id}`,
+        url: `/api/orders/${order.id}/production-records`,
         method: 'GET',
       });
       console.log('生产记录:', res.data);
-      if (res.data?.data) {
-        setProductionRecords(res.data.data);
-      }
+      const data = res.data?.data || [];
+      setProductionRecords(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('获取生产记录失败:', error);
+      setProductionRecords([]);
     }
     setShowProductionDialog(true);
   };
@@ -639,17 +646,17 @@ const OrdersPage = () => {
             ) : (
               <View className="space-y-2 max-h-64 overflow-y-auto">
                 {productionRecords.map((record, index) => (
-                  <View key={index} className="p-3 bg-gray-50 rounded-lg">
+                  <View key={record.id || index} className="p-3 bg-gray-50 rounded-lg">
                     <View className="flex justify-between items-center">
                       <View>
-                        <Text className="font-medium text-gray-800">{record.machine_no}</Text>
-                        <Text className="text-xs text-gray-500">{record.machine_name}</Text>
+                        <Text className="font-medium text-gray-800">{record.machineNo}</Text>
+                        <Text className="text-xs text-gray-500">{record.process_name || '-'}</Text>
                       </View>
-                      <Text className="text-lg font-semibold text-green-600">+{record.quantity}</Text>
+                      <Text className="text-lg font-semibold text-green-600">+{record.output_quantity}</Text>
                     </View>
                     <View className="flex justify-between mt-2 text-xs text-gray-500">
-                      <Text>操作: {record.employee_name || '-'}</Text>
-                      <Text>{record.recorded_at}</Text>
+                      <Text>操作: {record.employeeName || '-'}</Text>
+                      <Text>{record.start_time ? record.start_time.substring(0, 16).replace('T', ' ') : '-'}</Text>
                     </View>
                   </View>
                 ))}

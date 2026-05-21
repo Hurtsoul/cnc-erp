@@ -384,4 +384,98 @@ export class OrderService {
     
     return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   }
+
+  async getProductionByOrderId(orderId: number) {
+    const client = getSupabaseClient();
+    
+    // 获取订单关联的生产记录
+    const { data: records, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        part_number,
+        process_name,
+        order_id,
+        order_no,
+        process_id,
+        output_quantity,
+        start_time,
+        end_time,
+        status,
+        created_at
+      `)
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`查询生产记录失败: ${error.message}`);
+    }
+
+    if (!records || records.length === 0) {
+      return {
+        code: 200,
+        msg: 'success',
+        data: []
+      };
+    }
+
+    // 调试日志
+    console.log('生产记录原始数据:', JSON.stringify(records.slice(0, 3)));
+    
+    // 一次性获取所有需要的员工和机器信息
+    const employeeIds = [...new Set(records.map(r => r.employee_id).filter(Boolean))];
+    const machineIds = [...new Set(records.map(r => r.machine_id).filter(Boolean))];
+    
+    console.log('员工IDs:', employeeIds);
+    console.log('机器IDs:', machineIds);
+
+    // 批量获取员工信息
+    let employees: Record<number, { name: string; employee_no: string }> = {};
+    if (employeeIds.length > 0) {
+      const { data: employeeData } = await client
+        .from('employees')
+        .select('id, name, employee_no')
+        .in('id', employeeIds);
+      
+      if (employeeData) {
+        employeeData.forEach(e => {
+          employees[e.id] = { name: e.name, employee_no: e.employee_no };
+        });
+      }
+    }
+
+    // 批量获取机器信息
+    let machines: Record<number, string> = {};
+    if (machineIds.length > 0) {
+      const { data: machineData, error: machineError } = await client
+        .from('cnc_machines')
+        .select('id, machine_no')
+        .in('id', machineIds);
+      
+      if (machineData) {
+        machineData.forEach(m => {
+          machines[m.id] = m.machine_no;
+        });
+      }
+    }
+
+    // 组装结果
+    const enrichedRecords = records.map(record => {
+      const emp = record.employee_id ? employees[record.employee_id] : null;
+      return {
+        ...record,
+        employeeName: emp?.name || '未知',
+        employeeNo: emp?.employee_no || '',
+        machineNo: record.machine_id ? (machines[record.machine_id] || '') : '',
+      };
+    });
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: enrichedRecords
+    };
+  }
 }

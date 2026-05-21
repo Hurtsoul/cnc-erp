@@ -105,7 +105,10 @@ const DialogOverlay = React.forwardRef<
           onClick={(e) => {
                 e.stopPropagation()
                 onClick?.(e)
-                context?.onOpenChange?.(false)
+                // 小程序端禁止点击遮罩关闭弹窗，防止误触导致页面跳转
+                if (isH5()) {
+                  context?.onOpenChange?.(false)
+                }
             }}
           {...props}
         />

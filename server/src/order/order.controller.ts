@@ -41,6 +41,12 @@ export class OrderController {
     return await this.orderService.getOrderById(parseInt(id));
   }
 
+  // 获取订单的生产记录
+  @Get(':id/production-records')
+  async getOrderProductionRecords(@Param('id') id: string) {
+    return await this.orderService.getProductionByOrderId(parseInt(id));
+  }
+
   @Post()
   async createOrder(
     @Body() body: {

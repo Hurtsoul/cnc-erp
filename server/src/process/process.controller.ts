@@ -8,7 +8,8 @@ export class ProcessController {
   // 获取订单的所有工序
   @Get('order/:orderId')
   async getProcessesByOrderId(@Param('orderId') orderId: string) {
-    return this.processService.getProcessesByOrderId(parseInt(orderId));
+    const data = await this.processService.getProcessesByOrderId(parseInt(orderId));
+    return { code: 200, msg: 'success', data };
   }
 
   // 获取进行中的工序（供排程选择）

@@ -226,7 +226,7 @@ export class ProcessService {
     if (error) throw error;
     
     // 单独查询订单数据
-    const processes = data || [];
+    const processes = (data || []) as any[];
     for (const process of processes) {
       if (process.order_id) {
         const { data: order } = await this.supabase

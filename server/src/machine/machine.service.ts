@@ -245,6 +245,7 @@ export class MachineService {
     production_time?: number;
     order_id?: number;
     order_no?: string;
+    process_id?: number;
     updated_by?: number;
   }) {
     const client = getSupabaseClient();

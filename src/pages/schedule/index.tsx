@@ -206,10 +206,13 @@ export default function SchedulePage() {
         url: `/api/processes/order/${order.id}`,
         method: 'GET'
       })
-      if (res.data && Array.isArray(res.data)) {
-        setProcesses(res.data)
+      console.log('获取工序结果:', res.data)
+      // 兼容两种返回格式
+      const processList = res.data?.data || res.data
+      if (processList && Array.isArray(processList)) {
+        setProcesses(processList)
         // 如果有工序，自动弹出工序选择
-        if (res.data.length > 0) {
+        if (processList.length > 0) {
           setShowProcessDialog(true)
         }
       }

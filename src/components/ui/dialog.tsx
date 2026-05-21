@@ -4,6 +4,7 @@ import { X } from "lucide-react-taro"
 import { cn } from "@/lib/utils"
 import { Portal } from "@/components/ui/portal"
 import { useKeyboardOffset } from "@/lib/hooks/use-keyboard-offset"
+import { isH5 } from "@/lib/platform"
 
 const DialogContext = React.createContext<{
   open?: boolean
@@ -128,7 +129,14 @@ const DialogContent = React.forwardRef<
         <DialogPortal>
             <View
               className="fixed inset-0 z-50"
-              onClick={() => context?.onOpenChange?.(false)}
+              onClick={(e) => {
+                // 小程序端禁止点击外部关闭，防止误触导致页面跳转
+                // H5端允许点击外部关闭
+                if (isH5()) {
+                  e.stopPropagation()
+                  context?.onOpenChange?.(false)
+                }
+              }}
             >
               <DialogOverlay />
               <View

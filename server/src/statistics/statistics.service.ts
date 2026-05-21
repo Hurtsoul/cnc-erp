@@ -519,7 +519,16 @@ export class StatisticsService {
         status,
         part_number,
         output_quantity,
+        process,
+        pieces_per_mold,
+        setup_time,
+        production_time,
+        updated_by,
         employees!employee_machines_employee_id_employees_id_fk (
+          name,
+          employee_no
+        ),
+        updater:employees!employee_machines_updated_by_fkey (
           name,
           employee_no
         )
@@ -544,8 +553,15 @@ export class StatisticsService {
           startTime: u.start_time,
           endTime: u.end_time,
           status: u.status,
+          // 排程细节
           partNumber: u.part_number,
+          process: u.process,
+          piecesPerMold: u.pieces_per_mold,
+          setupTime: u.setup_time,
           outputQuantity: u.output_quantity,
+          productionTime: u.production_time,
+          updatedBy: u.updater?.name || null,
+          updaterNo: u.updater?.employee_no || null,
         }));
 
       return {

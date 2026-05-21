@@ -130,8 +130,15 @@ interface UsageRecord {
   startTime: string;
   endTime: string | null;
   status: string;
+  // 排程细节
   partNumber?: string;
+  process?: string;
+  piecesPerMold?: number;
+  setupTime?: number;
   outputQuantity?: number;
+  productionTime?: number;
+  updatedBy?: string;
+  updaterNo?: string;
 }
 
 interface GanttMachine {
@@ -162,6 +169,9 @@ export default function StatisticsPage() {
   // 日报历史记录
   const [reportHistory, setReportHistory] = useState<DailyReportRecord[]>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  
+  // 甘特图展开的记录
+  const [expandedRecord, setExpandedRecord] = useState<{machineId: number, recordId: number} | null>(null);
 
   useEffect(() => {
     loadStatistics();
@@ -517,45 +527,105 @@ export default function StatisticsPage() {
 
                   {/* 机台行 */}
                   {ganttData?.ganttData?.map((machine) => (
-                    <View key={machine.machineId} className="flex border-b border-slate-100 py-1">
-                      <View className="w-16 shrink-0">
-                        <Text className="text-xs font-medium text-slate-600">{machine.machineNo}</Text>
-                      </View>
-                      <View className="flex-1 relative h-6">
-                        {/* 背景网格 */}
-                        <View className="absolute inset-0 flex">
-                          {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
-                            <View key={hour} className="flex-1 border-l border-slate-100" />
-                          ))}
+                    <View key={machine.machineId}>
+                      <View className="flex border-b border-slate-100 py-1">
+                        <View className="w-16 shrink-0">
+                          <Text className="text-xs font-medium text-slate-600">{machine.machineNo}</Text>
                         </View>
-                        {/* 使用条 */}
-                        {machine.usageRecords?.map((record, idx) => {
-                          const startHour = new Date(record.startTime).getHours() + new Date(record.startTime).getMinutes() / 60;
-                          const endHour = record.endTime 
-                            ? new Date(record.endTime).getHours() + new Date(record.endTime).getMinutes() / 60
-                            : 24;
-                          const left = Math.max(0, (startHour - 6) / 16 * 100);
-                          const width = Math.min(100 - left, (endHour - Math.max(6, startHour)) / 16 * 100);
-                          
-                          return (
-                            <View
-                              key={idx}
-                              className="absolute top-1 h-5 rounded bg-emerald-400 px-1 flex items-center"
-                              style={{ left: `${left}%`, width: `${width}%` }}
-                            >
-                              {width > 15 && (
-                                <Text className="text-xs text-white truncate">{record.employeeName}</Text>
-                              )}
-                            </View>
-                          );
-                        })}
-                        {/* 空闲提示 */}
-                        {machine.machineStatus === 'idle' && (
-                          <View className="absolute inset-0 flex items-center justify-center">
-                            <Text className="text-xs text-slate-300">空闲</Text>
+                        <View className="flex-1 relative h-6">
+                          {/* 背景网格 */}
+                          <View className="absolute inset-0 flex">
+                            {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
+                              <View key={hour} className="flex-1 border-l border-slate-100" />
+                            ))}
                           </View>
-                        )}
+                          {/* 使用条 - 可点击 */}
+                          {machine.usageRecords?.map((record, idx) => {
+                            const startHour = new Date(record.startTime).getHours() + new Date(record.startTime).getMinutes() / 60;
+                            const endHour = record.endTime 
+                              ? new Date(record.endTime).getHours() + new Date(record.endTime).getMinutes() / 60
+                              : 24;
+                            const left = Math.max(0, (startHour - 6) / 16 * 100);
+                            const width = Math.min(100 - left, (endHour - Math.max(6, startHour)) / 16 * 100);
+                            const isExpanded = expandedRecord?.machineId === machine.machineId && expandedRecord?.recordId === record.id;
+                            
+                            return (
+                              <View
+                                key={idx}
+                                className={`absolute top-1 h-5 rounded px-1 flex items-center cursor-pointer ${isExpanded ? 'bg-emerald-600 ring-2 ring-emerald-300' : 'bg-emerald-400'}`}
+                                style={{ left: `${left}%`, width: `${Math.max(width, 8)}%` }}
+                                onClick={() => {
+                                  if (record.partNumber || record.process || record.outputQuantity) {
+                                    setExpandedRecord(isExpanded ? null : { machineId: machine.machineId, recordId: record.id });
+                                  }
+                                }}
+                              >
+                                {width > 15 && (
+                                  <Text className="text-xs text-white truncate">{record.employeeName}</Text>
+                                )}
+                              </View>
+                            );
+                          })}
+                          {/* 空闲提示 */}
+                          {machine.machineStatus === 'idle' && !machine.usageRecords?.length && (
+                            <View className="absolute inset-0 flex items-center justify-center">
+                              <Text className="text-xs text-slate-300">空闲</Text>
+                            </View>
+                          )}
+                        </View>
                       </View>
+                      
+                      {/* 展开的排程细节 */}
+                      {machine.usageRecords?.map((record, idx) => {
+                        const isExpanded = expandedRecord?.machineId === machine.machineId && expandedRecord?.recordId === record.id;
+                        if (!isExpanded) return null;
+                        
+                        return (
+                          <View key={`detail-${idx}`} className="bg-emerald-50 border-b border-emerald-200 px-4 py-3">
+                            <View className="flex items-center justify-between mb-2">
+                              <Text className="text-sm font-medium text-emerald-800">排程细节</Text>
+                              <Text className="text-xs text-emerald-600">
+                                {record.startTime ? new Date(record.startTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : ''} - 
+                                {record.endTime ? new Date(record.endTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '进行中'}
+                              </Text>
+                            </View>
+                            <View className="grid grid-cols-2 gap-2">
+                              <View>
+                                <Text className="text-xs text-slate-500">操作员</Text>
+                                <Text className="text-sm text-slate-800">{record.employeeName} ({record.employeeNo})</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">料号</Text>
+                                <Text className="text-sm text-slate-800">{record.partNumber || '-'}</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">工序</Text>
+                                <Text className="text-sm text-slate-800">{record.process || '-'}</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">一模出(个)</Text>
+                                <Text className="text-sm text-slate-800">{record.piecesPerMold || '-'}</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">装夹时间(秒)</Text>
+                                <Text className="text-sm text-slate-800">{record.setupTime || '-'}</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">当班产量</Text>
+                                <Text className="text-sm font-medium text-amber-600">{record.outputQuantity || '-'}</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">生产时间(秒)</Text>
+                                <Text className="text-sm text-slate-800">{record.productionTime || '-'}</Text>
+                              </View>
+                              <View>
+                                <Text className="text-xs text-slate-500">提交人</Text>
+                                <Text className="text-sm text-slate-800">{record.updatedBy || '-'}</Text>
+                              </View>
+                            </View>
+                          </View>
+                        );
+                      })}
                     </View>
                   ))}
 

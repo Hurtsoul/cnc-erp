@@ -319,45 +319,9 @@ export class MachineService {
       recordId = result.id;
     }
 
-    // 如果有订单ID，保存订单进度
-    if (data.order_id && data.output_quantity && parseInt(String(data.output_quantity)) > 0) {
-      await client
-        .from('order_progress')
-        .insert({
-          order_id: data.order_id,
-          machine_id: machineId,
-          employee_id: data.updated_by || null,
-          part_number: data.part_number || null,
-          process_name: data.process_name || null,
-          output_quantity: parseInt(String(data.output_quantity)),
-          cavity_count: data.cavity_count || 1,
-          setup_time: data.setup_time || 0,
-          start_time: new Date().toISOString(),
-          status: 'active'
-        });
-
-      // 更新订单的已完成数量
-      const { data: orderData } = await client
-        .from('orders')
-        .select('completed_quantity')
-        .eq('id', data.order_id)
-        .single();
-
-      const currentCompleted = orderData?.completed_quantity || 0;
-      const newCompleted = currentCompleted + parseInt(String(data.output_quantity));
-
-      await client
-        .from('orders')
-        .update({ 
-          completed_quantity: newCompleted,
-          status: newCompleted > 0 ? 'producing' : 'pending'
-        })
-        .eq('id', data.order_id);
-    }
-
-    // 如果有工序ID，更新工序进度
+    // 更新工序进度和订单完成数量
     if (data.process_id) {
-      // 更新工序状态和产量
+      // 有工序ID时，更新工序进度
       const { data: processData } = await client
         .from('order_processes')
         .select('output_quantity')
@@ -377,6 +341,87 @@ export class MachineService {
           start_time: new Date().toISOString()
         })
         .eq('id', data.process_id);
+
+      // 重新计算订单完成数量：取所有工序产量的最小值（瓶颈工序）
+      const { data: allProcesses } = await client
+        .from('order_processes')
+        .select('output_quantity, status')
+        .eq('order_id', data.order_id);
+
+      if (allProcesses && allProcesses.length > 0) {
+        // 计算所有工序的最小产量
+        const minOutput = Math.min(...allProcesses.map(p => p.output_quantity || 0));
+        
+        // 检查是否所有工序都已完成（达到订单数量）
+        const { data: orderData } = await client
+          .from('orders')
+          .select('quantity')
+          .eq('id', data.order_id)
+          .single();
+        
+        const orderQuantity = orderData?.quantity || 0;
+        const allCompleted = allProcesses.every(p => (p.output_quantity || 0) >= orderQuantity);
+
+        await client
+          .from('orders')
+          .update({ 
+            completed_quantity: minOutput,
+            status: allCompleted ? 'completed' : 'producing'
+          })
+          .eq('id', data.order_id);
+      }
+
+      // 保存订单进度记录
+      if (data.order_id && data.output_quantity && parseInt(String(data.output_quantity)) > 0) {
+        await client
+          .from('order_progress')
+          .insert({
+            order_id: data.order_id,
+            machine_id: machineId,
+            employee_id: data.updated_by || null,
+            part_number: data.part_number || null,
+            process_name: data.process_name || null,
+            output_quantity: parseInt(String(data.output_quantity)),
+            cavity_count: data.cavity_count || 1,
+            setup_time: data.setup_time || 0,
+            start_time: new Date().toISOString(),
+            status: 'active'
+          });
+      }
+    } else if (data.order_id && data.output_quantity && parseInt(String(data.output_quantity)) > 0) {
+      // 没有工序时，直接累加到订单
+      const { data: orderData } = await client
+        .from('orders')
+        .select('completed_quantity')
+        .eq('id', data.order_id)
+        .single();
+
+      const currentCompleted = orderData?.completed_quantity || 0;
+      const newCompleted = currentCompleted + parseInt(String(data.output_quantity));
+
+      await client
+        .from('orders')
+        .update({ 
+          completed_quantity: newCompleted,
+          status: newCompleted > 0 ? 'producing' : 'pending'
+        })
+        .eq('id', data.order_id);
+
+      // 保存订单进度记录
+      await client
+        .from('order_progress')
+        .insert({
+          order_id: data.order_id,
+          machine_id: machineId,
+          employee_id: data.updated_by || null,
+          part_number: data.part_number || null,
+          process_name: data.process_name || null,
+          output_quantity: parseInt(String(data.output_quantity)),
+          cavity_count: data.cavity_count || 1,
+          setup_time: data.setup_time || 0,
+          start_time: new Date().toISOString(),
+          status: 'active'
+        });
     }
 
     return { 

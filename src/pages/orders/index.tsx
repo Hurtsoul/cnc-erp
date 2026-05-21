@@ -202,7 +202,9 @@ const OrdersPage = () => {
       });
       console.log('工序列表:', res.data);
       if (res.data) {
-        setProcesses(res.data as Process[]);
+        // 兼容两种返回格式：直接数组或 { code, msg, data }
+        const processesData = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+        setProcesses(processesData as Process[]);
       }
     } catch (error) {
       console.error('获取工序失败:', error);
@@ -701,7 +703,7 @@ const OrdersPage = () => {
             )}
 
             {/* 工序列表 */}
-            {processes.length === 0 ? (
+            {(!processes || processes.length === 0) ? (
               <View className="text-center py-8 bg-gray-50 rounded-lg">
                 <Wrench size={40} color="#9CA3AF" />
                 <Text className="block mt-2 text-gray-500">暂无工序</Text>
@@ -709,7 +711,7 @@ const OrdersPage = () => {
               </View>
             ) : (
               <View className="space-y-2 max-h-80 overflow-y-auto">
-                {processes.map((process) => {
+                {processes && processes.map((process) => {
                   const statusInfo = getProcessStatusBadge(process.status);
                   const StatusIcon = statusInfo.icon;
                   return (

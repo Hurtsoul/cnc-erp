@@ -205,7 +205,9 @@ export class MachineService {
             cavityCount: op.cavity_count,
             setupTime: op.setup_time,
             outputQuantity: op.output_quantity,
-            productionTime: op.production_time
+            productionTime: op.production_time,
+            orderId: op.order_id,
+            orderNo: op.order_no
           });
         }
       }
@@ -241,6 +243,8 @@ export class MachineService {
     setup_time?: number;
     output_quantity?: number;
     production_time?: number;
+    order_id?: number;
+    order_no?: string;
     updated_by?: number;
   }) {
     const client = getSupabaseClient();
@@ -257,6 +261,8 @@ export class MachineService {
       throw new Error(`查询记录失败: ${queryError.message}`);
     }
 
+    let recordId: number;
+
     if (existingRecords && existingRecords.length > 0) {
       // 更新现有记录
       const updateData: Record<string, unknown> = {};
@@ -266,6 +272,8 @@ export class MachineService {
       if (data.setup_time !== undefined) updateData.setup_time = data.setup_time;
       if (data.output_quantity !== undefined) updateData.output_quantity = data.output_quantity;
       if (data.production_time !== undefined) updateData.production_time = data.production_time;
+      if (data.order_id !== undefined) updateData.order_id = data.order_id;
+      if (data.order_no !== undefined) updateData.order_no = data.order_no;
       if (data.updated_by !== undefined) updateData.updated_by = data.updated_by;
 
       const { error: updateError } = await client
@@ -277,11 +285,7 @@ export class MachineService {
         throw new Error(`更新失败: ${updateError.message}`);
       }
 
-      return { 
-        code: 200,
-        msg: '生产信息已更新',
-        data: { recordId: existingRecords[0].id }
-      };
+      recordId = existingRecords[0].id;
     } else {
       // 创建新的记录（无员工关联）
       const newRecord = {
@@ -295,7 +299,9 @@ export class MachineService {
         cavity_count: data.cavity_count || 1,
         setup_time: data.setup_time || 0,
         output_quantity: data.output_quantity || 0,
-        production_time: data.production_time || 0
+        production_time: data.production_time || 0,
+        order_id: data.order_id || null,
+        order_no: data.order_no || null
       };
 
       const { data: result, error: insertError } = await client
@@ -308,11 +314,49 @@ export class MachineService {
         throw new Error(`创建失败: ${insertError.message}`);
       }
 
-      return { 
-        code: 200,
-        msg: '生产信息已创建',
-        data: { recordId: result.id }
-      };
+      recordId = result.id;
     }
+
+    // 如果有订单ID，保存订单进度
+    if (data.order_id && data.output_quantity && parseInt(String(data.output_quantity)) > 0) {
+      await client
+        .from('order_progress')
+        .insert({
+          order_id: data.order_id,
+          machine_id: machineId,
+          employee_id: data.updated_by || null,
+          part_number: data.part_number || null,
+          process_name: data.process_name || null,
+          output_quantity: parseInt(String(data.output_quantity)),
+          cavity_count: data.cavity_count || 1,
+          setup_time: data.setup_time || 0,
+          start_time: new Date().toISOString(),
+          status: 'active'
+        });
+
+      // 更新订单的已完成数量
+      const { data: orderData } = await client
+        .from('orders')
+        .select('completed_quantity')
+        .eq('id', data.order_id)
+        .single();
+
+      const currentCompleted = orderData?.completed_quantity || 0;
+      const newCompleted = currentCompleted + parseInt(String(data.output_quantity));
+
+      await client
+        .from('orders')
+        .update({ 
+          completed_quantity: newCompleted,
+          status: newCompleted > 0 ? 'producing' : 'pending'
+        })
+        .eq('id', data.order_id);
+    }
+
+    return { 
+      code: 200,
+      msg: '生产信息已保存',
+      data: { recordId }
+    };
   }
 }

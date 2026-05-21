@@ -15,6 +15,15 @@ export class OrderController {
     return await this.orderService.getOrders(status);
   }
 
+  // 搜索订单
+  @Get('search')
+  async searchOrders(
+    @Query('keyword') keyword: string,
+    @Query('status') status?: string
+  ) {
+    return await this.orderService.searchOrders(keyword, status);
+  }
+
   // 模板下载路由必须放在 :id 之前，否则会被 :id 匹配
   @Get('template')
   async downloadTemplate(@Res() res: Response) {

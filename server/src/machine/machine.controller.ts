@@ -69,6 +69,8 @@ export class MachineController {
       setup_time?: number;
       output_quantity?: number;
       production_time?: number;
+      order_id?: number;
+      order_no?: string;
       updated_by?: number;
     }
   ) {

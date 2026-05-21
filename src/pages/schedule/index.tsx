@@ -5,7 +5,19 @@ import { Network } from '@/network'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { User, Pencil, Save, Play, Square, Wrench, Settings } from 'lucide-react-taro'
+import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X } from 'lucide-react-taro'
+
+interface Order {
+  id: number
+  order_no: string
+  customer_name: string
+  product_name: string
+  part_number: string
+  quantity: number
+  completed_quantity: number
+  status: string
+  deadline: string
+}
 
 interface MachineOperator {
   employeeId: number
@@ -19,6 +31,8 @@ interface MachineOperator {
   setupTime?: number
   outputQuantity?: number
   productionTime?: number
+  orderId?: number
+  orderNo?: string
 }
 
 interface Machine {
@@ -39,6 +53,8 @@ interface EditingInfo {
   setupTime: string
   outputQuantity: string
   productionTime: string
+  orderId?: number
+  orderNo?: string
 }
 
 export default function SchedulePage() {
@@ -53,8 +69,15 @@ export default function SchedulePage() {
     cavityCount: '1',
     setupTime: '0',
     outputQuantity: '0',
-    productionTime: '0'
+    productionTime: '0',
+    orderId: undefined,
+    orderNo: undefined
   })
+  // 订单选择相关
+  const [showOrderDialog, setShowOrderDialog] = useState(false)
+  const [orders, setOrders] = useState<Order[]>([])
+  const [orderSearch, setOrderSearch] = useState('')
+  const [loadingOrders, setLoadingOrders] = useState(false)
 
   useEffect(() => {
     const initAuth = async () => {
@@ -126,6 +149,53 @@ export default function SchedulePage() {
     })
   }
 
+  // 搜索订单
+  const searchOrders = async (keyword: string) => {
+    if (!keyword.trim()) {
+      setOrders([])
+      return
+    }
+    setLoadingOrders(true)
+    try {
+      const res = await Network.request({
+        url: `/api/orders/search?keyword=${encodeURIComponent(keyword)}&status=pending,producing`,
+        method: 'GET'
+      })
+      console.log('Orders search result:', res.data)
+      if (res.data?.data) {
+        setOrders(res.data.data)
+      }
+    } catch (error) {
+      console.error('搜索订单失败:', error)
+      setOrders([])
+    } finally {
+      setLoadingOrders(false)
+    }
+  }
+
+  // 选择订单
+  const selectOrder = (order: Order) => {
+    setEditingInfo({
+      ...editingInfo,
+      partNumber: order.part_number || '',
+      processName: order.product_name || '',
+      orderId: order.id,
+      orderNo: order.order_no
+    })
+    setShowOrderDialog(false)
+    setOrderSearch('')
+    setOrders([])
+  }
+
+  // 清除选择的订单
+  const clearSelectedOrder = () => {
+    setEditingInfo({
+      ...editingInfo,
+      orderId: undefined,
+      orderNo: undefined
+    })
+  }
+
   const handleEditInfo = (machine: Machine) => {
     if (machine.currentOperator) {
       setEditingInfo({
@@ -134,7 +204,9 @@ export default function SchedulePage() {
         cavityCount: String(machine.currentOperator.cavityCount || 1),
         setupTime: String(machine.currentOperator.setupTime || 0),
         outputQuantity: String(machine.currentOperator.outputQuantity || 0),
-        productionTime: String(machine.currentOperator.productionTime || 0)
+        productionTime: String(machine.currentOperator.productionTime || 0),
+        orderId: machine.currentOperator.orderId,
+        orderNo: machine.currentOperator.orderNo
       })
     } else {
       try {
@@ -146,7 +218,9 @@ export default function SchedulePage() {
             cavityCount: String(lastData.cavityCount || 1),
             setupTime: String(lastData.setupTime || 0),
             outputQuantity: String(lastData.outputQuantity || 0),
-            productionTime: String(lastData.productionTime || 0)
+            productionTime: String(lastData.productionTime || 0),
+            orderId: undefined,
+            orderNo: undefined
           })
         } else {
           setEditingInfo({
@@ -187,6 +261,8 @@ export default function SchedulePage() {
           setup_time: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : undefined,
           output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined,
           production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined,
+          order_id: editingInfo.orderId || undefined,
+          order_no: editingInfo.orderNo || undefined,
           updated_by: userId
         }
       })
@@ -373,16 +449,36 @@ export default function SchedulePage() {
                           <View className="bg-white rounded-lg p-3 border border-slate-200">
                             <Text className="text-slate-500 text-xs mb-2">生产信息</Text>
                             <View className="space-y-2">
+                              {/* 关联订单显示 */}
+                              {editingInfo.orderNo && (
+                                <View className="bg-blue-50 rounded-lg px-3 py-2 flex flex-row items-center justify-between">
+                                  <View className="flex flex-row items-center">
+                                    <Text className="text-blue-600 text-xs">关联订单: </Text>
+                                    <Text className="text-blue-700 text-sm font-medium">{editingInfo.orderNo}</Text>
+                                  </View>
+                                  <View onClick={clearSelectedOrder}>
+                                    <X size={16} color="#3b82f6" />
+                                  </View>
+                                </View>
+                              )}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">料号:</Text>
-                                <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
-                                  <Input
-                                    placeholder="请输入料号"
-                                    placeholderClass="text-slate-400"
-                                    className="text-slate-800 text-sm"
-                                    value={editingInfo.partNumber}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
-                                  />
+                                <View className="flex-1 flex flex-row items-center gap-2">
+                                  <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
+                                    <Input
+                                      placeholder="请输入料号"
+                                      placeholderClass="text-slate-400"
+                                      className="text-slate-800 text-sm"
+                                      value={editingInfo.partNumber}
+                                      onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                                    />
+                                  </View>
+                                  <View 
+                                    className="bg-blue-500 rounded-lg px-3 py-2 flex flex-row items-center"
+                                    onClick={() => setShowOrderDialog(true)}
+                                  >
+                                    <Search size={14} color="#fff" />
+                                  </View>
                                 </View>
                               </View>
                               <View className="flex flex-row items-center">
@@ -479,12 +575,19 @@ export default function SchedulePage() {
                         <View>
                           {/* 已填写的信息 */}
                           {(machine.currentOperator.partNumber || machine.currentOperator.processName || 
-                            machine.currentOperator.outputQuantity) ? (
+                            machine.currentOperator.outputQuantity || machine.currentOperator.orderNo) ? (
                             <View className="bg-white rounded-lg p-3 border border-slate-100">
                               <View className="flex flex-row items-center mb-2">
                                 <Wrench size={14} color="#64748b" className="mr-1" />
                                 <Text className="text-slate-500 text-xs">生产信息</Text>
                               </View>
+                              {/* 关联订单 */}
+                              {machine.currentOperator.orderNo && (
+                                <View className="bg-blue-50 rounded-lg px-2 py-1 mb-2">
+                                  <Text className="text-blue-500 text-xs">关联订单</Text>
+                                  <Text className="text-blue-600 text-sm font-medium">{machine.currentOperator.orderNo}</Text>
+                                </View>
+                              )}
                               <View className="grid grid-cols-2 gap-2">
                                 {machine.currentOperator.partNumber && (
                                   <View className="bg-slate-50 rounded-lg px-2 py-1">
@@ -553,16 +656,36 @@ export default function SchedulePage() {
                           <View className="bg-white rounded-lg p-3 border border-slate-200">
                             <Text className="text-slate-500 text-xs mb-2">生产信息</Text>
                             <View className="space-y-2">
+                              {/* 关联订单显示 */}
+                              {editingInfo.orderNo && (
+                                <View className="bg-blue-50 rounded-lg px-3 py-2 flex flex-row items-center justify-between">
+                                  <View className="flex flex-row items-center">
+                                    <Text className="text-blue-600 text-xs">关联订单: </Text>
+                                    <Text className="text-blue-700 text-sm font-medium">{editingInfo.orderNo}</Text>
+                                  </View>
+                                  <View onClick={clearSelectedOrder}>
+                                    <X size={16} color="#3b82f6" />
+                                  </View>
+                                </View>
+                              )}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">料号:</Text>
-                                <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
-                                  <Input
-                                    placeholder="请输入料号"
-                                    placeholderClass="text-slate-400"
-                                    className="text-slate-800 text-sm"
-                                    value={editingInfo.partNumber}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
-                                  />
+                                <View className="flex-1 flex flex-row items-center gap-2">
+                                  <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
+                                    <Input
+                                      placeholder="请输入料号"
+                                      placeholderClass="text-slate-400"
+                                      className="text-slate-800 text-sm"
+                                      value={editingInfo.partNumber}
+                                      onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                                    />
+                                  </View>
+                                  <View 
+                                    className="bg-blue-500 rounded-lg px-3 py-2 flex flex-row items-center"
+                                    onClick={() => setShowOrderDialog(true)}
+                                  >
+                                    <Search size={14} color="#fff" />
+                                  </View>
                                 </View>
                               </View>
                               <View className="flex flex-row items-center">
@@ -683,6 +806,86 @@ export default function SchedulePage() {
           </View>
         )}
       </ScrollView>
+
+      {/* 订单选择弹窗 */}
+      {showOrderDialog && (
+        <View className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+          <View className="bg-white rounded-2xl mx-4 w-full max-w-sm max-h-96 flex flex-col">
+            {/* 标题栏 */}
+            <View className="flex flex-row items-center justify-between p-4 border-b border-slate-200">
+              <Text className="text-lg font-bold text-slate-800">选择订单</Text>
+              <View onClick={() => { setShowOrderDialog(false); setOrders([]); setOrderSearch('') }}>
+                <X size={20} color="#64748b" />
+              </View>
+            </View>
+            
+            {/* 搜索框 */}
+            <View className="p-3 border-b border-slate-100">
+              <View className="bg-slate-100 rounded-lg px-3 py-2 flex flex-row items-center">
+                <Search size={16} color="#94a3b8" className="mr-2" />
+                <Input
+                  placeholder="搜索订单号/料号/客户名"
+                  placeholderClass="text-slate-400"
+                  className="flex-1 text-slate-800 text-sm"
+                  value={orderSearch}
+                  onInput={(e) => {
+                    setOrderSearch(e.detail.value)
+                    searchOrders(e.detail.value)
+                  }}
+                />
+              </View>
+            </View>
+            
+            {/* 订单列表 */}
+            <ScrollView scrollY className="flex-1">
+              {loadingOrders ? (
+                <View className="flex items-center justify-center py-8">
+                  <Text className="text-slate-400">搜索中...</Text>
+                </View>
+              ) : orders.length > 0 ? (
+                <View className="p-2">
+                  {orders.map((order) => (
+                    <View
+                      key={order.id}
+                      className="bg-slate-50 rounded-lg p-3 mb-2 active:bg-slate-100"
+                      onClick={() => selectOrder(order)}
+                    >
+                      <View className="flex flex-row items-center justify-between mb-1">
+                        <Text className="text-slate-800 font-medium">{order.order_no}</Text>
+                        <Text className={`text-xs px-2 py-1 rounded ${
+                          order.status === 'producing' ? 'bg-green-100 text-green-600' : 'bg-yellow-100 text-yellow-600'
+                        }`}
+                        >
+                          {order.status === 'producing' ? '生产中' : '待生产'}
+                        </Text>
+                      </View>
+                      <View className="flex flex-row items-center">
+                        <Text className="text-slate-500 text-xs mr-2">料号:</Text>
+                        <Text className="text-slate-700 text-sm">{order.part_number || '-'}</Text>
+                      </View>
+                      <View className="flex flex-row items-center mt-1">
+                        <Text className="text-slate-500 text-xs mr-2">客户:</Text>
+                        <Text className="text-slate-600 text-sm">{order.customer_name}</Text>
+                        <Text className="text-slate-400 text-xs ml-auto">
+                          {order.completed_quantity || 0}/{order.quantity}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : orderSearch ? (
+                <View className="flex items-center justify-center py-8">
+                  <Text className="text-slate-400">未找到相关订单</Text>
+                </View>
+              ) : (
+                <View className="flex items-center justify-center py-8">
+                  <Text className="text-slate-400">输入关键词搜索订单</Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      )}
     </View>
   )
 }

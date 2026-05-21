@@ -30,6 +30,38 @@ export class OrderService {
     };
   }
 
+  async searchOrders(keyword: string, status?: string) {
+    const client = getSupabaseClient();
+    
+    let query = client
+      .from('orders')
+      .select('*')
+      .or(`order_no.ilike.%${keyword}%,part_number.ilike.%${keyword}%,customer_name.ilike.%${keyword}%,product_name.ilike.%${keyword}%`)
+      .order('priority', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    // 支持多状态筛选
+    if (status) {
+      const statusList = status.split(',').map(s => s.trim()).filter(s => s);
+      if (statusList.length > 0) {
+        query = query.in('status', statusList);
+      }
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      throw new Error(`搜索订单失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data
+    };
+  }
+
   async getOrderById(id: number) {
     const client = getSupabaseClient();
     

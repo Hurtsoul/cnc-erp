@@ -158,7 +158,14 @@ interface GanttData {
 
 export default function StatisticsPage() {
   const [activeTab, setActiveTab] = useState('gantt');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  // 使用本地时间获取今天的日期，而不是UTC时间
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
   
   const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
   const [machineStats, setMachineStats] = useState<MachineStats | null>(null);

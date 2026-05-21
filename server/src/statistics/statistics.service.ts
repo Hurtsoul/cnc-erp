@@ -117,8 +117,8 @@ export class StatisticsService {
         *,
         machine:cnc_machines(name, machine_no)
       `)
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`);
+      .gte('start_time', `${date}T00:00:00+08:00`)
+      .lte('start_time', `${date}T23:59:59+08:00`);
 
     if (scheduleError) throw scheduleError;
 
@@ -240,8 +240,8 @@ export class StatisticsService {
     const { data: todayOrders, error: orderError } = await supabase
       .from('orders')
       .select('*')
-      .gte('created_at', `${date}T00:00:00`)
-      .lte('created_at', `${date}T23:59:59`);
+      .gte('created_at', `${date}T00:00:00+08:00`)
+      .lte('created_at', `${date}T23:59:59+08:00`);
 
     if (orderError) throw orderError;
 
@@ -526,8 +526,9 @@ export class StatisticsService {
     if (machineError) throw machineError;
 
     // 获取当天所有机台使用记录（排除管理员 HM001-HM005）
-    const startOfDay = `${date}T00:00:00`;
-    const endOfDay = `${date}T23:59:59`;
+    // 使用日期函数比较，避免时区问题
+    const startOfDay = `${date}T00:00:00+08:00`;
+    const endOfDay = `${date}T23:59:59+08:00`;
 
     // 先获取管理员ID列表
     const { data: adminEmployees, error: adminError } = await supabase

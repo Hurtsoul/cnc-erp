@@ -234,6 +234,8 @@ export class OrderService {
           const priority = parseInt(String(row['优先级'] || row['priority'] || '3'));
           const deadline = String(row['截止日期'] || row['deadline'] || row['交期'] || '') || null;
           const arrivalDate = String(row['到货日期'] || row['arrival_date'] || '') || new Date().toISOString().split('T')[0];
+          // 工序支持：可以是逗号分隔的多个工序，如 "车削,铣削,钻孔"
+          const processesStr = String(row['工序'] || row['processes'] || row['工序名称'] || '');
 
           // 必填字段校验 - 只需要订单号
           if (!orderNo) {
@@ -242,14 +244,17 @@ export class OrderService {
             continue;
           }
 
-          // 检查订单是否已存在
+          // 检查订单是否已存在（按订单号）
           const { data: existingOrder } = await client
             .from('orders')
             .select('id')
             .eq('order_no', orderNo)
             .single();
 
+          let orderId: number;
+
           if (existingOrder) {
+            orderId = existingOrder.id;
             // 更新现有订单
             const { error } = await client
               .from('orders')
@@ -267,12 +272,17 @@ export class OrderService {
             if (error) {
               results.failed++;
               results.errors.push(`更新订单 ${orderNo} 失败: ${error.message}`);
-            } else {
-              results.updated++;
+              continue;
+            }
+            results.updated++;
+            
+            // 如果有工序，先删除旧工序再添加新工序
+            if (processesStr) {
+              await client.from('order_processes').delete().eq('order_id', orderId);
             }
           } else {
             // 新增订单
-            const { error } = await client
+            const { data: newOrder, error } = await client
               .from('orders')
               .insert({
                 order_no: orderNo,
@@ -284,13 +294,31 @@ export class OrderService {
                 deadline: deadline || null,
                 arrival_date: arrivalDate || new Date().toISOString().split('T')[0],
                 status: 'pending'
-              });
+              })
+              .select('id')
+              .single();
 
             if (error) {
               results.failed++;
               results.errors.push(`创建订单 ${orderNo} 失败: ${error.message}`);
-            } else {
-              results.created++;
+              continue;
+            }
+            orderId = newOrder.id;
+            results.created++;
+          }
+
+          // 处理工序导入
+          if (processesStr && orderId) {
+            const processNames = processesStr.split(/[,，、;；]/).map((p: string) => p.trim()).filter((p: string) => p);
+            for (let i = 0; i < processNames.length; i++) {
+              await client
+                .from('order_processes')
+                .insert({
+                  order_id: orderId,
+                  process_name: processNames[i],
+                  sequence: i + 1,
+                  status: 'pending'
+                });
             }
           }
         } catch (err) {
@@ -317,23 +345,36 @@ export class OrderService {
     const templateData = [
       {
         '订单号': 'ORD-2026001',
-        '客户名称': '示例客户',
-        '产品名称': '示例产品',
+        '客户名称': '示例客户A',
+        '产品名称': '精密零件A',
         '料号': 'PN-001',
         '数量': 100,
         '优先级': 3,
         '截止日期': '2026-06-30',
-        '到货日期': '2026-05-21'
+        '到货日期': '2026-05-21',
+        '工序': '车削,铣削,钻孔'
       },
       {
         '订单号': 'ORD-2026002',
-        '客户名称': '示例客户2',
-        '产品名称': '示例产品2',
-        '料号': 'PN-002',
-        '数量': 200,
+        '客户名称': '示例客户B',
+        '产品名称': '精密零件B',
+        '料号': 'PN-001',
+        '数量': 50,
         '优先级': 2,
         '截止日期': '2026-07-15',
-        '到货日期': '2026-05-22'
+        '到货日期': '2026-05-22',
+        '工序': '车削,磨削'
+      },
+      {
+        '订单号': 'ORD-2026003',
+        '客户名称': '示例客户A',
+        '产品名称': '精密零件C',
+        '料号': 'PN-002',
+        '数量': 200,
+        '优先级': 1,
+        '截止日期': '2026-05-30',
+        '到货日期': '2026-05-20',
+        '工序': '铣削'
       }
     ];
 

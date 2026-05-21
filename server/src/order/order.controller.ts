@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpException, HttpStatus, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { OrderService } from './order.service';
 import { AuthService } from '../auth/auth.service';
 import { Request, Response } from 'express';
@@ -124,9 +125,13 @@ export class OrderController {
    * 批量导入订单
    */
   @Post('import')
-  async importOrders(@Req() req: Request, @Body() body?: { operator_id?: number }) {
+  @UseInterceptors(FileInterceptor('file'))
+  async importOrders(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body?: { operator_id?: number }
+  ) {
     // 权限验证
-    const operatorId = body?.operator_id || (req.body as any)?.operator_id;
+    const operatorId = body?.operator_id;
     if (operatorId) {
       const permission = await this.authService.checkManagePermission(operatorId)
       if (!permission.hasPermission) {
@@ -134,10 +139,9 @@ export class OrderController {
       }
     }
     
-    const buffer = req.body;
-    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    if (!file || !file.buffer || file.buffer.length === 0) {
       return { code: 400, msg: '请上传有效的Excel文件' };
     }
-    return await this.orderService.importOrders(buffer);
+    return await this.orderService.importOrders(file.buffer);
   }
 }

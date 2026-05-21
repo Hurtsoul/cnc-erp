@@ -396,8 +396,13 @@ const OrdersPage = () => {
                     </View>
                     <View className="flex items-center gap-2 text-sm">
                       <Calendar size={14} color="#6B7280" />
-                      <Text className="text-gray-600">到货日期:</Text>
-                      <Text className="text-gray-800">{formatDate(order.arrival_date)}</Text>
+                      <Text className="text-gray-600">入库时间:</Text>
+                      <Text className="text-gray-800 font-medium">{formatDate(order.created_at)}</Text>
+                    </View>
+                    <View className="flex items-center gap-2 text-sm">
+                      <Calendar size={14} color="#EF4444" />
+                      <Text className="text-gray-600">交货日期:</Text>
+                      <Text className="text-red-600 font-semibold">{formatDate(order.deadline)}</Text>
                     </View>
                   </View>
 

@@ -165,7 +165,7 @@ export class MachineService {
     // 2. 获取当前正在操作的机器（employee_machines中未结束且状态为active的记录）
     const { data: activeOperations, error: opError } = await client
       .from('employee_machines')
-      .select('id, machine_id, employee_id, start_time, part_number, process_name, cavity_count, setup_time, output_quantity, production_time')
+      .select('id, machine_id, employee_id, start_time, part_number, process_name, cavity_count, setup_time, output_quantity, production_time, order_id, order_no')
       .is('end_time', null)
       .eq('status', 'active');
 

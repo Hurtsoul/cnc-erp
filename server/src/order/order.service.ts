@@ -177,7 +177,7 @@ export class OrderService {
       const workbook = xlsx.read(buffer, { type: 'buffer' });
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];
-      const rows = xlsx.utils.sheet_to_json(sheet);
+      const rows = xlsx.utils.sheet_to_json(sheet) as Record<string, any>[];
 
       if (rows.length === 0) {
         return { code: 400, msg: 'Excel文件为空或格式不正确' };
@@ -194,19 +194,19 @@ export class OrderService {
       for (const row of rows) {
         try {
           // 获取行数据，支持中英文列名
-          const orderNo = row['订单号'] || row['order_no'] || row['订单编号'] || '';
-          const customerName = row['客户名称'] || row['customer_name'] || row['客户'] || '';
-          const productName = row['产品名称'] || row['product_name'] || row['产品'] || '';
-          const partNumber = row['料号'] || row['part_number'] || '';
-          const quantity = parseInt(row['数量'] || row['quantity'] || row['订单数量'] || '1');
-          const priority = parseInt(row['优先级'] || row['priority'] || '3');
-          const deadline = row['截止日期'] || row['deadline'] || row['交期'] || null;
-          const arrivalDate = row['到货日期'] || row['arrival_date'] || new Date().toISOString().split('T')[0];
+          const orderNo = String(row['订单号'] || row['order_no'] || row['订单编号'] || '');
+          const customerName = String(row['客户名称'] || row['customer_name'] || row['客户'] || '');
+          const productName = String(row['产品名称'] || row['product_name'] || row['产品'] || '');
+          const partNumber = String(row['料号'] || row['part_number'] || '');
+          const quantity = parseInt(String(row['数量'] || row['quantity'] || row['订单数量'] || '1'));
+          const priority = parseInt(String(row['优先级'] || row['priority'] || '3'));
+          const deadline = String(row['截止日期'] || row['deadline'] || row['交期'] || '') || null;
+          const arrivalDate = String(row['到货日期'] || row['arrival_date'] || '') || new Date().toISOString().split('T')[0];
 
-          // 必填字段校验
-          if (!orderNo || !customerName) {
+          // 必填字段校验 - 只需要订单号
+          if (!orderNo) {
             results.failed++;
-            results.errors.push(`行数据缺少必填字段(订单号/客户名称): ${JSON.stringify(row)}`);
+            results.errors.push(`行数据缺少订单号: ${JSON.stringify(row)}`);
             continue;
           }
 

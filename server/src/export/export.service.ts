@@ -119,7 +119,7 @@ export class ExportService {
 
     if (error) throw error;
 
-    // 查询设备操作记录
+    // 查询设备操作记录（排除管理员 HM001-HM005）
     const { data: machineRecords } = await supabase
       .from('employee_machines')
       .select(`
@@ -136,7 +136,8 @@ export class ExportService {
         updated_by,
         employees!employee_machines_employee_id_employees_id_fk (
           name,
-          employee_no
+          employee_no,
+          role
         ),
         updater:employees!employee_machines_updated_by_fkey (
           name,
@@ -145,6 +146,13 @@ export class ExportService {
       `)
       .gte('start_time', `${date}T00:00:00`)
       .lte('start_time', `${date}T23:59:59`);
+
+    // 过滤掉管理员记录（HM001-HM005）
+    const filteredRecords = (machineRecords || []).filter((record: any) => {
+      const employee = record.employees as any;
+      const employeeNo = employee?.employee_no || '';
+      return !employeeNo.startsWith('HM');
+    });
 
     // 构建Excel数据
     const worksheetData = [
@@ -158,7 +166,7 @@ export class ExportService {
     let activeMachines = 0;
 
     for (const machine of machines || []) {
-      const records = (machineRecords || []).filter(
+      const records = filteredRecords.filter(
         r => r.machine_id === machine.id
       );
 

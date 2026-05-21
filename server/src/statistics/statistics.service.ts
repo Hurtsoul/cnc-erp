@@ -2,10 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { calculateEffectiveWorkMinutesOptimized } from '../utils/work-hours.util';
 
+// 管理员账号列表，不计入统计报表
+const ADMIN_EMPLOYEE_NOS = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+
 @Injectable()
 export class StatisticsService {
   private getClient() {
     return getSupabaseClient();
+  }
+
+  // 检查是否为管理员账号
+  private isAdmin(employeeNo: string): boolean {
+    return ADMIN_EMPLOYEE_NOS.includes(employeeNo);
   }
 
   /**
@@ -26,11 +34,12 @@ export class StatisticsService {
 
     if (error) throw error;
 
-    // 获取所有员工
+    // 获取所有员工（排除管理员）
     const { data: employees, error: empError } = await supabase
       .from('employees')
       .select('id, name, employee_no')
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .not('employee_no', 'in', `(${ADMIN_EMPLOYEE_NOS.map(n => `"${n}"`).join(',')})`);
 
     if (empError) throw empError;
 
@@ -41,8 +50,13 @@ export class StatisticsService {
 
     const machineMap = new Map(machines?.map(m => [m.id, m]) || []);
 
+    // 过滤掉管理员的打卡记录
+    const filteredRecords = records?.filter(r => 
+      r.employee && !this.isAdmin((r.employee as any).employee_no)
+    ) || [];
+
     const totalEmployees = employees?.length || 0;
-    const attendedEmployees = new Set(records?.map(r => r.employee_id)).size;
+    const attendedEmployees = new Set(filteredRecords.map(r => r.employee_id)).size;
     const absentCount = totalEmployees - attendedEmployees;
 
     // 统计迟到和早退
@@ -51,12 +65,12 @@ export class StatisticsService {
     const standardClockIn = '08:00:00';
     const standardClockOut = '17:00:00';
 
-    const recordsWithMachine = records?.map(record => ({
+    const recordsWithMachine = filteredRecords?.map(record => ({
       ...record,
       machine: record.machine_id ? machineMap.get(record.machine_id) || null : null
     }));
 
-    records?.forEach(record => {
+    filteredRecords?.forEach(record => {
       if (record.clock_in_time) {
         const clockInTime = record.clock_in_time.split('T')[1] || record.clock_in_time;
         if (clockInTime > standardClockIn) {
@@ -142,7 +156,14 @@ export class StatisticsService {
       console.error('[StatisticsService] 查询生产记录失败:', prodError);
     }
 
-    console.log('[StatisticsService] 查询日期:', date, '生产记录数量:', productionRecords?.length || 0);
+    // 过滤掉管理员账号（HM001-HM005）的生产记录
+    const filteredProductionRecords = (productionRecords || []).filter(record => {
+      const employee = record.employees as { employee_no?: string };
+      const employeeNo = employee?.employee_no || '';
+      return !employeeNo.startsWith('HM') || !/^HM00[1-5]$/.test(employeeNo);
+    });
+
+    console.log('[StatisticsService] 查询日期:', date, '生产记录数量:', filteredProductionRecords.length);
 
     // 统计每个设备的使用情况
     const machineStats = machines?.map(machine => {
@@ -184,8 +205,8 @@ export class StatisticsService {
         ? (machineStats.reduce((sum, m) => sum + parseFloat(m.utilizationRate), 0) / totalMachines).toFixed(1)
         : '0',
       machines: machineStats,
-      // 新增：生产记录详情（关联员工和生产信息）
-      productionRecords: (productionRecords || []).map(r => ({
+      // 新增：生产记录详情（关联员工和生产信息，排除管理员）
+      productionRecords: filteredProductionRecords.map(r => ({
         id: r.id,
         machineId: r.machine_id,
         machineNo: (r.cnc_machines as any)?.machine_no,
@@ -504,9 +525,21 @@ export class StatisticsService {
 
     if (machineError) throw machineError;
 
-    // 获取当天所有机台使用记录
+    // 获取当天所有机台使用记录（排除管理员 HM001-HM005）
     const startOfDay = `${date}T00:00:00`;
     const endOfDay = `${date}T23:59:59`;
+
+    // 先获取管理员ID列表
+    const { data: adminEmployees, error: adminError } = await supabase
+      .from('employees')
+      .select('id')
+      .in('employee_no', ['HM001', 'HM002', 'HM003', 'HM004', 'HM005']);
+
+    if (adminError) {
+      console.error('查询管理员失败:', adminError);
+    }
+
+    const adminIds = (adminEmployees || []).map((e: any) => e.id);
 
     const { data: machineUsage, error: usageError } = await supabase
       .from('employee_machines')
@@ -541,9 +574,12 @@ export class StatisticsService {
       console.error('查询机台使用记录失败:', usageError);
     }
 
+    // 过滤掉管理员的记录
+    const filteredMachineUsage = (machineUsage || []).filter((u: any) => !adminIds.includes(u.employee_id));
+
     // 构建甘特图数据
     const ganttData = (machines || []).map((machine: any) => {
-      const usageRecords = (machineUsage || [])
+      const usageRecords = (filteredMachineUsage || [])
         .filter((u: any) => u.machine_id === machine.id)
         .map((u: any) => ({
           id: u.id,
@@ -576,7 +612,7 @@ export class StatisticsService {
     return {
       date,
       totalMachines: machines?.length || 0,
-      activeMachines: (machineUsage || []).filter((u: any) => u.status === 'active').length,
+      activeMachines: (filteredMachineUsage || []).filter((u: any) => u.status === 'active').length,
       ganttData,
     };
   }

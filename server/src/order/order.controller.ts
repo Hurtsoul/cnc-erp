@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { OrderService } from './order.service';
 
 @Controller('orders')
@@ -46,6 +46,14 @@ export class OrderController {
     }
   ) {
     return await this.orderService.updateOrder(parseInt(id), body);
+  }
+
+  @Patch(':id/status')
+  async updateOrderStatus(
+    @Param('id') id: string,
+    @Body() body: { status: string }
+  ) {
+    return await this.orderService.updateOrderStatus(parseInt(id), body.status);
   }
 
   @Delete(':id')

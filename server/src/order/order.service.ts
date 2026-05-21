@@ -125,6 +125,27 @@ export class OrderService {
     };
   }
 
+  async updateOrderStatus(id: number, status: string) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('orders')
+      .update({ status })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新订单状态失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: status === 'completed' ? '订单已完成' : '状态更新成功',
+      data
+    };
+  }
+
   async deleteOrder(id: number) {
     const client = getSupabaseClient();
     

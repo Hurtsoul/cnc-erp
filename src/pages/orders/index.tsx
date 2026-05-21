@@ -101,7 +101,9 @@ const OrdersPage = () => {
       });
       console.log('订单列表:', res.data);
       if (res.data?.data) {
-        setOrders(res.data.data);
+        // 过滤掉已完成的订单，只显示进行中的订单
+        const activeOrders = res.data.data.filter((order: Order) => order.status !== 'completed');
+        setOrders(activeOrders);
       }
     } catch (error) {
       console.error('获取订单失败:', error);
@@ -195,6 +197,28 @@ const OrdersPage = () => {
       deadline: '',
     });
     setCurrentOrder(null);
+  };
+
+  // 完成订单
+  const handleCompleteOrder = async (orderId: number) => {
+    const result = await Taro.showModal({
+      title: '确认完成',
+      content: '确定要将此订单标记为完成吗？完成后订单将自动隐藏。',
+    });
+    if (result.confirm) {
+      try {
+        await Network.request({
+          url: `/api/orders/${orderId}/status`,
+          method: 'PATCH',
+          data: { status: 'completed' },
+        });
+        Taro.showToast({ title: '订单已完成', icon: 'success' });
+        fetchOrders();
+      } catch (error) {
+        console.error('完成订单失败:', error);
+        Taro.showToast({ title: '操作失败', icon: 'none' });
+      }
+    }
   };
 
   const getPriorityBadge = (priority: number) => {
@@ -297,9 +321,16 @@ const OrdersPage = () => {
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => handleViewProduction(order)}>
                       <Text className="text-blue-600">查看生产记录</Text>
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => handleDeleteOrder(order.id)}>
-                      <Trash2 size={14} color="#EF4444" />
-                    </Button>
+                    {isAdmin && (
+                      <Button size="sm" variant="secondary" onClick={() => handleCompleteOrder(order.id)}>
+                        <Text className="text-emerald-600">完成</Text>
+                      </Button>
+                    )}
+                    {isAdmin && (
+                      <Button size="sm" variant="outline" onClick={() => handleDeleteOrder(order.id)}>
+                        <Trash2 size={14} color="#EF4444" />
+                      </Button>
+                    )}
                   </View>
                 </CardContent>
               </Card>

@@ -33,6 +33,7 @@ interface MachineOperator {
   productionTime?: number
   orderId?: number
   orderNo?: string
+  processId?: number
 }
 
 interface Machine {
@@ -355,8 +356,37 @@ export default function SchedulePage() {
       } else {
         Taro.showToast({ title: '保存成功', icon: 'success' })
       }
+      
+      // 只更新当前机器的数据，不刷新整个列表
+      setMachines(prev => prev.map(m => {
+        if (m.id === machine.id) {
+          const currentOp = m.currentOperator || {
+            employeeId: 0,
+            employeeName: '',
+            employeeNo: '',
+            startTime: '',
+            recordId: 0
+          }
+          return {
+            ...m,
+            currentOperator: {
+              ...currentOp,
+              partNumber: editingInfo.partNumber || currentOp.partNumber,
+              processName: editingInfo.processName || currentOp.processName,
+              cavityCount: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : currentOp.cavityCount,
+              setupTime: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : currentOp.setupTime,
+              outputQuantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : currentOp.outputQuantity,
+              productionTime: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : currentOp.productionTime,
+              orderId: editingInfo.orderId,
+              orderNo: editingInfo.orderNo,
+              processId: editingInfo.processId
+            }
+          }
+        }
+        return m
+      }))
+      
       setEditingMachine(null)
-      loadData()
     } catch (error) {
       console.error('保存失败:', error)
       Taro.showToast({ title: '保存失败', icon: 'error' })
@@ -414,7 +444,12 @@ export default function SchedulePage() {
       </View>
 
       {/* 设备列表 */}
-      <ScrollView scrollY className="p-4" style={{ height: 'calc(100vh - 180px)' }}>
+      <ScrollView 
+        scrollY 
+        scrollWithAnimation
+        className="p-4" 
+        style={{ height: 'calc(100vh - 180px)' }}
+      >
         {isLoading ? (
           <View className="flex items-center justify-center py-16">
             <Text className="text-slate-500">加载中...</Text>
@@ -424,6 +459,7 @@ export default function SchedulePage() {
             {machines.map((machine) => (
               <Card 
                 key={machine.id} 
+                id={`machine-${machine.id}`}
                 className="overflow-hidden border-0 shadow-md bg-white"
               >
                 {/* 状态指示条 */}

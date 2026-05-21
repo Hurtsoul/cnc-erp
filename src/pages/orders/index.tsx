@@ -40,7 +40,7 @@ const OrdersPage = () => {
   const [showProductionDialog, setShowProductionDialog] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>([]);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [canManage, setCanManage] = useState(false); // 管理员或已授权用户
   const [formData, setFormData] = useState({
     order_no: '',
     customer_name: '',
@@ -64,28 +64,28 @@ const OrdersPage = () => {
         return;
       }
       
-      // 如果本地没有 role 字段，从服务器刷新
-      if (!userInfo?.role) {
-        console.log('[订单页面] 本地无权限，正在刷新...');
-        try {
-          const res = await Network.request({
-            url: `/api/auth/check-admin?employee_id=${userInfo.id}`
-          });
-          console.log('[订单页面] 权限刷新结果:', res.data);
-          if (res.data?.data) {
-            const { isAdmin: isAdminRes, role } = res.data.data;
-            userInfo = { ...userInfo, role: role || (isAdminRes ? 'admin' : 'employee') };
-            Taro.setStorageSync('userInfo', userInfo);
-          }
-        } catch (error) {
-          console.error('[订单页面] 获取权限失败:', error);
+      try {
+        const res = await Network.request({
+          url: `/api/auth/check-manage-permission?employee_id=${userInfo.id}`
+        });
+        console.log('[订单页面] 权限刷新结果:', res.data);
+        if (res.data?.data) {
+          const { canManage: canManageRes, role, can_manage } = res.data.data;
+          userInfo = { 
+            ...userInfo, 
+            role: role || 'employee',
+            can_manage: can_manage || canManageRes || false
+          };
+          Taro.setStorageSync('userInfo', userInfo);
         }
+      } catch (error) {
+        console.error('[订单页面] 获取权限失败:', error);
       }
       
-      // 在权限刷新完成后设置状态
-      const isAdminUser = userInfo?.role === 'admin';
-      console.log('[订单页面] 最终权限判断:', { role: userInfo?.role, isAdmin: isAdminUser });
-      setIsAdmin(isAdminUser);
+      // 管理员或有管理权限的用户都可以操作
+      const hasManagePermission = userInfo?.role === 'admin' || userInfo?.can_manage === true;
+      console.log('[订单页面] 最终权限判断:', { role: userInfo?.role, can_manage: userInfo?.can_manage, hasManagePermission });
+      setCanManage(hasManagePermission);
       fetchOrders();
     };
     
@@ -320,7 +320,7 @@ const OrdersPage = () => {
     <View className="min-h-full bg-gray-50 p-4 pb-20">
       <View className="flex items-center justify-between mb-4">
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
-        {isAdmin && (
+        {canManage && (
           <View className="flex gap-2">
             <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
               <Download size={16} color="#4B5563" />
@@ -405,12 +405,12 @@ const OrdersPage = () => {
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => handleViewProduction(order)}>
                       <Text className="text-blue-600">查看生产记录</Text>
                     </Button>
-                    {isAdmin && (
+                    {canManage && (
                       <Button size="sm" variant="secondary" onClick={() => handleCompleteOrder(order.id)}>
                         <Text className="text-emerald-600">完成</Text>
                       </Button>
                     )}
-                    {isAdmin && (
+                    {canManage && (
                       <Button size="sm" variant="outline" onClick={() => handleDeleteOrder(order.id)}>
                         <Trash2 size={14} color="#EF4444" />
                       </Button>

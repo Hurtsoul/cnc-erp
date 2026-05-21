@@ -46,7 +46,7 @@ export default function SchedulePage() {
   const [selectedDate] = useState(new Date().toISOString().split('T')[0])
   const [isLoading, setIsLoading] = useState(false)
   const [editingMachine, setEditingMachine] = useState<number | null>(null)
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [canManage, setCanManage] = useState(false) // 管理员或已授权用户
   const [editingInfo, setEditingInfo] = useState<EditingInfo>({
     partNumber: '',
     processName: '',
@@ -67,26 +67,28 @@ export default function SchedulePage() {
         return
       }
       
-      if (!userInfo?.role) {
-        console.log('[排程页面] 本地无权限，正在刷新...')
-        try {
-          const res = await Network.request({
-            url: `/api/auth/check-admin?employee_id=${userInfo.id}`
-          })
-          console.log('[排程页面] 权限刷新结果:', res.data)
-          if (res.data?.data) {
-            const { isAdmin: isAdminRes, role } = res.data.data
-            userInfo = { ...userInfo, role: role || (isAdminRes ? 'admin' : 'employee') }
-            Taro.setStorageSync('userInfo', userInfo)
+      try {
+        const res = await Network.request({
+          url: `/api/auth/check-manage-permission?employee_id=${userInfo.id}`
+        })
+        console.log('[排程页面] 权限刷新结果:', res.data)
+        if (res.data?.data) {
+          const { canManage: canManageRes, role, can_manage } = res.data.data
+          userInfo = { 
+            ...userInfo, 
+            role: role || 'employee',
+            can_manage: can_manage || canManageRes || false
           }
-        } catch (error) {
-          console.error('[排程页面] 获取权限失败:', error)
+          Taro.setStorageSync('userInfo', userInfo)
         }
+      } catch (error) {
+        console.error('[排程页面] 获取权限失败:', error)
       }
       
-      const isAdminUser = userInfo?.role === 'admin'
-      console.log('[排程页面] 最终权限判断:', { role: userInfo?.role, isAdmin: isAdminUser })
-      setIsAdmin(isAdminUser)
+      // 管理员或有管理权限的用户都可以操作
+      const hasManagePermission = userInfo?.role === 'admin' || userInfo?.can_manage === true
+      console.log('[排程页面] 最终权限判断:', { role: userInfo?.role, can_manage: userInfo?.can_manage, hasManagePermission })
+      setCanManage(hasManagePermission)
     }
     
     initAuth()
@@ -528,7 +530,7 @@ export default function SchedulePage() {
                             </View>
                           )}
                           
-                          {isAdmin && (
+                          {canManage && (
                             <Button
                               size="sm"
                               className="mt-3 w-full bg-slate-800 hover:bg-slate-700"
@@ -661,7 +663,7 @@ export default function SchedulePage() {
                             </View>
                             <Text className="text-slate-500">空闲中</Text>
                           </View>
-                          {isAdmin && (
+                          {canManage && (
                             <Button
                               size="sm"
                               className="bg-slate-700 hover:bg-slate-600"

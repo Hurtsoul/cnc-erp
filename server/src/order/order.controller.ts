@@ -1,10 +1,14 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpException, HttpStatus } from '@nestjs/common';
 import { OrderService } from './order.service';
+import { AuthService } from '../auth/auth.service';
 import { Request, Response } from 'express';
 
 @Controller('orders')
 export class OrderController {
-  constructor(private readonly orderService: OrderService) {}
+  constructor(
+    private readonly orderService: OrderService,
+    private readonly authService: AuthService
+  ) {}
 
   @Get()
   async getOrders(@Query('status') status?: string) {
@@ -39,8 +43,17 @@ export class OrderController {
       description?: string;
       deadline?: string;
       arrival_date?: string;
+      operator_id?: number;
     }
   ) {
+    // 权限验证
+    if (body.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     return await this.orderService.createOrder(body);
   }
 
@@ -55,21 +68,46 @@ export class OrderController {
       status?: string;
       description?: string;
       deadline?: string;
+      operator_id?: number;
     }
   ) {
+    // 权限验证
+    if (body.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     return await this.orderService.updateOrder(parseInt(id), body);
   }
 
   @Patch(':id/status')
   async updateOrderStatus(
     @Param('id') id: string,
-    @Body() body: { status: string }
+    @Body() body: { status: string; operator_id?: number }
   ) {
+    // 权限验证
+    if (body.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     return await this.orderService.updateOrderStatus(parseInt(id), body.status);
   }
 
   @Delete(':id')
-  async deleteOrder(@Param('id') id: string) {
+  async deleteOrder(@Param('id') id: string, @Body() body?: { operator_id?: number }) {
+    // 权限验证
+    if (body?.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     return await this.orderService.deleteOrder(parseInt(id));
   }
 
@@ -77,7 +115,16 @@ export class OrderController {
    * 批量导入订单
    */
   @Post('import')
-  async importOrders(@Req() req: Request) {
+  async importOrders(@Req() req: Request, @Body() body?: { operator_id?: number }) {
+    // 权限验证
+    const operatorId = body?.operator_id || (req.body as any)?.operator_id;
+    if (operatorId) {
+      const permission = await this.authService.checkManagePermission(operatorId)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     const buffer = req.body;
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
       return { code: 400, msg: '请上传有效的Excel文件' };

@@ -28,6 +28,7 @@ interface AllEmployee {
   phone: string | null;
   is_active: boolean;
   role?: string;
+  can_manage?: boolean;
   created_at: string;
 }
 
@@ -315,6 +316,42 @@ const ProfilePage = () => {
     }
   };
 
+  // 授权管理权限
+  const handleGrantManagePermission = async (empId: number) => {
+    try {
+      const currentUserId = Taro.getStorageSync('userInfo')?.id;
+      const res = await Network.request({
+        url: '/api/auth/grant-manage-permission',
+        method: 'POST',
+        data: { admin_id: currentUserId, employee_id: empId, can_manage: true }
+      });
+      if (res.data) {
+        Taro.showToast({ title: '已授权管理权限', icon: 'success' });
+        fetchAllEmployees();
+      }
+    } catch (error) {
+      Taro.showToast({ title: '操作失败', icon: 'none' });
+    }
+  };
+
+  // 取消管理权限
+  const handleRevokeManagePermission = async (empId: number) => {
+    try {
+      const currentUserId = Taro.getStorageSync('userInfo')?.id;
+      const res = await Network.request({
+        url: '/api/auth/grant-manage-permission',
+        method: 'POST',
+        data: { admin_id: currentUserId, employee_id: empId, can_manage: false }
+      });
+      if (res.data) {
+        Taro.showToast({ title: '已取消管理权限', icon: 'success' });
+        fetchAllEmployees();
+      }
+    } catch (error) {
+      Taro.showToast({ title: '操作失败', icon: 'none' });
+    }
+  };
+
   const handleMenuClick = (item: MenuItem) => {
     if (item.onClick) {
       item.onClick();
@@ -483,11 +520,39 @@ const ProfilePage = () => {
                           <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
                         </View>
                       </View>
-                      <View className="text-right">
-                        <Text className="text-xs text-gray-500">{emp.position || '操作员'}</Text>
-                        <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs mt-1">
-                          {emp.is_active ? '在职' : '离职'}
-                        </Badge>
+                      <View className="flex items-center gap-2">
+                        {/* 显示管理权限标识 */}
+                        {emp.can_manage && emp.role !== 'admin' && (
+                          <Badge variant="default" className="text-xs bg-emerald-500">已授权</Badge>
+                        )}
+                        {/* 管理员可以授权普通员工 */}
+                        {isAdmin && emp.role !== 'admin' && (
+                          emp.can_manage ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-xs text-red-500 border-red-300"
+                              onClick={() => handleRevokeManagePermission(emp.id)}
+                            >
+                              取消授权
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-xs text-emerald-500 border-emerald-300"
+                              onClick={() => handleGrantManagePermission(emp.id)}
+                            >
+                              授权管理
+                            </Button>
+                          )
+                        )}
+                        <View className="text-right">
+                          <Text className="text-xs text-gray-500">{emp.position || '操作员'}</Text>
+                          <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs mt-1">
+                            {emp.is_active ? '在职' : '离职'}
+                          </Badge>
+                        </View>
                       </View>
                     </View>
                   ))}

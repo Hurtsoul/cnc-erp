@@ -168,17 +168,81 @@ export class AuthService {
     
     const { data, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, role')
+      .select('id, name, employee_no, role, can_manage')
       .eq('id', employeeId)
       .single()
 
     if (error) {
-      return { isAdmin: false, role: 'employee' }
+      return { isAdmin: false, role: 'employee', canManage: false, can_manage: false }
     }
 
     return {
       isAdmin: data?.role === 'admin',
-      role: data?.role || 'employee'
+      role: data?.role || 'employee',
+      canManage: data?.can_manage || false,
+      can_manage: data?.can_manage || false
     }
+  }
+
+  /**
+   * 检查用户是否有管理权限（管理员或被授权的人员）
+   */
+  async checkManagePermission(employeeId: number) {
+    const supabase = getSupabaseClient()
+    
+    const { data, error } = await supabase
+      .from('employees')
+      .select('id, name, employee_no, role, can_manage')
+      .eq('id', employeeId)
+      .single()
+
+    if (error || !data) {
+      return { 
+        canManage: false, 
+        hasPermission: false,
+        reason: '用户不存在',
+        role: 'employee',
+        can_manage: false
+      }
+    }
+
+    // 管理员或有管理权限的人员
+    const hasPermission = data.role === 'admin' || data.can_manage === true
+
+    return {
+      canManage: hasPermission,
+      hasPermission,
+      reason: hasPermission ? null : '您没有管理权限，请联系管理员',
+      role: data.role || 'employee',
+      can_manage: data.can_manage || false,
+      employee: data
+    }
+  }
+
+  /**
+   * 检查用户是否有管理权限（管理员或被授权的人员）
+   */
+  async checkManagerPermission(employeeId: number) {
+    return this.checkManagePermission(employeeId)
+  }
+
+  /**
+   * 授权/取消授权管理权限
+   */
+  async setManagePermission(employeeId: number, canManage: boolean) {
+    const supabase = getSupabaseClient()
+    
+    const { data, error } = await supabase
+      .from('employees')
+      .update({ can_manage: canManage })
+      .eq('id', employeeId)
+      .select()
+      .single()
+
+    if (error) {
+      throw new Error('权限更新失败')
+    }
+
+    return data
   }
 }

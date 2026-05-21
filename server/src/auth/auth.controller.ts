@@ -173,4 +173,51 @@ export class AuthController {
       data: result,
     }
   }
+
+  /**
+   * 授权管理权限（仅管理员）
+   * POST /api/auth/grant-manage-permission
+   */
+  @Post('grant-manage-permission')
+  @HttpCode(HttpStatus.OK)
+  async grantManagePermission(
+    @Body() body: { admin_id: number; employee_id: number; can_manage: boolean }
+  ) {
+    console.log('[AuthController] 授权管理权限:', body)
+    
+    // 验证操作者是否为管理员
+    const admin = await this.authService.getCurrentEmployee(body.admin_id)
+    if (!admin || admin.role !== 'admin') {
+      return {
+        code: 403,
+        msg: '权限不足，只有管理员才能执行此操作',
+        data: null,
+      }
+    }
+    
+    const result = await this.authService.setManagePermission(body.employee_id, body.can_manage)
+    
+    return {
+      code: 200,
+      msg: body.can_manage ? '已授权管理权限' : '已取消管理权限',
+      data: result,
+    }
+  }
+
+  /**
+   * 检查是否有管理权限（管理员或被授权人员）
+   * GET /api/auth/check-manage-permission?employee_id=1
+   */
+  @Get('check-manage-permission')
+  async checkManagePermission(@Query('employee_id') employeeId: number) {
+    console.log('[AuthController] 检查管理权限:', { employee_id: employeeId })
+    
+    const result = await this.authService.checkManagePermission(employeeId)
+    
+    return {
+      code: 200,
+      msg: 'success',
+      data: result,
+    }
+  }
 }

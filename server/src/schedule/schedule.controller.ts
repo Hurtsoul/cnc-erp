@@ -1,9 +1,13 @@
-import { Controller, Get, Post, Put, Delete, Body, Query, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Query, Param, HttpException, HttpStatus } from '@nestjs/common';
 import { ScheduleService } from './schedule.service';
+import { AuthService } from '../auth/auth.service';
 
 @Controller('schedules')
 export class ScheduleController {
-  constructor(private readonly scheduleService: ScheduleService) {}
+  constructor(
+    private readonly scheduleService: ScheduleService,
+    private readonly authService: AuthService
+  ) {}
 
   @Get()
   async getSchedules(@Query('date') date?: string) {
@@ -25,8 +29,17 @@ export class ScheduleController {
       end_time: string;
       assigned_employee_id?: number;
       note?: string;
+      operator_id?: number;
     }
   ) {
+    // 权限验证
+    if (body.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     return await this.scheduleService.createSchedule(body);
   }
 
@@ -44,6 +57,14 @@ export class ScheduleController {
       updated_by?: number;
     }
   ) {
+    // 权限验证
+    if (body.updated_by) {
+      const permission = await this.authService.checkManagePermission(body.updated_by)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    
     return await this.scheduleService.updateSchedule(parseInt(id), body);
   }
 

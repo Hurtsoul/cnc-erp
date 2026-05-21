@@ -133,7 +133,12 @@ export class ExportService {
         setup_time,
         output_quantity,
         production_time,
-        employees (
+        updated_by,
+        employees!employee_machines_employee_id_employees_id_fk (
+          name,
+          employee_no
+        ),
+        updater:employees!employee_machines_updated_by_fkey (
           name,
           employee_no
         )
@@ -146,7 +151,7 @@ export class ExportService {
       ['设备生产统计报表'],
       ['日期', date],
       [],
-      ['设备编号', '设备名称', '状态', '操作员工', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '开始时间', '结束时间', '工时(小时)'],
+      ['设备编号', '设备名称', '状态', '扫码人', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '提交人', '开始时间', '结束时间', '工时(小时)'],
     ];
 
     let totalWorkHours = 0;
@@ -166,6 +171,7 @@ export class ExportService {
           totalWorkHours += parseFloat(hours);
 
           const employee = record.employees as any;
+          const updater = (record as any).updater as any;
           worksheetData.push([
             machine.machine_no,
             machine.name,
@@ -177,6 +183,7 @@ export class ExportService {
             record.setup_time || '',
             record.output_quantity || '',
             record.production_time || '',
+            updater?.name || '',
             startTime.toLocaleTimeString('zh-CN'),
             record.end_time ? endTime.toLocaleTimeString('zh-CN') : '运行中',
             hours,

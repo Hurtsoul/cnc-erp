@@ -109,7 +109,13 @@ export class StatisticsService {
     if (scheduleError) throw scheduleError;
 
     // 获取当天的生产记录（包含员工和生产信息）
-    const { data: productionRecords } = await supabase
+    // 使用日期范围查询，兼容时区问题
+    const startDate = new Date(date);
+    startDate.setHours(0, 0, 0, 0);
+    const endDate = new Date(date);
+    endDate.setHours(23, 59, 59, 999);
+
+    const { data: productionRecords, error: prodError } = await supabase
       .from('employee_machines')
       .select(`
         id,
@@ -125,12 +131,18 @@ export class StatisticsService {
         output_quantity,
         production_time,
         updated_by,
-        employees(name, employee_no),
-        machines:machine_id(machine_no, name),
-        updater:updated_by(name, employee_no)
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no),
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name),
+        updater:employees!employee_machines_updated_by_fkey(name, employee_no)
       `)
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`);
+      .gte('start_time', startDate.toISOString())
+      .lte('start_time', endDate.toISOString());
+
+    if (prodError) {
+      console.error('[StatisticsService] 查询生产记录失败:', prodError);
+    }
+
+    console.log('[StatisticsService] 查询日期:', date, '生产记录数量:', productionRecords?.length || 0);
 
     // 统计每个设备的使用情况
     const machineStats = machines?.map(machine => {
@@ -176,8 +188,8 @@ export class StatisticsService {
       productionRecords: (productionRecords || []).map(r => ({
         id: r.id,
         machineId: r.machine_id,
-        machineNo: (r.machines as any)?.machine_no,
-        machineName: (r.machines as any)?.name,
+        machineNo: (r.cnc_machines as any)?.machine_no,
+        machineName: (r.cnc_machines as any)?.name,
         employeeId: r.employee_id,
         employeeName: (r.employees as any)?.name,
         employeeNo: (r.employees as any)?.employee_no,

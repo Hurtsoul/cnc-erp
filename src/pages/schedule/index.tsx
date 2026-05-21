@@ -215,7 +215,7 @@ export default function SchedulePage() {
   }
 
   return (
-    <View className="min-h-screen bg-black pb-4">
+    <View className="min-h-screen bg-gray-50 pb-4">
       {/* 标题栏 */}
       <View className="bg-blue-600 px-4 py-4 flex flex-row items-center">
         <Image 
@@ -224,29 +224,29 @@ export default function SchedulePage() {
           mode="aspectFit"
         />
         <View>
-          <Text className="block text-white text-xl font-bold">排程管理</Text>
+          <Text className="block text-gray-900 text-xl font-bold">排程管理</Text>
           <Text className="block text-blue-100 text-sm mt-1">{selectedDate}</Text>
         </View>
       </View>
 
       {/* 设备状态列表 */}
       <ScrollView scrollY className="p-4" style={{ height: 'calc(100vh - 120px)' }}>
-        <Text className="block text-lg font-semibold text-white mb-3">设备状态</Text>
+        <Text className="block text-lg font-semibold text-gray-900 mb-3">设备状态</Text>
         
         {isLoading ? (
           <View className="text-center py-8">
-            <Text className="text-gray-400">加载中...</Text>
+            <Text className="text-gray-500">加载中...</Text>
           </View>
         ) : (
           <View className="space-y-3">
             {machines.map((machine) => (
-              <Card key={machine.id} className="bg-gray-800 border-gray-700">
+              <Card key={machine.id} className="bg-white border-gray-200">
                 <CardContent className="p-4">
                   {/* 机器标题行 */}
                   <View className="flex flex-row items-center justify-between mb-3">
                     <View className="flex flex-row items-center">
-                      <Text className="font-semibold text-white">{machine.machine_no}</Text>
-                      <Text className="text-gray-400 text-sm ml-2">{machine.name}</Text>
+                      <Text className="font-semibold text-gray-900">{machine.machine_no}</Text>
+                      <Text className="text-gray-500 text-sm ml-2">{machine.name}</Text>
                     </View>
                     {machine.isRunning ? (
                       <View className="flex flex-row items-center">
@@ -263,14 +263,14 @@ export default function SchedulePage() {
 
                   {/* 操作员工信息 */}
                   {machine.currentOperator && (
-                    <View className="bg-gray-700 rounded-lg p-3 mb-3">
+                    <View className="bg-gray-50 rounded-lg p-3 mb-3">
                       <View className="flex flex-row items-center justify-between mb-2">
                         <View className="flex flex-row items-center">
                           <User size={14} color="#10B981" className="mr-1" />
                           <Text className="text-green-400 text-sm font-medium">
                             {machine.currentOperator.employeeName}
                           </Text>
-                          <Text className="text-gray-400 text-xs ml-2">
+                          <Text className="text-gray-500 text-xs ml-2">
                             {formatTime(machine.currentOperator.startTime)} 上机
                           </Text>
                         </View>
@@ -285,7 +285,7 @@ export default function SchedulePage() {
                               <Input
                                 placeholder="请输入料号"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.partNumber}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
                               />
@@ -297,7 +297,7 @@ export default function SchedulePage() {
                               <Input
                                 placeholder="请输入工序"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.processName}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value })}
                               />
@@ -310,12 +310,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="个"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.cavityCount}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, cavityCount: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">个</Text>
+                            <Text className="text-gray-500 text-sm ml-1">个</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-300 text-sm w-20">装夹时间:</Text>
@@ -324,12 +324,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="秒"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.setupTime}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">秒</Text>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-300 text-sm w-20">当班产量:</Text>
@@ -338,12 +338,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="件"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.outputQuantity}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, outputQuantity: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">件</Text>
+                            <Text className="text-gray-500 text-sm ml-1">件</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-300 text-sm w-20">生产时间:</Text>
@@ -352,12 +352,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="秒"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.productionTime}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, productionTime: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">秒</Text>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
                           </View>
                           <View className="flex flex-row gap-2 mt-2">
                             <Button
@@ -386,37 +386,37 @@ export default function SchedulePage() {
                             <View className="mt-2 space-y-1">
                               {machine.currentOperator.partNumber && (
                                 <View className="flex flex-row">
-                                  <Text className="text-gray-400 text-xs w-16">料号:</Text>
+                                  <Text className="text-gray-500 text-xs w-16">料号:</Text>
                                   <Text className="text-gray-200 text-xs">{machine.currentOperator.partNumber}</Text>
                                 </View>
                               )}
                               {machine.currentOperator.processName && (
                                 <View className="flex flex-row">
-                                  <Text className="text-gray-400 text-xs w-16">工序:</Text>
+                                  <Text className="text-gray-500 text-xs w-16">工序:</Text>
                                   <Text className="text-gray-200 text-xs">{machine.currentOperator.processName}</Text>
                                 </View>
                               )}
                               {machine.currentOperator.cavityCount && machine.currentOperator.cavityCount > 1 && (
                                 <View className="flex flex-row">
-                                  <Text className="text-gray-400 text-xs w-16">一模出:</Text>
+                                  <Text className="text-gray-500 text-xs w-16">一模出:</Text>
                                   <Text className="text-gray-200 text-xs">{machine.currentOperator.cavityCount} 个</Text>
                                 </View>
                               )}
                               {machine.currentOperator.setupTime && machine.currentOperator.setupTime > 0 && (
                                 <View className="flex flex-row">
-                                  <Text className="text-gray-400 text-xs w-16">装夹:</Text>
+                                  <Text className="text-gray-500 text-xs w-16">装夹:</Text>
                                   <Text className="text-gray-200 text-xs">{machine.currentOperator.setupTime} 秒</Text>
                                 </View>
                               )}
                               {machine.currentOperator.outputQuantity && machine.currentOperator.outputQuantity > 0 && (
                                 <View className="flex flex-row">
-                                  <Text className="text-gray-400 text-xs w-16">产量:</Text>
+                                  <Text className="text-gray-500 text-xs w-16">产量:</Text>
                                   <Text className="text-orange-400 text-xs font-medium">{machine.currentOperator.outputQuantity} 件</Text>
                                 </View>
                               )}
                               {machine.currentOperator.productionTime && machine.currentOperator.productionTime > 0 && (
                                 <View className="flex flex-row">
-                                  <Text className="text-gray-400 text-xs w-16">生产时间:</Text>
+                                  <Text className="text-gray-500 text-xs w-16">生产时间:</Text>
                                   <Text className="text-blue-400 text-xs font-medium">{machine.currentOperator.productionTime} 秒</Text>
                                 </View>
                               )}
@@ -426,7 +426,7 @@ export default function SchedulePage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="mt-2 w-full border-gray-600 text-white"
+                              className="mt-2 w-full border-gray-300 text-white"
                               onClick={() => handleEditInfo(machine)}
                             >
                               <Pencil size={14} color="#60A5FA" className="mr-1" />
@@ -449,7 +449,7 @@ export default function SchedulePage() {
                               <Input
                                 placeholder="请输入料号"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.partNumber}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
                               />
@@ -461,7 +461,7 @@ export default function SchedulePage() {
                               <Input
                                 placeholder="请输入工序"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.processName}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value })}
                               />
@@ -474,12 +474,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="个"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.cavityCount}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, cavityCount: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">个</Text>
+                            <Text className="text-gray-500 text-sm ml-1">个</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-300 text-sm w-20">装夹时间:</Text>
@@ -488,12 +488,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="秒"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.setupTime}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">秒</Text>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-300 text-sm w-20">当班产量:</Text>
@@ -502,12 +502,12 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="件"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.outputQuantity}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, outputQuantity: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">件</Text>
+                            <Text className="text-gray-500 text-sm ml-1">件</Text>
                           </View>
                           <View className="flex flex-row items-center">
                             <Text className="text-gray-300 text-sm w-20">生产时间:</Text>
@@ -516,18 +516,18 @@ export default function SchedulePage() {
                                 type="number"
                                 placeholder="秒"
                                 placeholderClass="text-gray-500"
-                                className="text-white"
+                                className="text-gray-900"
                                 value={editingInfo.productionTime}
                                 onInput={(e) => setEditingInfo({ ...editingInfo, productionTime: e.detail.value })}
                               />
                             </View>
-                            <Text className="text-gray-400 text-sm ml-1">秒</Text>
+                            <Text className="text-gray-500 text-sm ml-1">秒</Text>
                           </View>
                           <View className="flex flex-row gap-2 mt-2">
                             <Button
                               size="sm"
                               variant="outline"
-                              className="flex-1 border-gray-600 text-white"
+                              className="flex-1 border-gray-300 text-white"
                               onClick={() => setEditingMachine(null)}
                             >
                               取消
@@ -544,12 +544,12 @@ export default function SchedulePage() {
                         </View>
                       ) : (
                         <View className="flex flex-row items-center justify-between">
-                          <Text className="text-gray-400 text-sm">空闲中</Text>
+                          <Text className="text-gray-500 text-sm">空闲中</Text>
                           {isAdmin && (
                             <Button
                               size="sm"
                               variant="outline"
-                              className="border-gray-600 text-white"
+                              className="border-gray-300 text-white"
                               onClick={() => handleEditInfo(machine)}
                             >
                               <Pencil size={14} color="#60A5FA" className="mr-1" />

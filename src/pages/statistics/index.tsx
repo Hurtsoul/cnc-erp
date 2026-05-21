@@ -277,27 +277,43 @@ export default function StatisticsPage() {
     }
   };
 
-  // 导出Excel
-  const handleExport = async (type: string) => {
+  // 导出Excel（小程序端）
+  const handleExport = async (type: string, exportDate?: string) => {
     try {
       Taro.showLoading({ title: '导出中...' });
       
-      const url = `/api/export/${type}?date=${selectedDate}`;
+      const dateToUse = exportDate || selectedDate;
+      const url = `/api/export/${type}?date=${dateToUse}`;
       
       const res = await Network.downloadFile({ url });
       
       if (res.statusCode === 200) {
-        const fileName = type === 'daily-report' ? `日报_${selectedDate}.xlsx` : 
-                         type === 'attendance' ? `打卡记录_${selectedDate}.xlsx` :
-                         type === 'machines' ? `设备统计_${selectedDate}.xlsx` : `订单统计_${selectedDate}.xlsx`;
+        const fileName = type === 'daily-report' ? `日报_${dateToUse}.xlsx` : 
+                         type === 'attendance' ? `打卡记录_${dateToUse}.xlsx` :
+                         type === 'machines' ? `设备统计_${dateToUse}.xlsx` : `订单统计_${dateToUse}.xlsx`;
+        
+        const savedFilePath = `${Taro.env.USER_DATA_PATH}/${fileName}`;
         
         await Taro.saveFile({
           tempFilePath: res.tempFilePath,
-          filePath: `${Taro.env.USER_DATA_PATH}/${fileName}`,
+          filePath: savedFilePath,
         });
         
         Taro.hideLoading();
-        Taro.showToast({ title: '导出成功', icon: 'success' });
+        
+        // 打开文档，让用户可以预览或分享
+        Taro.openDocument({
+          filePath: savedFilePath,
+          fileType: 'xlsx',
+          showMenu: true,
+          success: () => {
+            console.log('打开文档成功');
+          },
+          fail: (err) => {
+            console.error('打开文档失败:', err);
+            Taro.showToast({ title: '文件已保存', icon: 'success' });
+          }
+        });
       } else {
         throw new Error('导出失败');
       }
@@ -455,9 +471,7 @@ export default function StatisticsPage() {
                         if (Taro.getEnv() === 'WEB') {
                           handleExportH5('daily-report', report.date);
                         } else {
-                          // 小程序端需要先切换日期再导出
-                          setSelectedDate(report.date);
-                          handleExport('daily-report');
+                          handleExport('daily-report', report.date);
                         }
                       }}
                     >

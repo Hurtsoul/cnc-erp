@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload, Download } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Order {
@@ -24,6 +24,23 @@ interface Order {
   created_at: string;
 }
 
+interface Process {
+  id: number;
+  order_id: number;
+  process_name: string;
+  sequence: number;
+  status: string;
+  machine_id?: number;
+  employee_id?: number;
+  output_quantity: number;
+  cavity_count: number;
+  start_time?: string;
+  end_time?: string;
+  notes?: string;
+  machine?: { id: number; name: string; status: string };
+  employee?: { id: number; name: string; employee_no: string };
+}
+
 interface ProductionRecord {
   machine_id: number;
   machine_no: string;
@@ -38,9 +55,12 @@ const OrdersPage = () => {
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
   const [showProductionDialog, setShowProductionDialog] = useState(false);
+  const [showProcessDialog, setShowProcessDialog] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>([]);
+  const [processes, setProcesses] = useState<Process[]>([]);
   const [canManage, setCanManage] = useState(false); // 管理员或已授权用户
+  const [newProcessName, setNewProcessName] = useState('');
   const [formData, setFormData] = useState({
     order_no: '',
     customer_name: '',
@@ -165,6 +185,97 @@ const OrdersPage = () => {
       console.error('获取生产记录失败:', error);
     }
     setShowProductionDialog(true);
+  };
+
+  // 工序管理
+  const handleManageProcesses = async (order: Order) => {
+    setCurrentOrder(order);
+    await fetchProcesses(order.id);
+    setShowProcessDialog(true);
+  };
+
+  const fetchProcesses = async (orderId: number) => {
+    try {
+      const res = await Network.request({
+        url: `/api/processes/order/${orderId}`,
+        method: 'GET',
+      });
+      console.log('工序列表:', res.data);
+      if (res.data) {
+        setProcesses(res.data as Process[]);
+      }
+    } catch (error) {
+      console.error('获取工序失败:', error);
+      setProcesses([]);
+    }
+  };
+
+  const handleAddProcess = async () => {
+    if (!newProcessName.trim() || !currentOrder) {
+      Taro.showToast({ title: '请输入工序名称', icon: 'none' });
+      return;
+    }
+    try {
+      await Network.request({
+        url: `/api/processes/order/${currentOrder.id}`,
+        method: 'POST',
+        data: { process_name: newProcessName.trim() },
+      });
+      Taro.showToast({ title: '添加成功', icon: 'success' });
+      setNewProcessName('');
+      fetchProcesses(currentOrder.id);
+    } catch (error) {
+      Taro.showToast({ title: '添加失败', icon: 'none' });
+    }
+  };
+
+  const handleDeleteProcess = async (processId: number) => {
+    const result = await Taro.showModal({
+      title: '确认删除',
+      content: '确定要删除这个工序吗？',
+    });
+    if (result.confirm && currentOrder) {
+      try {
+        await Network.request({
+          url: `/api/processes/${processId}`,
+          method: 'DELETE',
+        });
+        Taro.showToast({ title: '删除成功', icon: 'success' });
+        fetchProcesses(currentOrder.id);
+      } catch (error) {
+        Taro.showToast({ title: '删除失败', icon: 'none' });
+      }
+    }
+  };
+
+  const handleCompleteProcess = async (processId: number, outputQuantity: number) => {
+    try {
+      await Network.request({
+        url: `/api/processes/${processId}/complete`,
+        method: 'POST',
+        data: { outputQuantity },
+      });
+      Taro.showToast({ title: '工序已完成', icon: 'success' });
+      if (currentOrder) {
+        fetchProcesses(currentOrder.id);
+        fetchOrders(); // 刷新订单列表以更新进度
+      }
+    } catch (error) {
+      Taro.showToast({ title: '操作失败', icon: 'none' });
+    }
+  };
+
+  const getProcessStatusBadge = (status: string) => {
+    switch (status) {
+      case 'pending':
+        return { text: '待生产', variant: 'secondary' as const, icon: Clock };
+      case 'producing':
+        return { text: '生产中', variant: 'default' as const, icon: Play };
+      case 'completed':
+        return { text: '已完成', variant: 'outline' as const, icon: Check };
+      default:
+        return { text: status, variant: 'secondary' as const, icon: Clock };
+    }
   };
 
   const handleDeleteOrder = async (orderId: number) => {
@@ -407,8 +518,12 @@ const OrdersPage = () => {
                   </View>
 
                   <View className="flex gap-2 mt-3 pt-3 border-t border-gray-100">
+                    <Button size="sm" variant="outline" className="flex-1" onClick={() => handleManageProcesses(order)}>
+                      <Wrench size={14} color="#3B82F6" />
+                      <Text className="text-blue-600 ml-1">工序管理</Text>
+                    </Button>
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => handleViewProduction(order)}>
-                      <Text className="text-blue-600">查看生产记录</Text>
+                      <Text className="text-blue-600">生产记录</Text>
                     </Button>
                     {canManage && (
                       <Button size="sm" variant="secondary" onClick={() => handleCompleteOrder(order.id)}>
@@ -541,6 +656,142 @@ const OrdersPage = () => {
           </View>
           <DialogFooter>
             <Button onClick={() => setShowProductionDialog(false)}>关闭</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 工序管理对话框 */}
+      <Dialog open={showProcessDialog} onOpenChange={setShowProcessDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>工序管理 - {currentOrder?.order_no}</DialogTitle>
+          </DialogHeader>
+          <View className="py-4">
+            {/* 订单信息概览 */}
+            <View className="mb-4 p-3 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg">
+              <View className="flex justify-between items-center">
+                <View>
+                  <Text className="text-sm text-gray-600">料号: {currentOrder?.part_number}</Text>
+                  <Text className="text-sm text-gray-600">客户: {currentOrder?.customer_name}</Text>
+                </View>
+                <View className="text-right">
+                  <Text className="text-lg font-bold text-blue-600">
+                    {currentOrder?.completed_quantity || 0} / {currentOrder?.quantity}
+                  </Text>
+                  <Text className="text-xs text-gray-500">完成进度</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* 添加工序 */}
+            {canManage && (
+              <View className="flex gap-2 mb-4">
+                <View className="flex-1">
+                  <Input
+                    placeholder="输入工序名称，如：车削、铣削、钻孔..."
+                    value={newProcessName}
+                    onInput={(e) => setNewProcessName(e.detail.value)}
+                  />
+                </View>
+                <Button size="sm" onClick={handleAddProcess}>
+                  <Plus size={16} color="#fff" />
+                  <Text className="text-white ml-1">添加</Text>
+                </Button>
+              </View>
+            )}
+
+            {/* 工序列表 */}
+            {processes.length === 0 ? (
+              <View className="text-center py-8 bg-gray-50 rounded-lg">
+                <Wrench size={40} color="#9CA3AF" />
+                <Text className="block mt-2 text-gray-500">暂无工序</Text>
+                <Text className="text-xs text-gray-400 mt-1">点击上方添加工序</Text>
+              </View>
+            ) : (
+              <View className="space-y-2 max-h-80 overflow-y-auto">
+                {processes.map((process) => {
+                  const statusInfo = getProcessStatusBadge(process.status);
+                  const StatusIcon = statusInfo.icon;
+                  return (
+                    <View key={process.id} className="p-3 bg-white border border-gray-200 rounded-lg shadow-sm">
+                      <View className="flex items-center justify-between">
+                        <View className="flex items-center gap-2">
+                          <View className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center">
+                            <Text className="text-xs font-semibold text-gray-600">{process.sequence}</Text>
+                          </View>
+                          <Text className="font-medium text-gray-800">{process.process_name}</Text>
+                          <Badge variant={statusInfo.variant}>
+                            <StatusIcon size={12} color={statusInfo.variant === 'default' ? '#10B981' : '#6B7280'} />
+                            <Text className="ml-1">{statusInfo.text}</Text>
+                          </Badge>
+                        </View>
+                        {canManage && process.status !== 'completed' && (
+                          <View className="flex gap-1">
+                            {process.status === 'producing' && (
+                              <Button 
+                                size="sm" 
+                                variant="secondary"
+                                onClick={async () => {
+                                  const result = await Taro.showModal({
+                                    title: '完成工序',
+                                    content: `确定完成工序「${process.process_name}」吗？产出数量将自动记录。`,
+                                  });
+                                  if (result.confirm) {
+                                    handleCompleteProcess(process.id, process.output_quantity || 0);
+                                  }
+                                }}
+                              >
+                                <Check size={14} color="#10B981" />
+                              </Button>
+                            )}
+                            <Button 
+                              size="sm" 
+                              variant="outline"
+                              onClick={() => handleDeleteProcess(process.id)}
+                            >
+                              <Trash2 size={14} color="#EF4444" />
+                            </Button>
+                          </View>
+                        )}
+                      </View>
+                      
+                      {/* 工序详情 */}
+                      <View className="mt-2 pt-2 border-t border-gray-100">
+                        <View className="flex flex-wrap gap-4 text-xs text-gray-500">
+                          {process.machine && (
+                            <View className="flex items-center gap-1">
+                              <Text>机台:</Text>
+                              <Text className="text-gray-700 font-medium">{process.machine.name}</Text>
+                            </View>
+                          )}
+                          {process.employee && (
+                            <View className="flex items-center gap-1">
+                              <Text>操作:</Text>
+                              <Text className="text-gray-700 font-medium">{process.employee.name}</Text>
+                            </View>
+                          )}
+                          {process.output_quantity > 0 && (
+                            <View className="flex items-center gap-1">
+                              <Text>产量:</Text>
+                              <Text className="text-emerald-600 font-semibold">{process.output_quantity}</Text>
+                            </View>
+                          )}
+                          {process.cavity_count > 1 && (
+                            <View className="flex items-center gap-1">
+                              <Text>腔数:</Text>
+                              <Text className="text-gray-700">{process.cavity_count}</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+          <DialogFooter>
+            <Button onClick={() => setShowProcessDialog(false)}>关闭</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

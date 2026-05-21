@@ -274,6 +274,7 @@ export class MachineService {
       if (data.production_time !== undefined) updateData.production_time = data.production_time;
       if (data.order_id !== undefined) updateData.order_id = data.order_id;
       if (data.order_no !== undefined) updateData.order_no = data.order_no;
+      if (data.process_id !== undefined) updateData.process_id = data.process_id;
       if (data.updated_by !== undefined) updateData.updated_by = data.updated_by;
 
       const { error: updateError } = await client
@@ -351,6 +352,30 @@ export class MachineService {
           status: newCompleted > 0 ? 'producing' : 'pending'
         })
         .eq('id', data.order_id);
+    }
+
+    // 如果有工序ID，更新工序进度
+    if (data.process_id) {
+      // 更新工序状态和产量
+      const { data: processData } = await client
+        .from('order_processes')
+        .select('output_quantity')
+        .eq('id', data.process_id)
+        .single();
+
+      const currentOutput = processData?.output_quantity || 0;
+      const newOutput = currentOutput + (parseInt(String(data.output_quantity || 0)));
+
+      await client
+        .from('order_processes')
+        .update({
+          output_quantity: newOutput,
+          status: 'producing',
+          machine_id: machineId,
+          employee_id: data.updated_by || null,
+          start_time: new Date().toISOString()
+        })
+        .eq('id', data.process_id);
     }
 
     return { 

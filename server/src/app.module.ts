@@ -12,6 +12,7 @@ import { AuthModule } from '@/auth/auth.module';
 import { ExportModule } from '@/export/export.module';
 import { ProductionModule } from '@/production/production.module';
 import { NotificationModule } from '@/notification/notification.module';
+import { ProcessModule } from '@/process/process.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { NotificationModule } from '@/notification/notification.module';
     ExportModule,
     ProductionModule,
     NotificationModule,
+    ProcessModule,
   ],
   controllers: [AppController],
   providers: [AppService],

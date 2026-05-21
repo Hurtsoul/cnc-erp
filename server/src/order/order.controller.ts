@@ -11,6 +11,17 @@ export class OrderController {
     return await this.orderService.getOrders(status);
   }
 
+  // 模板下载路由必须放在 :id 之前，否则会被 :id 匹配
+  @Get('template')
+  async downloadTemplate(@Res() res: Response) {
+    const buffer = await this.orderService.downloadTemplate();
+    
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename=order_template.xlsx');
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer, 'binary');
+  }
+
   @Get(':id')
   async getOrder(@Param('id') id: string) {
     return await this.orderService.getOrderById(parseInt(id));
@@ -72,17 +83,5 @@ export class OrderController {
       return { code: 400, msg: '请上传有效的Excel文件' };
     }
     return await this.orderService.importOrders(buffer);
-  }
-
-  /**
-   * 下载订单导入模板
-   */
-  @Get('template')
-  async downloadTemplate(@Res() res: Response) {
-    const buffer = await this.orderService.downloadTemplate();
-    
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=order_template.xlsx');
-    res.send(buffer);
   }
 }

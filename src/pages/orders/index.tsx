@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload, Download } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Order {
@@ -282,6 +282,35 @@ const OrdersPage = () => {
     }
   };
 
+  // 下载导入模板
+  const handleDownloadTemplate = async () => {
+    try {
+      Taro.showLoading({ title: '下载中...' });
+      
+      // 使用 Network.downloadFile 下载模板
+      const res = await Network.downloadFile({
+        url: '/api/orders/template',
+      });
+      
+      Taro.hideLoading();
+      
+      if (res.statusCode === 200 && res.tempFilePath) {
+        // 打开文档
+        await Taro.openDocument({
+          filePath: res.tempFilePath,
+          fileType: 'xlsx',
+          showMenu: true,
+        });
+      } else {
+        Taro.showToast({ title: '下载失败', icon: 'none' });
+      }
+    } catch (error) {
+      Taro.hideLoading();
+      console.error('下载模板失败:', error);
+      Taro.showToast({ title: '下载失败', icon: 'none' });
+    }
+  };
+
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-';
     return dateStr.split('T')[0];
@@ -293,6 +322,10 @@ const OrdersPage = () => {
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
         {isAdmin && (
           <View className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
+              <Download size={16} color="#4B5563" />
+              <Text className="ml-1 text-gray-700">模板</Text>
+            </Button>
             <Button size="sm" variant="outline" onClick={handleImportOrders}>
               <Upload size={16} color="#4B5563" />
               <Text className="ml-1 text-gray-700">导入</Text>

@@ -544,24 +544,27 @@ export default function StatisticsPage() {
                             const startHour = new Date(record.startTime).getHours() + new Date(record.startTime).getMinutes() / 60;
                             const endHour = record.endTime 
                               ? new Date(record.endTime).getHours() + new Date(record.endTime).getMinutes() / 60
-                              : 24;
+                              : 22; // 进行中的记录显示到22:00
                             const left = Math.max(0, (startHour - 6) / 16 * 100);
                             const width = Math.min(100 - left, (endHour - Math.max(6, startHour)) / 16 * 100);
                             const isExpanded = expandedRecord?.machineId === machine.machineId && expandedRecord?.recordId === record.id;
+                            const isActive = record.status === 'active';
                             
                             return (
                               <View
                                 key={idx}
-                                className={`absolute top-1 h-5 rounded px-1 flex items-center cursor-pointer ${isExpanded ? 'bg-emerald-600 ring-2 ring-emerald-300' : 'bg-emerald-400'}`}
-                                style={{ left: `${left}%`, width: `${Math.max(width, 8)}%` }}
+                                className={`absolute top-1 h-5 rounded px-1 flex items-center ${isExpanded ? 'bg-emerald-600 ring-2 ring-emerald-300' : isActive ? 'bg-emerald-500' : 'bg-emerald-400'}`}
+                                style={{ left: `${left}%`, width: `${Math.max(width, 8)}%`, cursor: 'pointer' }}
                                 onClick={() => {
-                                  if (record.partNumber || record.process || record.outputQuantity) {
-                                    setExpandedRecord(isExpanded ? null : { machineId: machine.machineId, recordId: record.id });
-                                  }
+                                  // 所有使用记录都可点击展开
+                                  setExpandedRecord(isExpanded ? null : { machineId: machine.machineId, recordId: record.id });
                                 }}
                               >
-                                {width > 15 && (
-                                  <Text className="text-xs text-white truncate">{record.employeeName}</Text>
+                                {width > 10 && (
+                                  <Text className="text-xs text-white truncate">{isActive ? '进行中' : record.employeeName}</Text>
+                                )}
+                                {isActive && (
+                                  <View className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full" style={{ animation: 'pulse 1s infinite' }} />
                                 )}
                               </View>
                             );

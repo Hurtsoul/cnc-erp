@@ -5,7 +5,7 @@ import { Network } from '@/network'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check } from 'lucide-react-taro'
+import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks, Package } from 'lucide-react-taro'
 
 interface Order {
   id: number
@@ -215,6 +215,26 @@ export default function SchedulePage() {
         if (processList.length > 0) {
           setShowProcessDialog(true)
         }
+      }
+    } catch (error) {
+      console.error('获取工序失败:', error)
+      setProcesses([])
+    }
+  }
+
+  // 获取订单工序
+  const fetchProcesses = async (orderId: number) => {
+    try {
+      const res = await Network.request({
+        url: `/api/processes/order/${orderId}`,
+        method: 'GET'
+      })
+      console.log('获取工序结果:', res.data)
+      const processList = res.data?.data || res.data
+      if (processList && Array.isArray(processList)) {
+        setProcesses(processList)
+      } else {
+        setProcesses([])
       }
     } catch (error) {
       console.error('获取工序失败:', error)
@@ -533,36 +553,72 @@ export default function SchedulePage() {
                                   <ChevronDown size={16} color="#64748b" />
                                 </View>
                               )}
+                              {/* 料号：选择订单后自动填入，不可修改 */}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">料号:</Text>
                                 <View className="flex-1 flex flex-row items-center gap-2">
-                                  <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
-                                    <Input
-                                      placeholder="请输入料号"
-                                      placeholderClass="text-slate-400"
-                                      className="text-slate-800 text-sm"
-                                      value={editingInfo.partNumber}
-                                      onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
-                                    />
+                                  <View className={`flex-1 rounded-lg px-3 py-2 ${editingInfo.orderId ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100'}`}>
+                                    {editingInfo.orderId ? (
+                                      <Text className="text-emerald-700 font-medium">{editingInfo.partNumber || '-'}</Text>
+                                    ) : (
+                                      <Input
+                                        placeholder="请输入料号"
+                                        placeholderClass="text-slate-400"
+                                        className="text-slate-800 text-sm"
+                                        value={editingInfo.partNumber}
+                                        onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                                      />
+                                    )}
                                   </View>
                                   <View 
-                                    className="bg-blue-500 rounded-lg px-3 py-2 flex flex-row items-center"
-                                    onClick={() => setShowOrderDialog(true)}
+                                    className={`${editingInfo.orderId ? 'bg-slate-300' : 'bg-blue-500'} rounded-lg px-3 py-2 flex flex-row items-center`}
+                                    onClick={() => !editingInfo.orderId && setShowOrderDialog(true)}
                                   >
                                     <Search size={14} color="#fff" />
                                   </View>
                                 </View>
                               </View>
+                              {/* 关联订单显示 */}
+                              {editingInfo.orderId && (
+                                <View className="flex flex-row items-center bg-blue-50 rounded-lg px-3 py-2 mx-2">
+                                  <Package size={14} color="#3b82f6" className="mr-2" />
+                                  <Text className="text-blue-600 text-sm flex-1">关联订单: {editingInfo.orderNo}</Text>
+                                  <View onClick={() => setEditingInfo({ ...editingInfo, orderId: undefined, orderNo: undefined, partNumber: '', processId: undefined, processName: '', selectedProcessName: undefined })}>
+                                    <X size={14} color="#3b82f6" />
+                                  </View>
+                                </View>
+                              )}
+                              {/* 工序：选择订单后从工序列表选择，否则可手动输入 */}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">工序:</Text>
-                                <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
-                                  <Input
-                                    placeholder="请输入工序"
-                                    placeholderClass="text-slate-400"
-                                    className="text-slate-800 text-sm"
-                                    value={editingInfo.processName}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value })}
-                                  />
+                                <View className="flex-1 flex flex-row items-center gap-2">
+                                  <View className={`flex-1 rounded-lg px-3 py-2 ${editingInfo.processId ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100'}`}>
+                                    {editingInfo.orderId && editingInfo.processId ? (
+                                      <Text className="text-emerald-700 font-medium">{editingInfo.selectedProcessName || editingInfo.processName}</Text>
+                                    ) : (
+                                      <Input
+                                        placeholder={editingInfo.orderId ? "请选择工序" : "请输入工序"}
+                                        placeholderClass="text-slate-400"
+                                        className="text-slate-800 text-sm"
+                                        value={editingInfo.processName}
+                                        onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value, processId: undefined, selectedProcessName: undefined })}
+                                        disabled={!!editingInfo.orderId}
+                                      />
+                                    )}
+                                  </View>
+                                  {editingInfo.orderId && (
+                                    <View 
+                                      className="bg-emerald-500 rounded-lg px-3 py-2 flex flex-row items-center"
+                                      onClick={() => {
+                                        if (editingInfo.orderId) {
+                                          fetchProcesses(editingInfo.orderId)
+                                        }
+                                        setShowProcessDialog(true)
+                                      }}
+                                    >
+                                      <ListChecks size={14} color="#fff" />
+                                    </View>
+                                  )}
                                 </View>
                               </View>
                               <View className="flex flex-row items-center">

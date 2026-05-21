@@ -119,6 +119,34 @@ export class MachineService {
     };
   }
 
+  // 更新机器状态（开机、调机、修机）
+  async updateMachineStatus(id: number, machine_status: string) {
+    const client = getSupabaseClient();
+    
+    // 验证状态值
+    const validStatuses = ['开机', '调机', '修机'];
+    if (!validStatuses.includes(machine_status)) {
+      throw new Error(`无效的机器状态，必须是：${validStatuses.join('、')}`);
+    }
+    
+    const { data, error } = await client
+      .from('cnc_machines')
+      .update({ machine_status })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新机器状态失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: '机器状态更新成功',
+      data
+    };
+  }
+
   // 获取所有机器状态和当前操作员工
   async getMachinesWithOperators() {
     const client = getSupabaseClient();

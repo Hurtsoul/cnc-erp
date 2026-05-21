@@ -49,6 +49,15 @@ export class MachineController {
     return await this.machineService.deleteMachine(parseInt(id));
   }
 
+  // 更新机器状态（开机、调机、修机）
+  @Put(':id/machine-status')
+  async updateMachineStatus(
+    @Param('id') id: string,
+    @Body() body: { machine_status: string }
+  ) {
+    return await this.machineService.updateMachineStatus(parseInt(id), body.machine_status);
+  }
+
   // 更新机器生产信息（无需员工关联）
   @Post(':id/production-info')
   async updateProductionInfo(

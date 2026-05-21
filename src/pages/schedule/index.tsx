@@ -5,7 +5,7 @@ import { Network } from '@/network'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { User, Pencil, Save, Play, Square, Wrench } from 'lucide-react-taro'
+import { User, Pencil, Save, Play, Square, Wrench, Settings } from 'lucide-react-taro'
 
 interface MachineOperator {
   employeeId: number
@@ -26,6 +26,7 @@ interface Machine {
   name: string
   machine_no: string
   status: string
+  machine_status?: string // 机器状态：开机、调机、修机
   currentOperator?: MachineOperator | null
   isRunning: boolean
   totalProduced?: number
@@ -206,6 +207,21 @@ export default function SchedulePage() {
     }
   }
 
+  const handleUpdateMachineStatus = async (machineId: number, status: string) => {
+    try {
+      await Network.request({
+        url: `/api/machines/${machineId}/status`,
+        method: 'PATCH',
+        data: { machine_status: status }
+      })
+      Taro.showToast({ title: '状态已更新', icon: 'success' })
+      loadData()
+    } catch (error) {
+      console.error('更新状态失败:', error)
+      Taro.showToast({ title: '更新失败', icon: 'error' })
+    }
+  }
+
   const runningCount = machines.filter(m => m.isRunning).length
   const idleCount = machines.filter(m => !m.isRunning).length
 
@@ -295,6 +311,38 @@ export default function SchedulePage() {
                         <Text className="text-slate-500 text-sm">空闲</Text>
                       </View>
                     )}
+                  </View>
+
+                  {/* 机器状态选择器 */}
+                  <View className="flex flex-row items-center mb-3 bg-slate-50 rounded-lg p-2">
+                    <Text className="text-slate-500 text-sm mr-2">机器状态:</Text>
+                    <View className="flex flex-row flex-1">
+                      {['开机', '调机', '修机'].map((status) => (
+                        <View
+                          key={status}
+                          className={`flex-1 mx-1 py-2 rounded-lg flex flex-row items-center justify-center ${
+                            (machine.machine_status || '开机') === status
+                              ? status === '开机'
+                                ? 'bg-emerald-500'
+                                : status === '调机'
+                                  ? 'bg-amber-500'
+                                  : 'bg-red-500'
+                              : 'bg-white border border-slate-200'
+                          }`}
+                          onClick={() => handleUpdateMachineStatus(machine.id, status)}
+                        >
+                          {status === '开机' && <Play size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#10b981'} className="mr-1" />}
+                          {status === '调机' && <Settings size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#f59e0b'} className="mr-1" />}
+                          {status === '修机' && <Wrench size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#ef4444'} className="mr-1" />}
+                          <Text className={`text-xs font-medium ${
+                            (machine.machine_status || '开机') === status ? 'text-white' : 'text-slate-600'
+                          }`}
+                          >
+                            {status}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   </View>
 
                   {/* 操作员工信息 */}

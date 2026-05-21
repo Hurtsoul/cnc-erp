@@ -217,15 +217,15 @@ export default function SchedulePage() {
   return (
     <View className="min-h-screen bg-gray-50 pb-4">
       {/* 标题栏 */}
-      <View className="bg-blue-600 px-4 py-4 flex flex-row items-center">
+      <View className="bg-gray-600 px-4 py-4 flex flex-row items-center">
         <Image 
           src="https://code.coze.cn/api/sandbox/coze_coding/file/proxy?expire_time=-1&file_path=assets%2Flogohumcolor.png&nonce=08ff2509-8bf0-419c-bab3-7e546f3da335&project_id=7640453239866982454&sign=3fee1db69844434785875b0f40ebbdb0a5323e4c1b2f899edebfa4b43a06292f"
           className="w-20 h-20 mr-3"
           mode="aspectFit"
         />
         <View>
-          <Text className="block text-gray-900 text-xl font-bold">排程管理</Text>
-          <Text className="block text-blue-100 text-sm mt-1">{selectedDate}</Text>
+          <Text className="block text-white text-xl font-bold">排程管理</Text>
+          <Text className="block text-gray-200 text-sm mt-1">{selectedDate}</Text>
         </View>
       </View>
 

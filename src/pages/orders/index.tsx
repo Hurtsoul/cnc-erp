@@ -485,6 +485,15 @@ const OrdersPage = () => {
                 onInput={(e) => setFormData({ ...formData, priority: parseInt(e.detail.value) || 3 })}
               />
             </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
+              <Input
+                type="text"
+                placeholder="如: 2026-06-30"
+                value={formData.deadline}
+                onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
+              />
+            </View>
           </View>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowDialog(false)}>取消</Button>

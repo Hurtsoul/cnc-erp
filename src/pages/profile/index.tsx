@@ -76,6 +76,7 @@ const ProfilePage = () => {
   const [notifySettings, setNotifySettings] = useState<NotificationSettings | null>(null);
   const [savingNotify, setSavingNotify] = useState(false);
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
+  const [showAuthDialog, setShowAuthDialog] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
   // 检查登录状态并刷新权限
@@ -273,6 +274,16 @@ const ProfilePage = () => {
       subtitle: '将员工升级为管理员',
       adminOnly: true,
       onClick: () => setShowAddAdminDialog(true)
+    },
+    {
+      icon: <Users size={24} color="#1E40AF" />,
+      title: '授权管理',
+      subtitle: '授权员工修改排程和提交订单',
+      adminOnly: true,
+      onClick: () => {
+        fetchAllEmployees();
+        setShowAuthDialog(true);
+      }
     },
     {
       icon: <Settings size={24} color="#6B7280" />,
@@ -734,6 +745,80 @@ const ProfilePage = () => {
           </View>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowAddAdminDialog(false)}>
+              <Text>关闭</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 授权管理对话框 */}
+      <Dialog open={showAuthDialog} onOpenChange={setShowAuthDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>授权管理</DialogTitle>
+            <DialogDescription>
+              授权员工修改排程和提交订单的权限
+            </DialogDescription>
+          </DialogHeader>
+          <View className="py-4">
+            <Text className="text-sm text-gray-500 mb-2">员工列表</Text>
+            <ScrollView scrollY className="bg-gray-50 rounded-lg max-h-80">
+              {loadingEmployees ? (
+                <View className="p-4 text-center">
+                  <Text className="text-sm text-gray-400">加载中...</Text>
+                </View>
+              ) : (
+                allEmployees.map(emp => (
+                  <View
+                    key={emp.id}
+                    className="flex flex-row items-center justify-between p-3 border-b border-gray-100 last:border-b-0"
+                  >
+                    <View className="flex flex-row items-center">
+                      <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
+                        <Text className="text-xs">{emp.name.charAt(0)}</Text>
+                      </View>
+                      <View>
+                        <View className="flex flex-row items-center">
+                          <Text className="text-sm font-medium">{emp.name}</Text>
+                          {emp.role === 'admin' && (
+                            <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
+                          )}
+                          {emp.can_manage && emp.role !== 'admin' && (
+                            <Badge variant="default" className="ml-2 text-xs bg-emerald-500">已授权</Badge>
+                          )}
+                        </View>
+                        <Text className="text-xs text-gray-400">{emp.employee_no}</Text>
+                      </View>
+                    </View>
+                    {/* 管理员可以授权普通员工 */}
+                    {emp.role !== 'admin' && (
+                      emp.can_manage ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs text-red-500 border-red-300"
+                          onClick={() => handleRevokeManagePermission(emp.id)}
+                        >
+                          取消授权
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs text-emerald-500 border-emerald-300"
+                          onClick={() => handleGrantManagePermission(emp.id)}
+                        >
+                          授权
+                        </Button>
+                      )
+                    )}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAuthDialog(false)}>
               <Text>关闭</Text>
             </Button>
           </DialogFooter>

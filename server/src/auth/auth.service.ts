@@ -79,7 +79,7 @@ export class AuthService {
     
     const { data: employees, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, role, created_at')
+      .select('id, name, employee_no, position, phone, is_active, role, can_manage, created_at')
       .order('created_at', { ascending: false })
 
     if (error) {

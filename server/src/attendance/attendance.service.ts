@@ -123,24 +123,39 @@ export class AttendanceService {
       throw new Error(`检查机器占用状态失败: ${checkOtherError.message}`);
     }
 
-    // 过滤掉当前员工自己的记录（理论上不应该有，但保险起见）
-    const otherUserRecords = (activeRecords || []).filter(r => r.employee_id !== employeeId);
+    // 过滤掉当前员工自己的记录，且只检查有员工ID的记录
+    // 没有employee_id的记录只是生产信息，不阻止上机
+    const otherUserRecords = (activeRecords || []).filter(r => 
+      r.employee_id && r.employee_id !== employeeId
+    );
 
     if (otherUserRecords.length > 0) {
-      // 机器已被其他人占用，或者有孤立的 active 记录
+      // 机器已被其他人占用
       const otherRecord = otherUserRecords[0];
       const otherUser = otherRecord.employees as any;
       return {
         code: 400,
-        msg: `机器仍在运行中，当前操作员: ${otherUser?.name || '未知（数据异常）'}`,
+        msg: `机器仍在运行中，当前操作员: ${otherUser?.name || '未知'}`,
         data: {
           machine_no: machine.machine_no,
           machine_name: machine.name,
           current_operator: otherUser?.name || '未知',
-          start_time: otherRecord.start_time,
-          is_orphan: !otherRecord.employee_id // 标记是否为孤立记录
+          start_time: otherRecord.start_time
         }
       };
+    }
+
+    // 清理没有employee_id的孤立active记录（只是生产信息，应该更新而不是新建）
+    const orphanRecords = (activeRecords || []).filter(r => !r.employee_id);
+    if (orphanRecords.length > 0) {
+      // 将这些孤立记录标记为完成，让新上机记录接管
+      await client
+        .from('employee_machines')
+        .update({ 
+          status: 'completed', 
+          end_time: new Date().toISOString() 
+        })
+        .in('id', orphanRecords.map(r => r.id));
     }
 
     // 添加员工-机器关联

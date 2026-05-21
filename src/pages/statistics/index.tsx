@@ -41,6 +41,47 @@ interface Order {
   priority: number;
 }
 
+interface ScheduleRecord {
+  id: number;
+  machine_id: number;
+  process_name: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  part_number?: string;
+  output_quantity?: number;
+  updated_by?: number;
+  cnc_machines: { name: string; machine_no: string };
+  updater?: { name: string; employee_no: string };
+}
+
+interface ScheduleStats {
+  date: string;
+  totalSchedules: number;
+  completedSchedules: number;
+  inProgressSchedules: number;
+  pendingSchedules: number;
+  schedules: ScheduleRecord[];
+}
+
+interface ProductionRecord {
+  id: number;
+  machineId: number;
+  machineNo: string;
+  machineName: string;
+  employeeId?: number;
+  employeeName?: string;
+  employeeNo?: string;
+  startTime: string;
+  endTime?: string;
+  status: string;
+  partNumber?: string;
+  processName?: string;
+  outputQuantity?: number;
+  updaterName?: string;
+  updaterNo?: string;
+}
+
 interface AttendanceStats {
   date: string;
   totalEmployees: number;
@@ -60,6 +101,7 @@ interface MachineStats {
   totalWorkHours: string;
   avgUtilizationRate: string;
   machines: MachineStat[];
+  productionRecords: ProductionRecord[];
 }
 
 interface OrderStats {
@@ -80,6 +122,7 @@ export default function StatisticsPage() {
   const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
   const [machineStats, setMachineStats] = useState<MachineStats | null>(null);
   const [orderStats, setOrderStats] = useState<OrderStats | null>(null);
+  const [scheduleStats, setScheduleStats] = useState<ScheduleStats | null>(null);
 
   useEffect(() => {
     loadStatistics();
@@ -88,7 +131,7 @@ export default function StatisticsPage() {
   const loadStatistics = async () => {
     setLoading(true);
     try {
-      const [attRes, machineRes, orderRes] = await Promise.all([
+      const [attRes, machineRes, orderRes, scheduleRes] = await Promise.all([
         Network.request({
           url: '/api/statistics/attendance',
           method: 'GET',
@@ -104,16 +147,23 @@ export default function StatisticsPage() {
           method: 'GET',
           data: { date: selectedDate },
         }),
+        Network.request({
+          url: '/api/statistics/schedules',
+          method: 'GET',
+          data: { date: selectedDate },
+        }),
       ]);
 
       console.log('Attendance response:', attRes.data);
       console.log('Machine response:', machineRes.data);
       console.log('Order response:', orderRes.data);
+      console.log('Schedule response:', scheduleRes.data);
 
       // API直接返回数据对象，不需要再访问 .data
       setAttendanceStats(attRes.data as AttendanceStats);
       setMachineStats(machineRes.data as MachineStats);
       setOrderStats(orderRes.data as OrderStats);
+      setScheduleStats(scheduleRes.data as ScheduleStats);
     } catch (error) {
       console.error('Failed to load statistics:', error);
       Taro.showToast({ title: '加载失败', icon: 'error' });
@@ -249,10 +299,11 @@ export default function StatisticsPage() {
 
       {/* Tab切换 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full grid grid-cols-3">
+        <TabsList className="w-full grid grid-cols-4">
           <TabsTrigger value="attendance" className="text-xs">打卡统计</TabsTrigger>
           <TabsTrigger value="machines" className="text-xs">设备统计</TabsTrigger>
           <TabsTrigger value="orders" className="text-xs">订单统计</TabsTrigger>
+          <TabsTrigger value="schedules" className="text-xs">排程统计</TabsTrigger>
         </TabsList>
 
         {/* 打卡统计 */}
@@ -430,6 +481,52 @@ export default function StatisticsPage() {
                 </CardContent>
               </Card>
             </View>
+
+            {/* 生产记录明细 - 显示谁提交了排程 */}
+            <View className="px-4 mt-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">生产记录明细（扫码上机）</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {/* 表头 */}
+                  <View className="flex bg-gray-50 px-3 py-2 border-b border-gray-100">
+                    <View className="w-14"><Text className="text-xs text-gray-500">机台</Text></View>
+                    <View className="w-14"><Text className="text-xs text-gray-500">扫码人</Text></View>
+                    <View className="flex-1"><Text className="text-xs text-gray-500">料号</Text></View>
+                    <View className="w-12"><Text className="text-xs text-gray-500">产量</Text></View>
+                    <View className="w-14"><Text className="text-xs text-gray-500">提交人</Text></View>
+                  </View>
+                  
+                  {/* 表体 */}
+                  {machineStats?.productionRecords?.map((record) => (
+                    <View key={record.id} className="flex px-3 py-2 border-b border-gray-50">
+                      <View className="w-14">
+                        <Text className="text-xs text-gray-700">{record.machineNo}</Text>
+                      </View>
+                      <View className="w-14">
+                        <Text className="text-xs text-gray-700">{record.employeeName || '-'}</Text>
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-700 truncate">{record.partNumber || '-'}</Text>
+                      </View>
+                      <View className="w-12">
+                        <Text className="text-xs text-gray-700">{record.outputQuantity || '-'}</Text>
+                      </View>
+                      <View className="w-14">
+                        <Text className="text-xs text-green-600">{record.updaterName || '-'}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  
+                  {!machineStats?.productionRecords?.length && (
+                    <View className="py-8 text-center">
+                      <Text className="text-gray-400 text-sm">暂无生产记录</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            </View>
           </ScrollView>
         </TabsContent>
 
@@ -508,6 +605,91 @@ export default function StatisticsPage() {
                   {!orderStats?.activeOrders?.length && (
                     <View className="py-8 text-center">
                       <Text className="text-gray-400 text-sm">暂无进行中订单</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            </View>
+          </ScrollView>
+        </TabsContent>
+
+        {/* 排程统计 */}
+        <TabsContent value="schedules">
+          <ScrollView scrollY className="h-[calc(100vh-200px)]">
+            {/* 汇总卡片 */}
+            <View className="grid grid-cols-2 gap-3 p-4">
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">排程总数</Text>
+                  <Text className="block text-2xl font-bold text-gray-800">
+                    {scheduleStats?.totalSchedules || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">已完成</Text>
+                  <Text className="block text-2xl font-bold text-green-600">
+                    {scheduleStats?.completedSchedules || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">进行中</Text>
+                  <Text className="block text-2xl font-bold text-blue-600">
+                    {scheduleStats?.inProgressSchedules || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <Text className="block text-xs text-gray-500 mb-1">待处理</Text>
+                  <Text className="block text-2xl font-bold text-orange-600">
+                    {scheduleStats?.pendingSchedules || 0}
+                  </Text>
+                </CardContent>
+              </Card>
+            </View>
+
+            {/* 排程明细表格 */}
+            <View className="px-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">排程明细（显示提交人）</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {/* 表头 */}
+                  <View className="flex bg-gray-50 px-3 py-2 border-b border-gray-100">
+                    <View className="w-14"><Text className="text-xs text-gray-500">机台</Text></View>
+                    <View className="flex-1"><Text className="text-xs text-gray-500">工序</Text></View>
+                    <View className="w-10"><Text className="text-xs text-gray-500">状态</Text></View>
+                    <View className="w-14"><Text className="text-xs text-gray-500">提交人</Text></View>
+                  </View>
+                  
+                  {/* 表体 */}
+                  {scheduleStats?.schedules?.map((schedule) => (
+                    <View key={schedule.id} className="flex px-3 py-2 border-b border-gray-50">
+                      <View className="w-14">
+                        <Text className="text-xs text-gray-700">{schedule.cnc_machines?.machine_no || '-'}</Text>
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-700 truncate">{schedule.process_name || '-'}</Text>
+                      </View>
+                      <View className="w-10">
+                        <Text className={`text-xs ${schedule.status === 'completed' ? 'text-green-600' : schedule.status === 'in_progress' ? 'text-blue-600' : 'text-orange-600'}`}>
+                          {schedule.status === 'completed' ? '完成' : schedule.status === 'in_progress' ? '进行' : '待处理'}
+                        </Text>
+                      </View>
+                      <View className="w-14">
+                        <Text className="text-xs text-green-600">{schedule.updater?.name || '-'}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  
+                  {!scheduleStats?.schedules?.length && (
+                    <View className="py-8 text-center">
+                      <Text className="text-gray-400 text-sm">暂无排程数据</Text>
                     </View>
                   )}
                 </CardContent>

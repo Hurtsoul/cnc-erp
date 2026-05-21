@@ -213,6 +213,7 @@ export class MachineService {
     setup_time?: number;
     output_quantity?: number;
     production_time?: number;
+    updated_by?: number;
   }) {
     const client = getSupabaseClient();
     const today = new Date().toISOString().split('T')[0];
@@ -237,6 +238,7 @@ export class MachineService {
       if (data.setup_time !== undefined) updateData.setup_time = data.setup_time;
       if (data.output_quantity !== undefined) updateData.output_quantity = data.output_quantity;
       if (data.production_time !== undefined) updateData.production_time = data.production_time;
+      if (data.updated_by !== undefined) updateData.updated_by = data.updated_by;
 
       const { error: updateError } = await client
         .from('employee_machines')

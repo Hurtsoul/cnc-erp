@@ -33,6 +33,15 @@ export class StatisticsController {
   }
 
   /**
+   * 获取每日排程统计
+   * GET /api/statistics/schedules?date=2024-01-15
+   */
+  @Get('schedules')
+  async getDailySchedules(@Query('date') date: string) {
+    return this.statisticsService.getDailyScheduleStats(date);
+  }
+
+  /**
    * 获取综合统计日报
    * GET /api/statistics/report?date=2024-01-15
    */

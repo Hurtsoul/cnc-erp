@@ -124,8 +124,10 @@ export class StatisticsService {
         setup_time,
         output_quantity,
         production_time,
+        updated_by,
         employees(name, employee_no),
-        machines:machine_id(machine_no, name)
+        machines:machine_id(machine_no, name),
+        updater:updated_by(name, employee_no)
       `)
       .gte('start_time', `${date}T00:00:00`)
       .lte('start_time', `${date}T23:59:59`);
@@ -188,6 +190,9 @@ export class StatisticsService {
         setupTime: r.setup_time,
         outputQuantity: r.output_quantity,
         productionTime: r.production_time,
+        updatedBy: r.updated_by,
+        updaterName: (r.updater as any)?.name,
+        updaterNo: (r.updater as any)?.employee_no,
       })),
     };
   }
@@ -237,6 +242,67 @@ export class StatisticsService {
       todayOrders: todayOrders || [],
       activeOrders: activeOrders || [],
       completedTasks: completedTasks || [],
+    };
+  }
+
+  /**
+   * 获取每日排程统计
+   */
+  async getDailyScheduleStats(date: string) {
+    const supabase = this.getClient();
+
+    // 获取当天的排程
+    const { data: schedules, error } = await supabase
+      .from('schedules')
+      .select(`
+        *,
+        orders(order_no, customer_name, product_name),
+        cnc_machines(name, machine_no)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .order('start_time', { ascending: true });
+
+    if (error) throw error;
+
+    // 获取提交者信息
+    const updatedByIds = schedules?.map(s => s.updated_by).filter((id): id is number => id !== null && id !== undefined) || [];
+    const assignedEmployeeIds = schedules?.map(s => s.assigned_employee_id).filter((id): id is number => id !== null && id !== undefined) || [];
+    const allEmployeeIds = [...new Set([...updatedByIds, ...assignedEmployeeIds])];
+    
+    let employeesMap = new Map<number, { name: string; employee_no: string }>();
+    
+    if (allEmployeeIds.length > 0) {
+      const { data: employees } = await supabase
+        .from('employees')
+        .select('id, name, employee_no')
+        .in('id', allEmployeeIds);
+      
+      if (employees) {
+        employees.forEach((e: any) => employeesMap.set(e.id, e));
+      }
+    }
+
+    // 添加提交者和分配员工信息到排程数据
+    const schedulesWithDetails = schedules?.map(s => ({
+      ...s,
+      updater: s.updated_by ? employeesMap.get(s.updated_by) || null : null,
+      assigned_employee: s.assigned_employee_id ? employeesMap.get(s.assigned_employee_id) || null : null
+    }));
+
+    // 统计各状态的排程数量
+    const totalSchedules = schedules?.length || 0;
+    const completedSchedules = schedules?.filter(s => s.status === 'completed').length || 0;
+    const inProgressSchedules = schedules?.filter(s => s.status === 'in_progress').length || 0;
+    const pendingSchedules = schedules?.filter(s => s.status === 'pending').length || 0;
+
+    return {
+      date,
+      totalSchedules,
+      completedSchedules,
+      inProgressSchedules,
+      pendingSchedules,
+      schedules: schedulesWithDetails || [],
     };
   }
 

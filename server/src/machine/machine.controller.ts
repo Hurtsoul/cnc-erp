@@ -59,6 +59,8 @@ export class MachineController {
       cavity_count?: number;
       setup_time?: number;
       output_quantity?: number;
+      production_time?: number;
+      updated_by?: number;
     }
   ) {
     return await this.machineService.updateProductionInfo(parseInt(id), body);

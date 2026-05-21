@@ -41,6 +41,7 @@ export class ScheduleController {
       progress?: string;
       assigned_employee_id?: number;
       note?: string;
+      updated_by?: number;
     }
   ) {
     return await this.scheduleService.updateSchedule(parseInt(id), body);

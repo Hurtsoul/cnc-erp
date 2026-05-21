@@ -12,7 +12,8 @@ export class ScheduleService {
         *,
         orders(order_no, customer_name, product_name),
         cnc_machines(name, machine_no),
-        employees(name, employee_no)
+        employees(name, employee_no),
+        updater:updated_by(name, employee_no)
       `)
       .order('start_time', { ascending: true });
 
@@ -111,13 +112,17 @@ export class ScheduleService {
       progress?: string;
       assigned_employee_id?: number;
       note?: string;
+      updated_by?: number;
     }
   ) {
     const client = getSupabaseClient();
     
+    const updateData: any = { ...body };
+    updateData.updated_at = new Date().toISOString();
+    
     const { data, error } = await client
       .from('schedules')
-      .update(body)
+      .update(updateData)
       .eq('id', id)
       .select()
       .single();

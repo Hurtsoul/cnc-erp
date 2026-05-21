@@ -175,6 +175,10 @@ export default function SchedulePage() {
   }
 
   const handleSaveInfo = async (machine: Machine) => {
+    // 获取当前用户ID
+    const userInfo = Taro.getStorageSync('userInfo')
+    const userId = userInfo?.id
+
     try {
       // 使用新的 API，无需员工关联
       await Network.request({
@@ -186,7 +190,8 @@ export default function SchedulePage() {
           cavity_count: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : undefined,
           setup_time: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : undefined,
           output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined,
-          production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined
+          production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined,
+          updated_by: userId
         }
       })
 

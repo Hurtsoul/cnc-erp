@@ -533,10 +533,10 @@ export default function StatisticsPage() {
                     <View className="flex items-center">
                       <View className="w-24 shrink-0" />
                       <View className="flex-1 relative h-6">
-                        {[6, 8, 10, 12, 14, 16, 18, 20, 22].map((hour) => (
-                          <View key={hour} className="absolute flex flex-col items-center" style={{ left: `${(hour - 6) / 16 * 100}%` }}>
-                            <View className="w-1 h-2 bg-slate-400" />
-                            <Text className="text-xs text-slate-500 mt-1 font-medium">{hour}:00</Text>
+                        {[0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map((hour) => (
+                          <View key={hour} className="absolute flex flex-col items-center" style={{ left: `${hour / 24 * 100}%` }}>
+                            <View className="w-px h-2 bg-slate-400" />
+                            <Text className="text-xs text-slate-500 mt-1 font-medium">{hour}</Text>
                           </View>
                         ))}
                       </View>
@@ -564,7 +564,7 @@ export default function StatisticsPage() {
                             <View className="flex-1 relative h-12">
                               {/* 背景网格线 */}
                               <View className="absolute inset-0 flex">
-                                {[6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
+                                {[0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map(hour => (
                                   <View key={hour} className="flex-1 border-l border-dashed border-slate-200" />
                                 ))}
                               </View>
@@ -574,9 +574,9 @@ export default function StatisticsPage() {
                                 const startHour = new Date(record.startTime).getHours() + new Date(record.startTime).getMinutes() / 60;
                                 const endHour = record.endTime 
                                   ? new Date(record.endTime).getHours() + new Date(record.endTime).getMinutes() / 60
-                                  : 22;
-                                const left = Math.max(0, (startHour - 6) / 16 * 100);
-                                const width = Math.min(100 - left, (endHour - Math.max(6, startHour)) / 16 * 100);
+                                  : new Date().getHours() + new Date().getMinutes() / 60;
+                                const left = Math.max(0, startHour / 24 * 100);
+                                const width = Math.min(100 - left, (endHour - startHour) / 24 * 100);
                                 const isExpanded = expandedRecord?.machineId === machine.machineId && expandedRecord?.recordId === record.id;
                                 const isActive = record.status === 'active';
                                 

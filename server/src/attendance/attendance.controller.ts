@@ -133,4 +133,10 @@ export class AttendanceController {
       limit ? parseInt(limit) : 30
     );
   }
+
+  // 清理孤立的 active 记录（管理员接口）
+  @Post('clean-orphan-records')
+  async cleanOrphanActiveRecords() {
+    return await this.attendanceService.cleanOrphanActiveRecords();
+  }
 }

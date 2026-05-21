@@ -106,8 +106,8 @@ export class AttendanceService {
       };
     }
 
-    // 检查这台机器是否已经有其他人在操作
-    const { data: otherUserOnMachine, error: checkOtherError } = await client
+    // 检查这台机器是否已经有其他人在操作（包括孤立的 active 记录）
+    const { data: activeRecords, error: checkOtherError } = await client
       .from('employee_machines')
       .select(`
         id,
@@ -117,25 +117,28 @@ export class AttendanceService {
       `)
       .eq('machine_id', machineId)
       .eq('status', 'active')
-      .is('end_time', null)
-      .neq('employee_id', employeeId)
-      .maybeSingle();
+      .is('end_time', null);
 
     if (checkOtherError) {
       throw new Error(`检查机器占用状态失败: ${checkOtherError.message}`);
     }
 
-    if (otherUserOnMachine) {
-      // 机器已被其他人占用
-      const otherUser = otherUserOnMachine.employees as any;
+    // 过滤掉当前员工自己的记录（理论上不应该有，但保险起见）
+    const otherUserRecords = (activeRecords || []).filter(r => r.employee_id !== employeeId);
+
+    if (otherUserRecords.length > 0) {
+      // 机器已被其他人占用，或者有孤立的 active 记录
+      const otherRecord = otherUserRecords[0];
+      const otherUser = otherRecord.employees as any;
       return {
         code: 400,
-        msg: `机器仍在运行中，当前操作员: ${otherUser?.name || '未知'}`,
+        msg: `机器仍在运行中，当前操作员: ${otherUser?.name || '未知（数据异常）'}`,
         data: {
           machine_no: machine.machine_no,
           machine_name: machine.name,
-          current_operator: otherUser?.name,
-          start_time: otherUserOnMachine.start_time
+          current_operator: otherUser?.name || '未知',
+          start_time: otherRecord.start_time,
+          is_orphan: !otherRecord.employee_id // 标记是否为孤立记录
         }
       };
     }
@@ -548,6 +551,60 @@ export class AttendanceService {
       code: 200,
       msg: 'success',
       data: data || []
+    };
+  }
+
+  // 清理孤立的 active 记录（employee_id 为 NULL 的记录）
+  async cleanOrphanActiveRecords() {
+    const client = getSupabaseClient();
+    
+    // 查找所有孤立的 active 记录
+    const { data: orphanRecords, error: findError } = await client
+      .from('employee_machines')
+      .select('id, machine_id, start_time')
+      .eq('status', 'active')
+      .is('employee_id', null);
+
+    if (findError) {
+      throw new Error(`查询孤立记录失败: ${findError.message}`);
+    }
+
+    if (!orphanRecords || orphanRecords.length === 0) {
+      return {
+        code: 200,
+        msg: '没有孤立记录',
+        data: { cleaned: 0 }
+      };
+    }
+
+    // 结束这些孤立记录
+    const { error: updateError } = await client
+      .from('employee_machines')
+      .update({
+        status: 'completed',
+        end_time: new Date().toISOString(),
+        auto_end_reason: '系统清理孤立记录'
+      })
+      .is('employee_id', null)
+      .eq('status', 'active');
+
+    if (updateError) {
+      throw new Error(`清理孤立记录失败: ${updateError.message}`);
+    }
+
+    // 更新相关机台状态为 idle
+    const machineIds = [...new Set(orphanRecords.map(r => r.machine_id))];
+    for (const machineId of machineIds) {
+      await client
+        .from('cnc_machines')
+        .update({ status: 'idle' })
+        .eq('id', machineId);
+    }
+
+    return {
+      code: 200,
+      msg: `已清理 ${orphanRecords.length} 条孤立记录`,
+      data: { cleaned: orphanRecords.length, machineIds }
     };
   }
 }

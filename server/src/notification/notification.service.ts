@@ -1,16 +1,21 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import * as nodemailer from 'nodemailer';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { ExportService } from '../export/export.service';
 
 @Injectable()
-export class NotificationService {
+export class NotificationService implements OnModuleInit {
   private readonly logger = new Logger(NotificationService.name);
   private transporter: nodemailer.Transporter | null = null;
 
   constructor(private readonly exportService: ExportService) {
     this.initTransporter();
+  }
+
+  onModuleInit() {
+    this.logger.log('NotificationService 已初始化');
+    this.logger.log('Cron 任务已注册: 早上8点自动下班, 晚上8点自动下班');
   }
 
   private async initTransporter() {
@@ -203,7 +208,7 @@ ${tableRows || '| - | - | - | - | - |'}
     
     // 获取打卡统计
     const { data: attendanceData } = await client
-      .from('attendance')
+      .from('attendance_records')
       .select('id, employee_id')
       .eq('date', date);
 
@@ -440,8 +445,8 @@ CNC工厂每日综合日报 - ${date}
     try {
       // 1. 查找所有今天已上班但未下班的员工
       const { data: activeEmployees, error: attendanceError } = await client
-        .from('attendance')
-        .select('id, employee_id, employees!attendance_employee_id_fkey(name, employee_no)')
+        .from('attendance_records')
+        .select('id, employee_id, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
         .eq('date', today)
         .is('clock_out_time', null);
 
@@ -458,7 +463,7 @@ CNC工厂每日综合日报 - ${date}
       this.logger.log(`找到 ${activeEmployees.length} 名需要自动下班的员工`);
 
       // 2. 为每个员工执行下班打卡
-      const clockOutTime = now.toTimeString().split(' ')[0];
+      const clockOutTime = now.toISOString();
       let successCount = 0;
       let failCount = 0;
 
@@ -471,7 +476,7 @@ CNC工厂每日综合日报 - ${date}
           
           // 更新打卡记录
           const { error: updateError } = await client
-            .from('attendance')
+            .from('attendance_records')
             .update({
               clock_out_time: clockOutTime,
               is_auto_clock_out: true,
@@ -552,5 +557,12 @@ CNC工厂每日综合日报 - ${date}
         this.logger.error(`处理机台 ${machine.machine_id} 时出错: ${err.message}`);
       }
     }
+  }
+
+  // 手动触发自动下班（供API调用）
+  async triggerAutoClockOut() {
+    this.logger.log('手动触发自动下班...');
+    await this.performAutoClockOut('手动触发');
+    return { success: true, message: '自动下班已执行' };
   }
 }

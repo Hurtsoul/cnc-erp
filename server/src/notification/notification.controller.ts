@@ -33,4 +33,10 @@ export class NotificationController {
   async sendReport(@Body() body?: { date?: string }) {
     return this.notificationService.sendReportManually(body?.date);
   }
+
+  // 手动触发自动下班
+  @Post('auto-clock-out')
+  async triggerAutoClockOut() {
+    return this.notificationService.triggerAutoClockOut();
+  }
 }

@@ -1,9 +1,13 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, ForbiddenException } from '@nestjs/common';
 import { MachineService } from './machine.service';
+import { AuthService } from '../auth/auth.service';
 
 @Controller('machines')
 export class MachineController {
-  constructor(private readonly machineService: MachineService) {}
+  constructor(
+    private readonly machineService: MachineService,
+    private readonly authService: AuthService,
+  ) {}
 
   @Get()
   async getMachines() {
@@ -49,16 +53,23 @@ export class MachineController {
     return await this.machineService.deleteMachine(parseInt(id));
   }
 
-  // 更新机器状态（开机、调机、修机）
+  // 更新机器状态（开机、调机、修机）- 需要管理权限
   @Put(':id/machine-status')
   async updateMachineStatus(
     @Param('id') id: string,
-    @Body() body: { machine_status: string }
+    @Body() body: { machine_status: string; employee_id?: number }
   ) {
+    // 权限验证
+    if (body.employee_id) {
+      const permission = await this.authService.checkManagePermission(body.employee_id)
+      if (!permission.canManage) {
+        throw new ForbiddenException('您没有权限修改机器状态，请联系管理员或授权人员')
+      }
+    }
     return await this.machineService.updateMachineStatus(parseInt(id), body.machine_status);
   }
 
-  // 更新机器生产信息（无需员工关联）
+  // 更新机器生产信息（无需员工关联）- 需要管理权限
   @Post(':id/production-info')
   async updateProductionInfo(
     @Param('id') id: string,
@@ -76,6 +87,13 @@ export class MachineController {
       updated_by?: number;
     }
   ) {
+    // 权限验证
+    if (body.updated_by) {
+      const permission = await this.authService.checkManagePermission(body.updated_by)
+      if (!permission.canManage) {
+        throw new ForbiddenException('您没有权限修改生产信息，请联系管理员或授权人员')
+      }
+    }
     return await this.machineService.updateProductionInfo(parseInt(id), body);
   }
 }

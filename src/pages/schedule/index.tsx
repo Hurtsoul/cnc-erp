@@ -438,17 +438,20 @@ export default function SchedulePage() {
   }
 
   const handleUpdateMachineStatus = async (machineId: number, status: string) => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    
     try {
       await Network.request({
         url: `/api/machines/${machineId}/machine-status`,
         method: 'PUT',
-        data: { machine_status: status }
+        data: { machine_status: status, employee_id: userInfo?.id }
       })
       Taro.showToast({ title: '状态已更新', icon: 'success' })
       loadData()
-    } catch (error) {
+    } catch (error: any) {
       console.error('更新状态失败:', error)
-      Taro.showToast({ title: '更新失败', icon: 'error' })
+      const errorMsg = error?.data?.message || error?.message || '更新失败'
+      Taro.showToast({ title: errorMsg, icon: 'error', duration: 3000 })
     }
   }
 
@@ -564,8 +567,8 @@ export default function SchedulePage() {
                                   ? 'bg-amber-500'
                                   : 'bg-red-500'
                               : 'bg-white border border-slate-200'
-                          }`}
-                          onClick={() => handleUpdateMachineStatus(machine.id, status)}
+                          } ${!canManage ? 'opacity-60' : ''}`}
+                          onClick={() => canManage && handleUpdateMachineStatus(machine.id, status)}
                         >
                           {status === '开机' && <Play size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#10b981'} className="mr-1" />}
                           {status === '调机' && <Settings size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#f59e0b'} className="mr-1" />}

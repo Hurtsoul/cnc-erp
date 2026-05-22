@@ -116,7 +116,13 @@ export class OrderService {
       .single();
 
     if (error) {
-      throw new Error(`创建订单失败: ${error.message}`);
+      // 检查是否是订单号重复
+      if (error.message.includes('duplicate key') || error.message.includes('unique constraint')) {
+        const { HttpException, HttpStatus } = require('@nestjs/common');
+        throw new HttpException('订单号已存在，请使用其他订单号', HttpStatus.BAD_REQUEST);
+      }
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException(`创建订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     return {

@@ -165,15 +165,29 @@ const OrdersPage = () => {
         },
       });
       console.log('创建订单:', res.data);
-      if (res.data?.code === 200) {
+      
+      // 检查 HTTP 状态码
+      if (res.statusCode === 400) {
+        const errorMsg = (res.data as any)?.message || '创建失败';
+        Taro.showToast({ title: errorMsg, icon: 'none', duration: 3000 });
+        return;
+      }
+      
+      if (res.statusCode !== 200) {
+        Taro.showToast({ title: '创建失败，请稍后重试', icon: 'none' });
+        return;
+      }
+      
+      if ((res.data as any)?.code === 200) {
         Taro.showToast({ title: '创建成功', icon: 'success' });
         setShowDialog(false);
         resetForm();
         fetchOrders();
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('创建订单失败:', error);
-      Taro.showToast({ title: '创建失败', icon: 'none' });
+      const errorMsg = error?.message || '创建失败';
+      Taro.showToast({ title: errorMsg, icon: 'none', duration: 3000 });
     }
   };
 

@@ -343,7 +343,7 @@ export class AttendanceService {
   async clockOut(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
-    // 结束所有正在操作的机器
+    // 结束该员工所有正在操作的机器（不管日期，解决跨日期问题）
     const { error: machinesError } = await client
       .from('employee_machines')
       .update({
@@ -351,7 +351,6 @@ export class AttendanceService {
         status: 'ended'
       })
       .eq('employee_id', employeeId)
-      .eq('date', date)
       .eq('status', 'active')
       .is('end_time', null);
 
@@ -359,12 +358,11 @@ export class AttendanceService {
       console.error('结束机器操作失败:', machinesError);
     }
 
-    // 查找最近一条没有下班时间的记录
+    // 查找该员工所有未下班的记录（不限制日期，解决跨日期问题）
     const { data: records, error: recordError } = await client
       .from('attendance_records')
       .select('*')
       .eq('employee_id', employeeId)
-      .eq('date', date)
       .is('clock_out_time', null)
       .order('clock_in_time', { ascending: false })
       .limit(1);

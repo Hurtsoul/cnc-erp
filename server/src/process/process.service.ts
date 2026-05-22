@@ -202,13 +202,14 @@ export class ProcessService {
 
     const allCompleted = processes.every(p => p.status === 'completed');
     const anyProducing = processes.some(p => p.status === 'producing');
-    const totalOutput = processes.reduce((sum, p) => sum + (p.output_quantity || 0), 0);
+    // 订单完成数量 = 所有工序产量的最小值（瓶颈工序）
+    const minOutput = Math.min(...processes.map(p => p.output_quantity || 0));
 
     // 更新订单已完成数量
     await this.supabase
       .from('orders')
       .update({ 
-        completed_quantity: totalOutput,
+        completed_quantity: minOutput,
         status: allCompleted ? 'completed' : anyProducing ? 'producing' : 'pending',
         updated_at: new Date().toISOString(),
       })

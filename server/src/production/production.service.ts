@@ -51,18 +51,31 @@ export class ProductionService {
   private async updateOrderCompletedQuantity(orderId: number) {
     const client = getSupabaseClient();
     
-    // 查询该订单的总生产数量
-    const { data: records } = await client
-      .from('production_records')
-      .select('quantity')
+    // 首先检查订单是否有工序
+    const { data: processes } = await client
+      .from('order_processes')
+      .select('output_quantity')
       .eq('order_id', orderId);
 
-    const totalCompleted = records?.reduce((sum, r) => sum + (r.quantity || 0), 0) || 0;
+    let completedQuantity = 0;
+
+    if (processes && processes.length > 0) {
+      // 有工序时，取所有工序产量的最小值（瓶颈工序）
+      completedQuantity = Math.min(...processes.map(p => p.output_quantity || 0));
+    } else {
+      // 没有工序时，从生产记录计算
+      const { data: records } = await client
+        .from('production_records')
+        .select('quantity')
+        .eq('order_id', orderId);
+
+      completedQuantity = records?.reduce((sum, r) => sum + (r.quantity || 0), 0) || 0;
+    }
 
     // 更新订单
     await client
       .from('orders')
-      .update({ completed_quantity: totalCompleted })
+      .update({ completed_quantity: completedQuantity })
       .eq('id', orderId);
   }
 

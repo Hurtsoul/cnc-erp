@@ -126,8 +126,8 @@ export default function Index() {
         const machineNo = machineRes.data?.data?.machine_no || `ID:${machineId}`
         
         Taro.showModal({
-          title: '扫码上机',
-          content: `检测到扫码上机请求\n机台: ${machineNo} ${machineName}\n\n是否立即开始操作？`,
+          title: '扫码上下机',
+          content: `检测到扫码请求\n机台: ${machineNo} ${machineName}\n\n${emp.name}，确认操作？`,
           success: (res) => {
             if (res.confirm) {
               autoAddMachine(emp.id, machineId as number)
@@ -137,8 +137,8 @@ export default function Index() {
       } catch (error) {
         // 如果查询失败，仍然显示确认框
         Taro.showModal({
-          title: '扫码上机',
-          content: `检测到扫码上机请求，是否立即开始操作机台？`,
+          title: '扫码上下机',
+          content: `检测到扫码请求，是否立即操作机台？`,
           success: (res) => {
             if (res.confirm) {
               autoAddMachine(emp.id, machineId as number)
@@ -445,7 +445,7 @@ export default function Index() {
               disabled={scanning}
             >
               <QrCode className="mr-3" size={48} color="#1E40AF" />
-              扫码上机
+              扫码上下机
             </Button>
             <Button
               className="w-full h-32 text-3xl bg-red-500 hover:bg-red-600"

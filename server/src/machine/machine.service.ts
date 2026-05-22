@@ -246,6 +246,7 @@ export class MachineService {
     order_id?: number;
     order_no?: string;
     process_id?: number;
+    process_ids?: number[]; // 多选工序ID列表
     updated_by?: number;
   }) {
     const client = getSupabaseClient();
@@ -276,6 +277,7 @@ export class MachineService {
       if (data.order_id !== undefined) updateData.order_id = data.order_id;
       if (data.order_no !== undefined) updateData.order_no = data.order_no;
       if (data.process_id !== undefined) updateData.process_id = data.process_id;
+      if (data.process_ids !== undefined) updateData.process_ids = data.process_ids; // 多选工序ID列表
       if (data.updated_by !== undefined) updateData.updated_by = data.updated_by;
 
       const { error: updateError } = await client
@@ -303,7 +305,9 @@ export class MachineService {
         output_quantity: data.output_quantity || 0,
         production_time: data.production_time || 0,
         order_id: data.order_id || null,
-        order_no: data.order_no || null
+        order_no: data.order_no || null,
+        process_id: data.process_id || null,
+        process_ids: data.process_ids || null // 多选工序ID列表
       };
 
       const { data: result, error: insertError } = await client
@@ -320,27 +324,32 @@ export class MachineService {
     }
 
     // 更新工序进度和订单完成数量
-    if (data.process_id) {
+    // 支持多选工序：将产量更新到所有选中的工序
+    const processIdsToUpdate = data.process_ids || (data.process_id ? [data.process_id] : []);
+    
+    if (processIdsToUpdate.length > 0) {
       // 有工序ID时，更新工序进度
-      const { data: processData } = await client
-        .from('order_processes')
-        .select('output_quantity')
-        .eq('id', data.process_id)
-        .single();
+      for (const processId of processIdsToUpdate) {
+        const { data: processData } = await client
+          .from('order_processes')
+          .select('output_quantity')
+          .eq('id', processId)
+          .single();
 
-      const currentOutput = processData?.output_quantity || 0;
-      const newOutput = currentOutput + (parseInt(String(data.output_quantity || 0)));
+        const currentOutput = processData?.output_quantity || 0;
+        const newOutput = currentOutput + (parseInt(String(data.output_quantity || 0)));
 
-      await client
-        .from('order_processes')
-        .update({
-          output_quantity: newOutput,
-          status: 'producing',
-          machine_id: machineId,
-          employee_id: data.updated_by || null,
-          start_time: new Date().toISOString()
-        })
-        .eq('id', data.process_id);
+        await client
+          .from('order_processes')
+          .update({
+            output_quantity: newOutput,
+            status: 'producing',
+            machine_id: machineId,
+            employee_id: data.updated_by || null,
+            start_time: new Date().toISOString()
+          })
+          .eq('id', processId);
+      }
 
       // 重新计算订单完成数量：取所有工序产量的最小值（瓶颈工序）
       const { data: allProcesses } = await client

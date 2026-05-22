@@ -71,6 +71,8 @@ export class MachineController {
       production_time?: number;
       order_id?: number;
       order_no?: string;
+      process_id?: number;
+      process_ids?: number[]; // 多选工序ID列表
       updated_by?: number;
     }
   ) {

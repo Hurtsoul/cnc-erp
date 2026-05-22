@@ -58,6 +58,8 @@ interface EditingInfo {
   orderNo?: string
   processId?: number
   selectedProcessName?: string
+  selectedProcessIds?: number[] // 多选工序ID列表
+  selectedProcessNames?: string[] // 多选工序名称列表
 }
 
 export default function SchedulePage() {
@@ -74,7 +76,9 @@ export default function SchedulePage() {
     outputQuantity: '0',
     productionTime: '0',
     orderId: undefined,
-    orderNo: undefined
+    orderNo: undefined,
+    selectedProcessIds: [],
+    selectedProcessNames: []
   })
   // 订单选择相关
   const [showOrderDialog, setShowOrderDialog] = useState(false)
@@ -195,7 +199,9 @@ export default function SchedulePage() {
       orderId: order.id,
       orderNo: order.order_no,
       processId: undefined,
-      selectedProcessName: undefined
+      selectedProcessName: undefined,
+      selectedProcessIds: [],
+      selectedProcessNames: []
     })
     setShowOrderDialog(false)
     setOrderSearch('')
@@ -243,14 +249,41 @@ export default function SchedulePage() {
     }
   }
 
-  // 选择工序
-  const selectProcess = (process: Process) => {
-    setEditingInfo({
-      ...editingInfo,
-      processId: process.id,
-      selectedProcessName: process.process_name,
-      processName: process.process_name
-    })
+  // 选择工序（多选模式）
+  const toggleProcess = (process: Process) => {
+    const currentIds = editingInfo.selectedProcessIds || []
+    const currentNames = editingInfo.selectedProcessNames || []
+    
+    if (currentIds.includes(process.id)) {
+      // 取消选中
+      setEditingInfo({
+        ...editingInfo,
+        selectedProcessIds: currentIds.filter(id => id !== process.id),
+        selectedProcessNames: currentNames.filter((_, i) => currentIds[i] !== process.id)
+      })
+    } else {
+      // 添加选中
+      setEditingInfo({
+        ...editingInfo,
+        selectedProcessIds: [...currentIds, process.id],
+        selectedProcessNames: [...currentNames, process.process_name]
+      })
+    }
+  }
+
+  // 确认选择工序
+  const confirmProcessSelection = () => {
+    const ids = editingInfo.selectedProcessIds || []
+    const names = editingInfo.selectedProcessNames || []
+    
+    if (ids.length > 0) {
+      setEditingInfo({
+        ...editingInfo,
+        processId: ids[0], // 兼容旧字段
+        selectedProcessName: names.join(', '),
+        processName: names.join(', ')
+      })
+    }
     setShowProcessDialog(false)
   }
 
@@ -261,7 +294,9 @@ export default function SchedulePage() {
       orderId: undefined,
       orderNo: undefined,
       processId: undefined,
-      selectedProcessName: undefined
+      selectedProcessName: undefined,
+      selectedProcessIds: [],
+      selectedProcessNames: []
     })
     setProcesses([])
   }
@@ -276,7 +311,9 @@ export default function SchedulePage() {
         outputQuantity: String(machine.currentOperator.outputQuantity || 0),
         productionTime: String(machine.currentOperator.productionTime || 0),
         orderId: machine.currentOperator.orderId,
-        orderNo: machine.currentOperator.orderNo
+        orderNo: machine.currentOperator.orderNo,
+        selectedProcessIds: [],
+        selectedProcessNames: []
       })
     } else {
       try {
@@ -290,7 +327,9 @@ export default function SchedulePage() {
             outputQuantity: String(lastData.outputQuantity || 0),
             productionTime: String(lastData.productionTime || 0),
             orderId: undefined,
-            orderNo: undefined
+            orderNo: undefined,
+            selectedProcessIds: [],
+            selectedProcessNames: []
           })
         } else {
           setEditingInfo({
@@ -299,7 +338,9 @@ export default function SchedulePage() {
             cavityCount: '1',
             setupTime: '0',
             outputQuantity: '0',
-            productionTime: '0'
+            productionTime: '0',
+            selectedProcessIds: [],
+            selectedProcessNames: []
           })
         }
       } catch {
@@ -309,7 +350,9 @@ export default function SchedulePage() {
           cavityCount: '1',
           setupTime: '0',
           outputQuantity: '0',
-          productionTime: '0'
+          productionTime: '0',
+          selectedProcessIds: [],
+          selectedProcessNames: []
         })
       }
     }
@@ -334,6 +377,7 @@ export default function SchedulePage() {
           order_id: editingInfo.orderId || undefined,
           order_no: editingInfo.orderNo || undefined,
           process_id: editingInfo.processId || undefined,
+          process_ids: editingInfo.selectedProcessIds || undefined, // 多选工序ID列表
           updated_by: userId
         }
       })
@@ -576,14 +620,19 @@ export default function SchedulePage() {
                                 </View>
                               )}
                               {/* 选择的工序显示 */}
-                              {editingInfo.selectedProcessName && (
+                              {(editingInfo.selectedProcessIds?.length || 0) > 0 && (
                                 <View className="bg-emerald-50 rounded-lg px-3 py-2 flex flex-row items-center justify-between">
-                                  <View className="flex flex-row items-center">
-                                    <Text className="text-emerald-600 text-xs">当前工序: </Text>
-                                    <Text className="text-emerald-700 text-sm font-medium">{editingInfo.selectedProcessName}</Text>
+                                  <View className="flex flex-row items-center flex-1">
+                                    <Text className="text-emerald-600 text-xs">已选工序: </Text>
+                                    <Text className="text-emerald-700 text-sm font-medium flex-1" numberOfLines={1}>{editingInfo.selectedProcessName}</Text>
                                   </View>
-                                  <View onClick={() => setShowProcessDialog(true)}>
-                                    <Text className="text-emerald-500 text-xs">更换</Text>
+                                  <View className="flex flex-row items-center">
+                                    <View className="bg-emerald-500 rounded-full px-2 py-1 mr-2">
+                                      <Text className="text-white text-xs">{editingInfo.selectedProcessIds?.length}</Text>
+                                    </View>
+                                    <View onClick={() => setShowProcessDialog(true)}>
+                                      <Text className="text-emerald-500 text-xs">修改</Text>
+                                    </View>
                                   </View>
                                 </View>
                               )}
@@ -627,7 +676,7 @@ export default function SchedulePage() {
                                 <View className="flex flex-row items-center bg-blue-50 rounded-lg px-3 py-2 mx-2">
                                   <Package size={14} color="#3b82f6" className="mr-2" />
                                   <Text className="text-blue-600 text-sm flex-1">关联订单: {editingInfo.orderNo}</Text>
-                                  <View onClick={() => setEditingInfo({ ...editingInfo, orderId: undefined, orderNo: undefined, partNumber: '', processId: undefined, processName: '', selectedProcessName: undefined })}>
+                                  <View onClick={() => setEditingInfo({ ...editingInfo, orderId: undefined, orderNo: undefined, partNumber: '', processId: undefined, processName: '', selectedProcessName: undefined, selectedProcessIds: [], selectedProcessNames: [] })}>
                                     <X size={14} color="#3b82f6" />
                                   </View>
                                 </View>
@@ -645,7 +694,7 @@ export default function SchedulePage() {
                                         placeholderClass="text-slate-400"
                                         className="text-slate-800 text-sm"
                                         value={editingInfo.processName}
-                                        onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value, processId: undefined, selectedProcessName: undefined })}
+                                        onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value, processId: undefined, selectedProcessName: undefined, selectedProcessIds: [], selectedProcessNames: [] })}
                                         disabled={!!editingInfo.orderId}
                                       />
                                     )}
@@ -1062,37 +1111,54 @@ export default function SchedulePage() {
       {/* 工序选择弹窗 */}
       {showProcessDialog && (
         <View className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
-          <View className="bg-white rounded-2xl mx-4 w-full max-w-sm max-h-80 flex flex-col">
+          <View className="bg-white rounded-2xl mx-4 w-full max-w-sm max-h-96 flex flex-col">
             {/* 标题栏 */}
             <View className="flex flex-row items-center justify-between p-4 border-b border-slate-200">
-              <Text className="text-lg font-semibold text-slate-800">选择工序</Text>
+              <View className="flex flex-row items-center">
+                <Text className="text-lg font-semibold text-slate-800">选择工序</Text>
+                <Text className="text-xs text-slate-400 ml-2">(可多选)</Text>
+              </View>
               <View onClick={() => setShowProcessDialog(false)}>
                 <X size={20} color="#64748b" />
               </View>
             </View>
             
+            {/* 已选数量提示 */}
+            {((editingInfo.selectedProcessIds?.length || 0) > 0) && (
+              <View className="px-4 py-2 bg-emerald-50 border-b border-emerald-100">
+                <Text className="text-emerald-600 text-sm">已选择 {editingInfo.selectedProcessIds?.length || 0} 道工序</Text>
+              </View>
+            )}
+            
             {/* 工序列表 */}
             <ScrollView className="flex-1 p-4">
               {processes.length > 0 ? (
                 <View className="space-y-2">
-                  {processes.map((process) => (
-                    <View
-                      key={process.id}
-                      className={`p-3 rounded-lg border ${
-                        editingInfo.processId === process.id 
-                          ? 'bg-emerald-50 border-emerald-300' 
-                          : 'bg-slate-50 border-slate-200'
-                      }`}
-                      onClick={() => selectProcess(process)}
-                    >
-                      <View className="flex flex-row items-center justify-between">
-                        <View className="flex flex-row items-center">
-                          <View className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center mr-2">
-                            <Text className="text-xs text-slate-600">{process.sequence}</Text>
+                  {processes.map((process) => {
+                    const isSelected = (editingInfo.selectedProcessIds || []).includes(process.id)
+                    return (
+                      <View
+                        key={process.id}
+                        className={`p-3 rounded-lg border ${
+                          isSelected 
+                            ? 'bg-emerald-50 border-emerald-300' 
+                            : 'bg-slate-50 border-slate-200'
+                        }`}
+                        onClick={() => toggleProcess(process)}
+                      >
+                        <View className="flex flex-row items-center justify-between">
+                          <View className="flex flex-row items-center">
+                            {/* 复选框样式 */}
+                            <View
+                              className={`w-5 h-5 rounded mr-3 flex items-center justify-center ${isSelected ? 'bg-emerald-500' : 'bg-white border border-slate-300'}`}
+                            >
+                              {isSelected && <Check size={14} color="#fff" />}
+                            </View>
+                            <View className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center mr-2">
+                              <Text className="text-xs text-slate-600">{process.sequence}</Text>
+                            </View>
+                            <Text className="text-slate-800 font-medium">{process.process_name}</Text>
                           </View>
-                          <Text className="text-slate-800 font-medium">{process.process_name}</Text>
-                        </View>
-                        <View className="flex flex-row items-center gap-2">
                           <Text className={`text-xs px-2 py-1 rounded ${
                             process.status === 'producing' ? 'bg-green-100 text-green-600' :
                             process.status === 'completed' ? 'bg-gray-100 text-gray-600' :
@@ -1102,13 +1168,10 @@ export default function SchedulePage() {
                             {process.status === 'producing' ? '生产中' : 
                              process.status === 'completed' ? '已完成' : '待生产'}
                           </Text>
-                          {editingInfo.processId === process.id && (
-                            <Check size={16} color="#10b981" />
-                          )}
                         </View>
                       </View>
-                    </View>
-                  ))}
+                    )
+                  })}
                 </View>
               ) : (
                 <View className="flex items-center justify-center py-8">
@@ -1118,10 +1181,22 @@ export default function SchedulePage() {
             </ScrollView>
             
             {/* 底部按钮 */}
-            <View className="p-4 border-t border-slate-200">
+            <View className="p-4 border-t border-slate-200 flex flex-row gap-3">
               <Button 
-                className="w-full" 
-                onClick={() => setShowProcessDialog(false)}
+                className="flex-1 bg-slate-100 text-slate-600" 
+                onClick={() => {
+                  setEditingInfo({
+                    ...editingInfo,
+                    selectedProcessIds: [],
+                    selectedProcessNames: []
+                  })
+                }}
+              >
+                清空
+              </Button>
+              <Button 
+                className="flex-1" 
+                onClick={confirmProcessSelection}
               >
                 确认选择
               </Button>

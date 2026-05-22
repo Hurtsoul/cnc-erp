@@ -1,4 +1,4 @@
-import { View, Text } from '@tarojs/components';
+import { View, Text, Picker } from '@tarojs/components';
 import { useState, useEffect } from 'react';
 import Taro from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Order {
@@ -601,22 +601,26 @@ const OrdersPage = () => {
               />
             </View>
             <View>
-              <Text className="text-sm text-gray-600 mb-1">优先级 (1-5)</Text>
-              <Input
-                type="number"
-                placeholder="1-5，数字越大越紧急"
-                value={String(formData.priority)}
-                onInput={(e) => setFormData({ ...formData, priority: parseInt(e.detail.value) || 3 })}
-              />
+              <Text className="text-sm text-gray-600 mb-1">优先级</Text>
+              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={formData.priority - 1} onChange={(e) => setFormData({ ...formData, priority: Number(e.detail.value) + 1 })}>
+                <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
+                  <Text className="text-gray-800">
+                    {['1-最低', '2-较低', '3-普通', '4-较高', '5-最高'][formData.priority - 1]}
+                  </Text>
+                  <ChevronDown size={16} color="#9CA3AF" />
+                </View>
+              </Picker>
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
-              <Input
-                type="text"
-                placeholder="如: 2026-06-30"
-                value={formData.deadline}
-                onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
-              />
+              <Picker mode="date" value={formData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, deadline: e.detail.value })}>
+                <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
+                  <Text className={formData.deadline ? 'text-gray-800' : 'text-gray-400'}>
+                    {formData.deadline || '选择交货日期'}
+                  </Text>
+                  <ChevronDown size={16} color="#9CA3AF" />
+                </View>
+              </Picker>
             </View>
           </View>
           <DialogFooter>

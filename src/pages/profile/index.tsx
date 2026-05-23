@@ -256,7 +256,8 @@ const ProfilePage = () => {
       icon: <QrCode size={24} color="#1E40AF" />,
       title: '机台二维码',
       subtitle: '查看和下载40台CNC机台二维码',
-      path: '/pages/qrcode/index'
+      path: '/pages/qrcode/index',
+      manageRequired: true // 管理员和被授权员工可见
     },
     {
       icon: <Bell size={24} color="#1E40AF" />,

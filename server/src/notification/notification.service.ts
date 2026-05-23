@@ -543,6 +543,7 @@ CNC工厂每日综合日报 - ${date}
           .from('employee_machines')
           .update({
             end_time: now,
+            status: 'completed',
             is_auto_end: true,
             auto_end_reason: `系统自动下机(${timeLabel})`,
           })
@@ -552,6 +553,14 @@ CNC工厂每日综合日报 - ${date}
           this.logger.error(`机台 ${machineInfo?.name || machine.machine_id} 自动下机失败: ${updateError.message}`);
         } else {
           this.logger.log(`机台 ${machineInfo?.name} 已自动下机`);
+          
+          // 更新机台状态为空闲
+          if (machine.machine_id) {
+            await client
+              .from('cnc_machines')
+              .update({ status: 'idle', is_running: false })
+              .eq('id', machine.machine_id);
+          }
         }
       } catch (err) {
         this.logger.error(`处理机台 ${machine.machine_id} 时出错: ${err.message}`);

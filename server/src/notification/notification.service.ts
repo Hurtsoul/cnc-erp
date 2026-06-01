@@ -513,7 +513,7 @@ CNC工厂每日综合日报 - ${date}
     // 查找所有今天运行中且未结束的机台记录
     const { data: activeMachines, error: machineError } = await client
       .from('employee_machines')
-      .select('id, machine_id, employee_id, machines!employee_machines_machine_id_fkey(name)')
+      .select('id, machine_id, employee_id, cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no)')
       .gte('start_time', `${date}T00:00:00`)
       .lte('start_time', `${date}T23:59:59`)
       .is('end_time', null);
@@ -535,9 +535,9 @@ CNC工厂每日综合日报 - ${date}
     for (const machine of activeMachines) {
       try {
         // 处理 Supabase 返回的关联数据（可能是数组）
-        const machineInfo = Array.isArray(machine.machines) 
-          ? machine.machines[0] 
-          : machine.machines;
+        const machineInfo = Array.isArray(machine.cnc_machines) 
+          ? machine.cnc_machines[0] 
+          : machine.cnc_machines;
         
         const { error: updateError } = await client
           .from('employee_machines')
@@ -550,9 +550,9 @@ CNC工厂每日综合日报 - ${date}
           .eq('id', machine.id);
 
         if (updateError) {
-          this.logger.error(`机台 ${machineInfo?.name || machine.machine_id} 自动下机失败: ${updateError.message}`);
+          this.logger.error(`机台 ${machineInfo?.machine_no || machine.machine_id} 自动下机失败: ${updateError.message}`);
         } else {
-          this.logger.log(`机台 ${machineInfo?.name} 已自动下机`);
+          this.logger.log(`机台 ${machineInfo?.machine_no} 已自动下机`);
           
           // 更新机台状态为空闲
           if (machine.machine_id) {

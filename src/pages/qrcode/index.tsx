@@ -10,6 +10,7 @@ interface MachineQrcode {
   machineId: number;
   machineNo: string;
   machineName: string;
+  qrcodeContent: string;
   qrcodeDataUrl: string;
 }
 
@@ -139,7 +140,7 @@ const QrcodePage = () => {
             <Text className="text-lg font-bold text-blue-800">机台二维码管理</Text>
           </View>
           <Text className="text-sm text-gray-500 block mb-3">
-            共 {qrcodes.length} 台设备。下载打印后，在小程序内扫码可快速上机。
+            共 {qrcodes.length} 台设备。新版二维码支持微信/抖音扫码直达，自动打开小程序并上机。
           </Text>
           
           {/* 扫码上机按钮 */}
@@ -187,6 +188,9 @@ const QrcodePage = () => {
                   <Text className="text-sm font-bold text-blue-800">{qrcode.machineNo}</Text>
                 </View>
                 <Text className="text-xs text-gray-500 block">{qrcode.machineName}</Text>
+                <Text className="text-xs text-gray-400 block mt-1" numberOfLines={1}>
+                  {qrcode.qrcodeContent}
+                </Text>
               </View>
               
               {/* 下载按钮 */}
@@ -204,9 +208,9 @@ const QrcodePage = () => {
       </View>
       
       {/* 底部提示 */}
-      <View className="fixed bottom-16 left-4 right-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-        <Text className="text-xs text-yellow-800 text-center block">
-          ⚠️ 微信/抖音直接扫描只会显示文本，必须在小程序内点击「扫码上机」才能识别
+      <View className="fixed bottom-16 left-4 right-4 p-3 bg-green-50 border border-green-200 rounded-lg">
+        <Text className="text-xs text-green-800 text-center block">
+          ✅ 新版二维码：微信/抖音扫描可直接打开小程序并自动上机
         </Text>
       </View>
     </View>

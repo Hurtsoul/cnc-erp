@@ -10,7 +10,7 @@ export class QrcodeService {
    * 二维码内容格式: pages/index/index?scene=machine_1
    * 扫码后直接打开小程序首页，scene参数包含机器ID，首页自动解析并上机
    */
-  async generateMachineQrcode(machineId: number): Promise<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> {
+  async generateMachineQrcode(machineId: number): Promise<{ machineId: number; machineNo: string; machineName: string; qrcodeContent: string; qrcodeDataUrl: string }> {
     const client = getSupabaseClient();
     
     // 查询机台信息
@@ -43,6 +43,7 @@ export class QrcodeService {
       machineId: machine.id,
       machineNo: machine.machine_no,
       machineName: machine.name,
+      qrcodeContent: qrContent,
       qrcodeDataUrl
     };
   }
@@ -50,7 +51,7 @@ export class QrcodeService {
   /**
    * 批量生成所有机台的二维码
    */
-  async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }>> {
+  async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeContent: string; qrcodeDataUrl: string }>> {
     const client = getSupabaseClient();
     
     // 查询所有活跃机台
@@ -65,7 +66,7 @@ export class QrcodeService {
     }
     
     // 批量生成二维码
-    const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> = [];
+    const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeContent: string; qrcodeDataUrl: string }> = [];
     for (const machine of machines) {
       // 小程序页面路径格式，扫码直接打开小程序
       const qrContent = `pages/index/index?scene=machine_${machine.id}`;
@@ -82,6 +83,7 @@ export class QrcodeService {
         machineId: machine.id,
         machineNo: machine.machine_no,
         machineName: machine.name,
+        qrcodeContent: qrContent,
         qrcodeDataUrl
       });
     }

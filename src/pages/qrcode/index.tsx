@@ -10,7 +10,6 @@ interface MachineQrcode {
   machineId: number;
   machineNo: string;
   machineName: string;
-  qrcodeContent: string;
   qrcodeDataUrl: string;
 }
 
@@ -109,7 +108,7 @@ const QrcodePage = () => {
   const handlePrintTip = () => {
     Taro.showModal({
       title: '使用说明',
-      content: '【新版二维码 - 扫码直达】\n1. 下载并打印二维码贴在对应机台上\n2. 使用微信/抖音扫描机台二维码\n3. 自动打开小程序并弹出上机确认\n4. 确认后即可开始操作\n\n【旧版使用方式】\n• 在小程序内点击"扫码上机"按钮\n• 扫描机台上的二维码\n\n【注意事项】\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
+      content: '【使用方法】\n1. 下载并打印二维码贴在对应机台上\n2. 打开小程序，点击"扫码上机"按钮\n3. 扫描机台上的二维码\n4. 自动弹出上机确认框\n5. 确认后即可开始操作\n\n【注意事项】\n• 必须在小程序内使用扫码功能\n• 微信/抖音直接扫描只会显示文本\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
       showCancel: false,
       confirmText: '知道了'
     });
@@ -140,7 +139,7 @@ const QrcodePage = () => {
             <Text className="text-lg font-bold text-blue-800">机台二维码管理</Text>
           </View>
           <Text className="text-sm text-gray-500 block mb-3">
-            共 {qrcodes.length} 台设备。新版二维码支持微信/抖音扫码直达，自动打开小程序并上机。
+            共 {qrcodes.length} 台设备。下载打印后，在小程序内扫码可快速上机。
           </Text>
           
           {/* 扫码上机按钮 */}
@@ -188,9 +187,6 @@ const QrcodePage = () => {
                   <Text className="text-sm font-bold text-blue-800">{qrcode.machineNo}</Text>
                 </View>
                 <Text className="text-xs text-gray-500 block">{qrcode.machineName}</Text>
-                <Text className="text-xs text-gray-400 block mt-1" numberOfLines={1}>
-                  {qrcode.qrcodeContent}
-                </Text>
               </View>
               
               {/* 下载按钮 */}
@@ -208,9 +204,9 @@ const QrcodePage = () => {
       </View>
       
       {/* 底部提示 */}
-      <View className="fixed bottom-16 left-4 right-4 p-3 bg-green-50 border border-green-200 rounded-lg">
-        <Text className="text-xs text-green-800 text-center block">
-          ✅ 新版二维码：微信/抖音扫描可直接打开小程序并自动上机
+      <View className="fixed bottom-16 left-4 right-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+        <Text className="text-xs text-yellow-800 text-center block">
+          ⚠️ 微信/抖音直接扫描只会显示文本，必须在小程序内点击「扫码上机」才能识别
         </Text>
       </View>
     </View>

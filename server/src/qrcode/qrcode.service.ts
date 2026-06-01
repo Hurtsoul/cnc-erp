@@ -7,10 +7,10 @@ export class QrcodeService {
   /**
    * 生成单个机台的二维码
    * 
-   * 二维码内容格式: pages/index/index?scene=machine_1
-   * 扫码后直接打开小程序首页，scene参数包含机器ID，首页自动解析并上机
+   * 二维码内容格式: /pages/index/index?machine_id=1
+   * 用户在小程序内使用"扫一扫"功能扫描后，会自动跳转到打卡页面并处理参数
    */
-  async generateMachineQrcode(machineId: number): Promise<{ machineId: number; machineNo: string; machineName: string; qrcodeContent: string; qrcodeDataUrl: string }> {
+  async generateMachineQrcode(machineId: number): Promise<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> {
     const client = getSupabaseClient();
     
     // 查询机台信息
@@ -24,10 +24,9 @@ export class QrcodeService {
       throw new Error(`机台不存在: ${machineId}`);
     }
     
-    // 生成小程序页面路径格式
-    // scene参数格式: machine_<machineId>，例如 machine_1
-    // 微信扫码后会直接打开小程序并携带scene参数
-    const qrContent = `pages/index/index?scene=machine_${machineId}`;
+    // 生成小程序内可识别的自定义协议格式
+    // 用户在小程序内扫描后，前端会解析这个格式并执行上机操作
+    const qrContent = `cnc://clock-in?machine_id=${machineId}`;
     
     // 生成二维码 Data URL
     const qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
@@ -43,7 +42,6 @@ export class QrcodeService {
       machineId: machine.id,
       machineNo: machine.machine_no,
       machineName: machine.name,
-      qrcodeContent: qrContent,
       qrcodeDataUrl
     };
   }
@@ -51,7 +49,7 @@ export class QrcodeService {
   /**
    * 批量生成所有机台的二维码
    */
-  async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeContent: string; qrcodeDataUrl: string }>> {
+  async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }>> {
     const client = getSupabaseClient();
     
     // 查询所有活跃机台
@@ -66,10 +64,10 @@ export class QrcodeService {
     }
     
     // 批量生成二维码
-    const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeContent: string; qrcodeDataUrl: string }> = [];
+    const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> = [];
     for (const machine of machines) {
-      // 小程序页面路径格式，扫码直接打开小程序
-      const qrContent = `pages/index/index?scene=machine_${machine.id}`;
+      // 小程序内可识别的自定义协议格式
+      const qrContent = `cnc://clock-in?machine_id=${machine.id}`;
       const qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
         width: 300,
         margin: 2,
@@ -83,7 +81,6 @@ export class QrcodeService {
         machineId: machine.id,
         machineNo: machine.machine_no,
         machineName: machine.name,
-        qrcodeContent: qrContent,
         qrcodeDataUrl
       });
     }

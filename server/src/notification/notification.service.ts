@@ -455,6 +455,9 @@ CNC工厂每日综合日报 - ${date}
         return;
       }
 
+      // 无论是否有员工需要下班，都要执行自动下机（处理跨天未下机的情况）
+      await this.autoEndMachineSessions(today, timeLabel);
+      
       if (!activeEmployees || activeEmployees.length === 0) {
         this.logger.log('没有需要自动下班的员工');
         return;
@@ -497,9 +500,6 @@ CNC工厂每日综合日报 - ${date}
         }
       }
 
-      // 3. 处理仍在运行中的机台（自动下机）
-      await this.autoEndMachineSessions(today, timeLabel);
-
       this.logger.log(`自动下班完成: 成功 ${successCount} 人, 失败 ${failCount} 人`);
     } catch (error) {
       this.logger.error(`自动下班打卡失败: ${error.message}`);
@@ -510,18 +510,19 @@ CNC工厂每日综合日报 - ${date}
   private async autoEndMachineSessions(date: string, timeLabel: string) {
     const client = getSupabaseClient();
     
-    // 查找所有今天运行中且未结束的机台记录
+    // 查找所有运行中且未结束的机台记录（不限日期，处理跨天未下机的情况）
     const { data: activeMachines, error: machineError } = await client
       .from('employee_machines')
       .select('id, machine_id, employee_id, cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no)')
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`)
-      .is('end_time', null);
-
+      .is('end_time', null)
+      .eq('status', 'active');
+    
     if (machineError) {
       this.logger.error(`查询运行中机台失败: ${machineError.message}`);
       return;
     }
+    
+    this.logger.log(`查询未下机记录: 日期=${date}, 找到=${activeMachines?.length || 0}条`);
 
     if (!activeMachines || activeMachines.length === 0) {
       this.logger.log('没有需要自动下机的机台');

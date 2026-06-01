@@ -28,7 +28,85 @@ export class AuthService {
   }
 
   /**
-   * 员工注册
+   * 生成下一个工号（从010开始递增）
+   */
+  async generateNextEmployeeNo(): Promise<string> {
+    const supabase = getSupabaseClient()
+    
+    // 查询当前最大工号
+    const { data: employees, error } = await supabase
+      .from('employees')
+      .select('employee_no')
+      .order('employee_no', { ascending: false })
+      .limit(1)
+    
+    if (error || !employees || employees.length === 0) {
+      // 没有员工，从010开始
+      return '010'
+    }
+    
+    const lastNo = employees[0].employee_no
+    // 解析数字部分并递增
+    const numPart = parseInt(lastNo, 10)
+    if (isNaN(numPart)) {
+      return '010'
+    }
+    
+    // 格式化为3位数字（前面补0）
+    const nextNo = (numPart + 1).toString().padStart(3, '0')
+    return nextNo
+  }
+
+  /**
+   * 生成6位随机数字密码
+   */
+  generatePassword(): string {
+    return Math.floor(100000 + Math.random() * 900000).toString()
+  }
+
+  /**
+   * 员工注册（自动生成工号和密码）
+   */
+  async registerAuto(name: string, phone?: string, position?: string) {
+    const supabase = getSupabaseClient()
+    
+    // 自动生成工号
+    const employeeNo = await this.generateNextEmployeeNo()
+    
+    // 自动生成6位数字密码
+    const password = this.generatePassword()
+    
+    // 创建新员工
+    const { data: newEmployee, error: createError } = await supabase
+      .from('employees')
+      .insert({
+        name,
+        employee_no: employeeNo,
+        password,
+        phone: phone || null,
+        position: position || '操作员',
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .select('id, name, employee_no, position, phone, is_active, role')
+      .single()
+
+    if (createError || !newEmployee) {
+      console.error('[注册失败]', createError)
+      throw new Error('注册失败，请稍后重试')
+    }
+
+    return {
+      employee: newEmployee,
+      employee_no: employeeNo,
+      password, // 返回生成的密码，方便告知员工
+      token: `emp_${newEmployee.id}_${Date.now()}`,
+    }
+  }
+
+  /**
+   * 员工注册（手动指定工号密码）
    */
   async register(name: string, employeeNo: string, password: string, phone?: string, position?: string) {
     const supabase = getSupabaseClient()
@@ -72,14 +150,18 @@ export class AuthService {
   }
 
   /**
-   * 获取所有员工列表
+   * 获取所有员工列表（管理员可查看密码）
    */
-  async getAllEmployees() {
+  async getAllEmployees(includePassword = false) {
     const supabase = getSupabaseClient()
+    
+    const selectFields = includePassword 
+      ? 'id, name, employee_no, password, position, phone, is_active, role, can_manage, created_at'
+      : 'id, name, employee_no, position, phone, is_active, role, can_manage, created_at'
     
     const { data: employees, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, role, can_manage, created_at')
+      .select(selectFields)
       .order('created_at', { ascending: false })
 
     if (error) {

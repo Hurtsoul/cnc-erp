@@ -30,6 +30,7 @@ interface AllEmployee {
   is_active: boolean;
   role?: string;
   can_manage?: boolean;
+  password?: string; // 仅管理员可见
   created_at: string;
 }
 
@@ -135,8 +136,9 @@ const ProfilePage = () => {
   const fetchAllEmployees = async () => {
     setLoadingEmployees(true);
     try {
+      // 管理员请求包含密码字段
       const res = await Network.request({
-        url: '/api/auth/employees'
+        url: '/api/auth/employees?include_password=true'
       });
       console.log('员工列表:', res.data);
       if (res.data?.data) {
@@ -541,7 +543,12 @@ const ProfilePage = () => {
                               <Badge variant="default" className="ml-2 text-xs">我</Badge>
                             )}
                           </View>
-                          <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
+                          <View className="flex items-center">
+                            <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
+                            {emp.password && (
+                              <Text className="text-xs text-gray-400 ml-2">密码：{emp.password}</Text>
+                            )}
+                          </View>
                         </View>
                       </View>
                       <View className="flex items-center gap-2">

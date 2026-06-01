@@ -29,37 +29,72 @@ export class AuthController {
   }
 
   /**
-   * 员工注册
+   * 员工自动注册（自动生成工号和密码）
+   * POST /api/auth/register-auto
+   */
+  @Post('register-auto')
+  @HttpCode(HttpStatus.OK)
+  async registerAuto(
+    @Body() body: { name: string; phone?: string; position?: string }
+  ) {
+    console.log('[AuthController] 自动注册请求:', { name: body.name })
+    
+    if (!body.name?.trim()) {
+      return { code: 400, msg: '请输入姓名' }
+    }
+    
+    try {
+      const result = await this.authService.registerAuto(
+        body.name.trim(),
+        body.phone?.trim(),
+        body.position?.trim()
+      )
+      
+      console.log('[AuthController] 自动注册成功:', { 
+        employee_id: result.employee.id,
+        employee_no: result.employee_no,
+        password: result.password
+      })
+      
+      return {
+        code: 200,
+        msg: '注册成功',
+        data: {
+          employee: result.employee,
+          employee_no: result.employee_no,
+          password: result.password,
+        },
+      }
+    } catch (error) {
+      return { code: 500, msg: error.message || '注册失败' }
+    }
+  }
+
+  /**
+   * 员工注册（手动指定工号密码）
    * POST /api/auth/register
    */
   @Post('register')
   @HttpCode(HttpStatus.OK)
   async register(
-    @Body() body: { name: string; employee_no: string; password: string; phone?: string; position?: string }
+    @Body() body: { name: string; phone?: string; position?: string }
   ) {
-    console.log('[AuthController] 注册请求:', { name: body.name, employee_no: body.employee_no })
+    console.log('[AuthController] 注册请求:', { name: body.name })
     
     if (!body.name?.trim()) {
       return { code: 400, msg: '请输入姓名' }
     }
-    if (!body.employee_no?.trim()) {
-      return { code: 400, msg: '请输入工号' }
-    }
-    if (!body.password?.trim()) {
-      return { code: 400, msg: '请输入密码' }
-    }
     
-    const result = await this.authService.register(
+    const result = await this.authService.registerAuto(
       body.name.trim(),
-      body.employee_no.trim(),
-      body.password,
       body.phone,
       body.position
     )
     
     console.log('[AuthController] 注册成功:', { 
       employee_id: result.employee.id,
-      employee_name: result.employee.name 
+      employee_name: result.employee.name,
+      employee_no: result.employee_no
     })
     
     return {
@@ -71,13 +106,14 @@ export class AuthController {
 
   /**
    * 获取所有员工列表
-   * GET /api/auth/employees
+   * GET /api/auth/employees?include_password=true
    */
   @Get('employees')
-  async getAllEmployees() {
-    console.log('[AuthController] 获取员工列表')
+  async getAllEmployees(@Query('include_password') includePassword?: string) {
+    console.log('[AuthController] 获取员工列表:', { include_password: includePassword })
     
-    const employees = await this.authService.getAllEmployees()
+    const showPassword = includePassword === 'true'
+    const employees = await this.authService.getAllEmployees(showPassword)
     
     return {
       code: 200,

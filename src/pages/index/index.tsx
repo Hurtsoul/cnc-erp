@@ -60,9 +60,20 @@ export default function Index() {
   const router = useRouter()
 
   // 解析 scene 参数
+  // 支持格式:
+  // 1. base64 编码的查询字符串
+  // 2. URL 查询字符串 (a=1&b=2)
+  // 3. 自定义格式 (machine_1, order_123)
   const parseSceneParams = (scene: string): Record<string, string> => {
     const params: Record<string, string> = {}
     if (!scene) return params
+    
+    // 首先检查自定义格式 (machine_<id>, order_<id>)
+    const customMatch = scene.match(/^(\w+)_(\d+)$/)
+    if (customMatch) {
+      params[customMatch[1]] = customMatch[2]
+      return params
+    }
     
     try {
       // scene 可能是 base64 编码的，需要解码

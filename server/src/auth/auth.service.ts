@@ -33,35 +33,39 @@ export class AuthService {
   async generateNextEmployeeNo(): Promise<string> {
     const supabase = getSupabaseClient()
     
-    // 查询当前最大工号
+    // 查询所有纯数字工号的员工
     const { data: employees, error } = await supabase
       .from('employees')
       .select('employee_no')
-      .order('employee_no', { ascending: false })
-      .limit(1)
     
-    if (error || !employees || employees.length === 0) {
-      // 没有员工，从010开始
+    if (error) {
+      console.error('[查询工号失败]', error)
       return '010'
     }
     
-    const lastNo = employees[0].employee_no
-    // 解析数字部分并递增
-    const numPart = parseInt(lastNo, 10)
-    if (isNaN(numPart)) {
+    // 过滤出纯数字工号并找到最大值
+    const numericEmployeeNos = (employees || [])
+      .map(e => e.employee_no)
+      .filter(no => /^\d+$/.test(no)) // 只保留纯数字
+      .map(no => parseInt(no, 10))
+    
+    if (numericEmployeeNos.length === 0) {
+      // 没有纯数字工号，从010开始
       return '010'
     }
     
+    const maxNo = Math.max(...numericEmployeeNos)
     // 格式化为3位数字（前面补0）
-    const nextNo = (numPart + 1).toString().padStart(3, '0')
+    const nextNo = (maxNo + 1).toString().padStart(3, '0')
+    console.log(`[生成工号] 当前最大工号: ${maxNo}, 下一个工号: ${nextNo}`)
     return nextNo
   }
 
   /**
-   * 生成6位随机数字密码
+   * 生成6位数字密码（固定为123456）
    */
   generatePassword(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString()
+    return '123456'
   }
 
   /**

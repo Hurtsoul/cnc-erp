@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro';
 import { Network } from '@/network';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { QrCode, Download, Printer, Monitor, ScanLine } from 'lucide-react-taro';
+import { QrCode, Download, Printer, Monitor, ScanLine, Copy } from 'lucide-react-taro';
 
 interface MachineQrcode {
   machineId: number;
@@ -108,9 +108,24 @@ const QrcodePage = () => {
   const handlePrintTip = () => {
     Taro.showModal({
       title: '使用说明',
-      content: '【使用方法】\n1. 下载并打印二维码贴在对应机台上\n2. 打开小程序，点击"扫码上机"按钮\n3. 扫描机台上的二维码\n4. 自动弹出上机确认框\n5. 确认后即可开始操作\n\n【注意事项】\n• 必须在小程序内使用扫码功能\n• 微信/抖音直接扫描只会显示文本\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
+      content: '【小程序内扫码】\n1. 下载并打印二维码贴在对应机台上\n2. 打开小程序，点击"扫码上下机"按钮\n3. 扫描机台上的二维码\n4. 自动弹出上下机确认框\n5. 确认后即可操作（自动上班+上下机）\n\n【微信直接扫码】\n需要在微信小程序后台配置小程序码：\n1. 复制页面路径和参数\n2. 在微信小程序后台生成小程序码\n3. 打印小程序码贴在机台上\n4. 微信扫码即可直接进入并操作\n\n【注意事项】\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
       showCancel: false,
       confirmText: '知道了'
+    });
+  };
+
+  // 复制小程序码路径
+  const handleCopyPath = (machineId: number, _machineNo: string) => {
+    const path = `pages/index/index?machine_id=${machineId}`;
+    Taro.setClipboardData({
+      data: path,
+      success: () => {
+        Taro.showModal({
+          title: '路径已复制',
+          content: `页面路径: ${path}\n\n请前往微信小程序管理后台 → 工具 → 生成小程序码，粘贴此路径生成小程序码。`,
+          showCancel: false
+        });
+      }
     });
   };
 
@@ -189,24 +204,41 @@ const QrcodePage = () => {
                 <Text className="text-xs text-gray-500 block">{qrcode.machineName}</Text>
               </View>
               
-              {/* 下载按钮 */}
-              <Button 
-                size="sm" 
-                className="w-full"
-                onClick={() => handleDownloadQrcode(qrcode)}
-              >
-                <Download size={14} color="#FFFFFF" />
-                <Text className="ml-1 text-white">下载</Text>
-              </Button>
+              {/* 按钮组 */}
+              <View className="flex gap-2">
+                <Button 
+                  size="sm" 
+                  className="flex-1"
+                  onClick={() => handleDownloadQrcode(qrcode)}
+                >
+                  <Download size={14} color="#FFFFFF" />
+                  <Text className="ml-1 text-white">下载</Text>
+                </Button>
+                <Button 
+                  size="sm" 
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => handleCopyPath(qrcode.machineId, qrcode.machineNo)}
+                >
+                  <Copy size={14} color="#6B7280" />
+                  <Text className="ml-1">复制路径</Text>
+                </Button>
+              </View>
             </CardContent>
           </Card>
         ))}
       </View>
       
       {/* 底部提示 */}
-      <View className="fixed bottom-16 left-4 right-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-        <Text className="text-xs text-yellow-800 text-center block">
-          ⚠️ 微信/抖音直接扫描只会显示文本，必须在小程序内点击「扫码上机」才能识别
+      <View className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+        <Text className="text-xs text-blue-800 block mb-2">
+          📱 使用方式：
+        </Text>
+        <Text className="text-xs text-blue-700 block">
+          1. 小程序内扫码：点击首页「扫码上下机」按钮扫描二维码
+        </Text>
+        <Text className="text-xs text-blue-700 block">
+          2. 微信直接扫码：复制路径后去小程序后台生成小程序码
         </Text>
       </View>
     </View>

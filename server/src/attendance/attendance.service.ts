@@ -52,6 +52,36 @@ export class AttendanceService {
       throw new Error(`机台不存在: ${machineId}`);
     }
 
+    // 自动上班：检查员工今天是否已上班，如果没有则先上班
+    const { data: todayAttendance, error: attendanceError } = await client
+      .from('attendance_records')
+      .select('id, clock_out_time')
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .maybeSingle();
+
+    if (attendanceError) {
+      console.error('检查考勤记录失败:', attendanceError);
+    }
+
+    // 如果今天没有考勤记录，自动上班打卡
+    if (!todayAttendance) {
+      console.log(`员工 ${employeeId} 今天未上班，自动上班打卡`);
+      const { error: insertError } = await client
+        .from('attendance_records')
+        .insert({
+          employee_id: employeeId,
+          date,
+          clock_in_time: new Date().toISOString()
+        });
+      
+      if (insertError) {
+        console.error('自动上班打卡失败:', insertError);
+      } else {
+        console.log(`员工 ${employeeId} 自动上班打卡成功`);
+      }
+    }
+
     // 检查员工是否已经在操作这台机器
     const { data: existing, error: checkError } = await client
       .from('employee_machines')

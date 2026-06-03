@@ -76,13 +76,21 @@ export class AttendanceController {
   // 扫码添加机器
   @Post('add-machine')
   async addMachine(
-    @Body() body: { employee_id: number; machine_id: number; date: string; note?: string }
+    @Body() body: { employee_id: number; machine_id: number; date?: string; note?: string }
   ) {
     console.log('添加机器请求:', body);
+    // 如果没有传递日期，使用当前本地日期（格式：YYYY-MM-DD）
+    const date = body.date || (() => {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    })();
     return await this.attendanceService.addMachine(
       body.employee_id,
       body.machine_id,
-      body.date,
+      date,
       body.note
     );
   }

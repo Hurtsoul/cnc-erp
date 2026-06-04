@@ -557,10 +557,16 @@ CNC工厂每日综合日报 - ${date}
           
           // 更新机台状态为空闲
           if (machine.machine_id) {
-            await client
+            const { error: machineUpdateError } = await client
               .from('cnc_machines')
-              .update({ status: 'idle', is_running: false })
+              .update({ status: 'idle' })
               .eq('id', machine.machine_id);
+            
+            if (machineUpdateError) {
+              this.logger.error(`更新机台 ${machineInfo?.machine_no} 状态失败: ${machineUpdateError.message}`);
+            } else {
+              this.logger.log(`机台 ${machineInfo?.machine_no} 状态已更新为空闲`);
+            }
           }
         }
       } catch (err) {

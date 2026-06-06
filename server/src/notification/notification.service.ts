@@ -439,15 +439,18 @@ CNC工厂每日综合日报 - ${date}
   // 执行自动下班打卡
   private async performAutoClockOut(timeLabel: string) {
     const client = getSupabaseClient();
+    // 获取本地日期（北京时间）
     const now = new Date();
-    const today = now.toISOString().split('T')[0];
+    const offset = 8 * 60; // 北京时间 UTC+8
+    const localDate = new Date(now.getTime() + offset * 60 * 1000);
+    const today = localDate.toISOString().split('T')[0];
     
     try {
-      // 1. 查找所有今天已上班但未下班的员工
+      // 1. 查找所有未下班的员工（不限日期，处理跨天未下班的情况）
+      this.logger.log(`查询所有未下班的员工...`);
       const { data: activeEmployees, error: attendanceError } = await client
         .from('attendance_records')
-        .select('id, employee_id, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
-        .eq('date', today)
+        .select('id, employee_id, date, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
         .is('clock_out_time', null);
 
       if (attendanceError) {

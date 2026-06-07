@@ -55,7 +55,15 @@ export default function Index() {
   const [todayData, setTodayData] = useState<TodayData | null>(null)
   const [loading, setLoading] = useState(false)
 
-  const today = new Date().toISOString().split('T')[0]
+  // 使用本地时间格式，避免UTC时区偏差
+  const getTodayDate = () => {
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+  const today = getTodayDate()
   const router = useRouter()
 
   // 解析 scene 参数
@@ -121,15 +129,18 @@ export default function Index() {
         const machineRes = await Network.request({
           url: `/api/machines/${machineId}`
         })
-        const machineName = machineRes.data?.data?.name || `机台${machineId}`
-        const machineNo = machineRes.data?.data?.machine_no || `ID:${machineId}`
+        const machineData = machineRes.data?.data
+        const machineName = machineData?.name || `机台${machineId}`
+        const machineNo = machineData?.machine_no || `ID:${machineId}`
+        // 使用真实数据库ID（简化ID查询返回的是真实ID）
+        const realMachineId = machineData?.id || machineId
         
         Taro.showModal({
           title: '扫码上下机',
           content: `检测到扫码请求\n机台: ${machineNo} ${machineName}\n\n${emp.name}，确认操作？`,
           success: (res) => {
             if (res.confirm) {
-              autoAddMachine(emp.id, machineId as number)
+              autoAddMachine(emp.id, realMachineId as number)
             }
           }
         })

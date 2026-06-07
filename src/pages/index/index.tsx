@@ -470,7 +470,7 @@ export default function Index() {
         {/* 提示信息 */}
         <View className="bg-blue-50 rounded-lg p-3 mb-4">
           <Text className="block text-sm text-blue-600">
-            下班打卡时会自动结束所有机器操作
+            提示：下班打卡时会自动结束所有机器操作
           </Text>
           <Text className="block text-sm text-blue-600 mt-1">
             支持多次上下班打卡，每次打卡都会生成新记录

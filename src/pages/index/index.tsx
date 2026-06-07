@@ -4,7 +4,7 @@ import Taro, { useRouter } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Clock, LogOut, User, Plus, ScanLine } from 'lucide-react-taro'
+import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface Employee {
@@ -280,150 +280,6 @@ export default function Index() {
     }
   }
 
-  // 扫码上下机（小程序内扫码）
-  const handleScanCode = async () => {
-    if (!employee) return
-    
-    // 检测是否在小程序环境
-    const env = Taro.getEnv()
-    const isMiniApp = env === Taro.ENV_TYPE.WEAPP || env === Taro.ENV_TYPE.TT
-    if (!isMiniApp) {
-      Taro.showToast({ title: '扫码功能仅在小程序中可用', icon: 'none' })
-      return
-    }
-    
-    try {
-      const res = await Taro.scanCode({
-        onlyFromCamera: false,
-        scanType: ['qrCode']
-      })
-      
-      console.log('扫码结果:', res)
-      console.log('二维码原始内容:', res.result)
-      
-      // 解析二维码内容
-      const qrContent = res.result
-      let machineId: number | null = null
-      
-      // 支持多种格式：
-      // 1. 自定义协议格式: cnc://clock-in?machine_id=3
-      // 2. URL参数格式: machine_id=3 或 https://xxx?machine_id=3
-      // 3. URL编码格式: machine_id%3D3（%3D是=的编码）
-      // 4. 纯数字格式: 3
-      
-      // 先尝试URL解码（处理微信小程序码的编码格式）
-      let decodedContent = qrContent
-      try {
-        // 如果包含%编码，尝试解码
-        if (qrContent.includes('%')) {
-          decodedContent = decodeURIComponent(qrContent)
-          console.log('URL解码后:', decodedContent)
-        }
-      } catch (e) {
-        console.log('URL解码失败，使用原始内容')
-      }
-      
-      // 格式1: 自定义协议 cnc://clock-in?machine_id=xxx
-      if (decodedContent.includes('cnc://clock-in') || decodedContent.includes('cnc://')) {
-        const match = decodedContent.match(/machine_id=(\d+)/)
-        if (match) {
-          machineId = parseInt(match[1])
-          console.log('从自定义协议提取machineId:', machineId)
-        }
-      }
-      
-      // 格式2: URL参数格式 machine_id=xxx
-      if (!machineId && decodedContent.includes('machine_id=')) {
-        const match = decodedContent.match(/machine_id=(\d+)/)
-        if (match) {
-          machineId = parseInt(match[1])
-          console.log('从URL参数提取machineId:', machineId)
-        }
-      }
-      
-      // 格式3: 微信小程序码可能返回的格式（包含scene参数）
-      if (!machineId && qrContent.includes('scene')) {
-        // 尝试从scene中提取
-        const sceneMatch = qrContent.match(/scene[=:]([^&]+)/)
-        if (sceneMatch) {
-          let sceneValue = sceneMatch[1]
-          // scene可能是base64编码
-          try {
-            sceneValue = decodeURIComponent(atob(sceneValue))
-            console.log('scene解码后:', sceneValue)
-          } catch (e) {
-            // 不是base64，直接使用
-          }
-          const machineMatch = sceneValue.match(/machine_id=(\d+)/)
-          if (machineMatch) {
-            machineId = parseInt(machineMatch[1])
-            console.log('从scene参数提取machineId:', machineId)
-          }
-        }
-      }
-      
-      // 格式4: 纯数字格式
-      if (!machineId && /^\d+$/.test(decodedContent.trim())) {
-        machineId = parseInt(decodedContent.trim())
-        console.log('纯数字格式machineId:', machineId)
-      }
-      
-      // 格式5: 微信小程序路径格式 /pages/index/index?machine_id=xxx
-      if (!machineId && decodedContent.includes('/pages/')) {
-        const match = decodedContent.match(/machine_id=(\d+)/)
-        if (match) {
-          machineId = parseInt(match[1])
-          console.log('从小程序路径提取machineId:', machineId)
-        }
-      }
-      
-      if (machineId && !Number.isNaN(machineId) && machineId > 0) {
-        // 查询机器信息
-        try {
-          const machineRes = await Network.request({
-            url: `/api/machines/${machineId}`
-          })
-          console.log('机器信息响应:', machineRes.data)
-          const machineData = machineRes.data?.data
-          const machineName = machineData?.name || `机台${machineId}`
-          const machineNo = machineData?.machine_no || `ID:${machineId}`
-          const realMachineId = machineData?.id || machineId
-          
-          Taro.showModal({
-            title: '扫码上下机',
-            content: `机台: ${machineNo} ${machineName}\n\n${employee.name}，确认操作？`,
-            success: (modalRes) => {
-              if (modalRes.confirm) {
-                autoAddMachine(employee.id, realMachineId as number)
-              }
-            }
-          })
-        } catch (error) {
-          console.error('查询机器失败:', error)
-          Taro.showModal({
-            title: '扫码上下机',
-            content: `检测到机台ID: ${machineId}\n确认操作？`,
-            success: (modalRes) => {
-              if (modalRes.confirm) {
-                autoAddMachine(employee.id, machineId as number)
-              }
-            }
-          })
-        }
-      } else {
-        console.error('无法识别的二维码内容:', qrContent)
-        Taro.showModal({
-          title: '无法识别',
-          content: `二维码内容: ${qrContent.substring(0, 50)}...\n\n请扫描正确的机台二维码`,
-          showCancel: false
-        })
-      }
-    } catch (error) {
-      console.error('扫码失败:', error)
-      Taro.showToast({ title: '扫码失败', icon: 'none' })
-    }
-  }
-
   // 结束操作机器
   const handleRemoveMachine = async (recordId: number, machineName: string) => {
     try {
@@ -539,15 +395,6 @@ export default function Index() {
           </CardContent>
         </Card>
 
-        {/* 扫码上下机按钮 */}
-        <Button
-          className="w-full mb-4 h-32 text-3xl bg-orange-500 hover:bg-orange-600"
-          onClick={handleScanCode}
-        >
-          <ScanLine className="mr-2" size={48} color="white" />
-          扫码上下机
-        </Button>
-
         {/* 打卡按钮 */}
         {!hasActiveRecord ? (
           // 没有进行中的记录，可以上班打卡
@@ -622,9 +469,6 @@ export default function Index() {
 
         {/* 提示信息 */}
         <View className="bg-blue-50 rounded-lg p-3 mb-4">
-          <Text className="block text-sm text-blue-600 font-medium mb-1">
-            扫码上下机：扫描机台二维码即可快速上机/下机
-          </Text>
           <Text className="block text-sm text-blue-600">
             下班打卡时会自动结束所有机器操作
           </Text>

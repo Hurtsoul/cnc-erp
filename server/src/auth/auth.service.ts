@@ -370,23 +370,4 @@ export class AuthService {
 
     return { success: true, message: `员工 ${employee.name} (${employee.employee_no}) 已删除` }
   }
-
-  /**
-   * 获取所有员工列表
-   */
-  async getAllEmployees() {
-    const supabase = getSupabaseClient()
-    
-    const { data, error } = await supabase
-      .from('employees')
-      .select('id, name, employee_no, phone, position, role, can_manage, is_active, created_at')
-      .order('created_at', { ascending: false })
-
-    if (error) {
-      console.error('[获取员工列表失败]', error)
-      throw new Error('获取员工列表失败')
-    }
-
-    return data || []
-  }
 }

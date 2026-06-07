@@ -378,6 +378,33 @@ const ProfilePage = () => {
     }
   };
 
+  // 删除用户
+  const handleDeleteEmployee = async (empId: number, empName: string) => {
+    Taro.showModal({
+      title: '删除用户',
+      content: `确定要删除用户"${empName}"吗？此操作不可恢复。`,
+      success: async (res) => {
+        if (res.confirm) {
+          try {
+            const response = await Network.request({
+              url: `/api/auth/employees/${empId}`,
+              method: 'DELETE'
+            });
+            if (response.data?.success) {
+              Taro.showToast({ title: '已删除用户', icon: 'success' });
+              fetchAllEmployees();
+            } else {
+              Taro.showToast({ title: response.data?.msg || '删除失败', icon: 'none' });
+            }
+          } catch (error) {
+            console.error('删除用户失败:', error);
+            Taro.showToast({ title: '删除失败', icon: 'none' });
+          }
+        }
+      }
+    });
+  };
+
   const handleMenuClick = (item: MenuItem) => {
     if (item.onClick) {
       item.onClick();
@@ -513,7 +540,7 @@ const ProfilePage = () => {
             </View>
           </CardHeader>
           <CardContent className="p-0">
-            <ScrollView scrollY className="max-h-80">
+            <ScrollView scrollY className="max-h-60">
               {loadingEmployees ? (
                 <View className="p-4 text-center">
                   <Text className="text-gray-400">加载中...</Text>
@@ -527,42 +554,38 @@ const ProfilePage = () => {
                   {allEmployees.map((emp) => (
                     <View
                       key={emp.id}
-                      className="flex items-center justify-between p-3 border-b border-gray-50"
+                      className="flex items-center justify-between py-2 px-3 border-b border-gray-50"
                     >
-                      <View className="flex items-center">
-                        <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-3">
-                          <User size={20} color="#1E40AF" />
+                      {/* 用户信息 - 左侧 */}
+                      <View className="flex items-center flex-1 min-w-0">
+                        <View className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center mr-2">
+                          <User size={16} color="#1E40AF" />
                         </View>
-                        <View>
-                          <View className="flex items-center">
-                            <Text className="text-sm font-medium">{emp.name}</Text>
+                        <View className="min-w-0 flex-1">
+                          <View className="flex items-center flex-wrap gap-1">
+                            <Text className="text-sm font-medium truncate">{emp.name}</Text>
                             {emp.role === 'admin' && (
-                              <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
+                              <Badge variant="default" className="text-[10px] px-1 bg-orange-500">管理员</Badge>
                             )}
                             {emp.id === employee?.id && (
-                              <Badge variant="default" className="ml-2 text-xs">我</Badge>
+                              <Badge variant="default" className="text-[10px] px-1">我</Badge>
+                            )}
+                            {emp.can_manage && emp.role !== 'admin' && (
+                              <Badge variant="default" className="text-[10px] px-1 bg-emerald-500">已授权</Badge>
                             )}
                           </View>
-                          <View className="flex items-center">
-                            <Text className="text-xs text-gray-400">工号：{emp.employee_no}</Text>
-                            {emp.password && (
-                              <Text className="text-xs text-gray-400 ml-2">密码：{emp.password}</Text>
-                            )}
-                          </View>
+                          <Text className="text-xs text-gray-400 truncate">{emp.employee_no} · {emp.position || '操作员'}</Text>
                         </View>
                       </View>
-                      <View className="flex items-center gap-2">
-                        {/* 显示管理权限标识 */}
-                        {emp.can_manage && emp.role !== 'admin' && (
-                          <Badge variant="default" className="text-xs bg-emerald-500">已授权</Badge>
-                        )}
-                        {/* 管理员可以授权普通员工 */}
+                      {/* 操作按钮 - 右侧 */}
+                      <View className="flex items-center gap-1 flex-shrink-0">
+                        {/* 授权/取消授权按钮 */}
                         {isAdmin && emp.role !== 'admin' && (
                           emp.can_manage ? (
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-xs text-red-500 border-red-300"
+                              className="text-[10px] px-2 py-1 h-6 text-red-500 border-red-300"
                               onClick={() => handleRevokeManagePermission(emp.id)}
                             >
                               取消授权
@@ -571,19 +594,28 @@ const ProfilePage = () => {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-xs text-emerald-500 border-emerald-300"
+                              className="text-[10px] px-2 py-1 h-6 text-emerald-500 border-emerald-300"
                               onClick={() => handleGrantManagePermission(emp.id)}
                             >
-                              授权管理
+                              授权
                             </Button>
                           )
                         )}
-                        <View className="text-right">
-                          <Text className="text-xs text-gray-500">{emp.position || '操作员'}</Text>
-                          <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs mt-1">
-                            {emp.is_active ? '在职' : '离职'}
-                          </Badge>
-                        </View>
+                        {/* 删除按钮 - 不能删除自己和管理员 */}
+                        {isAdmin && emp.role !== 'admin' && emp.id !== employee?.id && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-[10px] px-2 py-1 h-6 text-gray-500 border-gray-300"
+                            onClick={() => handleDeleteEmployee(emp.id, emp.name)}
+                          >
+                            删除
+                          </Button>
+                        )}
+                        {/* 状态标识 */}
+                        <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-[10px] px-1">
+                          {emp.is_active ? '在职' : '离职'}
+                        </Badge>
                       </View>
                     </View>
                   ))}

@@ -331,4 +331,62 @@ export class AuthService {
 
     return data
   }
+
+  /**
+   * 删除员工（仅管理员可操作）
+   * 注意：不能删除管理员账号
+   */
+  async deleteEmployee(employeeId: number) {
+    const supabase = getSupabaseClient()
+    
+    // 先检查员工是否存在及其角色
+    const { data: employee, error: checkError } = await supabase
+      .from('employees')
+      .select('id, name, employee_no, role')
+      .eq('id', employeeId)
+      .single()
+
+    if (checkError || !employee) {
+      throw new BadRequestException('员工不存在')
+    }
+
+    // 不能删除管理员
+    if (employee.role === 'admin') {
+      throw new BadRequestException('不能删除管理员账号')
+    }
+
+    // 删除员工（相关记录会级联删除或保留历史数据）
+    const { error: deleteError } = await supabase
+      .from('employees')
+      .delete()
+      .eq('id', employeeId)
+
+    if (deleteError) {
+      console.error('[删除员工失败]', deleteError)
+      throw new Error('删除员工失败')
+    }
+
+    console.log('[删除员工成功]', { employee_id: employeeId, name: employee.name, employee_no: employee.employee_no })
+
+    return { success: true, message: `员工 ${employee.name} (${employee.employee_no}) 已删除` }
+  }
+
+  /**
+   * 获取所有员工列表
+   */
+  async getAllEmployees() {
+    const supabase = getSupabaseClient()
+    
+    const { data, error } = await supabase
+      .from('employees')
+      .select('id, name, employee_no, phone, position, role, can_manage, is_active, created_at')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('[获取员工列表失败]', error)
+      throw new Error('获取员工列表失败')
+    }
+
+    return data || []
+  }
 }

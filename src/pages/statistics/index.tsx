@@ -773,49 +773,53 @@ export default function StatisticsPage() {
             </View>
 
             {/* 打卡明细表格 */}
-            <View className="px-4">
+            <View className="px-4 pb-4">
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">打卡明细</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                  {/* 表头 */}
-                  <View className="flex bg-slate-50 px-3 py-2 border-b border-slate-100">
-                    <View className="w-20"><Text className="text-xs text-slate-500">工号</Text></View>
-                    <View className="w-16"><Text className="text-xs text-slate-500">姓名</Text></View>
-                    <View className="flex-1"><Text className="text-xs text-slate-500">上班</Text></View>
-                    <View className="flex-1"><Text className="text-xs text-slate-500">下班</Text></View>
-                    <View className="w-16"><Text className="text-xs text-slate-500">机台</Text></View>
-                  </View>
-                  
-                  {/* 表体 */}
-                  {attendanceStats?.records?.map((record) => (
-                    <View key={record.id} className="flex px-3 py-2 border-b border-slate-50">
-                      <View className="w-20">
-                        <Text className="text-xs text-slate-700">{record.employee?.employee_no}</Text>
-                      </View>
-                      <View className="w-16">
-                        <Text className="text-xs text-slate-700">{record.employee?.name}</Text>
-                      </View>
-                      <View className="flex-1">
-                        <Text className="text-xs text-slate-700">{formatTime(record.clock_in_time)}</Text>
-                      </View>
-                      <View className="flex-1">
-                        <Text className="text-xs text-slate-700">{formatTime(record.clock_out_time)}</Text>
-                      </View>
-                      <View className="w-16">
-                        <Text className="text-xs text-slate-700">
-                          {record.machine?.machine_no || '-'}
-                        </Text>
-                      </View>
+                  <ScrollView scrollY className="max-h-64">
+                    {/* 表头 */}
+                    <View className="flex bg-slate-50 px-3 py-2 border-b border-slate-100 sticky top-0">
+                      <View className="w-16"><Text className="text-xs text-slate-500 font-medium">工号</Text></View>
+                      <View className="w-14"><Text className="text-xs text-slate-500 font-medium">姓名</Text></View>
+                      <View className="flex-1"><Text className="text-xs text-slate-500 font-medium">上班</Text></View>
+                      <View className="flex-1"><Text className="text-xs text-slate-500 font-medium">下班</Text></View>
+                      <View className="w-12"><Text className="text-xs text-slate-500 font-medium">机台</Text></View>
                     </View>
-                  ))}
-                  
-                  {!attendanceStats?.records?.length && (
-                    <View className="py-8 text-center">
-                      <Text className="text-slate-400 text-sm">暂无打卡记录</Text>
-                    </View>
-                  )}
+                    
+                    {/* 表体 */}
+                    {attendanceStats?.records?.map((record) => (
+                      <View key={record.id} className="flex px-3 py-2 border-b border-slate-50 hover:bg-slate-50">
+                        <View className="w-16">
+                          <Text className="text-xs text-slate-700">{record.employee?.employee_no}</Text>
+                        </View>
+                        <View className="w-14">
+                          <Text className="text-xs text-slate-700 truncate">{record.employee?.name}</Text>
+                        </View>
+                        <View className="flex-1">
+                          <Text className="text-xs text-slate-700">
+                            {formatTime(record.clock_in_time)}
+                          </Text>
+                        </View>
+                        <View className="flex-1">
+                          <Text className="text-xs text-slate-700">{formatTime(record.clock_out_time)}</Text>
+                        </View>
+                        <View className="w-12">
+                          <Text className="text-xs text-slate-700 truncate">
+                            {record.machine?.machine_no || '-'}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                    
+                    {!attendanceStats?.records?.length && (
+                      <View className="py-8 text-center">
+                        <Text className="text-slate-400 text-sm">暂无打卡记录</Text>
+                      </View>
+                    )}
+                  </ScrollView>
                 </CardContent>
               </Card>
             </View>

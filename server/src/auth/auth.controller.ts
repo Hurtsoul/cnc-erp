@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Put, Body, Param, Query, HttpCode, HttpStatus } from '@nestjs/common'
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, HttpCode, HttpStatus } from '@nestjs/common'
 import { AuthService } from './auth.service'
 
 @Controller('auth')
@@ -253,6 +253,55 @@ export class AuthController {
     return {
       code: 200,
       msg: 'success',
+      data: result,
+    }
+  }
+
+  /**
+   * 删除用户（仅管理员）
+   * DELETE /api/auth/employee/:id
+   */
+  @Delete('employee/:id')
+  async deleteEmployee(
+    @Param('id') employeeId: number,
+    @Query('admin_id') adminId: number
+  ) {
+    console.log('[AuthController] 删除用户请求:', { employee_id: employeeId, admin_id: adminId })
+    
+    // 验证操作者是否为管理员
+    const admin = await this.authService.getCurrentEmployee(Number(adminId))
+    if (!admin || admin.role !== 'admin') {
+      return {
+        code: 403,
+        msg: '权限不足，只有管理员才能删除用户',
+        data: null,
+      }
+    }
+    
+    // 禁止删除管理员自己
+    if (Number(employeeId) === Number(adminId)) {
+      return {
+        code: 400,
+        msg: '不能删除自己的账户',
+        data: null,
+      }
+    }
+    
+    // 禁止删除其他管理员
+    const targetEmployee = await this.authService.getCurrentEmployee(Number(employeeId))
+    if (targetEmployee && targetEmployee.role === 'admin') {
+      return {
+        code: 403,
+        msg: '不能删除其他管理员账户',
+        data: null,
+      }
+    }
+    
+    const result = await this.authService.deleteEmployee(Number(employeeId))
+    
+    return {
+      code: 200,
+      msg: '用户已删除',
       data: result,
     }
   }

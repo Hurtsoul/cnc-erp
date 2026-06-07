@@ -166,7 +166,22 @@ export default function Index() {
       if (res.data.code === 200) {
         const result = res.data.data
         const isClockOut = result.action === 'clock_out' || res.data.action === 'clock_out'
-        Taro.showToast({ title: `${isClockOut ? '已下机' : '已上机'} ${result.machine_no || ''}`, icon: 'success' })
+        const autoClockIn = res.data.auto_clock_in
+        
+        // 显示操作结果，包含自动上班打卡信息
+        Taro.showToast({ 
+          title: res.data.msg || `${isClockOut ? '已下机' : '已上机'} ${result.machine_no || ''}`, 
+          icon: 'success',
+          duration: 2000
+        })
+        
+        // 如果自动上班打卡，额外提示
+        if (autoClockIn) {
+          setTimeout(() => {
+            Taro.showToast({ title: '已自动上班打卡', icon: 'success' })
+          }, 2100)
+        }
+        
         fetchTodayData(employeeId)
       } else if (res.data.code === 400 && res.data.data?.current_operator) {
         // 机器被其他人占用

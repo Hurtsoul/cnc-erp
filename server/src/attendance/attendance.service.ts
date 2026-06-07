@@ -52,21 +52,23 @@ export class AttendanceService {
       throw new Error(`机台不存在: ${machineId}`);
     }
 
-    // 自动上班：检查员工今天是否已上班，如果没有则先上班
-    const { data: todayAttendance, error: attendanceError } = await client
+    // 自动上班：检查员工今天是否有未下班的考勤记录
+    const { data: activeAttendance, error: attendanceError } = await client
       .from('attendance_records')
       .select('id, clock_out_time')
       .eq('employee_id', employeeId)
       .eq('date', date)
+      .is('clock_out_time', null)
       .maybeSingle();
 
     if (attendanceError) {
       console.error('检查考勤记录失败:', attendanceError);
     }
 
-    // 如果今天没有考勤记录，自动上班打卡
-    if (!todayAttendance) {
-      console.log(`员工 ${employeeId} 今天未上班，自动上班打卡`);
+    // 如果今天没有未下班的考勤记录，自动上班打卡
+    let autoClockIn = false;
+    if (!activeAttendance) {
+      console.log(`员工 ${employeeId} 今天未上班或已下班，自动上班打卡`);
       const { error: insertError } = await client
         .from('attendance_records')
         .insert({
@@ -79,6 +81,7 @@ export class AttendanceService {
         console.error('自动上班打卡失败:', insertError);
       } else {
         console.log(`员工 ${employeeId} 自动上班打卡成功`);
+        autoClockIn = true;
       }
     }
 
@@ -221,8 +224,9 @@ export class AttendanceService {
 
     return {
       code: 200,
-      msg: `已添加 ${machine.machine_no} ${machine.name}`,
-      data
+      msg: `${autoClockIn ? '已自动上班打卡，' : ''}已上机 ${machine.machine_no} ${machine.name}`,
+      data,
+      auto_clock_in: autoClockIn // 是否自动上班打卡
     };
   }
 

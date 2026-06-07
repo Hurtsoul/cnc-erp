@@ -355,7 +355,26 @@ export class AuthService {
       throw new BadRequestException('不能删除管理员账号')
     }
 
-    // 删除员工（相关记录会级联删除或保留历史数据）
+    // 先删除员工的相关记录
+    // 1. 删除打卡记录
+    await supabase
+      .from('attendance_records')
+      .delete()
+      .eq('employee_id', employeeId)
+    
+    // 2. 删除机台操作记录
+    await supabase
+      .from('employee_machines')
+      .delete()
+      .eq('employee_id', employeeId)
+    
+    // 3. 删除排程记录
+    await supabase
+      .from('schedules')
+      .delete()
+      .eq('employee_id', employeeId)
+
+    // 最后删除员工
     const { error: deleteError } = await supabase
       .from('employees')
       .delete()

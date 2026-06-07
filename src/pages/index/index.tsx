@@ -299,25 +299,82 @@ export default function Index() {
       })
       
       console.log('扫码结果:', res)
+      console.log('二维码原始内容:', res.result)
       
       // 解析二维码内容
       const qrContent = res.result
       let machineId: number | null = null
       
       // 支持多种格式：
-      // 1. 直接数字 machine_id=3
-      // 2. URL格式 https://xxx?machine_id=3
-      // 3. scene格式 machine_id%3D3
+      // 1. 自定义协议格式: cnc://clock-in?machine_id=3
+      // 2. URL参数格式: machine_id=3 或 https://xxx?machine_id=3
+      // 3. URL编码格式: machine_id%3D3（%3D是=的编码）
+      // 4. 纯数字格式: 3
       
-      if (qrContent.includes('machine_id=')) {
-        // 从URL参数中提取
-        const match = qrContent.match(/machine_id=(\d+)/)
+      // 先尝试URL解码（处理微信小程序码的编码格式）
+      let decodedContent = qrContent
+      try {
+        // 如果包含%编码，尝试解码
+        if (qrContent.includes('%')) {
+          decodedContent = decodeURIComponent(qrContent)
+          console.log('URL解码后:', decodedContent)
+        }
+      } catch (e) {
+        console.log('URL解码失败，使用原始内容')
+      }
+      
+      // 格式1: 自定义协议 cnc://clock-in?machine_id=xxx
+      if (decodedContent.includes('cnc://clock-in') || decodedContent.includes('cnc://')) {
+        const match = decodedContent.match(/machine_id=(\d+)/)
         if (match) {
           machineId = parseInt(match[1])
+          console.log('从自定义协议提取machineId:', machineId)
         }
-      } else if (/^\d+$/.test(qrContent)) {
-        // 纯数字格式
-        machineId = parseInt(qrContent)
+      }
+      
+      // 格式2: URL参数格式 machine_id=xxx
+      if (!machineId && decodedContent.includes('machine_id=')) {
+        const match = decodedContent.match(/machine_id=(\d+)/)
+        if (match) {
+          machineId = parseInt(match[1])
+          console.log('从URL参数提取machineId:', machineId)
+        }
+      }
+      
+      // 格式3: 微信小程序码可能返回的格式（包含scene参数）
+      if (!machineId && qrContent.includes('scene')) {
+        // 尝试从scene中提取
+        const sceneMatch = qrContent.match(/scene[=:]([^&]+)/)
+        if (sceneMatch) {
+          let sceneValue = sceneMatch[1]
+          // scene可能是base64编码
+          try {
+            sceneValue = decodeURIComponent(atob(sceneValue))
+            console.log('scene解码后:', sceneValue)
+          } catch (e) {
+            // 不是base64，直接使用
+          }
+          const machineMatch = sceneValue.match(/machine_id=(\d+)/)
+          if (machineMatch) {
+            machineId = parseInt(machineMatch[1])
+            console.log('从scene参数提取machineId:', machineId)
+          }
+        }
+      }
+      
+      // 格式4: 纯数字格式
+      if (!machineId && /^\d+$/.test(decodedContent.trim())) {
+        machineId = parseInt(decodedContent.trim())
+        console.log('纯数字格式machineId:', machineId)
+      }
+      
+      // 格式5: 微信小程序路径格式 /pages/index/index?machine_id=xxx
+      if (!machineId && decodedContent.includes('/pages/')) {
+        const match = decodedContent.match(/machine_id=(\d+)/)
+        if (match) {
+          machineId = parseInt(match[1])
+          console.log('从小程序路径提取machineId:', machineId)
+        }
       }
       
       if (machineId && !Number.isNaN(machineId) && machineId > 0) {
@@ -326,6 +383,7 @@ export default function Index() {
           const machineRes = await Network.request({
             url: `/api/machines/${machineId}`
           })
+          console.log('机器信息响应:', machineRes.data)
           const machineData = machineRes.data?.data
           const machineName = machineData?.name || `机台${machineId}`
           const machineNo = machineData?.machine_no || `ID:${machineId}`
@@ -341,6 +399,7 @@ export default function Index() {
             }
           })
         } catch (error) {
+          console.error('查询机器失败:', error)
           Taro.showModal({
             title: '扫码上下机',
             content: `检测到机台ID: ${machineId}\n确认操作？`,
@@ -352,7 +411,12 @@ export default function Index() {
           })
         }
       } else {
-        Taro.showToast({ title: '无法识别二维码内容', icon: 'none' })
+        console.error('无法识别的二维码内容:', qrContent)
+        Taro.showModal({
+          title: '无法识别',
+          content: `二维码内容: ${qrContent.substring(0, 50)}...\n\n请扫描正确的机台二维码`,
+          showCancel: false
+        })
       }
     } catch (error) {
       console.error('扫码失败:', error)

@@ -387,9 +387,8 @@ const ProfilePage = () => {
         if (res.confirm) {
           try {
             const response = await Network.request({
-              url: `/api/auth/employee/${empId}`,
-              method: 'DELETE',
-              data: { admin_id: employee?.id }
+              url: `/api/auth/employee/${empId}?admin_id=${employee?.id}`,
+              method: 'DELETE'
             });
             if (response.data?.success) {
               Taro.showToast({ title: '已删除用户', icon: 'success' });

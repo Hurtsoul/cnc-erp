@@ -4,7 +4,7 @@ import Taro, { useRouter } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { QrCode, Clock, LogOut, User, Plus } from 'lucide-react-taro'
+import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface Employee {
@@ -54,7 +54,6 @@ export default function Index() {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [todayData, setTodayData] = useState<TodayData | null>(null)
   const [loading, setLoading] = useState(false)
-  const [scanning, setScanning] = useState(false)
 
   const today = new Date().toISOString().split('T')[0]
   const router = useRouter()
@@ -255,131 +254,6 @@ export default function Index() {
     }
   }
 
-  // 从二维码内容中解析machine_id
-  const parseMachineIdFromQrCode = (content: string): number | null => {
-    console.log('解析二维码内容:', content)
-    
-    // 1. 尝试匹配原有格式: cnc://clock-in?machine_id=1
-    const cncMatch = content.match(/cnc:\/\/clock-in\?machine_id=(\d+)/)
-    if (cncMatch) {
-      return parseInt(cncMatch[1])
-    }
-    
-    // 2. 尝试匹配微信小程序码的scene参数格式
-    // 格式可能是: machine_id=1 或 m=1 或包含在路径中
-    
-    // 解码URL编码的内容
-    let decodedContent = content
-    try {
-      decodedContent = decodeURIComponent(content)
-    } catch (e) {
-      // 解码失败，使用原始内容
-    }
-    console.log('解码后内容:', decodedContent)
-    
-    // 3. 尝试从scene参数中提取: s=machine_id=1 或 scene=machine_id=1
-    const sceneMatch = decodedContent.match(/(?:s|scene)=(?:machine_id%3D|machine_id=)?(\d+)/i)
-    if (sceneMatch) {
-      return parseInt(sceneMatch[1])
-    }
-    
-    // 4. 尝试直接匹配 machine_id=1 格式
-    const directMatch = decodedContent.match(/machine_id=(\d+)/)
-    if (directMatch) {
-      return parseInt(directMatch[1])
-    }
-    
-    // 5. 尝试匹配 m=1 格式（简写）
-    const shortMatch = decodedContent.match(/m=(\d+)/)
-    if (shortMatch) {
-      return parseInt(shortMatch[1])
-    }
-    
-    // 6. 尝试从小程序路径中提取: pages/index/index?machine_id=1
-    const pathMatch = decodedContent.match(/machine_id=(\d+)/)
-    if (pathMatch) {
-      return parseInt(pathMatch[1])
-    }
-    
-    // 7. 尝试匹配纯数字（假设二维码内容直接是机器ID）
-    const numberMatch = decodedContent.match(/^(\d+)$/)
-    if (numberMatch) {
-      const id = parseInt(numberMatch[1])
-      // 验证ID是否在合理范围内（机器ID通常是3-42，对应CNC-01到CNC-40）
-      if (id >= 3 && id <= 42) {
-        return id
-      }
-    }
-    
-    return null
-  }
-
-  // 扫码添加机器（或下机）
-  const handleScanQrCode = async () => {
-    if (!employee) return
-    setScanning(true)
-    try {
-      const result = await Taro.scanCode({})
-      console.log('扫码结果:', result)
-      
-      // 解析二维码内容，提取machine_id
-      const content = result.result
-      const machineId = parseMachineIdFromQrCode(content)
-      
-      if (machineId) {
-        console.log('解析到机器ID:', machineId)
-        const res = await Network.request({
-          url: '/api/attendance/add-machine',
-          method: 'POST',
-          data: {
-            employee_id: employee.id,
-            machine_id: machineId,
-            date: today
-          }
-        })
-        console.log('扫码操作结果:', res.data)
-        if (res.data.code === 200) {
-          // 根据 action 判断是上机还是下机
-          const scanData = res.data.data || {}
-          const isClockOut = scanData.action === 'clock_out' || res.data.action === 'clock_out'
-          Taro.showToast({ 
-            title: scanData.machine_no ? `${isClockOut ? '已下机' : '已上机'} ${scanData.machine_no}` : (isClockOut ? '下机成功' : '上机成功'), 
-            icon: 'success' 
-          })
-          fetchTodayData(employee.id)
-        } else if (res.data.code === 400 && res.data.data?.current_operator) {
-          // 机器被其他人占用
-          Taro.showModal({
-            title: '机器仍在运行中',
-            content: `机台: ${res.data.data.machine_no} ${res.data.data.machine_name}\n当前操作员: ${res.data.data.current_operator}\n\n请等待其下机后再操作`,
-            showCancel: false,
-            confirmText: '知道了'
-          })
-        } else {
-          Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
-        }
-      } else {
-        // 解析失败，显示详细调试信息
-        console.log('解析失败，原始内容:', content)
-        // 尝试解码显示
-        let displayContent = content
-        try {
-          displayContent = decodeURIComponent(content)
-        } catch (e) {}
-        
-        Taro.showModal({
-          title: '无法识别二维码',
-          content: `原始: ${content}\n解码: ${displayContent}\n\n请截图反馈给管理员`,
-          showCancel: false
-        })
-      }
-    } catch (error) {
-      console.error('扫码失败:', error)
-    } finally {
-      setScanning(false)
-    }
-  }
-
   // 结束操作机器
   const handleRemoveMachine = async (recordId: number, machineName: string) => {
     try {
@@ -507,26 +381,15 @@ export default function Index() {
             上班打卡
           </Button>
         ) : (
-          // 有进行中的记录，显示扫码和下班按钮（分两行）
-          <View className="flex flex-col gap-4 mb-4">
-            <Button
-              className="w-full h-32 text-3xl"
-              variant="outline"
-              onClick={handleScanQrCode}
-              disabled={scanning}
-            >
-              <QrCode className="mr-3" size={48} color="#1E40AF" />
-              扫码上下机
-            </Button>
-            <Button
-              className="w-full h-32 text-3xl bg-red-500 hover:bg-red-600"
-              onClick={handleClockOut}
-              disabled={loading}
-            >
-              <LogOut className="mr-3" size={48} color="white" />
-              下班打卡
-            </Button>
-          </View>
+          // 有进行中的记录，显示下班按钮
+          <Button
+            className="w-full mb-4 h-32 text-3xl bg-red-500 hover:bg-red-600"
+            onClick={handleClockOut}
+            disabled={loading}
+          >
+            <LogOut className="mr-3" size={48} color="white" />
+            下班打卡
+          </Button>
         )}
 
         {/* 当前操作的机器 */}

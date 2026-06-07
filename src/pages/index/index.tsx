@@ -477,11 +477,11 @@ export default function Index() {
 
         {/* 扫码上下机按钮 */}
         <Button
-          className="w-full mb-4 h-12 bg-orange-500 hover:bg-orange-600"
+          className="w-full mb-4 h-32 text-3xl bg-orange-500 hover:bg-orange-600"
           onClick={handleScanCode}
         >
-          <ScanLine className="mr-2" size={20} color="white" />
-          <Text className="text-white text-lg font-medium">扫码上下机</Text>
+          <ScanLine className="mr-2" size={48} color="white" />
+          扫码上下机
         </Button>
 
         {/* 打卡按钮 */}

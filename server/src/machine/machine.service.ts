@@ -43,6 +43,34 @@ export class MachineService {
     };
   }
 
+  // 根据机台编号查询（支持简化ID：1=CNC-01, 2=CNC-02, ...）
+  async getMachineByNo(machineNo: string) {
+    const client = getSupabaseClient();
+    
+    // 如果传入的是纯数字（如 "1", "2"），转换为 CNC-01, CNC-02 格式
+    if (/^\d+$/.test(machineNo)) {
+      const num = parseInt(machineNo);
+      machineNo = `CNC-${num.toString().padStart(2, '0')}`;
+    }
+    
+    const { data, error } = await client
+      .from('cnc_machines')
+      .select('*')
+      .eq('machine_no', machineNo)
+      .eq('is_active', true)
+      .single();
+
+    if (error) {
+      throw new Error(`查询设备失败: ${error.message}`);
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data
+    };
+  }
+
   async createMachine(body: {
     name: string;
     machine_no: string;

@@ -47,15 +47,16 @@ export class QrcodeService {
   }
 
   /**
-   * 批量生成所有机台的二维码
+   * 批量获取所有机台的微信小程序码
+   * 返回数据库中已存储的小程序码图片URL
    */
-  async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }>> {
+  async generateAllQrcodes(): Promise<Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string; weappQrcodeUrl: string | null; sceneParam: string }>> {
     const client = getSupabaseClient();
     
-    // 查询所有活跃机台
+    // 查询所有活跃机台，包括小程序码URL
     const { data: machines, error } = await client
       .from('cnc_machines')
-      .select('id, name, machine_no')
+      .select('id, name, machine_no, weapp_qrcode_url')
       .eq('is_active', true)
       .order('machine_no', { ascending: true });
     
@@ -63,25 +64,41 @@ export class QrcodeService {
       throw new Error(`查询机台失败: ${error.message}`);
     }
     
-    // 批量生成二维码
-    const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string }> = [];
+    // 返回结果，包含微信小程序码URL和scene参数
+    const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string; weappQrcodeUrl: string | null; sceneParam: string }> = [];
+    
     for (const machine of machines) {
-      // 小程序内可识别的自定义协议格式
-      const qrContent = `cnc://clock-in?machine_id=${machine.id}`;
-      const qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
-        width: 300,
-        margin: 2,
-        color: {
-          dark: '#1E40AF',
-          light: '#FFFFFF'
-        }
-      });
+      // 从机台编号提取简化ID（如 CNC-01 -> 1, CNC-02 -> 2）
+      const simplifiedId = parseInt(machine.machine_no.replace('CNC-', ''), 10);
+      
+      // 如果有微信小程序码URL，优先使用
+      // 否则生成小程序内可识别的自定义协议格式二维码作为备用
+      let qrcodeDataUrl = '';
+      if (machine.weapp_qrcode_url) {
+        qrcodeDataUrl = machine.weapp_qrcode_url;
+      } else {
+        // 备用：生成小程序内可识别的自定义协议格式
+        const qrContent = `cnc://clock-in?machine_id=${machine.id}`;
+        qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
+          width: 300,
+          margin: 2,
+          color: {
+            dark: '#1E40AF',
+            light: '#FFFFFF'
+          }
+        });
+      }
+      
+      // scene参数使用简化ID（1-40）
+      const sceneParam = `machine_id=${simplifiedId}`;
       
       results.push({
         machineId: machine.id,
         machineNo: machine.machine_no,
         machineName: machine.name,
-        qrcodeDataUrl
+        qrcodeDataUrl,
+        weappQrcodeUrl: machine.weapp_qrcode_url,
+        sceneParam
       });
     }
     

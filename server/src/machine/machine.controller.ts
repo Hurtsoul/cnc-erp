@@ -22,7 +22,19 @@ export class MachineController {
 
   @Get(':id')
   async getMachine(@Param('id') id: string) {
-    return await this.machineService.getMachineById(parseInt(id));
+    // 支持数字ID和机台编号两种方式
+    // 如果是纯数字，尝试作为机台编号查询（1=CNC-01）
+    if (/^\d+$/.test(id)) {
+      const numId = parseInt(id);
+      // 如果数字在 1-40 范围内，按机台编号查询
+      if (numId >= 1 && numId <= 40) {
+        return await this.machineService.getMachineByNo(id);
+      }
+      // 否则按数据库ID查询
+      return await this.machineService.getMachineById(numId);
+    }
+    // 非数字，按机台编号查询（如 CNC-01）
+    return await this.machineService.getMachineByNo(id);
   }
 
   @Post()

@@ -4,13 +4,15 @@ import Taro from '@tarojs/taro';
 import { Network } from '@/network';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { QrCode, Download, Printer, Monitor, ScanLine, Copy } from 'lucide-react-taro';
+import { QrCode, Download, Printer, Monitor, Copy } from 'lucide-react-taro';
 
 interface MachineQrcode {
   machineId: number;
   machineNo: string;
   machineName: string;
   qrcodeDataUrl: string;
+  weappQrcodeUrl: string | null;
+  sceneParam: string;
 }
 
 const QrcodePage = () => {
@@ -50,21 +52,18 @@ const QrcodePage = () => {
 
   // 下载单个二维码
   const handleDownloadQrcode = (qrcode: MachineQrcode) => {
+    // 使用微信小程序码URL或备用二维码
+    const downloadUrl = qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl;
+    
     // 在小程序中，保存到相册
     if (isMiniApp) {
-      // 从 Data URL 提取 base64 数据
-      const base64Data = qrcode.qrcodeDataUrl.split(',')[1];
-      const filePath = `${Taro.env.USER_DATA_PATH}/${qrcode.machineNo}.png`;
-      
-      // 写入文件
-      Taro.getFileSystemManager().writeFile({
-        filePath,
-        data: base64Data,
-        encoding: 'base64',
-        success: () => {
-          // 保存到相册
+      // 如果是外部URL，需要先下载
+      if (qrcode.weappQrcodeUrl) {
+        Network.downloadFile({
+          url: downloadUrl
+        }).then((res) => {
           Taro.saveImageToPhotosAlbum({
-            filePath,
+            filePath: res.tempFilePath,
             success: () => {
               Taro.showToast({
                 title: '已保存到相册',
@@ -79,19 +78,53 @@ const QrcodePage = () => {
               });
             }
           });
-        },
-        fail: (err) => {
-          console.error('写入文件失败:', err);
+        }).catch((err) => {
+          console.error('下载失败:', err);
           Taro.showToast({
-            title: '保存失败',
+            title: '下载失败',
             icon: 'none'
           });
-        }
-      });
+        });
+      } else {
+        // 从 Data URL 提取 base64 数据
+        const base64Data = qrcode.qrcodeDataUrl.split(',')[1];
+        const filePath = `${Taro.env.USER_DATA_PATH}/${qrcode.machineNo}.png`;
+        
+        Taro.getFileSystemManager().writeFile({
+          filePath,
+          data: base64Data,
+          encoding: 'base64',
+          success: () => {
+            Taro.saveImageToPhotosAlbum({
+              filePath,
+              success: () => {
+                Taro.showToast({
+                  title: '已保存到相册',
+                  icon: 'success'
+                });
+              },
+              fail: (err) => {
+                console.error('保存到相册失败:', err);
+                Taro.showToast({
+                  title: '保存失败',
+                  icon: 'none'
+                });
+              }
+            });
+          },
+          fail: (err) => {
+            console.error('写入文件失败:', err);
+            Taro.showToast({
+              title: '保存失败',
+              icon: 'none'
+            });
+          }
+        });
+      }
     } else {
       // H5 环境：创建下载链接
       const link = document.createElement('a');
-      link.href = qrcode.qrcodeDataUrl;
+      link.href = downloadUrl;
       link.download = `${qrcode.machineNo}-${qrcode.machineName}.png`;
       document.body.appendChild(link);
       link.click();
@@ -108,31 +141,26 @@ const QrcodePage = () => {
   const handlePrintTip = () => {
     Taro.showModal({
       title: '使用说明',
-      content: '【小程序内扫码】\n1. 下载并打印二维码贴在对应机台上\n2. 打开小程序，点击"扫码上下机"按钮\n3. 扫描机台上的二维码\n4. 自动弹出上下机确认框\n5. 确认后即可操作（自动上班+上下机）\n\n【微信直接扫码】\n需要在微信小程序后台配置小程序码：\n1. 复制页面路径和参数\n2. 在微信小程序后台生成小程序码\n3. 打印小程序码贴在机台上\n4. 微信扫码即可直接进入并操作\n\n【注意事项】\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
+      content: '【微信直接扫码】\n1. 下载并打印二维码贴在对应机台上\n2. 用微信直接扫码即可进入小程序\n3. 自动弹出上机确认框\n4. 确认后自动上班并上机\n\n【小程序内扫码】\n小程序内扫码功能已移除，请使用微信直接扫码\n\n【注意事项】\n• 建议尺寸：5cm x 5cm\n• 材质建议选择防水贴纸',
       showCancel: false,
       confirmText: '知道了'
     });
   };
 
   // 复制小程序码路径
-  const handleCopyPath = (machineId: number, _machineNo: string) => {
-    const path = `pages/index/index?machine_id=${machineId}`;
+  const handleCopyPath = (sceneParam: string, machineNo: string) => {
+    // 页面路径固定为 pages/index/index
+    // scene参数使用简化ID（如 machine_id=1 代表 CNC-01）
+    const path = `pages/index/index?${sceneParam}`;
     Taro.setClipboardData({
       data: path,
       success: () => {
         Taro.showModal({
           title: '路径已复制',
-          content: `页面路径: ${path}\n\n请前往微信小程序管理后台 → 工具 → 生成小程序码，粘贴此路径生成小程序码。`,
+          content: `机台: ${machineNo}\n页面路径: ${path}\n\n已配置好微信小程序码，可直接下载打印使用。`,
           showCancel: false
         });
       }
-    });
-  };
-
-  // 跳转到打卡页面进行扫码
-  const handleGoToScan = () => {
-    Taro.switchTab({
-      url: '/pages/index/index'
     });
   };
 
@@ -154,19 +182,8 @@ const QrcodePage = () => {
             <Text className="text-lg font-bold text-blue-800">机台二维码管理</Text>
           </View>
           <Text className="text-sm text-gray-500 block mb-3">
-            共 {qrcodes.length} 台设备。下载打印后，在小程序内扫码可快速上机。
+            共 {qrcodes.length} 台设备。微信扫码进入小程序并自动上机。
           </Text>
-          
-          {/* 扫码上机按钮 */}
-          {isMiniApp && (
-            <Button 
-              className="w-full mb-3 bg-green-600"
-              onClick={handleGoToScan}
-            >
-              <ScanLine size={18} color="#FFFFFF" />
-              <Text className="ml-2 text-white font-bold">扫码上机</Text>
-            </Button>
-          )}
           
           <View className="flex gap-2">
             <Button 
@@ -175,7 +192,7 @@ const QrcodePage = () => {
               onClick={handlePrintTip}
             >
               <Printer size={16} color="#6B7280" />
-              <Text className="ml-1">打印提示</Text>
+              <Text className="ml-1">使用说明</Text>
             </Button>
           </View>
         </CardContent>
@@ -186,10 +203,10 @@ const QrcodePage = () => {
         {qrcodes.map((qrcode) => (
           <Card key={qrcode.machineId} className="overflow-hidden">
             <CardContent className="p-3">
-              {/* 二维码图片 */}
+              {/* 二维码图片 - 优先显示微信小程序码 */}
               <View className="flex justify-center mb-3">
                 <Image 
-                  src={qrcode.qrcodeDataUrl}
+                  src={qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl}
                   className="w-32 h-32"
                   mode="aspectFit"
                 />
@@ -202,6 +219,8 @@ const QrcodePage = () => {
                   <Text className="text-sm font-bold text-blue-800">{qrcode.machineNo}</Text>
                 </View>
                 <Text className="text-xs text-gray-500 block">{qrcode.machineName}</Text>
+                {/* 显示scene参数 */}
+                <Text className="text-xs text-green-600 block mt-1">scene: {qrcode.sceneParam}</Text>
               </View>
               
               {/* 按钮组 */}
@@ -218,7 +237,7 @@ const QrcodePage = () => {
                   size="sm" 
                   variant="outline"
                   className="flex-1"
-                  onClick={() => handleCopyPath(qrcode.machineId, qrcode.machineNo)}
+                  onClick={() => handleCopyPath(qrcode.sceneParam, qrcode.machineNo)}
                 >
                   <Copy size={14} color="#6B7280" />
                   <Text className="ml-1">复制路径</Text>
@@ -235,10 +254,13 @@ const QrcodePage = () => {
           📱 使用方式：
         </Text>
         <Text className="text-xs text-blue-700 block">
-          1. 小程序内扫码：点击首页「扫码上下机」按钮扫描二维码
+          1. 下载二维码图片并打印贴在对应机台上
         </Text>
         <Text className="text-xs text-blue-700 block">
-          2. 微信直接扫码：复制路径后去小程序后台生成小程序码
+          2. 用微信直接扫描二维码即可进入小程序
+        </Text>
+        <Text className="text-xs text-blue-700 block">
+          3. 自动弹出上机确认框，确认后自动上班并上机
         </Text>
       </View>
     </View>

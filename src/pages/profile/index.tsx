@@ -531,10 +531,10 @@ const ProfilePage = () => {
           <CardHeader className="pb-2">
             <View className="flex items-center justify-between">
               <View className="flex items-center">
-                <Users size={18} color="#1E40AF" className="mr-2" />
-                <CardTitle className="text-base">已注册用户</CardTitle>
+                <Users size={20} color="#1E40AF" className="mr-2" />
+                <CardTitle className="text-lg">已注册用户</CardTitle>
               </View>
-              <Badge variant="secondary" className="text-xs">
+              <Badge variant="secondary" className="text-sm px-2">
                 共 {allEmployees.length} 人
               </Badge>
             </View>
@@ -543,66 +543,64 @@ const ProfilePage = () => {
             <ScrollView scrollY className="max-h-80">
               {loadingEmployees ? (
                 <View className="p-4 text-center">
-                  <Text className="text-gray-400">加载中...</Text>
+                  <Text className="text-gray-400 text-base">加载中...</Text>
                 </View>
               ) : allEmployees.length === 0 ? (
                 <View className="p-4 text-center">
-                  <Text className="text-gray-400">暂无注册用户</Text>
+                  <Text className="text-gray-400 text-base">暂无注册用户</Text>
                 </View>
               ) : (
-                <View className="grid grid-cols-2 gap-2">
+                <View className="grid grid-cols-2 gap-3">
                   {allEmployees.map((emp) => (
                     <View
                       key={emp.id}
-                      className="bg-gray-50 rounded-lg p-3 relative"
+                      className="bg-gray-50 rounded-xl p-3 relative"
                     >
                       {/* 状态标识 - 右上角 */}
                       <View className="absolute top-2 right-2">
-                        <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-[10px] px-1">
+                        <Badge variant={emp.is_active ? 'default' : 'secondary'} className="text-xs px-2 py-1">
                           {emp.is_active ? '在职' : '离职'}
                         </Badge>
                       </View>
                       
                       {/* 用户头像和名称 */}
-                      <View className="flex items-center mb-2 pr-6">
-                        <View className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center mr-2">
-                          <User size={18} color="#1E40AF" />
+                      <View className="flex items-center mb-2 pr-8">
+                        <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-2">
+                          <User size={20} color="#1E40AF" />
                         </View>
                         <View className="flex-1 min-w-0">
-                          <View className="flex items-center gap-1 flex-wrap">
-                            <Text className="text-sm font-medium truncate">{emp.name}</Text>
-                            {emp.id === employee?.id && (
-                              <Badge variant="default" className="text-[10px] px-1 bg-blue-500">我</Badge>
-                            )}
-                          </View>
+                          <Text className="text-base font-semibold truncate">{emp.name}</Text>
                           {emp.role === 'admin' && (
-                            <Badge variant="default" className="text-[10px] px-1 mt-1 bg-orange-500">管理员</Badge>
+                            <Badge variant="default" className="text-xs px-2 py-1 mt-1 bg-orange-500">管理员</Badge>
                           )}
                           {emp.can_manage && emp.role !== 'admin' && (
-                            <Badge variant="default" className="text-[10px] px-1 mt-1 bg-emerald-500">已授权</Badge>
+                            <Badge variant="default" className="text-xs px-2 py-1 mt-1 bg-emerald-500">已授权</Badge>
+                          )}
+                          {emp.id === employee?.id && (
+                            <Badge variant="default" className="text-xs px-2 py-1 mt-1 bg-blue-500">我</Badge>
                           )}
                         </View>
                       </View>
                       
                       {/* 登录信息 - 工号和密码 */}
-                      <View className="bg-white rounded-md p-2 mb-2 border border-gray-100">
-                        <View className="flex items-center justify-between mb-1">
-                          <Text className="text-xs text-gray-500">工号</Text>
-                          <Text className="text-xs font-semibold text-blue-600">{emp.employee_no}</Text>
+                      <View className="bg-white rounded-lg p-3 mb-2 border border-gray-100">
+                        <View className="flex items-center justify-between mb-2">
+                          <Text className="text-sm text-gray-500">工号</Text>
+                          <Text className="text-sm font-bold text-blue-600">{emp.employee_no}</Text>
                         </View>
                         <View className="flex items-center justify-between">
-                          <Text className="text-xs text-gray-500">密码</Text>
-                          <Text className="text-xs font-semibold text-orange-500">{emp.password || '未设置'}</Text>
+                          <Text className="text-sm text-gray-500">密码</Text>
+                          <Text className="text-sm font-bold text-orange-500">{emp.password || '未设置'}</Text>
                         </View>
                       </View>
                       
                       {/* 操作按钮 */}
                       {isAdmin && emp.role !== 'admin' && emp.id !== employee?.id && (
-                        <View className="flex gap-1">
+                        <View className="flex gap-2">
                           <Button
                             size="sm"
                             variant="outline"
-                            className="flex-1 text-[10px] py-1 h-6"
+                            className="flex-1 text-xs py-2"
                             onClick={() => emp.can_manage ? handleRevokeManagePermission(emp.id) : handleGrantManagePermission(emp.id)}
                           >
                             {emp.can_manage ? '取消授权' : '授权'}
@@ -610,7 +608,7 @@ const ProfilePage = () => {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="flex-1 text-[10px] py-1 h-6 text-red-500 border-red-200"
+                            className="flex-1 text-xs py-2 text-red-500 border-red-200"
                             onClick={() => handleDeleteEmployee(emp.id, emp.name)}
                           >
                             删除

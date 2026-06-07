@@ -359,7 +359,19 @@ export default function Index() {
           Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
         }
       } else {
-        Taro.showToast({ title: '无效的二维码', icon: 'none' })
+        // 解析失败，显示详细调试信息
+        console.log('解析失败，原始内容:', content)
+        // 尝试解码显示
+        let displayContent = content
+        try {
+          displayContent = decodeURIComponent(content)
+        } catch (e) {}
+        
+        Taro.showModal({
+          title: '无法识别二维码',
+          content: `原始: ${content}\n解码: ${displayContent}\n\n请截图反馈给管理员`,
+          showCancel: false
+        })
       }
     } catch (error) {
       console.error('扫码失败:', error)

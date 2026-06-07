@@ -2,6 +2,52 @@ import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import * as xlsx from 'xlsx';
 
+// Excel日期序列号转换函数
+function excelSerialToDate(serial: number | string): string | null {
+  if (!serial) return null;
+  
+  // 如果已经是字符串格式的日期，直接返回
+  const str = String(serial);
+  if (str.includes('-') || str.includes('/') || str.includes('T')) {
+    // 尝试解析日期字符串
+    try {
+      const date = new Date(str);
+      if (!isNaN(date.getTime())) {
+        return date.toISOString().split('T')[0];
+      }
+    } catch {
+      return null;
+    }
+  }
+  
+  // 处理Excel日期序列号
+  const num = parseFloat(str);
+  if (isNaN(num) || num <= 0) return null;
+  
+  // Excel日期从1899年12月30日开始（序列号1 = 1900年1月1日，但有闰年bug）
+  // 正确的转换公式
+  const excelEpoch = new Date(1899, 11, 30); // 1899年12月30日
+  const date = new Date(excelEpoch.getTime() + num * 24 * 60 * 60 * 1000);
+  
+  return date.toISOString().split('T')[0];
+}
+
+// 工序ID转换函数（如"1,2"转为"1序","2序"）
+function convertProcessIds(processesStr: string): string[] {
+  if (!processesStr) return [];
+  
+  const parts = processesStr.split(/[,，、;；]/).map(p => p.trim()).filter(p => p);
+  
+  return parts.map(part => {
+    // 如果是纯数字（工序序号），转换为"X序"格式
+    if (/^\d+$/.test(part)) {
+      return `${part}序`;
+    }
+    // 否则直接返回（如"车削"、"铣削"等）
+    return part;
+  });
+}
+
 @Injectable()
 export class OrderService {
   async getOrders(status?: string) {
@@ -238,10 +284,17 @@ export class OrderService {
           const partNumber = String(row['料号'] || row['part_number'] || '');
           const quantity = parseInt(String(row['数量'] || row['quantity'] || row['订单数量'] || '1'));
           const priority = parseInt(String(row['优先级'] || row['priority'] || '3'));
-          const deadline = String(row['截止日期'] || row['deadline'] || row['交期'] || '') || null;
-          const arrivalDate = String(row['到货日期'] || row['arrival_date'] || '') || new Date().toISOString().split('T')[0];
-          // 工序支持：可以是逗号分隔的多个工序，如 "车削,铣削,钻孔"
+          
+          // 日期处理：支持Excel序列号和字符串格式
+          const deadlineRaw = row['截止日期'] || row['deadline'] || row['交期'];
+          const deadline = excelSerialToDate(deadlineRaw);
+          
+          const arrivalRaw = row['到货日期'] || row['arrival_date'];
+          const arrivalDate = excelSerialToDate(arrivalRaw) || new Date().toISOString().split('T')[0];
+          
+          // 工序处理：支持数字ID（如"1,2"）和名称（如"车削,铣削"）
           const processesStr = String(row['工序'] || row['processes'] || row['工序名称'] || '');
+          const processNames = convertProcessIds(processesStr);
 
           // 必填字段校验 - 只需要订单号
           if (!orderNo) {
@@ -313,9 +366,8 @@ export class OrderService {
             results.created++;
           }
 
-          // 处理工序导入
-          if (processesStr && orderId) {
-            const processNames = processesStr.split(/[,，、;；]/).map((p: string) => p.trim()).filter((p: string) => p);
+          // 处理工序导入 - 使用已转换的工序名称数组
+          if (processNames.length > 0 && orderId) {
             for (let i = 0; i < processNames.length; i++) {
               await client
                 .from('order_processes')

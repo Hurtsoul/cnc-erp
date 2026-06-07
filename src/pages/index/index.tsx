@@ -255,6 +255,65 @@ export default function Index() {
     }
   }
 
+  // 从二维码内容中解析machine_id
+  const parseMachineIdFromQrCode = (content: string): number | null => {
+    console.log('解析二维码内容:', content)
+    
+    // 1. 尝试匹配原有格式: cnc://clock-in?machine_id=1
+    const cncMatch = content.match(/cnc:\/\/clock-in\?machine_id=(\d+)/)
+    if (cncMatch) {
+      return parseInt(cncMatch[1])
+    }
+    
+    // 2. 尝试匹配微信小程序码的scene参数格式
+    // 格式可能是: machine_id=1 或 m=1 或包含在路径中
+    
+    // 解码URL编码的内容
+    let decodedContent = content
+    try {
+      decodedContent = decodeURIComponent(content)
+    } catch (e) {
+      // 解码失败，使用原始内容
+    }
+    console.log('解码后内容:', decodedContent)
+    
+    // 3. 尝试从scene参数中提取: s=machine_id=1 或 scene=machine_id=1
+    const sceneMatch = decodedContent.match(/(?:s|scene)=(?:machine_id%3D|machine_id=)?(\d+)/i)
+    if (sceneMatch) {
+      return parseInt(sceneMatch[1])
+    }
+    
+    // 4. 尝试直接匹配 machine_id=1 格式
+    const directMatch = decodedContent.match(/machine_id=(\d+)/)
+    if (directMatch) {
+      return parseInt(directMatch[1])
+    }
+    
+    // 5. 尝试匹配 m=1 格式（简写）
+    const shortMatch = decodedContent.match(/m=(\d+)/)
+    if (shortMatch) {
+      return parseInt(shortMatch[1])
+    }
+    
+    // 6. 尝试从小程序路径中提取: pages/index/index?machine_id=1
+    const pathMatch = decodedContent.match(/machine_id=(\d+)/)
+    if (pathMatch) {
+      return parseInt(pathMatch[1])
+    }
+    
+    // 7. 尝试匹配纯数字（假设二维码内容直接是机器ID）
+    const numberMatch = decodedContent.match(/^(\d+)$/)
+    if (numberMatch) {
+      const id = parseInt(numberMatch[1])
+      // 验证ID是否在合理范围内（机器ID通常是3-42，对应CNC-01到CNC-40）
+      if (id >= 3 && id <= 42) {
+        return id
+      }
+    }
+    
+    return null
+  }
+
   // 扫码添加机器（或下机）
   const handleScanQrCode = async () => {
     if (!employee) return
@@ -263,12 +322,12 @@ export default function Index() {
       const result = await Taro.scanCode({})
       console.log('扫码结果:', result)
       
-      // 解析二维码内容
+      // 解析二维码内容，提取machine_id
       const content = result.result
-      const match = content.match(/cnc:\/\/clock-in\?machine_id=(\d+)/)
+      const machineId = parseMachineIdFromQrCode(content)
       
-      if (match) {
-        const machineId = parseInt(match[1])
+      if (machineId) {
+        console.log('解析到机器ID:', machineId)
         const res = await Network.request({
           url: '/api/attendance/add-machine',
           method: 'POST',

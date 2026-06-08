@@ -311,7 +311,9 @@ export class OrderService {
           const customerName = String(row['客户名称'] || row['customer_name'] || row['客户'] || '');
           const productName = String(row['产品名称'] || row['product_name'] || row['产品'] || '');
           const partNumber = String(row['料号'] || row['part_number'] || '');
-          const quantity = parseInt(String(row['数量'] || row['quantity'] || row['订单数量'] || '1'));
+          // 数量处理：去除逗号分隔符（如"8,678" -> 8678）
+          const quantityRaw = String(row['数量'] || row['quantity'] || row['订单数量'] || '1');
+          const quantity = parseInt(quantityRaw.replace(/,/g, '').replace(/，/g, '')) || 1;
           const priority = parseInt(String(row['优先级'] || row['priority'] || '3'));
           
           // 日期处理：支持Excel序列号和字符串格式

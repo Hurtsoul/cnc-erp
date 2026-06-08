@@ -402,38 +402,16 @@ export default function SchedulePage() {
         Taro.showToast({ title: '保存成功', icon: 'success' })
       }
       
-      // 只更新当前机器的数据，不刷新整个列表
-      setMachines(prev => prev.map(m => {
-        if (m.id === machine.id) {
-          const currentOp = m.currentOperator || {
-            employeeId: 0,
-            employeeName: '',
-            employeeNo: '',
-            startTime: '',
-            recordId: 0
-          }
-          return {
-            ...m,
-            currentOperator: {
-              ...currentOp,
-              partNumber: editingInfo.partNumber || currentOp.partNumber,
-              processName: editingInfo.processName || currentOp.processName,
-              cavityCount: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : currentOp.cavityCount,
-              setupTime: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : currentOp.setupTime,
-              outputQuantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : currentOp.outputQuantity,
-              productionTime: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : currentOp.productionTime,
-              orderId: editingInfo.orderId,
-              orderNo: editingInfo.orderNo,
-              processId: editingInfo.processId
-            }
-          }
-        }
-        return m
-      }))
-      
-      // 保存后滚动到当前机器位置
-      setScrollToId(`machine-${machine.id}`)
+      // 保存成功后，刷新数据确保与服务器一致
+      // 记录当前机器ID用于滚动定位
+      const savedMachineId = machine.id
       setEditingMachine(null)
+      
+      // 刷新数据
+      await loadData()
+      
+      // 刷新后滚动到刚才保存的机器位置
+      setScrollToId(`machine-${savedMachineId}`)
     } catch (error) {
       console.error('保存失败:', error)
       Taro.showToast({ title: '保存失败', icon: 'error' })

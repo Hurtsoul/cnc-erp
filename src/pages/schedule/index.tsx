@@ -410,8 +410,15 @@ export default function SchedulePage() {
       // 刷新数据
       await loadData()
       
-      // 刷新后滚动到刚才保存的机器位置
-      setScrollToId(`machine-${savedMachineId}`)
+      // 刷新后延迟滚动到刚才保存的机器位置
+      // 使用setTimeout确保ScrollView已完成渲染
+      setTimeout(() => {
+        setScrollToId(`machine-${savedMachineId}`)
+        // 3秒后清除scrollToId，避免后续滚动影响
+        setTimeout(() => {
+          setScrollToId('')
+        }, 3000)
+      }, 100)
     } catch (error) {
       console.error('保存失败:', error)
       Taro.showToast({ title: '保存失败', icon: 'error' })

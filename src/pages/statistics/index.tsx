@@ -699,33 +699,33 @@ export default function StatisticsPage() {
             </View>
 
             {/* 图例 */}
-            <View className="px-4 pb-4">
-              <View className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-                <Text className="text-xs text-slate-400 mb-2 font-medium">状态说明</Text>
-                <View className="flex flex-wrap items-center gap-4">
-                  <View className="flex items-center gap-1.5">
-                    <View className="w-3 h-3 rounded-full bg-emerald-500" />
-                    <Text className="text-sm text-slate-600">运行中</Text>
+            <View className="px-4 pb-24">
+              <View className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+                <Text className="text-lg text-slate-700 mb-3 font-semibold">状态说明</Text>
+                <View className="flex flex-wrap items-center gap-5">
+                  <View className="flex items-center gap-2">
+                    <View className="w-5 h-5 rounded-full bg-emerald-500" />
+                    <Text className="text-base text-slate-700 font-medium">运行中</Text>
                   </View>
-                  <View className="flex items-center gap-1.5">
-                    <View className="w-3 h-3 rounded-full bg-amber-500" />
-                    <Text className="text-sm text-slate-600">调机</Text>
+                  <View className="flex items-center gap-2">
+                    <View className="w-5 h-5 rounded-full bg-amber-500" />
+                    <Text className="text-base text-slate-700 font-medium">调机</Text>
                   </View>
-                  <View className="flex items-center gap-1.5">
-                    <View className="w-3 h-3 rounded-full bg-red-500" />
-                    <Text className="text-sm text-slate-600">修机</Text>
+                  <View className="flex items-center gap-2">
+                    <View className="w-5 h-5 rounded-full bg-red-500" />
+                    <Text className="text-base text-slate-700 font-medium">修机</Text>
                   </View>
-                  <View className="flex items-center gap-1.5">
-                    <View className="w-3 h-3 rounded-full bg-slate-300" />
-                    <Text className="text-sm text-slate-600">空闲</Text>
+                  <View className="flex items-center gap-2">
+                    <View className="w-5 h-5 rounded-full bg-slate-300" />
+                    <Text className="text-base text-slate-700 font-medium">空闲</Text>
                   </View>
-                  <View className="flex items-center gap-1.5 ml-2 pl-2 border-l border-slate-200">
-                    <View className="w-6 h-3 rounded bg-gradient-to-r from-blue-400 to-blue-500" />
-                    <Text className="text-sm text-slate-600">已完成</Text>
+                  <View className="flex items-center gap-2 ml-3 pl-3 border-l border-slate-200">
+                    <View className="w-8 h-4 rounded bg-gradient-to-r from-blue-400 to-blue-500" />
+                    <Text className="text-base text-slate-700 font-medium">已完成</Text>
                   </View>
-                  <View className="flex items-center gap-1.5">
-                    <View className="w-6 h-3 rounded bg-gradient-to-r from-emerald-500 to-teal-500" />
-                    <Text className="text-sm text-slate-600">进行中</Text>
+                  <View className="flex items-center gap-2">
+                    <View className="w-8 h-4 rounded bg-gradient-to-r from-emerald-500 to-teal-500" />
+                    <Text className="text-base text-slate-700 font-medium">进行中</Text>
                   </View>
                 </View>
               </View>

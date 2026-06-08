@@ -76,18 +76,47 @@ export class OrderService {
     };
   }
 
-  async searchOrders(keyword: string, status?: string) {
+  // 搜索订单 - 支持多条件筛选
+  async searchOrders(
+    keyword?: string,
+    partNumber?: string,
+    customerName?: string,
+    priority?: string,
+    status?: string
+  ) {
     const client = getSupabaseClient();
     
     let query = client
       .from('orders')
       .select('*')
-      .or(`order_no.ilike.%${keyword}%,part_number.ilike.%${keyword}%,customer_name.ilike.%${keyword}%,product_name.ilike.%${keyword}%`)
       .order('priority', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(20);
+      .limit(100);
 
-    // 支持多状态筛选
+    // 关键词搜索（订单号、料号、客户名称、产品名称）
+    if (keyword) {
+      query = query.or(`order_no.ilike.%${keyword}%,part_number.ilike.%${keyword}%,customer_name.ilike.%${keyword}%,product_name.ilike.%${keyword}%`);
+    }
+
+    // 料号筛选
+    if (partNumber) {
+      query = query.ilike('part_number', `%${partNumber}%`);
+    }
+
+    // 客户名称筛选
+    if (customerName) {
+      query = query.ilike('customer_name', `%${customerName}%`);
+    }
+
+    // 优先级筛选
+    if (priority) {
+      const priorityList = priority.split(',').map(p => parseInt(p.trim())).filter(p => !isNaN(p));
+      if (priorityList.length > 0) {
+        query = query.in('priority', priorityList);
+      }
+    }
+
+    // 状态筛选
     if (status) {
       const statusList = status.split(',').map(s => s.trim()).filter(s => s);
       if (statusList.length > 0) {
@@ -535,5 +564,64 @@ export class OrderService {
       msg: 'success',
       data: enrichedRecords
     };
+  }
+
+  /**
+   * 导出所有订单
+   */
+  async exportOrders(status?: string): Promise<Buffer> {
+    const client = getSupabaseClient();
+    
+    let query = client
+      .from('orders')
+      .select('*')
+      .order('priority', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (status) {
+      const statusList = status.split(',').map(s => s.trim()).filter(s => s);
+      if (statusList.length > 0) {
+        query = query.in('status', statusList);
+      }
+    }
+
+    const { data: orders, error } = await query;
+
+    if (error) {
+      throw new Error(`查询订单失败: ${error.message}`);
+    }
+
+    // 获取每个订单的工序信息
+    const exportData: Record<string, any>[] = [];
+    for (const order of orders || []) {
+      const { data: processes } = await client
+        .from('order_processes')
+        .select('process_name, sequence')
+        .eq('order_id', order.id)
+        .order('sequence', { ascending: true });
+
+      const processStr = processes?.map(p => p.process_name).join(',') || '';
+
+      exportData.push({
+        '订单号': order.order_no,
+        '客户名称': order.customer_name,
+        '产品名称': order.product_name || '',
+        '料号': order.part_number || '',
+        '数量': order.quantity,
+        '已完成数量': order.completed_quantity || 0,
+        '优先级': order.priority,
+        '状态': order.status,
+        '截止日期': order.deadline ? new Date(order.deadline).toISOString().split('T')[0] : '',
+        '到货日期': order.arrival_date ? new Date(order.arrival_date).toISOString().split('T')[0] : '',
+        '工序': processStr,
+        '创建时间': new Date(order.created_at).toISOString().split('T')[0]
+      });
+    }
+
+    const worksheet = xlsx.utils.json_to_sheet(exportData);
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, worksheet, '订单列表');
+    
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   }
 }

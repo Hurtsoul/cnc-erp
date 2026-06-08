@@ -16,13 +16,27 @@ export class OrderController {
     return await this.orderService.getOrders(status);
   }
 
-  // 搜索订单
+  // 搜索订单 - 支持多条件筛选
   @Get('search')
   async searchOrders(
-    @Query('keyword') keyword: string,
+    @Query('keyword') keyword?: string,
+    @Query('part_number') partNumber?: string,
+    @Query('customer_name') customerName?: string,
+    @Query('priority') priority?: string,
     @Query('status') status?: string
   ) {
-    return await this.orderService.searchOrders(keyword, status);
+    return await this.orderService.searchOrders(keyword, partNumber, customerName, priority, status);
+  }
+
+  // 导出所有订单
+  @Get('export')
+  async exportOrders(@Res() res: Response, @Query('status') status?: string) {
+    const buffer = await this.orderService.exportOrders(status);
+    
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename=orders_export.xlsx');
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer, 'binary');
   }
 
   // 模板下载路由必须放在 :id 之前，否则会被 :id 匹配

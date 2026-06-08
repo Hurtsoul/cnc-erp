@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, Search, Pencil, FileDown } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Order {
@@ -22,6 +22,7 @@ interface Order {
   arrival_date: string;
   status: string;
   created_at: string;
+  description?: string;
 }
 
 interface Process {
@@ -63,11 +64,20 @@ const OrdersPage = () => {
   const [showDialog, setShowDialog] = useState(false);
   const [showProductionDialog, setShowProductionDialog] = useState(false);
   const [showProcessDialog, setShowProcessDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>([]);
   const [processes, setProcesses] = useState<Process[]>([]);
   const [canManage, setCanManage] = useState(false); // 管理员或已授权用户
   const [newProcessName, setNewProcessName] = useState('');
+  
+  // 搜索筛选状态
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [filterPartNumber, setFilterPartNumber] = useState('');
+  const [filterCustomerName, setFilterCustomerName] = useState('');
+  const [filterPriority, setFilterPriority] = useState<number | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  
   const [formData, setFormData] = useState({
     order_no: '',
     customer_name: '',
@@ -76,6 +86,17 @@ const OrdersPage = () => {
     quantity: 100,
     priority: 3,
     deadline: '',
+  });
+  
+  const [editFormData, setEditFormData] = useState({
+    order_no: '',
+    customer_name: '',
+    product_name: '',
+    part_number: '',
+    quantity: 100,
+    priority: 3,
+    deadline: '',
+    description: '',
   });
 
   // 初始化权限
@@ -136,6 +157,124 @@ const OrdersPage = () => {
       console.error('获取订单失败:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 搜索筛选订单
+  const handleSearch = async () => {
+    try {
+      setLoading(true);
+      
+      // 构建查询参数
+      const params = new URLSearchParams();
+      if (searchKeyword) params.append('keyword', searchKeyword);
+      if (filterPartNumber) params.append('part_number', filterPartNumber);
+      if (filterCustomerName) params.append('customer_name', filterCustomerName);
+      if (filterPriority) params.append('priority', filterPriority.toString());
+      params.append('status', 'pending,in_progress');
+      
+      const res = await Network.request({
+        url: `/api/orders/search?${params.toString()}`,
+        method: 'GET',
+      });
+      console.log('搜索结果:', res.data);
+      if (res.data?.data) {
+        setOrders(res.data.data);
+      } else if (Array.isArray(res.data)) {
+        setOrders(res.data);
+      }
+    } catch (error) {
+      console.error('搜索订单失败:', error);
+      Taro.showToast({ title: '搜索失败', icon: 'none' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 清除筛选
+  const handleClearFilters = () => {
+    setSearchKeyword('');
+    setFilterPartNumber('');
+    setFilterCustomerName('');
+    setFilterPriority(null);
+    setShowFilters(false);
+    fetchOrders();
+  };
+
+  // 导出订单
+  const handleExportOrders = async () => {
+    try {
+      Taro.showLoading({ title: '导出中...' });
+      
+      const res = await Network.downloadFile({
+        url: '/api/orders/export',
+      });
+      
+      Taro.hideLoading();
+      
+      if (res.statusCode === 200 && res.tempFilePath) {
+        await Taro.openDocument({
+          filePath: res.tempFilePath,
+          fileType: 'xlsx',
+          showMenu: true,
+        });
+        Taro.showToast({ title: '导出成功', icon: 'success' });
+      } else {
+        Taro.showToast({ title: '导出失败', icon: 'none' });
+      }
+    } catch (error) {
+      Taro.hideLoading();
+      console.error('导出订单失败:', error);
+      Taro.showToast({ title: '导出失败', icon: 'none' });
+    }
+  };
+
+  // 编辑订单
+  const handleEditOrder = (order: Order) => {
+    setCurrentOrder(order);
+    setEditFormData({
+      order_no: order.order_no,
+      customer_name: order.customer_name,
+      product_name: order.product_name || '',
+      part_number: order.part_number || '',
+      quantity: order.quantity,
+      priority: order.priority,
+      deadline: order.deadline ? order.deadline.split('T')[0] : '',
+      description: order.description || '',
+    });
+    setShowEditDialog(true);
+  };
+
+  const handleUpdateOrder = async () => {
+    if (!currentOrder) return;
+    if (!editFormData.order_no || !editFormData.customer_name || !editFormData.part_number) {
+      Taro.showToast({ title: '请填写订单号、客户名称和料号', icon: 'none' });
+      return;
+    }
+    
+    const userInfo = Taro.getStorageSync('userInfo');
+    
+    try {
+      const res = await Network.request({
+        url: `/api/orders/${currentOrder.id}`,
+        method: 'PUT',
+        data: {
+          ...editFormData,
+          operator_id: userInfo?.id,
+        },
+      });
+      
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '修改成功', icon: 'success' });
+        setShowEditDialog(false);
+        setCurrentOrder(null);
+        fetchOrders();
+      } else {
+        Taro.showToast({ title: res.data?.msg || '修改失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('修改订单失败:', error);
+      Taro.showToast({ title: '修改失败', icon: 'none' });
     }
   };
 
@@ -452,10 +591,15 @@ const OrdersPage = () => {
 
   return (
     <View className="min-h-full bg-gray-50 p-4 pb-20">
+      {/* 标题和操作按钮 */}
       <View className="flex items-center justify-between mb-4">
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
         {canManage && (
           <View className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={handleExportOrders}>
+              <FileDown size={16} color="#4B5563" />
+              <Text className="ml-1 text-gray-700">导出</Text>
+            </Button>
             <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
               <Download size={16} color="#4B5563" />
               <Text className="ml-1 text-gray-700">模板</Text>
@@ -466,11 +610,84 @@ const OrdersPage = () => {
             </Button>
             <Button size="sm" onClick={() => setShowDialog(true)}>
               <Plus size={16} color="#fff" />
-              <Text className="ml-1 text-white">新建订单</Text>
+              <Text className="ml-1 text-white">新建</Text>
             </Button>
           </View>
         )}
       </View>
+
+      {/* 搜索筛选区域 */}
+      <Card className="mb-4">
+        <CardContent className="p-3">
+          {/* 搜索框 */}
+          <View className="flex gap-2 mb-2">
+            <View className="flex-1 bg-gray-100 rounded-lg px-3 py-2">
+              <Input
+                className="w-full bg-transparent"
+                placeholder="搜索订单号/料号/客户/产品..."
+                value={searchKeyword}
+                onInput={(e) => setSearchKeyword(e.detail.value)}
+              />
+            </View>
+            <Button size="sm" onClick={handleSearch}>
+              <Search size={16} color="#fff" />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setShowFilters(!showFilters)}>
+              <Text className="text-xs">{showFilters ? '收起' : '筛选'}</Text>
+            </Button>
+          </View>
+          
+          {/* 筛选条件 */}
+          {showFilters && (
+            <View className="space-y-2 pt-2 border-t border-gray-100">
+              <View className="flex gap-2">
+                <View className="flex-1">
+                  <Text className="text-xs text-gray-500 mb-1">料号</Text>
+                  <View className="bg-gray-100 rounded-lg px-3 py-2">
+                    <Input
+                      className="w-full bg-transparent text-sm"
+                      placeholder="输入料号..."
+                      value={filterPartNumber}
+                      onInput={(e) => setFilterPartNumber(e.detail.value)}
+                    />
+                  </View>
+                </View>
+                <View className="flex-1">
+                  <Text className="text-xs text-gray-500 mb-1">客户名称</Text>
+                  <View className="bg-gray-100 rounded-lg px-3 py-2">
+                    <Input
+                      className="w-full bg-transparent text-sm"
+                      placeholder="输入客户..."
+                      value={filterCustomerName}
+                      onInput={(e) => setFilterCustomerName(e.detail.value)}
+                    />
+                  </View>
+                </View>
+              </View>
+              
+              <View className="flex gap-2 items-center">
+                <Text className="text-xs text-gray-500">优先级:</Text>
+                <View className="flex gap-1">
+                  {[1, 2, 3, 4].map(p => (
+                    <Button
+                      key={p}
+                      size="sm"
+                      variant={filterPriority === p ? 'default' : 'outline'}
+                      className="px-2 py-1"
+                      onClick={() => setFilterPriority(filterPriority === p ? null : p)}
+                    >
+                      <Text className="text-xs">{['低', '中', '高', '紧急'][p-1]}</Text>
+                    </Button>
+                  ))}
+                </View>
+                <Button size="sm" variant="secondary" onClick={handleClearFilters}>
+                  <Text className="text-xs">清除</Text>
+                </Button>
+              </View>
+            </View>
+          )}
+        </CardContent>
+      </Card>
 
       {loading ? (
         <View className="text-center py-8">
@@ -543,11 +760,16 @@ const OrdersPage = () => {
                   <View className="flex gap-2 mt-3 pt-3 border-t border-gray-100">
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => handleManageProcesses(order)}>
                       <Wrench size={14} color="#3B82F6" />
-                      <Text className="text-blue-600 ml-1">工序管理</Text>
+                      <Text className="text-blue-600 ml-1">工序</Text>
                     </Button>
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => handleViewProduction(order)}>
                       <Text className="text-blue-600">生产记录</Text>
                     </Button>
+                    {canManage && (
+                      <Button size="sm" variant="outline" onClick={() => handleEditOrder(order)}>
+                        <Pencil size={14} color="#4B5563" />
+                      </Button>
+                    )}
                     {canManage && (
                       <Button size="sm" variant="secondary" onClick={() => handleCompleteOrder(order.id)}>
                         <Text className="text-emerald-600">完成</Text>
@@ -640,6 +862,84 @@ const OrdersPage = () => {
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowDialog(false)}>取消</Button>
             <Button onClick={handleCreateOrder}>创建</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 编辑订单对话框 */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>编辑订单</DialogTitle>
+          </DialogHeader>
+          <View className="space-y-4 py-4">
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">订单号 *</Text>
+              <Input
+                placeholder="如: ORD-2026001"
+                value={editFormData.order_no}
+                onInput={(e) => setEditFormData({ ...editFormData, order_no: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">客户名称 *</Text>
+              <Input
+                placeholder="客户名称"
+                value={editFormData.customer_name}
+                onInput={(e) => setEditFormData({ ...editFormData, customer_name: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">产品名称</Text>
+              <Input
+                placeholder="产品名称（选填）"
+                value={editFormData.product_name}
+                onInput={(e) => setEditFormData({ ...editFormData, product_name: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
+              <Input
+                placeholder="如: M2026-001"
+                value={editFormData.part_number}
+                onInput={(e) => setEditFormData({ ...editFormData, part_number: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">数量</Text>
+              <Input
+                type="number"
+                placeholder="数量"
+                value={String(editFormData.quantity)}
+                onInput={(e) => setEditFormData({ ...editFormData, quantity: parseInt(e.detail.value) || 0 })}
+              />
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">优先级</Text>
+              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={editFormData.priority - 1} onChange={(e) => setEditFormData({ ...editFormData, priority: Number(e.detail.value) + 1 })}>
+                <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
+                  <Text className="text-gray-800">
+                    {['1-最低', '2-较低', '3-普通', '4-较高', '5-最高'][editFormData.priority - 1]}
+                  </Text>
+                  <ChevronDown size={16} color="#9CA3AF" />
+                </View>
+              </Picker>
+            </View>
+            <View>
+              <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
+              <Picker mode="date" value={editFormData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => setEditFormData({ ...editFormData, deadline: e.detail.value })}>
+                <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
+                  <Text className={editFormData.deadline ? 'text-gray-800' : 'text-gray-400'}>
+                    {editFormData.deadline || '选择交货日期'}
+                  </Text>
+                  <ChevronDown size={16} color="#9CA3AF" />
+                </View>
+              </Picker>
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowEditDialog(false)}>取消</Button>
+            <Button onClick={handleUpdateOrder}>保存</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

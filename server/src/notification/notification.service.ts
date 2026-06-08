@@ -170,33 +170,17 @@ ${tableRows || '| - | - | - | - | - |'}
       const summary = await this.getDailySummary(today);
       const details = await this.getDailyDetails(today);
 
-      // 优先发送企业微信消息
+      // 发送企业微信消息
       if (config?.webhook_url) {
         const markdown = this.generateDailyReportMarkdown(summary, today, details);
-        await this.sendWechatWebhook(config.webhook_url, markdown);
-        this.logger.log('日报已通过企业微信发送');
-      }
-
-      // 同时发送邮件（如果配置了）
-      if (config?.admin_email) {
-        const reportBuffer = await this.exportService.exportDailyReport(today);
-        await this.sendEmail({
-          to: config.admin_email,
-          subject: `侯门卡诺每日综合日报 - ${today}`,
-          text: this.generateEmailText(summary, today),
-          html: this.generateEmailHtml(summary, today),
-          attachments: [
-            {
-              filename: `综合日报_${today}.xlsx`,
-              content: reportBuffer,
-            },
-          ],
-        });
-        this.logger.log(`日报已发送至 ${config.admin_email}`);
-      }
-
-      if (!config?.webhook_url && !config?.admin_email) {
-        this.logger.warn('未配置webhook或邮箱，跳过发送');
+        const success = await this.sendWechatWebhook(config.webhook_url, markdown);
+        if (success) {
+          this.logger.log('日报已通过企业微信发送');
+        } else {
+          this.logger.error('企业微信发送失败');
+        }
+      } else {
+        this.logger.warn('未配置企业微信webhook，跳过发送');
       }
     } catch (error) {
       this.logger.error(`发送日报失败: ${error.message}`);

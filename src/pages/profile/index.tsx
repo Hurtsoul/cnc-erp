@@ -176,7 +176,7 @@ const ProfilePage = () => {
     try {
       await Network.request({
         url: '/api/notification/settings',
-        method: 'PUT',
+        method: 'POST',
         data: notifySettings
       });
       Taro.showToast({ title: '保存成功', icon: 'success' });
@@ -710,66 +710,7 @@ const ProfilePage = () => {
               <Text className="ml-2 text-sm">启用每日自动发送</Text>
             </View>
 
-            {/* 邮件配置 - 可选 */}
-            <View className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-              <View className="flex flex-row items-center mb-2">
-                <Text className="text-sm font-medium text-gray-600">📧 邮件发送（可选）</Text>
-              </View>
-              <View className="space-y-3">
-                <View>
-                  <Label className="text-xs mb-1">管理员邮箱</Label>
-                  <Input
-                    placeholder="admin@example.com"
-                    value={notifySettings.admin_email || ''}
-                    onInput={(e) => setNotifySettings({ ...notifySettings, admin_email: e.detail.value })}
-                  />
-                </View>
-                <View>
-                  <Label className="text-xs mb-1">SMTP服务器</Label>
-                  <Input
-                    placeholder="smtp.example.com"
-                    value={notifySettings.smtp_host || ''}
-                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_host: e.detail.value })}
-                  />
-                </View>
-                <View className="flex gap-2">
-                  <View className="flex-1">
-                    <Label className="text-xs mb-1">端口</Label>
-                    <Input
-                      placeholder="587"
-                      value={notifySettings.smtp_port?.toString() || ''}
-                      onInput={(e) => setNotifySettings({ ...notifySettings, smtp_port: parseInt(e.detail.value) || 587 })}
-                    />
-                  </View>
-                  <View className="flex-1">
-                    <Label className="text-xs mb-1">SSL</Label>
-                    <View className="flex items-center h-10">
-                      <Switch
-                        checked={notifySettings.smtp_secure || false}
-                        onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, smtp_secure: checked })}
-                      />
-                    </View>
-                  </View>
-                </View>
-                <View>
-                  <Label className="text-xs mb-1">SMTP用户名</Label>
-                  <Input
-                    placeholder="user@example.com"
-                    value={notifySettings.smtp_user || ''}
-                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_user: e.detail.value })}
-                  />
-                </View>
-                <View>
-                  <Label className="text-xs mb-1">SMTP密码</Label>
-                  <Input
-                    password
-                    placeholder="••••••••"
-                    value={notifySettings.smtp_pass || ''}
-                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_pass: e.detail.value })}
-                  />
-                </View>
-              </View>
-            </View>
+
           </View>
           )}
           <DialogFooter className="flex flex-row gap-2">

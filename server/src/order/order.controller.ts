@@ -109,7 +109,9 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.updateOrder(parseInt(id), body);
+    // 移除operator_id，避免写入数据库
+    const { operator_id, ...updateData } = body;
+    return await this.orderService.updateOrder(parseInt(id), updateData);
   }
 
   @Patch(':id/status')

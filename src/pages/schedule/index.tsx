@@ -68,6 +68,7 @@ export default function SchedulePage() {
   const [isLoading, setIsLoading] = useState(false)
   const [editingMachine, setEditingMachine] = useState<number | null>(null)
   const [canManage, setCanManage] = useState(false) // 管理员或已授权用户
+  const [scrollToId, setScrollToId] = useState<string>('') // 滚动位置记录
   const [editingInfo, setEditingInfo] = useState<EditingInfo>({
     partNumber: '',
     processName: '',
@@ -430,6 +431,8 @@ export default function SchedulePage() {
         return m
       }))
       
+      // 保存后滚动到当前机器位置
+      setScrollToId(`machine-${machine.id}`)
       setEditingMachine(null)
     } catch (error) {
       console.error('保存失败:', error)
@@ -494,6 +497,7 @@ export default function SchedulePage() {
       <ScrollView 
         scrollY 
         scrollWithAnimation
+        scrollIntoView={scrollToId}
         className="p-4" 
         style={{ height: 'calc(100vh - 180px)' }}
       >

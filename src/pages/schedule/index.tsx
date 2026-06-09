@@ -85,6 +85,25 @@ export default function SchedulePage() {
   const [editingMachine, setEditingMachine] = useState<number | null>(null)
   const [canManage, setCanManage] = useState(false) // 管理员或已授权用户
   const [scrollToId, setScrollToId] = useState<string>('') // 滚动位置记录
+  
+  // 统一的滚动位置保持函数
+  const preserveScrollPosition = () => {
+    if (editingMachine) {
+      // 立即设置，确保对话框关闭后立即滚动
+      setScrollToId(`machine-${editingMachine}`)
+      // 延迟设置，确保在所有状态更新后也能滚动
+      setTimeout(() => {
+        setScrollToId(`machine-${editingMachine}`)
+      }, 50)
+      setTimeout(() => {
+        setScrollToId(`machine-${editingMachine}`)
+      }, 150)
+      setTimeout(() => {
+        setScrollToId(`machine-${editingMachine}`)
+      }, 300)
+    }
+  }
+  
   const [editingInfo, setEditingInfo] = useState<EditingInfo>({
     partNumber: '',
     processName: '',
@@ -201,12 +220,8 @@ export default function SchedulePage() {
 
   // 选择订单
   const selectOrder = async (order: Order) => {
-    // 保持滚动位置：记录当前编辑的机器位置
-    if (editingMachine) {
-      setTimeout(() => {
-        setScrollToId(`machine-${editingMachine}`)
-      }, 100)
-    }
+    // 保持滚动位置
+    preserveScrollPosition()
     
     setEditingInfo({
       ...editingInfo,
@@ -302,12 +317,8 @@ export default function SchedulePage() {
     }
     setShowProcessDialog(false)
     
-    // 保持滚动位置在当前编辑的机器
-    if (editingMachine) {
-      setTimeout(() => {
-        setScrollToId(`machine-${editingMachine}`)
-      }, 100)
-    }
+    // 保持滚动位置
+    preserveScrollPosition()
   }
 
   // 清除选择的订单
@@ -429,11 +440,10 @@ export default function SchedulePage() {
       }
       
       // 保存成功后，只更新当前机器的数据，不刷新整个列表
-      const savedMachineId = machine.id
       setEditingMachine(null)
       
-      // 先设置scrollToId，确保滚动位置
-      setScrollToId(`machine-${savedMachineId}`)
+      // 保持滚动位置 - 使用多次设置确保生效
+      preserveScrollPosition()
       
       // 刷新数据，使用静默刷新（不显示加载状态）
       try {
@@ -449,13 +459,7 @@ export default function SchedulePage() {
       }
       
       // 再次确保滚动位置（数据刷新后可能丢失）
-      setTimeout(() => {
-        setScrollToId(`machine-${savedMachineId}`)
-        // 3秒后清除scrollToId，避免后续滚动影响
-        setTimeout(() => {
-          setScrollToId('')
-        }, 3000)
-      }, 300)
+      preserveScrollPosition()
     } catch (error) {
       console.error('保存失败:', error)
       Taro.showToast({ title: '保存失败', icon: 'error' })
@@ -659,7 +663,7 @@ export default function SchedulePage() {
                                     <View className="bg-emerald-500 rounded-full px-2 py-1 mr-2">
                                       <Text className="text-white text-xs">{editingInfo.selectedProcessIds?.length}</Text>
                                     </View>
-                                    <View onClick={() => setShowProcessDialog(true)}>
+                                    <View onClick={() => { preserveScrollPosition(); setShowProcessDialog(true) }}>
                                       <Text className="text-emerald-500 text-xs">修改</Text>
                                     </View>
                                   </View>
@@ -669,7 +673,7 @@ export default function SchedulePage() {
                               {editingInfo.orderId && processes.length > 0 && !editingInfo.selectedProcessName && (
                                 <View 
                                   className="bg-slate-100 rounded-lg px-3 py-2 flex flex-row items-center justify-center"
-                                  onClick={() => setShowProcessDialog(true)}
+                                  onClick={() => { preserveScrollPosition(); setShowProcessDialog(true) }}
                                 >
                                   <Text className="text-slate-600 text-sm">选择工序</Text>
                                   <ChevronDown size={16} color="#64748b" />
@@ -694,7 +698,7 @@ export default function SchedulePage() {
                                   </View>
                                   <View 
                                     className={`${editingInfo.orderId ? 'bg-slate-300' : 'bg-blue-500'} rounded-lg px-3 py-2 flex flex-row items-center`}
-                                    onClick={() => !editingInfo.orderId && setShowOrderDialog(true)}
+                                    onClick={() => { if (!editingInfo.orderId) { preserveScrollPosition(); setShowOrderDialog(true) } }}
                                   >
                                     <Search size={14} color="#fff" />
                                   </View>
@@ -732,6 +736,7 @@ export default function SchedulePage() {
                                     <View 
                                       className="bg-emerald-500 rounded-lg px-3 py-2 flex flex-row items-center"
                                       onClick={() => {
+                                        preserveScrollPosition()
                                         if (editingInfo.orderId) {
                                           fetchProcesses(editingInfo.orderId)
                                         }
@@ -944,7 +949,7 @@ export default function SchedulePage() {
                                   </View>
                                   <View 
                                     className="bg-blue-500 rounded-lg px-3 py-2 flex flex-row items-center"
-                                    onClick={() => setShowOrderDialog(true)}
+                                    onClick={() => { preserveScrollPosition(); setShowOrderDialog(true) }}
                                   >
                                     <Search size={14} color="#fff" />
                                   </View>
@@ -1076,7 +1081,7 @@ export default function SchedulePage() {
             {/* 标题栏 */}
             <View className="flex flex-row items-center justify-between p-4 border-b border-slate-200">
               <Text className="text-lg font-bold text-slate-800">选择订单</Text>
-              <View onClick={() => { setShowOrderDialog(false); setOrders([]); setOrderSearch('') }}>
+              <View onClick={() => { preserveScrollPosition(); setShowOrderDialog(false); setOrders([]); setOrderSearch('') }}>
                 <X size={20} color="#64748b" />
               </View>
             </View>
@@ -1159,7 +1164,7 @@ export default function SchedulePage() {
                 <Text className="text-lg font-semibold text-slate-800">选择工序</Text>
                 <Text className="text-xs text-slate-400 ml-2">(可多选)</Text>
               </View>
-              <View onClick={() => setShowProcessDialog(false)}>
+              <View onClick={() => { preserveScrollPosition(); setShowProcessDialog(false) }}>
                 <X size={20} color="#64748b" />
               </View>
             </View>

@@ -208,6 +208,13 @@ export default function SchedulePage() {
 
   // 选择订单
   const selectOrder = async (order: Order) => {
+    // 保持滚动位置：记录当前编辑的机器位置
+    if (editingMachine) {
+      setTimeout(() => {
+        setScrollToId(`machine-${editingMachine}`)
+      }, 100)
+    }
+    
     setEditingInfo({
       ...editingInfo,
       partNumber: order.part_number || '',

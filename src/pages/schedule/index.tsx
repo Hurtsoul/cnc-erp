@@ -308,6 +308,13 @@ export default function SchedulePage() {
       })
     }
     setShowProcessDialog(false)
+    
+    // 保持滚动位置在当前编辑的机器
+    if (editingMachine) {
+      setTimeout(() => {
+        setScrollToId(`machine-${editingMachine}`)
+      }, 100)
+    }
   }
 
   // 清除选择的订单

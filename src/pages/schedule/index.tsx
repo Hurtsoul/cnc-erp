@@ -402,23 +402,34 @@ export default function SchedulePage() {
         Taro.showToast({ title: '保存成功', icon: 'success' })
       }
       
-      // 保存成功后，刷新数据确保与服务器一致
-      // 记录当前机器ID用于滚动定位
+      // 保存成功后，只更新当前机器的数据，不刷新整个列表
       const savedMachineId = machine.id
       setEditingMachine(null)
       
-      // 刷新数据
-      await loadData()
+      // 先设置scrollToId，确保滚动位置
+      setScrollToId(`machine-${savedMachineId}`)
       
-      // 刷新后延迟滚动到刚才保存的机器位置
-      // 使用setTimeout确保ScrollView已完成渲染
+      // 刷新数据，使用静默刷新（不显示加载状态）
+      try {
+        const machinesRes = await Network.request({
+          url: '/api/machines/status/operators',
+          method: 'GET'
+        })
+        if (machinesRes.data?.data) {
+          setMachines(machinesRes.data.data as Machine[])
+        }
+      } catch (e) {
+        console.error('刷新数据失败:', e)
+      }
+      
+      // 再次确保滚动位置（数据刷新后可能丢失）
       setTimeout(() => {
         setScrollToId(`machine-${savedMachineId}`)
         // 3秒后清除scrollToId，避免后续滚动影响
         setTimeout(() => {
           setScrollToId('')
         }, 3000)
-      }, 100)
+      }, 300)
     } catch (error) {
       console.error('保存失败:', error)
       Taro.showToast({ title: '保存失败', icon: 'error' })

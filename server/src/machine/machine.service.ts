@@ -305,16 +305,21 @@ export class MachineService {
     }
 
     // 查找当前活跃记录（有employee_id的正在操作的记录）
-    const { data: activeRecords, error: activeError } = await client
+    // 先查询status=active的记录，然后在代码中过滤end_time
+    const { data: activeRecordsRaw, error: activeError } = await client
       .from('employee_machines')
       .select('*')
       .eq('machine_id', machineId)
-      .eq('status', 'active')
-      .or('end_time.is.null,end_time.eq.""');
+      .eq('status', 'active');
 
     if (activeError) {
       throw new Error(`查询活跃记录失败: ${activeError.message}`);
     }
+
+    // 在代码中过滤end_time为null或空的记录
+    const activeRecords = (activeRecordsRaw || []).filter((r: any) => 
+      r.end_time === null || r.end_time === '' || r.end_time === undefined
+    );
 
     // 确定要更新的记录：优先活跃记录，否则最近的记录
     let targetRecord: any = null;

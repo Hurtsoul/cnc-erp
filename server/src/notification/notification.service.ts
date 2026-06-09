@@ -430,8 +430,63 @@ CNC工厂每日综合日报 - ${date}
     const today = localDate.toISOString().split('T')[0];
     
     try {
-      // 1. 查找所有未下班的员工（不限日期，处理跨天未下班的情况）
-      this.logger.log(`查询所有未下班的员工...`);
+      // 1. 首先查询所有活跃的机器记录（不限员工，确保所有机器都被正确下机）
+      this.logger.log(`步骤1: 查询所有活跃的机器记录...`);
+      const { data: activeMachinesBefore, error: machineQueryError } = await client
+        .from('employee_machines')
+        .select('id, machine_id, employee_id, date, cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no), employees!employee_machines_employee_id_employees_id_fk(name, employee_no)')
+        .is('end_time', null)
+        .eq('status', 'active');
+      
+      if (machineQueryError) {
+        this.logger.error(`查询活跃机器记录失败: ${machineQueryError.message}`);
+      } else {
+        this.logger.log(`找到 ${activeMachinesBefore?.length || 0} 条活跃机器记录`);
+        
+        // 先处理所有活跃机器记录，确保每台机器都被正确下机
+        if (activeMachinesBefore && activeMachinesBefore.length > 0) {
+          for (const machine of activeMachinesBefore) {
+            try {
+              const machineInfo = Array.isArray(machine.cnc_machines) 
+                ? machine.cnc_machines[0] 
+                : machine.cnc_machines;
+              const empInfo = Array.isArray(machine.employees) 
+                ? machine.employees[0] 
+                : machine.employees;
+              
+              // 更新机器记录
+              const { error: updateMachineError } = await client
+                .from('employee_machines')
+                .update({
+                  end_time: now.toISOString(),
+                  status: 'completed',
+                  is_auto_end: true,
+                  auto_end_reason: `系统自动下机(${timeLabel})`,
+                })
+                .eq('id', machine.id);
+              
+              if (updateMachineError) {
+                this.logger.error(`机器 ${machineInfo?.machine_no} 自动下机失败: ${updateMachineError.message}`);
+              } else {
+                this.logger.log(`机器 ${machineInfo?.machine_no} (操作员: ${empInfo?.name || '未知'}) 已自动下机`);
+                
+                // 更新机台状态为空闲
+                if (machine.machine_id) {
+                  await client
+                    .from('cnc_machines')
+                    .update({ status: 'idle' })
+                    .eq('id', machine.machine_id);
+                }
+              }
+            } catch (machineErr) {
+              this.logger.error(`处理机器记录 ${machine.id} 时出错: ${machineErr.message}`);
+            }
+          }
+        }
+      }
+
+      // 2. 查找所有未下班的员工（不限日期，处理跨天未下班的情况）
+      this.logger.log(`步骤2: 查询所有未下班的员工...`);
       const { data: activeEmployees, error: attendanceError } = await client
         .from('attendance_records')
         .select('id, employee_id, date, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
@@ -442,9 +497,6 @@ CNC工厂每日综合日报 - ${date}
         return;
       }
 
-      // 无论是否有员工需要下班，都要执行自动下机（处理跨天未下机的情况）
-      await this.autoEndMachineSessions(today, timeLabel);
-      
       if (!activeEmployees || activeEmployees.length === 0) {
         this.logger.log('没有需要自动下班的员工');
         return;
@@ -452,7 +504,7 @@ CNC工厂每日综合日报 - ${date}
 
       this.logger.log(`找到 ${activeEmployees.length} 名需要自动下班的员工`);
 
-      // 2. 为每个员工执行下班打卡
+      // 3. 为每个员工执行下班打卡
       const clockOutTime = now.toISOString();
       let successCount = 0;
       let failCount = 0;

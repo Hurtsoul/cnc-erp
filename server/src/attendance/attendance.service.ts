@@ -146,6 +146,16 @@ export class AttendanceService {
         id,
         employee_id,
         start_time,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        production_time,
+        order_id,
+        order_no,
+        process_id,
+        process_ids,
         employees!employee_machines_employee_id_employees_id_fk (id, name, employee_no)
       `)
       .eq('machine_id', machineId)
@@ -178,9 +188,24 @@ export class AttendanceService {
       };
     }
 
-    // 清理没有employee_id的孤立active记录（只是生产信息，应该更新而不是新建）
+    // 获取没有employee_id的孤立active记录的生产信息（用于继承）
     const orphanRecords = (activeRecords || []).filter(r => !r.employee_id);
+    let inheritedProductionInfo: Record<string, unknown> = {};
     if (orphanRecords.length > 0) {
+      // 继承之前的生产信息（料号、工序、模数等）
+      const lastRecord = orphanRecords[0];
+      inheritedProductionInfo = {
+        part_number: lastRecord.part_number,
+        process_name: lastRecord.process_name,
+        cavity_count: lastRecord.cavity_count,
+        setup_time: lastRecord.setup_time,
+        output_quantity: lastRecord.output_quantity,
+        production_time: lastRecord.production_time,
+        order_id: lastRecord.order_id,
+        order_no: lastRecord.order_no,
+        process_id: lastRecord.process_id,
+        process_ids: lastRecord.process_ids
+      };
       // 将这些孤立记录标记为完成，让新上机记录接管
       await client
         .from('employee_machines')
@@ -191,7 +216,7 @@ export class AttendanceService {
         .in('id', orphanRecords.map(r => r.id));
     }
 
-    // 添加员工-机器关联
+    // 添加员工-机器关联（继承生产信息）
     const { data, error } = await client
       .from('employee_machines')
       .insert({
@@ -199,7 +224,8 @@ export class AttendanceService {
         machine_id: machineId,
         date,
         status: 'active',
-        note
+        note,
+        ...inheritedProductionInfo // 继承之前的生产信息
       })
       .select(`
         id,

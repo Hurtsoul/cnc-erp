@@ -11,7 +11,7 @@ export class MachineController {
 
   @Get()
   async getMachines() {
-    return await this.machineService.getMachines();
+    return await this.machineService.getMachinesWithOperators();
   }
 
   // 获取机器状态和当前操作员工

@@ -188,33 +188,30 @@ export class AttendanceService {
       };
     }
 
-    // 获取没有employee_id的孤立active记录的生产信息（用于继承）
-    const orphanRecords = (activeRecords || []).filter(r => !r.employee_id);
+    // 从machine_production_info表获取该机器的生产信息（用于继承到员工上机记录）
+    const { data: productionInfo } = await client
+      .from('machine_production_info')
+      .select('*')
+      .eq('machine_id', machineId)
+      .single();
+    
     let inheritedProductionInfo: Record<string, unknown> = {};
-    if (orphanRecords.length > 0) {
-      // 继承之前的生产信息（料号、工序、模数等）
-      const lastRecord = orphanRecords[0];
+    if (productionInfo) {
+      // 继承生产信息到员工上机记录，用于统计报表展示每个时间段的生产内容
       inheritedProductionInfo = {
-        part_number: lastRecord.part_number,
-        process_name: lastRecord.process_name,
-        cavity_count: lastRecord.cavity_count,
-        setup_time: lastRecord.setup_time,
-        output_quantity: lastRecord.output_quantity,
-        production_time: lastRecord.production_time,
-        order_id: lastRecord.order_id,
-        order_no: lastRecord.order_no,
-        process_id: lastRecord.process_id,
-        process_ids: lastRecord.process_ids
+        part_number: productionInfo.part_number,
+        process_name: productionInfo.process_name,
+        cavity_count: productionInfo.cavity_count,
+        setup_time: productionInfo.setup_time,
+        output_quantity: productionInfo.output_quantity,
+        production_time: productionInfo.production_time,
+        order_id: productionInfo.order_id,
+        order_no: productionInfo.order_no,
+        process_id: productionInfo.process_id
       };
-      // 将这些孤立记录标记为完成，让新上机记录接管
-      await client
-        .from('employee_machines')
-        .update({ 
-          status: 'completed', 
-          end_time: new Date().toISOString() 
-        })
-        .in('id', orphanRecords.map(r => r.id));
     }
+    
+    // 不再处理孤立记录，因为生产信息已经独立存储在machine_production_info表中
 
     // 添加员工-机器关联（继承生产信息）
     const { data, error } = await client

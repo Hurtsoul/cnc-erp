@@ -43,8 +43,23 @@ interface Machine {
   status: string
   machine_status?: string // 机器状态：开机、调机、修机
   currentOperator?: MachineOperator | null
+  productionInfo?: ProductionInfo | null // 机器的生产信息（独立于操作员）
   isRunning: boolean
   totalProduced?: number
+}
+
+interface ProductionInfo {
+  id: number
+  machine_id: number
+  partNumber?: string
+  processName?: string
+  cavityCount?: number
+  setupTime?: number
+  outputQuantity?: number
+  productionTime?: number
+  orderId?: number
+  orderNo?: string
+  processId?: number
 }
 
 interface EditingInfo {
@@ -303,20 +318,24 @@ export default function SchedulePage() {
   }
 
   const handleEditInfo = (machine: Machine) => {
-    if (machine.currentOperator) {
-      setEditingInfo({
-        partNumber: machine.currentOperator.partNumber || '',
-        processName: machine.currentOperator.processName || '',
-        cavityCount: String(machine.currentOperator.cavityCount || 1),
-        setupTime: String(machine.currentOperator.setupTime || 0),
-        outputQuantity: String(machine.currentOperator.outputQuantity || 0),
-        productionTime: String(machine.currentOperator.productionTime || 0),
-        orderId: machine.currentOperator.orderId,
-        orderNo: machine.currentOperator.orderNo,
-        selectedProcessIds: [],
-        selectedProcessNames: []
-      })
-    } else {
+    // 从productionInfo读取生产信息（独立于操作员）
+    const pInfo: ProductionInfo = machine.productionInfo || { id: 0, machine_id: machine.id }
+    setEditingInfo({
+      partNumber: pInfo.partNumber || '',
+      processName: pInfo.processName || '',
+      cavityCount: String(pInfo.cavityCount || 1),
+      setupTime: String(pInfo.setupTime || 0),
+      outputQuantity: String(pInfo.outputQuantity || 0),
+      productionTime: String(pInfo.productionTime || 0),
+      orderId: pInfo.orderId,
+      orderNo: pInfo.orderNo,
+      selectedProcessIds: [],
+      selectedProcessNames: []
+    })
+    setEditingMachine(machine.id)
+    
+    // 如果没有productionInfo，尝试从本地存储读取上次输入
+    if (!pInfo.partNumber && !pInfo.processName) {
       try {
         const lastData = Taro.getStorageSync('schedule_last_input')
         if (lastData) {
@@ -797,56 +816,56 @@ export default function SchedulePage() {
                         </View>
                       ) : (
                         <View>
-                          {/* 已填写的信息 */}
-                          {(machine.currentOperator.partNumber || machine.currentOperator.processName || 
-                            machine.currentOperator.outputQuantity || machine.currentOperator.orderNo) ? (
+                          {/* 已填写的信息 - 从productionInfo读取 */}
+                          {(machine.productionInfo?.partNumber || machine.productionInfo?.processName || 
+                            machine.productionInfo?.outputQuantity || machine.productionInfo?.orderNo) ? (
                             <View className="bg-white rounded-lg p-3 border border-slate-100">
                               <View className="flex flex-row items-center mb-2">
                                 <Wrench size={14} color="#64748b" className="mr-1" />
                                 <Text className="text-slate-500 text-xs">生产信息</Text>
                               </View>
                               {/* 关联订单 */}
-                              {machine.currentOperator.orderNo && (
+                              {machine.productionInfo?.orderNo && (
                                 <View className="bg-blue-50 rounded-lg px-2 py-1 mb-2">
                                   <Text className="text-blue-500 text-xs">关联订单</Text>
-                                  <Text className="text-blue-600 text-sm font-medium">{machine.currentOperator.orderNo}</Text>
+                                  <Text className="text-blue-600 text-sm font-medium">{machine.productionInfo.orderNo}</Text>
                                 </View>
                               )}
                               <View className="grid grid-cols-2 gap-2">
-                                {machine.currentOperator.partNumber && (
+                                {machine.productionInfo?.partNumber && (
                                   <View className="bg-slate-50 rounded-lg px-2 py-1">
                                     <Text className="text-slate-400 text-xs">料号</Text>
-                                    <Text className="text-slate-700 text-sm font-medium">{machine.currentOperator.partNumber}</Text>
+                                    <Text className="text-slate-700 text-sm font-medium">{machine.productionInfo.partNumber}</Text>
                                   </View>
                                 )}
-                                {machine.currentOperator.processName && (
+                                {machine.productionInfo?.processName && (
                                   <View className="bg-slate-50 rounded-lg px-2 py-1">
                                     <Text className="text-slate-400 text-xs">工序</Text>
-                                    <Text className="text-slate-700 text-sm font-medium">{machine.currentOperator.processName}</Text>
+                                    <Text className="text-slate-700 text-sm font-medium">{machine.productionInfo.processName}</Text>
                                   </View>
                                 )}
-                                {machine.currentOperator.cavityCount && machine.currentOperator.cavityCount > 1 && (
+                                {machine.productionInfo?.cavityCount && machine.productionInfo.cavityCount > 1 && (
                                   <View className="bg-slate-50 rounded-lg px-2 py-1">
                                     <Text className="text-slate-400 text-xs">一模出</Text>
-                                    <Text className="text-slate-700 text-sm font-medium">{machine.currentOperator.cavityCount} 个</Text>
+                                    <Text className="text-slate-700 text-sm font-medium">{machine.productionInfo.cavityCount} 个</Text>
                                   </View>
                                 )}
-                                {machine.currentOperator.setupTime && machine.currentOperator.setupTime > 0 && (
+                                {machine.productionInfo?.setupTime && machine.productionInfo.setupTime > 0 && (
                                   <View className="bg-slate-50 rounded-lg px-2 py-1">
                                     <Text className="text-slate-400 text-xs">装夹</Text>
-                                    <Text className="text-slate-700 text-sm font-medium">{machine.currentOperator.setupTime} 秒</Text>
+                                    <Text className="text-slate-700 text-sm font-medium">{machine.productionInfo.setupTime} 秒</Text>
                                   </View>
                                 )}
-                                {machine.currentOperator.outputQuantity && machine.currentOperator.outputQuantity > 0 && (
+                                {machine.productionInfo?.outputQuantity && machine.productionInfo.outputQuantity > 0 && (
                                   <View className="bg-amber-50 rounded-lg px-2 py-1">
                                     <Text className="text-amber-500 text-xs">产量</Text>
-                                    <Text className="text-amber-600 text-sm font-bold">{machine.currentOperator.outputQuantity} 件</Text>
+                                    <Text className="text-amber-600 text-sm font-bold">{machine.productionInfo.outputQuantity} 件</Text>
                                   </View>
                                 )}
-                                {machine.currentOperator.productionTime && machine.currentOperator.productionTime > 0 && (
+                                {machine.productionInfo?.productionTime && machine.productionInfo.productionTime > 0 && (
                                   <View className="bg-blue-50 rounded-lg px-2 py-1">
                                     <Text className="text-blue-400 text-xs">生产时间</Text>
-                                    <Text className="text-blue-500 text-sm font-medium">{machine.currentOperator.productionTime} 秒</Text>
+                                    <Text className="text-blue-500 text-sm font-medium">{machine.productionInfo.productionTime} 秒</Text>
                                   </View>
                                 )}
                               </View>
@@ -872,9 +891,21 @@ export default function SchedulePage() {
                     </View>
                   )}
 
-                  {/* 空闲机器 */}
+                  {/* 空闲机器 - 没有当前操作员 */}
                   {!machine.currentOperator && (
                     <View className="bg-slate-50 rounded-xl p-4">
+                      {/* 显示生产信息（如果有） */}
+                      {(machine.productionInfo?.partNumber || machine.productionInfo?.processName) && (
+                        <View className="bg-white rounded-lg p-2 mb-3 border border-slate-200">
+                          <View className="flex flex-row items-center">
+                            <Wrench size={12} color="#64748b" className="mr-1" />
+                            <Text className="text-slate-500 text-xs">上次填写:</Text>
+                            <Text className="text-slate-700 text-xs font-medium ml-1">
+                              {machine.productionInfo?.partNumber} - {machine.productionInfo?.processName}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
                       {editingMachine === machine.id ? (
                         <View className="space-y-3">
                           <View className="bg-white rounded-lg p-3 border border-slate-200">

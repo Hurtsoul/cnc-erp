@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { formatTime, getTodayBeijing } from '@/utils/time';
 
 interface Employee {
   id: number;
@@ -225,26 +226,21 @@ const ProfilePage = () => {
     }
   };
 
-  // 格式化时间
-  const formatTime = (timeStr: string | null | undefined) => {
-    if (!timeStr) return '--:--';
-    const date = new Date(timeStr);
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-  };
-
-  // 格式化日期
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const today = new Date();
+  // 格式化日期（判断今天/昨天）
+  const formatDateWithLabel = (dateStr: string) => {
+    const today = getTodayBeijing();
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().split('T')[0];
     
-    if (dateStr === today.toISOString().split('T')[0]) {
+    if (dateStr === today) {
       return '今天';
-    } else if (dateStr === yesterday.toISOString().split('T')[0]) {
+    } else if (dateStr === yesterdayStr) {
       return '昨天';
     }
-    return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+    // 使用北京时间的月份和日期
+    const date = new Date(dateStr + 'T00:00:00+08:00');
+    return `${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`;
   };
 
   const allMenuItems: MenuItem[] = [
@@ -495,7 +491,7 @@ const ProfilePage = () => {
                   >
                     <View className="flex items-center">
                       <View className="w-8 text-center mr-3">
-                        <Text className="text-xs text-gray-400">{formatDate(record.date)}</Text>
+                        <Text className="text-xs text-gray-400">{formatDateWithLabel(record.date)}</Text>
                       </View>
                       <View className="flex items-center">
                         <View className="text-center">

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { formatTime } from '@/utils/time'
 
 interface Employee {
   id: number
@@ -301,13 +302,6 @@ export default function Index() {
       console.error('结束操作失败:', error)
       Taro.showToast({ title: '操作失败', icon: 'none' })
     }
-  }
-
-  // 格式化时间
-  const formatTime = (timeStr: string | null | undefined) => {
-    if (!timeStr) return '--:--'
-    const date = new Date(timeStr)
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   }
 
   // 判断当前状态

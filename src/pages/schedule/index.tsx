@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks, Package } from 'lucide-react-taro'
+import { formatTime } from '@/utils/time'
 
 interface Order {
   id: number
@@ -172,14 +173,6 @@ export default function SchedulePage() {
     } finally {
       setIsLoading(false)
     }
-  }
-
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString)
-    return date.toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit'
-    })
   }
 
   // 搜索订单

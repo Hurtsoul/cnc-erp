@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, Search, Pencil, FileDown } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { formatDate } from '@/utils/time';
 
 interface Order {
   id: number;
@@ -582,11 +583,6 @@ const OrdersPage = () => {
       console.error('下载模板失败:', error);
       Taro.showToast({ title: '下载失败', icon: 'none' });
     }
-  };
-
-  const formatDate = (dateStr: string) => {
-    if (!dateStr) return '-';
-    return dateStr.split('T')[0];
   };
 
   return (

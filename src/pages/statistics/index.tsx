@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Calendar, Download, ChevronLeft, ChevronRight, FileText } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { formatTime, formatDate } from '@/utils/time';
 
 interface AttendanceRecord {
   id: number;
@@ -265,21 +266,6 @@ export default function StatisticsPage() {
     } catch (error) {
       console.error('Failed to load report history:', error);
     }
-  };
-
-  const formatTime = (timeStr: string | null) => {
-    if (!timeStr) return '-';
-    const time = timeStr.split('T')[1] || timeStr;
-    return time.substring(0, 5);
-  };
-
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
-    const weekDay = weekDays[date.getDay()];
-    return `${month}月${day}日 周${weekDay}`;
   };
 
   // 切换日期

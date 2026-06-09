@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import { formatBeijingTime, formatBeijingDate, formatBeijingDateTime } from '../utils/time';
 
 @Injectable()
 export class ExportService {
@@ -84,8 +85,8 @@ export class ExportService {
         employee?.employee_no || '',
         employee?.name || '',
         employee?.position || '',
-        record.clock_in_time ? new Date(record.clock_in_time).toLocaleTimeString('zh-CN') : '',
-        record.clock_out_time ? new Date(record.clock_out_time).toLocaleTimeString('zh-CN') : '',
+        formatBeijingTime(record.clock_in_time),
+        formatBeijingTime(record.clock_out_time),
         machines,
         partNumber,
         processName,
@@ -192,8 +193,8 @@ export class ExportService {
             record.output_quantity || '',
             record.production_time || '',
             updater?.name || '',
-            startTime.toLocaleTimeString('zh-CN'),
-            record.end_time ? endTime.toLocaleTimeString('zh-CN') : '运行中',
+            formatBeijingTime(record.start_time),
+            record.end_time ? formatBeijingTime(record.end_time) : '运行中',
             hours,
           ]);
         }
@@ -287,7 +288,7 @@ export class ExportService {
         order.product_name,
         order.quantity,
         this.getPriorityText(order.priority),
-        order.deadline ? new Date(order.deadline).toLocaleDateString('zh-CN') : '',
+        formatBeijingDate(order.deadline),
         this.getOrderStatusText(order.status),
       ]);
     }
@@ -304,7 +305,7 @@ export class ExportService {
         order.product_name,
         order.quantity,
         this.getPriorityText(order.priority),
-        order.deadline ? new Date(order.deadline).toLocaleDateString('zh-CN') : '',
+        formatBeijingDate(order.deadline),
         this.getOrderStatusText(order.status),
       ]);
     }
@@ -321,8 +322,8 @@ export class ExportService {
         order?.order_no || '',
         schedule.process_name,
         machine ? `${machine.machine_no} ${machine.name}` : '',
-        schedule.start_time ? new Date(schedule.start_time).toLocaleString('zh-CN') : '',
-        schedule.end_time ? new Date(schedule.end_time).toLocaleString('zh-CN') : '',
+        schedule.start_time ? formatBeijingDateTime(schedule.start_time) : '',
+        schedule.end_time ? formatBeijingDateTime(schedule.end_time) : '',
         this.getScheduleStatusText(schedule.status),
         `${schedule.progress}%`,
       ]);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { View, Text, ScrollView, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Network } from '@/network'
@@ -85,6 +85,46 @@ export default function SchedulePage() {
   const [editingMachine, setEditingMachine] = useState<number | null>(null)
   const [canManage, setCanManage] = useState(false) // 管理员或已授权用户
   const [scrollToId, setScrollToId] = useState<string>('') // 滚动位置记录
+  
+  // 防抖定时器引用
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 输入值的临时存储，解决快速输入时文字回退问题
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const editingInfoRef = useRef<any>({
+    partNumber: '',
+    processName: '',
+    cavityCount: '1',
+    setupTime: '0',
+    outputQuantity: '0',
+    productionTime: '0',
+    orderId: undefined,
+    orderNo: undefined,
+    selectedProcessIds: [],
+    selectedProcessNames: [],
+    processId: undefined,
+    selectedProcessName: undefined
+  })
+  
+  // 防抖更新输入值的函数 - 快速输入时不会频繁触发状态更新
+  const updateEditingInfoDebounced = (key: string, value: string | number | undefined | number[] | string[]) => {
+    // 立即更新 ref，确保输入流畅
+    editingInfoRef.current[key] = value
+    // 清除之前的定时器
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current)
+    }
+    // 防抖更新 state（延迟 100ms）
+    debounceTimerRef.current = setTimeout(() => {
+      setEditingInfo({ ...editingInfoRef.current })
+    }, 100)
+  }
+  
+  // 同步更新 state 和 ref 的函数（用于一次性操作，如选择订单、选择工序）
+  const updateEditingInfoSync = (newInfo: Partial<EditingInfo>) => {
+    // 同时更新 ref 和 state
+    editingInfoRef.current = { ...editingInfoRef.current, ...newInfo }
+    setEditingInfo({ ...editingInfoRef.current })
+  }
   
   // 统一的滚动位置保持函数 - 小程序端需要先清空再设置才能触发滚动
   const preserveScrollPosition = () => {
@@ -228,8 +268,7 @@ export default function SchedulePage() {
 
   // 选择订单
   const selectOrder = async (order: Order) => {
-    setEditingInfo({
-      ...editingInfo,
+    updateEditingInfoSync({
       partNumber: order.part_number || '',
       processName: order.product_name || '',
       orderId: order.id,
@@ -302,15 +341,13 @@ export default function SchedulePage() {
     
     if (currentIds.includes(process.id)) {
       // 取消选中
-      setEditingInfo({
-        ...editingInfo,
+      updateEditingInfoSync({
         selectedProcessIds: currentIds.filter(id => id !== process.id),
         selectedProcessNames: currentNames.filter((_, i) => currentIds[i] !== process.id)
       })
     } else {
       // 添加选中
-      setEditingInfo({
-        ...editingInfo,
+      updateEditingInfoSync({
         selectedProcessIds: [...currentIds, process.id],
         selectedProcessNames: [...currentNames, process.process_name]
       })
@@ -319,12 +356,11 @@ export default function SchedulePage() {
 
   // 确认选择工序
   const confirmProcessSelection = () => {
-    const ids = editingInfo.selectedProcessIds || []
-    const names = editingInfo.selectedProcessNames || []
+    const ids = editingInfoRef.current.selectedProcessIds || []
+    const names = editingInfoRef.current.selectedProcessNames || []
     
     if (ids.length > 0) {
-      setEditingInfo({
-        ...editingInfo,
+      updateEditingInfoSync({
         processId: ids[0], // 兼容旧字段
         selectedProcessName: names.join(', '),
         processName: names.join(', ')
@@ -339,14 +375,15 @@ export default function SchedulePage() {
 
   // 清除选择的订单
   const clearSelectedOrder = () => {
-    setEditingInfo({
-      ...editingInfo,
+    updateEditingInfoSync({
       orderId: undefined,
       orderNo: undefined,
       processId: undefined,
       selectedProcessName: undefined,
       selectedProcessIds: [],
-      selectedProcessNames: []
+      selectedProcessNames: [],
+      partNumber: '',
+      processName: ''
     })
     setProcesses([])
   }
@@ -354,7 +391,8 @@ export default function SchedulePage() {
   const handleEditInfo = (machine: Machine) => {
     // 从productionInfo读取生产信息（独立于操作员）
     const pInfo: ProductionInfo = machine.productionInfo || { id: 0, machine_id: machine.id }
-    setEditingInfo({
+    
+    const initInfo: EditingInfo = {
       partNumber: pInfo.partNumber || '',
       processName: pInfo.processName || '',
       cavityCount: String(pInfo.cavityCount || 1),
@@ -365,51 +403,30 @@ export default function SchedulePage() {
       orderNo: pInfo.orderNo,
       selectedProcessIds: [],
       selectedProcessNames: []
-    })
-    setEditingMachine(machine.id)
+    }
     
     // 如果没有productionInfo，尝试从本地存储读取上次输入
     if (!pInfo.partNumber && !pInfo.processName) {
       try {
         const lastData = Taro.getStorageSync('schedule_last_input')
         if (lastData) {
-          setEditingInfo({
-            partNumber: lastData.partNumber || '',
-            processName: lastData.processName || '',
-            cavityCount: String(lastData.cavityCount || 1),
-            setupTime: String(lastData.setupTime || 0),
-            outputQuantity: String(lastData.outputQuantity || 0),
-            productionTime: String(lastData.productionTime || 0),
-            orderId: undefined,
-            orderNo: undefined,
-            selectedProcessIds: [],
-            selectedProcessNames: []
-          })
-        } else {
-          setEditingInfo({
-            partNumber: '',
-            processName: '',
-            cavityCount: '1',
-            setupTime: '0',
-            outputQuantity: '0',
-            productionTime: '0',
-            selectedProcessIds: [],
-            selectedProcessNames: []
-          })
+          initInfo.partNumber = lastData.partNumber || ''
+          initInfo.processName = lastData.processName || ''
+          initInfo.cavityCount = String(lastData.cavityCount || 1)
+          initInfo.setupTime = String(lastData.setupTime || 0)
+          initInfo.outputQuantity = String(lastData.outputQuantity || 0)
+          initInfo.productionTime = String(lastData.productionTime || 0)
+          initInfo.orderId = undefined
+          initInfo.orderNo = undefined
         }
       } catch {
-        setEditingInfo({
-          partNumber: '',
-          processName: '',
-          cavityCount: '1',
-          setupTime: '0',
-          outputQuantity: '0',
-          productionTime: '0',
-          selectedProcessIds: [],
-          selectedProcessNames: []
-        })
+        // 使用默认值
       }
     }
+    
+    // 同时更新 ref 和 state
+    editingInfoRef.current = initInfo
+    setEditingInfo(initInfo)
     setEditingMachine(machine.id)
   }
 
@@ -724,8 +741,8 @@ export default function SchedulePage() {
                                         placeholder="请输入料号"
                                         placeholderClass="text-slate-400"
                                         className="text-slate-800 text-sm"
-                                        value={editingInfo.partNumber}
-                                        onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                                        value={editingInfoRef.current.partNumber}
+                                        onInput={(e) => updateEditingInfoDebounced('partNumber', e.detail.value)}
                                       />
                                     )}
                                   </View>
@@ -742,7 +759,13 @@ export default function SchedulePage() {
                                 <View className="flex flex-row items-center bg-blue-50 rounded-lg px-3 py-2 mx-2">
                                   <Package size={14} color="#3b82f6" className="mr-2" />
                                   <Text className="text-blue-600 text-sm flex-1">关联订单: {editingInfo.orderNo}</Text>
-                                  <View onClick={() => setEditingInfo({ ...editingInfo, orderId: undefined, orderNo: undefined, partNumber: '', processId: undefined, processName: '', selectedProcessName: undefined, selectedProcessIds: [], selectedProcessNames: [] })}>
+                                  <View
+                                    onClick={() => {
+                                      const newInfo = { ...editingInfo, orderId: undefined, orderNo: undefined, partNumber: '', processId: undefined, processName: '', selectedProcessName: undefined, selectedProcessIds: [], selectedProcessNames: [] };
+                                      editingInfoRef.current = newInfo;
+                                      setEditingInfo(newInfo);
+                                    }}
+                                  >
                                     <X size={14} color="#3b82f6" />
                                   </View>
                                 </View>
@@ -759,8 +782,14 @@ export default function SchedulePage() {
                                         placeholder={editingInfo.orderId ? "请选择工序" : "请输入工序"}
                                         placeholderClass="text-slate-400"
                                         className="text-slate-800 text-sm"
-                                        value={editingInfo.processName}
-                                        onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value, processId: undefined, selectedProcessName: undefined, selectedProcessIds: [], selectedProcessNames: [] })}
+                                        value={editingInfoRef.current.processName}
+                                        onInput={(e) => {
+                                          updateEditingInfoDebounced('processName', e.detail.value)
+                                          updateEditingInfoDebounced('processId', undefined)
+                                          updateEditingInfoDebounced('selectedProcessName', undefined)
+                                          updateEditingInfoDebounced('selectedProcessIds', [])
+                                          updateEditingInfoDebounced('selectedProcessNames', [])
+                                        }}
                                         disabled={!!editingInfo.orderId}
                                       />
                                     )}
@@ -789,8 +818,8 @@ export default function SchedulePage() {
                                     placeholder="个"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.cavityCount}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, cavityCount: e.detail.value })}
+                                    value={editingInfoRef.current.cavityCount}
+                                    onInput={(e) => updateEditingInfoDebounced('cavityCount', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">个</Text>
@@ -803,8 +832,8 @@ export default function SchedulePage() {
                                     placeholder="秒"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.setupTime}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
+                                    value={editingInfoRef.current.setupTime}
+                                    onInput={(e) => updateEditingInfoDebounced('setupTime', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">秒</Text>
@@ -817,8 +846,8 @@ export default function SchedulePage() {
                                     placeholder="件"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.outputQuantity}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, outputQuantity: e.detail.value })}
+                                    value={editingInfoRef.current.outputQuantity}
+                                    onInput={(e) => updateEditingInfoDebounced('outputQuantity', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">件</Text>
@@ -831,8 +860,8 @@ export default function SchedulePage() {
                                     placeholder="秒"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.productionTime}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, productionTime: e.detail.value })}
+                                    value={editingInfoRef.current.productionTime}
+                                    onInput={(e) => updateEditingInfoDebounced('productionTime', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">秒</Text>
@@ -976,8 +1005,8 @@ export default function SchedulePage() {
                                       placeholder="请输入料号"
                                       placeholderClass="text-slate-400"
                                       className="text-slate-800 text-sm"
-                                      value={editingInfo.partNumber}
-                                      onInput={(e) => setEditingInfo({ ...editingInfo, partNumber: e.detail.value })}
+                                      value={editingInfoRef.current.partNumber}
+                                      onInput={(e) => updateEditingInfoDebounced('partNumber', e.detail.value)}
                                     />
                                   </View>
                                   <View 
@@ -995,8 +1024,8 @@ export default function SchedulePage() {
                                     placeholder="请输入工序"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.processName}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, processName: e.detail.value })}
+                                    value={editingInfoRef.current.processName}
+                                    onInput={(e) => updateEditingInfoDebounced('processName', e.detail.value)}
                                   />
                                 </View>
                               </View>
@@ -1008,8 +1037,8 @@ export default function SchedulePage() {
                                     placeholder="个"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.cavityCount}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, cavityCount: e.detail.value })}
+                                    value={editingInfoRef.current.cavityCount}
+                                    onInput={(e) => updateEditingInfoDebounced('cavityCount', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">个</Text>
@@ -1022,8 +1051,8 @@ export default function SchedulePage() {
                                     placeholder="秒"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.setupTime}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, setupTime: e.detail.value })}
+                                    value={editingInfoRef.current.setupTime}
+                                    onInput={(e) => updateEditingInfoDebounced('setupTime', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">秒</Text>
@@ -1036,8 +1065,8 @@ export default function SchedulePage() {
                                     placeholder="件"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.outputQuantity}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, outputQuantity: e.detail.value })}
+                                    value={editingInfoRef.current.outputQuantity}
+                                    onInput={(e) => updateEditingInfoDebounced('outputQuantity', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">件</Text>
@@ -1050,8 +1079,8 @@ export default function SchedulePage() {
                                     placeholder="秒"
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
-                                    value={editingInfo.productionTime}
-                                    onInput={(e) => setEditingInfo({ ...editingInfo, productionTime: e.detail.value })}
+                                    value={editingInfoRef.current.productionTime}
+                                    onInput={(e) => updateEditingInfoDebounced('productionTime', e.detail.value)}
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">秒</Text>
@@ -1280,11 +1309,13 @@ export default function SchedulePage() {
               <Button 
                 className="flex-1 bg-slate-100 text-slate-600" 
                 onClick={() => {
-                  setEditingInfo({
+                  const newInfo = {
                     ...editingInfo,
                     selectedProcessIds: [],
                     selectedProcessNames: []
-                  })
+                  };
+                  editingInfoRef.current = newInfo;
+                  setEditingInfo(newInfo);
                 }}
               >
                 清空

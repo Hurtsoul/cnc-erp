@@ -87,7 +87,6 @@ export class AttendanceService {
 
     // 检查员工是否已经在操作这台机器
     // 使用直接SQL查询，绕过Supabase SDK的bug
-    const client = getSupabaseClient();
     
     // 使用Supabase REST API风格的查询
     const { data: allRecords, error: checkError } = await client
@@ -103,7 +102,7 @@ export class AttendanceService {
     console.log(`[addMachine] 查询错误:`, checkError);
 
     // 如果SDK查询失败，使用备用方案：直接从数据库查询
-    let existing = null;
+    let existing: { id: number; employee_id: number; machine_id: number; date: string; status: string; end_time: string | null } | null = null;
     if (!allRecords || allRecords.length === 0) {
       // 检查数据库中是否有记录（通过直接查询验证）
       const dbCheckResult = await client

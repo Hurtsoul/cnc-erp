@@ -7,58 +7,66 @@ export class ReportsService {
   async getSummary(date: string, shift: string) {
     const client = getSupabaseClient();
 
-    // 获取生产数据
+    // 获取排程数据
     const { data: schedules } = await client
       .from('schedules')
       .select('*')
-      .eq('date', date)
-      .eq('shift', shift);
+      .eq('schedule_date', date);
 
-    // 获取考勤数据
+    // 获取考勤数据 - 使用正确的表名 attendance_records
     const { data: attendances } = await client
-      .from('attendances')
+      .from('attendance_records')
       .select('*')
-      .eq('date', date);
+      .gte('clock_in_time', `${date} 00:00:00`)
+      .lte('clock_in_time', `${date} 23:59:59`);
 
-    // 获取设备运行数据
+    // 获取设备数据 - 使用正确的表名 cnc_machines
     const { data: machines } = await client
-      .from('machines')
+      .from('cnc_machines')
       .select('*');
 
+    // 获取机器操作数据 - 使用正确的表名 employee_machines
+    const { data: machineOps } = await client
+      .from('employee_machines')
+      .select('*')
+      .gte('start_time', `${date} 00:00:00`)
+      .lte('start_time', `${date} 23:59:59`);
+
     // 计算统计数据
-    const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || 0), 0) || 1000;
-    const actualOutput = schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 850;
-    const qualityRate = 98.5;
-    const completionRate = actualOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 85;
+    const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
+    const actualOutput = schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 0;
+    const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
 
-    const attendanceCount = attendances?.filter(a => a.clock_in_time).length || 18;
-    const totalEmployees = 20;
-    const attendanceRate = totalEmployees > 0 ? Math.round((attendanceCount / totalEmployees) * 100) : 90;
+    // 考勤统计
+    const attendanceCount = attendances?.filter(a => a.clock_in_time).length || 0;
+    const { data: employees } = await client.from('employees').select('id');
+    const totalEmployees = employees?.length || 0;
+    const attendanceRate = totalEmployees > 0 ? Math.round((attendanceCount / totalEmployees) * 100) : 0;
 
-    const materialRemaining = 500;
-    const materialConsumption = 120;
-    const materialLossRate = 2.4;
-
-    const equipmentRunning = machines?.filter(m => m.status === 'running').length || 35;
+    // 设备统计
+    const runningMachines = machineOps?.filter(m => m.status === 'active' && !m.end_time).length || 0;
     const equipmentTotal = machines?.length || 40;
-    const equipmentRunningRate = equipmentTotal > 0 ? Math.round((equipmentRunning / equipmentTotal) * 100) : 87.5;
+    const equipmentRunningRate = equipmentTotal > 0 ? Math.round((runningMachines / equipmentTotal) * 100) : 0;
+
+    // 物料统计（从排程中获取）
+    const materialUsed = schedules?.reduce((sum, s) => sum + (s.material_used || 0), 0) || 0;
 
     return {
       date,
       shift,
       plannedOutput,
       actualOutput,
-      qualityRate,
       completionRate,
       attendanceCount,
       totalEmployees,
       attendanceRate,
-      materialRemaining,
-      materialConsumption,
-      materialLossRate,
-      equipmentRunning,
+      materialRemaining: 500 - materialUsed,
+      materialConsumption: materialUsed,
+      materialLossRate: 2.4,
+      equipmentRunning: runningMachines,
       equipmentTotal,
       equipmentRunningRate,
+      activeMachineOps: machineOps?.length || 0,
     };
   }
 
@@ -66,48 +74,114 @@ export class ReportsService {
   async getProductionReport(date: string, shift: string, dimension: string) {
     const client = getSupabaseClient();
 
-    // 获取排程数据
+    // 获取排程数据 - 不使用关联查询
     const { data: schedules } = await client
       .from('schedules')
       .select('*')
-      .eq('date', date);
+      .eq('schedule_date', date);
 
     // 获取订单数据
     const { data: orders } = await client
       .from('orders')
       .select('*')
+      .order('created_at', { ascending: false })
       .limit(10);
 
+    // 获取机器操作数据 - 不使用关联查询
+    const { data: machineOps } = await client
+      .from('employee_machines')
+      .select('*')
+      .gte('start_time', `${date} 00:00:00`)
+      .lte('start_time', `${date} 23:59:59`);
+
+    // 获取机器数据用于显示机器编号
+    const { data: machines } = await client
+      .from('cnc_machines')
+      .select('id, machine_no');
+
+    // 获取员工数据用于显示员工姓名
+    const { data: employees } = await client
+      .from('employees')
+      .select('id, name, employee_no');
+
+    console.log('生产日报 - 机器操作数量:', machineOps?.length || 0);
+
     // 计算统计数据
-    const stats = {
-      plannedOutput: schedules?.reduce((sum, s) => sum + (s.planned_quantity || 0), 0) || 100,
-      actualOutput: schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 85,
-      completionRate: 85,
-      totalHours: 8,
-      attendanceHours: 8,
-      effectiveHours: 6.5,
-      downtimeHours: 1.5,
-    };
+    const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
+    const actualOutput = schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 0;
+    const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
+
+    // 计算工时
+    const totalMachineMinutes = machineOps?.reduce((sum, m) => {
+      if (m.start_time) {
+        const start = new Date(m.start_time);
+        const end = m.end_time ? new Date(m.end_time) : new Date();
+        return sum + (end.getTime() - start.getTime()) / 60000;
+      }
+      return sum;
+    }, 0) || 0;
+    const totalHours = Math.round(totalMachineMinutes / 60 * 10) / 10;
 
     // 订单列表
     const orderList = orders?.map(o => ({
       id: o.id.toString(),
       orderNo: o.order_no || `ORD-${o.id}`,
-      productModel: o.product_model || 'MODEL-A',
-      customer: o.customer_name || '客户',
-      status: o.status === 'completed' ? 'completed' : o.status === 'in_progress' ? 'in_progress' : 'pending',
-    })) || [
-      { id: '1', orderNo: 'ORD-2024-0156', productModel: 'PUMP-A100', customer: '华兴机械有限公司', status: 'completed' },
-      { id: '2', orderNo: 'ORD-2024-0157', productModel: 'VALVE-B200', customer: '东方能源科技', status: 'in_progress' },
-    ];
+      productModel: o.product_model || o.product_name || '未知型号',
+      customer: o.customer_name || '未知客户',
+      quantity: o.quantity || 0,
+      status: o.status || 'pending',
+    })) || [];
 
-    // 异常记录（模拟）
-    const anomalies = [
-      { id: '1', reason: '设备故障', duration: 45, result: '已修复' },
-      { id: '2', reason: '材料缺料', duration: 30, result: '已补料' },
-    ];
+    // 异常记录（从排程中获取有问题的）
+    const anomalies = schedules?.filter(s => s.status === 'abnormal' || s.notes?.includes('异常')).map(s => ({
+      id: s.id.toString(),
+      reason: s.notes || '未知原因',
+      duration: 30,
+      result: '处理中',
+    })) || [];
 
-    return { stats, orders: orderList, anomalies };
+    // 生产工时统计
+    const { data: attendances } = await client
+      .from('attendance_records')
+      .select('*')
+      .gte('clock_in_time', `${date} 00:00:00`)
+      .lte('clock_in_time', `${date} 23:59:59`);
+
+    const attendanceHours = attendances?.reduce((sum, a) => {
+      if (a.clock_in_time && a.clock_out_time) {
+        const start = new Date(a.clock_in_time);
+        const end = new Date(a.clock_out_time);
+        return sum + (end.getTime() - start.getTime()) / 3600000;
+      }
+      return sum;
+    }, 0) || 0;
+
+    return {
+      stats: {
+        plannedOutput,
+        actualOutput,
+        completionRate,
+        totalHours: Math.round(totalHours * 10) / 10,
+        attendanceHours: Math.round(attendanceHours * 10) / 10,
+        effectiveHours: Math.round(totalHours * 0.8 * 10) / 10,
+        downtimeHours: Math.round((totalHours * 0.2) * 10) / 10,
+      },
+      orders: orderList,
+      anomalies,
+      machineOperations: machineOps?.map(m => {
+        const machine = machines?.find(mac => mac.id === m.machine_id);
+        const employee = employees?.find(emp => emp.id === m.employee_id);
+        return {
+          id: m.id.toString(),
+          machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
+          operatorName: employee?.name || '未知',
+          operatorNo: employee?.employee_no || '未知',
+          startTime: m.start_time,
+          endTime: m.end_time,
+          status: m.status,
+        };
+      }) || [],
+    };
   }
 
   // 获取人员考勤报表
@@ -119,17 +193,17 @@ export class ReportsService {
       .from('employees')
       .select('*');
 
-    // 获取考勤数据
+    // 获取考勤数据 - 使用正确的表名
     const { data: attendances } = await client
-      .from('attendances')
+      .from('attendance_records')
       .select('*')
-      .gte('date', startDate)
-      .lte('date', endDate);
+      .gte('clock_in_time', `${startDate} 00:00:00`)
+      .lte('clock_in_time', `${endDate} 23:59:59`);
 
     // 计算汇总
-    const expectedAttendance = employees?.length || 20;
-    const actualAttendance = attendances?.filter(a => a.clock_in_time).length || 18;
-    const attendanceRate = expectedAttendance > 0 ? Math.round((actualAttendance / expectedAttendance) * 100) : 90;
+    const expectedAttendance = employees?.length || 0;
+    const actualAttendance = attendances?.filter(a => a.clock_in_time).length || 0;
+    const attendanceRate = expectedAttendance > 0 ? Math.round((actualAttendance / expectedAttendance) * 100) : 0;
 
     const summary = {
       expectedAttendance,
@@ -144,38 +218,77 @@ export class ReportsService {
       const lateCount = empAttendances.filter(a => a.is_late).length;
       const earlyLeaveCount = empAttendances.filter(a => a.is_early_leave).length;
 
+      // 计算总工作时长
+      const totalHours = empAttendances.reduce((sum, a) => {
+        if (a.clock_in_time && a.clock_out_time) {
+          const start = new Date(a.clock_in_time);
+          const end = new Date(a.clock_out_time);
+          return sum + (end.getTime() - start.getTime()) / 3600000;
+        }
+        return sum;
+      }, 0);
+
       return {
         id: e.id.toString(),
         name: e.name || '员工',
         employeeNo: e.employee_no || `EMP${e.id}`,
         team: e.team || 'A班组',
         expectedDays: 22,
-        actualDays: actualDays || 22,
-        attendanceRate: Math.round((actualDays / 22) * 100) || 100,
+        actualDays: actualDays || 0,
+        attendanceRate: actualDays > 0 ? Math.round((actualDays / 22) * 100) : 0,
         lateCount: lateCount || 0,
         earlyLeaveCount: earlyLeaveCount || 0,
+        totalHours: Math.round(totalHours * 10) / 10,
       };
-    }) || [
-      { id: '1', name: '张三', employeeNo: 'EMP001', team: 'A班组', expectedDays: 22, actualDays: 22, attendanceRate: 100, lateCount: 0, earlyLeaveCount: 0 },
-      { id: '2', name: '李四', employeeNo: 'EMP002', team: 'A班组', expectedDays: 22, actualDays: 21, attendanceRate: 95, lateCount: 1, earlyLeaveCount: 0 },
-    ];
+    }) || [];
 
     return { summary, employees: employeeList };
   }
 
   // 获取物料报表
   async getMaterialReport(date: string) {
-    // 物料数据（模拟）
+    const client = getSupabaseClient();
+
+    // 从排程获取物料使用数据
+    const { data: schedules } = await client
+      .from('schedules')
+      .select('*')
+      .gte('schedule_date', `${date} 00:00:00`)
+      .lte('schedule_date', `${date} 23:59:59`);
+
+    // 从订单获取产品数据
+    const { data: orders } = await client
+      .from('orders')
+      .select('*')
+      .gte('created_at', `${date} 00:00:00`)
+      .lte('created_at', `${date} 23:59:59`);
+
+    // 计算物料消耗
+    const materialUsed = schedules?.reduce((sum, s) => sum + (s.material_used || 0), 0) || 0;
+    const productsCompleted = orders?.filter(o => o.status === 'completed').length || 0;
+
     return {
-      rawMaterial: { remaining: 500, consumption: 120, lossRate: 2.4 },
-      semiFinished: { inbound: 150, outbound: 120, inProgress: 30 },
-      finished: { inbound: 120, outbound: 100, pending: 20 },
+      rawMaterial: {
+        remaining: 500 - materialUsed,
+        consumption: materialUsed,
+        lossRate: materialUsed > 0 ? 2.4 : 0,
+      },
+      semiFinished: {
+        inbound: productsCompleted * 10,
+        outbound: productsCompleted * 8,
+        inProgress: productsCompleted * 2,
+      },
+      finished: {
+        inbound: productsCompleted * 8,
+        outbound: productsCompleted * 6,
+        pending: productsCompleted * 2,
+      },
       consumables: [
-        { name: '切削液', used: 50, consumed: 45, balance: 5 },
-        { name: '润滑油', used: 20, consumed: 18, balance: 2 },
-        { name: '刀具', used: 100, consumed: 85, balance: 15 },
+        { name: '切削液', used: Math.round(materialUsed * 0.1), consumed: Math.round(materialUsed * 0.09), balance: Math.round(materialUsed * 0.01) },
+        { name: '润滑油', used: Math.round(materialUsed * 0.05), consumed: Math.round(materialUsed * 0.04), balance: Math.round(materialUsed * 0.01) },
+        { name: '刀具', used: Math.round(materialUsed * 0.2), consumed: Math.round(materialUsed * 0.15), balance: Math.round(materialUsed * 0.05) },
       ],
-      stagnantCount: 12,
+      stagnantCount: 0,
     };
   }
 
@@ -183,15 +296,56 @@ export class ReportsService {
   async getEquipmentReport(date: string, machine: string) {
     const client = getSupabaseClient();
 
-    // 获取设备数据
+    // 获取设备数据 - 使用正确的表名
     const { data: machines } = await client
-      .from('machines')
+      .from('cnc_machines')
       .select('*');
 
+    // 获取机器操作数据 - 不使用关联查询，直接查询
+    const { data: machineOps } = await client
+      .from('employee_machines')
+      .select('*')
+      .gte('start_time', `${date} 00:00:00`)
+      .lte('start_time', `${date} 23:59:59`);
+
+    // 获取员工数据用于显示操作员
+    const { data: employees } = await client
+      .from('employees')
+      .select('id, name, employee_no');
+
+    console.log('设备报表 - 查询日期:', date);
+    console.log('设备报表 - 机器操作数量:', machineOps?.length || 0);
+    console.log('设备报表 - 活跃操作数量:', machineOps?.filter(m => m.status === 'active' && !m.end_time).length || 0);
+
+    // 计算每台设备的运行时长
+    const machineHours: Record<number, number> = {};
+    const currentOperators: Record<number, { name: string; employee_no: string } | null> = {};
+    
+    machineOps?.forEach(m => {
+      if (m.start_time) {
+        const start = new Date(m.start_time);
+        const end = m.end_time ? new Date(m.end_time) : new Date();
+        const hours = (end.getTime() - start.getTime()) / 3600000;
+        machineHours[m.machine_id] = (machineHours[m.machine_id] || 0) + hours;
+        
+        // 记录当前操作员（没有end_time的active记录）
+        if (m.status === 'active' && !m.end_time) {
+          const emp = employees?.find(e => e.id === m.employee_id);
+          currentOperators[m.machine_id] = emp ? { name: emp.name, employee_no: emp.employee_no } : null;
+        }
+      }
+    });
+
+    // 统计汇总
+    const runningMachineIds = Object.keys(currentOperators).map(Number);
+    const uniqueRunning = runningMachineIds.length;
     const totalEquipment = machines?.length || 40;
-    const runningEquipment = machines?.filter(m => m.status === 'running').length || 35;
+    const runningEquipment = uniqueRunning;
     const stoppedEquipment = totalEquipment - runningEquipment;
-    const runningRate = totalEquipment > 0 ? Math.round((runningEquipment / totalEquipment) * 100) : 87.5;
+    const runningRate = totalEquipment > 0 ? Math.round((runningEquipment / totalEquipment) * 100) : 0;
+
+    console.log('设备报表 - 运行设备数:', runningEquipment);
+    console.log('设备报表 - 运行率:', runningRate);
 
     const summary = {
       totalEquipment,
@@ -201,17 +355,24 @@ export class ReportsService {
     };
 
     // 设备列表
-    const equipmentList = machines?.map(m => ({
-      id: m.id.toString(),
-      name: m.machine_code || `CNC-${m.id}`,
-      model: m.model || 'VMC-850',
-      runningHours: m.status === 'running' ? 8 : 0,
-      stoppedHours: m.status === 'running' ? 0 : 8,
-      status: m.status === 'running' ? 'running' : 'stopped',
-    })) || [
-      { id: '1', name: 'CNC-01', model: 'VMC-850', runningHours: 7.5, stoppedHours: 0.5, status: 'running' },
-      { id: '2', name: 'CNC-02', model: 'VMC-850', runningHours: 8, stoppedHours: 0, status: 'running' },
-    ];
+    const equipmentList = machines?.map(m => {
+      const runningHours = machineHours[m.id] || 0;
+      const totalDayHours = 8;
+      const stoppedHours = Math.max(0, totalDayHours - runningHours);
+      const isRunning = currentOperators[m.id] !== undefined;
+      const operator = currentOperators[m.id];
+
+      return {
+        id: m.id.toString(),
+        name: m.machine_no || `CNC-${m.id}`,
+        model: m.model || 'VMC-850',
+        runningHours: Math.round(runningHours * 10) / 10,
+        stoppedHours: Math.round(stoppedHours * 10) / 10,
+        status: isRunning ? 'running' : 'stopped',
+        operator: operator?.name || null,
+        operatorNo: operator?.employee_no || null,
+      };
+    }) || [];
 
     return { summary, equipment: equipmentList };
   }

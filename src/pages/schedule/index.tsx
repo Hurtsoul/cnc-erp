@@ -519,6 +519,9 @@ export default function SchedulePage() {
   const handleUpdateMachineStatus = async (machineId: number, status: string) => {
     const userInfo = Taro.getStorageSync('userInfo')
     
+    // 记录当前编辑的机器，用于保持滚动位置
+    setEditingMachine(machineId)
+    
     try {
       await Network.request({
         url: `/api/machines/${machineId}/machine-status`,
@@ -526,7 +529,22 @@ export default function SchedulePage() {
         data: { machine_status: status, employee_id: userInfo?.id }
       })
       Taro.showToast({ title: '状态已更新', icon: 'success' })
-      loadData()
+      
+      // 静默刷新数据（不显示加载状态，避免页面跳动）
+      try {
+        const machinesRes = await Network.request({
+          url: '/api/machines/status/operators',
+          method: 'GET'
+        })
+        if (machinesRes.data?.data) {
+          setMachines(machinesRes.data.data as Machine[])
+        }
+      } catch (e) {
+        console.error('刷新数据失败:', e)
+      }
+      
+      // 保持滚动位置，确保页面不跳到顶部
+      preserveScrollPosition()
     } catch (error: any) {
       console.error('更新状态失败:', error)
       const errorMsg = error?.data?.message || error?.message || '更新失败'

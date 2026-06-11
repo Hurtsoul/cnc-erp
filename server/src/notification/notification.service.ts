@@ -78,7 +78,256 @@ export class NotificationService implements OnModuleInit {
     }
   }
 
-  // 生成日报Markdown表格
+  // 生成日报Markdown内容（支持多种内容选项）
+  private async generateDailyReportMarkdownEnhanced(date: string, contentOptions: string[]): Promise<string> {
+    const client = getSupabaseClient();
+    let markdown = `## 🏭 侯门卡诺工厂日报\n\n**📅 日期：${date}**\n\n`;
+
+    // 1. 生产日报
+    if (contentOptions.includes('production')) {
+      // 获取订单数据
+      const { data: ordersData } = await client
+        .from('orders')
+        .select('order_no, product_model, customer, status, quantity')
+        .gte('created_at', `${date}T00:00:00`)
+        .lte('created_at', `${date}T23:59:59`);
+
+      // 获取机器操作统计
+      const { data: machineOps } = await client
+        .from('employee_machines')
+        .select('id, start_time, end_time, employee_id, machine_id')
+        .gte('start_time', `${date}T00:00:00`)
+        .lte('start_time', `${date}T23:59:59`);
+
+      const runningMachines = new Set(machineOps?.map(m => m.machine_id) || []);
+      const totalHours = machineOps?.reduce((sum, m) => {
+        if (m.start_time) {
+          const start = new Date(m.start_time);
+          const end = m.end_time ? new Date(m.end_time) : new Date();
+          return sum + (end.getTime() - start.getTime()) / 3600000;
+        }
+        return sum;
+      }, 0) || 0;
+
+      markdown += `### 📊 生产日报\n\n`;
+      markdown += `| 指标 | 数值 |\n|------|------|\n`;
+      markdown += `| 🔧 运行机台 | ${runningMachines.size} 台 |\n`;
+      markdown += `| ⏱️ 有效工时 | ${Math.round(totalHours)} 小时 |\n`;
+      markdown += `| 📦 新增订单 | ${ordersData?.length || 0} 个 |\n\n`;
+
+      if (ordersData && ordersData.length > 0) {
+        markdown += `**订单列表：**\n`;
+        ordersData.slice(0, 5).forEach(o => {
+          markdown += `- ${o.order_no}: ${o.product_model} (${o.customer}) - ${o.status}\n`;
+        });
+        markdown += `\n`;
+      }
+    }
+
+    // 2. 物料日报
+    if (contentOptions.includes('material')) {
+      // 获取排程中的物料数据
+      const { data: schedulesData } = await client
+        .from('schedules')
+        .select('material_no, material_name, quantity')
+        .eq('schedule_date', date);
+
+      markdown += `### 📦 物料日报\n\n`;
+      if (schedulesData && schedulesData.length > 0) {
+        markdown += `| 物料编号 | 物料名称 | 计划数量 |\n|----------|----------|----------|\n`;
+        schedulesData.slice(0, 5).forEach(s => {
+          markdown += `| ${s.material_no || '-'} | ${s.material_name || '-'} | ${s.quantity || 0} |\n`;
+        });
+      } else {
+        markdown += `今日无排程物料记录。\n`;
+      }
+      markdown += `\n`;
+    }
+
+    // 3. 设备日报
+    if (contentOptions.includes('equipment')) {
+      // 获取设备运行状态
+      const { data: machinesData } = await client
+        .from('cnc_machines')
+        .select('id, machine_no, name, status');
+
+      const { data: activeOps } = await client
+        .from('employee_machines')
+        .select('machine_id, start_time, end_time')
+        .gte('start_time', `${date}T00:00:00`)
+        .lte('start_time', `${date}T23:59:59`)
+        .is('end_time', null);
+
+      const runningIds = new Set(activeOps?.map(m => m.machine_id) || []);
+      const running = machinesData?.filter(m => runningIds.has(m.id)).length || 0;
+      const stopped = (machinesData?.length || 40) - running;
+
+      markdown += `### 🔧 设备日报\n\n`;
+      markdown += `| 状态 | 数量 |\n|------|------|\n`;
+      markdown += `| ✅ 运行中 | ${running} 台 |\n`;
+      markdown += `| ⏸️ 已停机 | ${stopped} 台 |\n`;
+      markdown += `| 📈 稼动率 | ${Math.round(running / (machinesData?.length || 40) * 100)}% |\n\n`;
+    }
+
+    // 4. 人员考勤日报
+    if (contentOptions.includes('attendance')) {
+      // 获取考勤数据
+      const { data: attendanceData } = await client
+        .from('attendance_records')
+        .select('id, employee_id, clock_in_time, clock_out_time, is_late, is_early_leave, is_overtime')
+        .gte('clock_in_time', `${date}T00:00:00`)
+        .lte('clock_in_time', `${date}T23:59:59`);
+
+      const { data: employeesData } = await client
+        .from('employees')
+        .select('id, name, employee_no')
+        .neq('role', 'admin');
+
+      const totalEmployees = employeesData?.length || 0;
+      const attended = new Set(attendanceData?.map(a => a.employee_id) || []).size;
+      const late = attendanceData?.filter(a => a.is_late).length || 0;
+      const overtime = attendanceData?.filter(a => a.is_overtime).length || 0;
+
+      markdown += `### 👥 人员考勤日报\n\n`;
+      markdown += `| 指标 | 数值 |\n|------|------|\n`;
+      markdown += `| 👤 应到人数 | ${totalEmployees} 人 |\n`;
+      markdown += `| ✅ 实到人数 | ${attended} 人 |\n`;
+      markdown += `| ⏰ 迟迟人数 | ${late} 人 |\n`;
+      markdown += `| 🌙 加班人数 | ${overtime} 人 |\n\n`;
+    }
+
+    markdown += `---\n⏰ 发送时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`;
+    return markdown;
+  }
+
+  // 生成周报Markdown内容
+  private async generateWeeklyReportMarkdown(date: string, contentOptions: string[]): Promise<string> {
+    const client = getSupabaseClient();
+    
+    // 计算本周日期范围（周一到周日）
+    const today = new Date(date);
+    const dayOfWeek = today.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + mondayOffset);
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    
+    const mondayStr = monday.toISOString().split('T')[0];
+    const sundayStr = sunday.toISOString().split('T')[0];
+
+    let markdown = `## 🏭 侯门卡诺工厂周报\n\n`;
+    markdown += `**📅 周期：${mondayStr} ~ ${sundayStr}**\n\n`;
+
+    // 1. 生产汇总
+    if (contentOptions.includes('production_summary')) {
+      const { data: machineOps } = await client
+        .from('employee_machines')
+        .select('id, start_time, end_time, machine_id')
+        .gte('start_time', `${mondayStr}T00:00:00`)
+        .lte('start_time', `${sundayStr}T23:59:59`);
+
+      const { data: ordersData } = await client
+        .from('orders')
+        .select('id, status')
+        .gte('created_at', `${mondayStr}T00:00:00`)
+        .lte('created_at', `${sundayStr}T23:59:59`);
+
+      const totalHours = machineOps?.reduce((sum, m) => {
+        if (m.start_time) {
+          const start = new Date(m.start_time);
+          const end = m.end_time ? new Date(m.end_time) : new Date();
+          return sum + (end.getTime() - start.getTime()) / 3600000;
+        }
+        return sum;
+      }, 0) || 0;
+
+      const completedOrders = ordersData?.filter(o => o.status === 'completed').length || 0;
+
+      markdown += `### 📊 生产汇总\n\n`;
+      markdown += `| 指标 | 数值 |\n|------|------|\n`;
+      markdown += `| ⏱️ 周总工时 | ${Math.round(totalHours)} 小时 |\n`;
+      markdown += `| 📦 新增订单 | ${ordersData?.length || 0} 个 |\n`;
+      markdown += `| ✅ 完成订单 | ${completedOrders} 个 |\n`;
+      markdown += `| 📈 完成率 | ${ordersData?.length ? Math.round(completedOrders / ordersData.length * 100) : 0}% |\n\n`;
+    }
+
+    // 2. 物料&库存
+    if (contentOptions.includes('material_stock')) {
+      const { data: schedulesData } = await client
+        .from('schedules')
+        .select('material_no, material_name, quantity')
+        .gte('schedule_date', mondayStr)
+        .lte('schedule_date', sundayStr);
+
+      markdown += `### 📦 物料&库存\n\n`;
+      markdown += `| 指标 | 数值 |\n|------|------|\n`;
+      markdown += `| 📋 排程物料 | ${schedulesData?.length || 0} 种 |\n`;
+      markdown += `| 📊 总计划量 | ${schedulesData?.reduce((sum, s) => sum + (s.quantity || 0), 0) || 0} 件 |\n\n`;
+    }
+
+    // 3. 设备&稼动
+    if (contentOptions.includes('equipment_oee')) {
+      const { data: machinesData } = await client
+        .from('cnc_machines')
+        .select('id');
+
+      const { data: activeOps } = await client
+        .from('employee_machines')
+        .select('machine_id, start_time, end_time')
+        .gte('start_time', `${mondayStr}T00:00:00`)
+        .lte('start_time', `${sundayStr}T23:59:59`);
+
+      const totalMachines = machinesData?.length || 40;
+      const runningDays = new Map<number, number>();
+      activeOps?.forEach(op => {
+        if (op.machine_id && op.start_time) {
+          const day = new Date(op.start_time).toISOString().split('T')[0];
+          runningDays.set(op.machine_id, (runningDays.get(op.machine_id) || 0) + 1);
+        }
+      });
+
+      const avgRunningDays = Array.from(runningDays.values()).reduce((a, b) => a + b, 0) / totalMachines || 0;
+      const oee = Math.round(avgRunningDays / 7 * 100);
+
+      markdown += `### 🔧 设备&稼动\n\n`;
+      markdown += `| 指标 | 数值 |\n|------|------|\n`;
+      markdown += `| 🏭 设备总数 | ${totalMachines} 台 |\n`;
+      markdown += `| 📈 平均稼动率 | ${oee}% |\n`;
+      markdown += `| ⏱️ OEE估算 | ${oee}% |\n\n`;
+    }
+
+    // 4. 人员&绩效
+    if (contentOptions.includes('personnel_perf')) {
+      const { data: attendanceData } = await client
+        .from('attendance_records')
+        .select('employee_id, is_late, is_overtime')
+        .gte('clock_in_time', `${mondayStr}T00:00:00`)
+        .lte('clock_in_time', `${sundayStr}T23:59:59`);
+
+      const { data: employeesData } = await client
+        .from('employees')
+        .select('id')
+        .neq('role', 'admin');
+
+      const totalEmployees = employeesData?.length || 0;
+      const attendedDays = attendanceData?.length || 0;
+      const lateCount = attendanceData?.filter(a => a.is_late).length || 0;
+      const overtimeCount = attendanceData?.filter(a => a.is_overtime).length || 0;
+
+      markdown += `### 👥 人员&绩效\n\n`;
+      markdown += `| 指标 | 数值 |\n|------|------|\n`;
+      markdown += `| 👤 周应出勤 | ${totalEmployees * 7} 人次 |\n`;
+      markdown += `| ✅ 实出勤 | ${attendedDays} 人次 |\n`;
+      markdown += `| ⏰ 迟迟次数 | ${lateCount} 次 |\n`;
+      markdown += `| 🌙 加班次数 | ${overtimeCount} 次 |\n\n`;
+    }
+
+    markdown += `---\n⏰ 发送时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`;
+    return markdown;
+  }
+
+  // 生成日报Markdown表格（旧版，保留兼容）
   private generateDailyReportMarkdown(summary: any, date: string, details: any[]): string {
     const hours = Math.floor(summary.totalProductionTime / 3600);
     const minutes = Math.floor((summary.totalProductionTime % 3600) / 60);
@@ -166,16 +415,23 @@ ${tableRows || '| - | - | - | - | - |'}
       const config = await this.getEmailConfig();
       const today = new Date().toISOString().split('T')[0];
       
-      // 获取统计摘要
-      const summary = await this.getDailySummary(today);
-      const details = await this.getDailyDetails(today);
+      // 根据配置选择发送日报或周报
+      const reportType = config?.report_type || 'daily';
+      const contentOptions = reportType === 'daily'
+        ? (config?.daily_content || ['production', 'material', 'equipment', 'attendance'])
+        : (config?.weekly_content || ['production_summary', 'material_stock', 'equipment_oee', 'personnel_perf']);
 
       // 发送企业微信消息
       if (config?.webhook_url) {
-        const markdown = this.generateDailyReportMarkdown(summary, today, details);
+        let markdown: string;
+        if (reportType === 'weekly') {
+          markdown = await this.generateWeeklyReportMarkdown(today, contentOptions);
+        } else {
+          markdown = await this.generateDailyReportMarkdownEnhanced(today, contentOptions);
+        }
         const success = await this.sendWechatWebhook(config.webhook_url, markdown);
         if (success) {
-          this.logger.log('日报已通过企业微信发送');
+          this.logger.log(`${reportType === 'weekly' ? '周报' : '日报'}已通过企业微信发送`);
         } else {
           this.logger.error('企业微信发送失败');
         }
@@ -184,6 +440,30 @@ ${tableRows || '| - | - | - | - | - |'}
       }
     } catch (error) {
       this.logger.error(`发送日报失败: ${error.message}`);
+    }
+  }
+
+  // 手动触发发送日报
+  async sendReportManually(date?: string, reportType?: 'daily' | 'weekly') {
+    const targetDate = date || new Date().toISOString().split('T')[0];
+    const config = await this.getEmailConfig();
+    
+    const type = reportType || config?.report_type || 'daily';
+    const contentOptions = type === 'daily'
+      ? (config?.daily_content || ['production', 'material', 'equipment', 'attendance'])
+      : (config?.weekly_content || ['production_summary', 'material_stock', 'equipment_oee', 'personnel_perf']);
+
+    if (config?.webhook_url) {
+      let markdown: string;
+      if (type === 'weekly') {
+        markdown = await this.generateWeeklyReportMarkdown(targetDate, contentOptions);
+      } else {
+        markdown = await this.generateDailyReportMarkdownEnhanced(targetDate, contentOptions);
+      }
+      await this.sendWechatWebhook(config.webhook_url, markdown);
+      return { success: true, message: `${type === 'weekly' ? '周报' : '日报'}已发送，日期: ${targetDate}` };
+    } else {
+      return { success: false, message: '未配置企业微信webhook' };
     }
   }
 
@@ -343,13 +623,6 @@ CNC工厂每日综合日报 - ${date}
     }
   }
 
-  // 手动触发发送日报
-  async sendReportManually(date?: string) {
-    const targetDate = date || new Date().toISOString().split('T')[0];
-    await this.sendDailyReport();
-    return { success: true, message: `日报已发送，日期: ${targetDate}` };
-  }
-
   // 更新通知设置
   async updateSettings(settings: {
     admin_email?: string;
@@ -362,6 +635,9 @@ CNC工厂每日综合日报 - ${date}
     smtp_pass?: string;
     smtp_secure?: boolean;
     webhook_url?: string;
+    report_type?: 'daily' | 'weekly';
+    daily_content?: string[];
+    weekly_content?: string[];
   }) {
     const client = getSupabaseClient();
     

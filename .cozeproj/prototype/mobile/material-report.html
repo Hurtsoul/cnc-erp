@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      /* === 品牌色 === */
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      /* === 背景 / 表面 === */
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #FFFFFF;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      /* === 文字 === */
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      /* === 功能色 === */
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      /* === 边框 === */
+      --color-outline:          #E6EAF2;
+      --color-outline-variant:  #DCDFE6;
+      /* === 圆角 === */
+      --radius-sm:   0.25rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.75rem;
+      --radius-xl:   1rem;
+      --radius-2xl:  1.5rem;
+      --radius-full: 9999px;
+      /* === 阴影 === */
+      --shadow-card:   0 2px 8px rgba(21,32,51,0.08);
+      --shadow-float:  0 4px 16px rgba(21,32,51,0.12);
+      --shadow-dialog: 0 8px 32px rgba(21,32,51,0.16);
+      /* === 字体 === */
+      --font-sans: "Inter", "IBM Plex Sans", system-ui, sans-serif;
+    }
+  </style>
+
+  <style>
+    body {
+      min-height: max(812px, 100dvh);
+      font-family: system-ui, sans-serif;
+    }
+  </style>
+
+  <!-- 图片兜底 -->
+  <script>
+    document.addEventListener('error', function (e) {
+      const img = e.target;
+      if (img.tagName !== 'IMG' || img.dataset.fallback) return;
+      img.dataset.fallback = '1';
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cat = img.getAttribute('data-category') || '其他';
+      const alt = img.getAttribute('alt') || '';
+      const label = esc(alt.length > 8 ? alt.slice(0, 8) + '…' : alt);
+      const icons = { '人物': '👤', '自然风景': '🏞', '动物': '🐾', '建筑城市': '🏙', '运动体育': '⚽', '交通工具': '🚗', '食物': '🍽', '服饰时尚': '👗', '商业科技': '💼', '游戏娱乐': '🎮', '艺术': '🎨', '其他': '🖼' };
+      img.outerHTML = `<div class="inline-flex items-center justify-center bg-surface-container text-on-surface-variant rounded" style="width:${img.offsetWidth||40}px;height:${img.offsetHeight||40}px;font-size:1.5em">${icons[cat]||icons['其他']}</div>`;
+    }, true);
+  </script>
+</head>
+
+<body class="bg-background text-on-surface">
+
+  <!-- @nav:start 导航组件 -->
+  <header class="sticky top-0 z-50 bg-surface border-b border-outline-variant/30 px-4 py-3">
+    <div class="flex items-center justify-between">
+      <h1 class="text-lg font-semibold text-on-surface">统计报表</h1>
+      <button id="btn-calendar" class="p-2 rounded-lg hover:bg-surface-container transition-colors">
+        <i data-lucide="calendar" class="w-5 h-5 text-on-surface-variant"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- TabBar导航 -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-surface border-t border-outline-variant/30 z-50">
+    <div class="flex justify-around py-2">
+      <a href="reports.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="bar-chart-big" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">报表</span>
+      </a>
+      <a href="production-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="factory" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">生产</span>
+      </a>
+      <a href="attendance-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="users" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">考勤</span>
+      </a>
+      <a href="material-report.html" class="flex flex-col items-center px-3 py-1 text-primary" aria-current="page">
+        <i data-lucide="package" class="w-5 h-5"></i>
+        <span class="text-xs mt-1 font-semibold">物料</span>
+      </a>
+      <a href="equipment-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="cpu" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">设备</span>
+      </a>
+    </div>
+  </nav>
+  <!-- @nav:end 导航组件 -->
+
+  <!-- 主内容区域 -->
+  <main class="flex-1 px-4 py-4 pb-16">
+
+    <!-- @main-content:start -->
+    <!-- 页面标题 -->
+    <div class="mb-4">
+      <h2 class="text-xl font-bold text-on-surface">物料进销存日报</h2>
+      <p class="text-sm text-on-surface-variant mt-1">查看物料库存、消耗及流转情况</p>
+    </div>
+
+    <!-- 日期选择器 -->
+    <div id="date-picker" class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <div class="flex items-center justify-between">
+        <button id="btn-prev-date" class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container active:bg-surface-container-high transition-colors">
+          <i data-lucide="chevron-left" class="w-5 h-5 text-on-surface-variant"></i>
+        </button>
+        <div class="flex items-center gap-2">
+          <i data-lucide="calendar" class="w-5 h-5 text-primary"></i>
+          <span id="current-date" class="text-base font-semibold text-on-surface">2024年12月20日</span>
+        </div>
+        <button id="btn-next-date" class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container active:bg-surface-container-high transition-colors">
+          <i data-lucide="chevron-right" class="w-5 h-5 text-on-surface-variant"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 原材料统计 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
+          <i data-lucide="layers" class="w-4 h-4 text-primary"></i>
+        </div>
+        <h3 class="text-base font-semibold text-on-surface">原材料统计</h3>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <!-- 剩余库存 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">剩余库存</p>
+          <p class="text-xl font-bold text-on-surface">500<span class="text-sm font-normal text-on-surface-variant ml-0.5">kg</span></p>
+        </div>
+        <!-- 损耗量 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">损耗量</p>
+          <p class="text-xl font-bold text-error">50<span class="text-sm font-normal text-on-surface-variant ml-0.5">kg</span></p>
+        </div>
+        <!-- 损耗率 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">损耗率</p>
+          <p class="text-xl font-bold text-warning">10<span class="text-sm font-normal text-on-surface-variant ml-0.5">%</span></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 半成品统计 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
+          <i data-lucide="package-open" class="w-4 h-4 text-primary"></i>
+        </div>
+        <h3 class="text-base font-semibold text-on-surface">半成品统计</h3>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <!-- 入库 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">入库</p>
+          <p class="text-xl font-bold text-success">100<span class="text-sm font-normal text-on-surface-variant ml-0.5">件</span></p>
+        </div>
+        <!-- 转出 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">转出</p>
+          <p class="text-xl font-bold text-on-surface">80<span class="text-sm font-normal text-on-surface-variant ml-0.5">件</span></p>
+        </div>
+        <!-- 在制数量 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">在制数量</p>
+          <p class="text-xl font-bold text-primary">20<span class="text-sm font-normal text-on-surface-variant ml-0.5">件</span></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 成品统计 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
+          <i data-lucide="box" class="w-4 h-4 text-primary"></i>
+        </div>
+        <h3 class="text-base font-semibold text-on-surface">成品统计</h3>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <!-- 完工入库 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">完工入库</p>
+          <p class="text-xl font-bold text-success">90<span class="text-sm font-normal text-on-surface-variant ml-0.5">件</span></p>
+        </div>
+        <!-- 出库 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">出库</p>
+          <p class="text-xl font-bold text-on-surface">70<span class="text-sm font-normal text-on-surface-variant ml-0.5">件</span></p>
+        </div>
+        <!-- 待发货库存 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-xs text-on-surface-variant mb-1">待发货库存</p>
+          <p class="text-xl font-bold text-primary">20<span class="text-sm font-normal text-on-surface-variant ml-0.5">件</span></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 辅料/耗材领用消耗统计表 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
+            <i data-lucide="clipboard-list" class="w-4 h-4 text-primary"></i>
+          </div>
+          <h3 class="text-base font-semibold text-on-surface">辅料/耗材领用消耗</h3>
+        </div>
+        <button id="btn-export-supplies" class="text-sm text-primary font-medium">导出</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-on-surface-variant text-xs">
+              <th class="text-left py-2 pr-2 font-medium">名称</th>
+              <th class="text-center py-2 px-2 font-medium">领用</th>
+              <th class="text-center py-2 px-2 font-medium">消耗</th>
+              <th class="text-center py-2 pl-2 font-medium">结存</th>
+            </tr>
+          </thead>
+          <tbody class="text-on-surface">
+            <!-- 列表-辅料1：润滑油 -->
+            <tr class="border-t border-outline-variant/20">
+              <td class="py-3 pr-2">润滑油</td>
+              <td class="text-center py-3 px-2">20L</td>
+              <td class="text-center py-3 px-2">15L</td>
+              <td class="text-center py-3 pl-2 font-medium">5L</td>
+            </tr>
+            <!-- 列表-辅料2：清洗剂 -->
+            <tr class="border-t border-outline-variant/20">
+              <td class="py-3 pr-2">清洗剂</td>
+              <td class="text-center py-3 px-2">30瓶</td>
+              <td class="text-center py-3 px-2">25瓶</td>
+              <td class="text-center py-3 pl-2 font-medium">5瓶</td>
+            </tr>
+            <!-- 列表-辅料3：胶带 -->
+            <tr class="border-t border-outline-variant/20">
+              <td class="py-3 pr-2">胶带</td>
+              <td class="text-center py-3 px-2">50卷</td>
+              <td class="text-center py-3 px-2">42卷</td>
+              <td class="text-center py-3 pl-2 font-medium">8卷</td>
+            </tr>
+            <!-- 列表-辅料4：包装袋 -->
+            <tr class="border-t border-outline-variant/20">
+              <td class="py-3 pr-2">包装袋</td>
+              <td class="text-center py-3 px-2">200个</td>
+              <td class="text-center py-3 px-2">180个</td>
+              <td class="text-center py-3 pl-2 font-medium">20个</td>
+            </tr>
+            <!-- 列表-辅料5：标签纸 -->
+            <tr class="border-t border-outline-variant/20">
+              <td class="py-3 pr-2">标签纸</td>
+              <td class="text-center py-3 px-2">100张</td>
+              <td class="text-center py-3 px-2">85张</td>
+              <td class="text-center py-3 pl-2 font-medium">15张</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 呆滞物料数量统计 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-error/10 rounded-lg flex items-center justify-center">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-error"></i>
+        </div>
+        <h3 class="text-base font-semibold text-on-surface">呆滞物料统计</h3>
+      </div>
+      <div class="space-y-3">
+        <!-- 列表-呆滞物料1 -->
+        <div class="flex items-center justify-between py-2 border-b border-outline-variant/20">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-surface-container rounded-lg flex items-center justify-center">
+              <i data-lucide="cube" class="w-5 h-5 text-on-surface-variant"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-on-surface">钢材A型</p>
+              <p class="text-xs text-on-surface-variant">呆滞32天</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-base font-semibold text-error">150<span class="text-xs text-on-surface-variant ml-0.5">kg</span></p>
+          </div>
+        </div>
+        <!-- 列表-呆滞物料2 -->
+        <div class="flex items-center justify-between py-2 border-b border-outline-variant/20">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-surface-container rounded-lg flex items-center justify-center">
+              <i data-lucide="cube" class="w-5 h-5 text-on-surface-variant"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-on-surface">塑料颗粒</p>
+              <p class="text-xs text-on-surface-variant">呆滞28天</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-base font-semibold text-warning">80<span class="text-xs text-on-surface-variant ml-0.5">kg</span></p>
+          </div>
+        </div>
+        <!-- 列表-呆滞物料3 -->
+        <div class="flex items-center justify-between py-2 border-b border-outline-variant/20">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-surface-container rounded-lg flex items-center justify-center">
+              <i data-lucide="cube" class="w-5 h-5 text-on-surface-variant"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-on-surface">铜线材</p>
+              <p class="text-xs text-on-surface-variant">呆滞21天</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-base font-semibold text-warning">45<span class="text-xs text-on-surface-variant ml-0.5">kg</span></p>
+          </div>
+        </div>
+        <!-- 列表-呆滞物料4 -->
+        <div class="flex items-center justify-between py-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-surface-container rounded-lg flex items-center justify-center">
+              <i data-lucide="cube" class="w-5 h-5 text-on-surface-variant"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-on-surface">铝合金板</p>
+              <p class="text-xs text-on-surface-variant">呆滞15天</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-base font-semibold text-on-surface">30<span class="text-xs text-on-surface-variant ml-0.5">kg</span></p>
+          </div>
+        </div>
+      </div>
+      <!-- 呆滞物料汇总 -->
+      <div class="mt-4 pt-3 border-t border-outline-variant/30 bg-surface-container rounded-xl p-3">
+        <div class="flex items-center justify-between">
+          <span class="text-sm text-on-surface-variant">呆滞物料总计</span>
+          <span class="text-lg font-bold text-error">305<span class="text-sm text-on-surface-variant ml-1">kg</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部操作按钮 -->
+    <div class="flex gap-3 mt-6">
+      <button id="btn-refresh" class="flex-1 bg-surface-container text-on-surface py-3.5 rounded-xl text-base font-semibold
+                     hover:bg-surface-container-high active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2">
+        <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+        刷新数据
+      </button>
+      <button id="btn-export-report" class="flex-1 bg-primary text-on-primary py-3.5 rounded-xl text-base font-semibold
+                     hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2">
+        <i data-lucide="download" class="w-5 h-5"></i>
+        导出日报
+      </button>
+    </div>
+
+    <!-- @main-content:end -->
+
+  </main>
+
+  <script>
+    // 导航辅助函数
+    function navPush(route) {
+      console.log(`[原型演示] PUSH 到: ${route}`);
+      window.location.href = route;
+    }
+
+    function navReplace(route) {
+      console.log(`[原型演示] REPLACE 为: ${route}`);
+      window.location.replace(route);
+    }
+
+    function navReset(route) {
+      console.log(`[原型演示] RESET 到: ${route}`);
+      window.location.href = route;
+    }
+
+    function navBack() {
+      console.log(`[原型演示] BACK 返回上一页`);
+      if(window.history.length > 1) window.history.back();
+    }
+
+    $(function() {
+      // 日期选择器功能
+      let currentDate = new Date('2024-12-20');
+      
+      function formatDate(date) {
+        const year = date.getFullYear();
+        const month = date.getMonth() + 1;
+        const day = date.getDate();
+        return `${year}年${month}月${day}日`;
+      }
+      
+      function updateDateDisplay() {
+        $('#current-date').text(formatDate(currentDate));
+      }
+
+      // 前一天
+      $('#btn-prev-date').on('click', function() {
+        currentDate.setDate(currentDate.getDate() - 1);
+        updateDateDisplay();
+        console.log('[原型演示] 切换到前一天:', formatDate(currentDate));
+      });
+
+      // 后一天
+      $('#btn-next-date').on('click', function() {
+        currentDate.setDate(currentDate.getDate() + 1);
+        updateDateDisplay();
+        console.log('[原型演示] 切换到后一天:', formatDate(currentDate));
+      });
+
+      // 日历按钮点击
+      // 点击后应实现：1. 弹出日期选择器弹窗 2. 用户选择日期后更新 currentDate 和显示 3. 刷新页面数据
+      $('#btn-calendar').on('click', function() {
+        console.log('[原型演示] 打开日历选择器，当前日期:', formatDate(currentDate));
+      });
+
+      // 导出辅料/耗材统计
+      // 点击后应实现：生成 Excel 或 CSV 文件并下载
+      $('#btn-export-supplies').on('click', function() {
+        console.log('[原型演示] 导出辅料/耗材领用消耗统计');
+      });
+
+      // 刷新数据按钮
+      // 点击后应实现：显示加载动画，调用API获取最新数据，更新页面显示
+      $('#btn-refresh').on('click', function() {
+        console.log('[原型演示] 刷新物料进销存日报数据');
+      });
+
+      // 导出日报按钮
+      // 点击后应实现：1. 生成包含所有统计数据的报表文件 2. 支持导出为 Excel 或 PDF 格式 3. 文件命名格式：物料进销存日报_YYYYMMDD.xlsx
+      $('#btn-export-report').on('click', function() {
+        console.log('[原型演示] 导出物料进销存日报');
+      });
+    });
+  </script>
+  <script>lucide.createIcons();</script>
+</body>
+</html>

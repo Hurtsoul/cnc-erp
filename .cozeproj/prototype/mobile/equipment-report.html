@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      /* === 品牌色 === */
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      /* === 背景 / 表面 === */
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #FFFFFF;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      /* === 文字 === */
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      /* === 功能色 === */
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      /* === 边框 === */
+      --color-outline:          #E6EAF2;
+      --color-outline-variant:  #DCDFE6;
+      /* === 圆角 === */
+      --radius-sm:   0.25rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.75rem;
+      --radius-xl:   1rem;
+      --radius-2xl:  1.5rem;
+      --radius-full: 9999px;
+      /* === 阴影 === */
+      --shadow-card:   0 2px 8px rgba(21,32,51,0.08);
+      --shadow-float:  0 4px 16px rgba(21,32,51,0.12);
+      --shadow-dialog: 0 8px 32px rgba(21,32,51,0.16);
+      /* === 字体 === */
+      --font-sans: "Inter", "IBM Plex Sans", system-ui, sans-serif;
+    }
+  </style>
+
+  <style>
+    body {
+      min-height: max(812px, 100dvh);
+      font-family: system-ui, sans-serif;
+    }
+  </style>
+
+  <!-- 图片兜底 -->
+  <script>
+    document.addEventListener('error', function (e) {
+      const img = e.target;
+      if (img.tagName !== 'IMG' || img.dataset.fallback) return;
+      img.dataset.fallback = '1';
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cat = img.getAttribute('data-category') || '其他';
+      const alt = img.getAttribute('alt') || '';
+      const label = esc(alt.length > 8 ? alt.slice(0, 8) + '…' : alt);
+      const icons = { '人物': '👤', '自然风景': '🏞', '动物': '🐾', '建筑城市': '🏙', '运动体育': '⚽', '交通工具': '🚗', '食物': '🍽', '服饰时尚': '👗', '商业科技': '💼', '游戏娱乐': '🎮', '艺术': '🎨', '其他': '🖼' };
+      img.outerHTML = `<div class="inline-flex items-center justify-center bg-surface-container text-on-surface-variant rounded" style="width:${img.offsetWidth||40}px;height:${img.offsetHeight||40}px;font-size:1.5em">${icons[cat]||icons['其他']}</div>`;
+    }, true);
+  </script>
+</head>
+
+<body class="bg-background text-on-surface">
+
+  <!-- @nav:start 导航组件 -->
+  <header class="sticky top-0 z-50 bg-surface border-b border-outline-variant/30 px-4 py-3">
+    <div class="flex items-center justify-between">
+      <h1 class="text-lg font-semibold text-on-surface">设备运行状态报表</h1>
+      <button id="btn-export" class="p-2 rounded-lg hover:bg-surface-container transition-colors">
+        <i data-lucide="download" class="w-5 h-5 text-on-surface-variant"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- TabBar导航 -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-surface border-t border-outline-variant/30 z-50">
+    <div class="flex justify-around py-2">
+      <a href="reports.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="bar-chart-big" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">报表</span>
+      </a>
+      <a href="production-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="factory" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">生产</span>
+      </a>
+      <a href="attendance-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="users" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">考勤</span>
+      </a>
+      <a href="material-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="package" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">物料</span>
+      </a>
+      <a href="equipment-report.html" class="flex flex-col items-center px-3 py-1 text-primary" aria-current="page">
+        <i data-lucide="cpu" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">设备</span>
+      </a>
+    </div>
+  </nav>
+  <!-- @nav:end 导航组件 -->
+
+  <!-- 主内容区域 -->
+  <main class="flex-1 px-4 py-4 pb-20">
+
+    <!-- @main-content:start -->
+    
+    <!-- 日期选择器和机台选择器 -->
+    <div class="flex gap-3 mb-4">
+      <!-- 日期选择器 -->
+      <div class="flex-1">
+        <button id="btn-date-picker" class="w-full bg-surface-container border-none rounded-xl px-4 py-3 text-base text-on-surface flex items-center justify-between hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-2">
+            <i data-lucide="calendar" class="w-4 h-4 text-on-surface-variant"></i>
+            <span id="selected-date">2024-01-15</span>
+          </div>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-on-surface-variant"></i>
+        </button>
+      </div>
+      <!-- 机台选择器 -->
+      <div class="flex-1">
+        <button id="btn-machine-picker" class="w-full bg-surface-container border-none rounded-xl px-4 py-3 text-base text-on-surface flex items-center justify-between hover:bg-surface-container-high transition-colors">
+          <div class="flex items-center gap-2">
+            <i data-lucide="cpu" class="w-4 h-4 text-on-surface-variant"></i>
+            <span id="selected-machine">全部机台</span>
+          </div>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-on-surface-variant"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 统计汇总卡片 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <h2 class="text-base font-semibold text-on-surface mb-4">设备统计汇总</h2>
+      <div class="grid grid-cols-4 gap-2">
+        <!-- 统计项1：总设备 -->
+        <div class="bg-surface-container rounded-lg p-3 text-center">
+          <div class="text-2xl font-bold text-on-surface">40</div>
+          <div class="text-xs text-on-surface-variant mt-1">总设备</div>
+        </div>
+        <!-- 统计项2：运行设备 -->
+        <div class="bg-success/10 rounded-lg p-3 text-center">
+          <div class="text-2xl font-bold text-success">35</div>
+          <div class="text-xs text-success/80 mt-1">运行中</div>
+        </div>
+        <!-- 统计项3：停机设备 -->
+        <div class="bg-error/10 rounded-lg p-3 text-center">
+          <div class="text-2xl font-bold text-error">5</div>
+          <div class="text-xs text-error/80 mt-1">已停机</div>
+        </div>
+        <!-- 统计项4：运行率 -->
+        <div class="bg-primary/10 rounded-lg p-3 text-center">
+          <div class="text-2xl font-bold text-primary">87.5%</div>
+          <div class="text-xs text-primary/80 mt-1">运行率</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设备列表 -->
+    <div class="bg-surface rounded-xl shadow-card mb-4">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-outline-variant/20">
+        <h2 class="text-base font-semibold text-on-surface">设备列表</h2>
+        <span class="text-xs text-on-surface-variant">共40台</span>
+      </div>
+      
+      <div id="equipment-list" class="divide-y divide-outline-variant/20">
+        <!-- 列表项1：设备CNC-01 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-01</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-850</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项2：设备CNC-02 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-02</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-1160</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项3：设备CNC-03 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-03</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-850</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">7.5h</span></span>
+              <span>停机 <span class="text-warning font-medium">0.5h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项4：设备CNC-04 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-04</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">HMC-500</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项5：设备CNC-05 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-05</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-1160</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-on-surface">0h</span></span>
+              <span>停机 <span class="text-error font-medium">8h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-error/15 text-error">
+              <span class="w-1.5 h-1.5 rounded-full bg-error mr-1"></span>已停机
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项6：设备CNC-06 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-06</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-850</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">6h</span></span>
+              <span>停机 <span class="text-warning font-medium">2h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项7：设备CNC-07 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-07</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">HMC-630</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项8：设备CNC-08 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-08</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-850</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-warning/15 text-warning">
+              <span class="w-1.5 h-1.5 rounded-full bg-warning mr-1"></span>空闲
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项9：设备CNC-09 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-09</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-1160</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项10：设备CNC-10 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-10</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">HMC-500</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-on-surface">0h</span></span>
+              <span>停机 <span class="text-error font-medium">8h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-error/15 text-error">
+              <span class="w-1.5 h-1.5 rounded-full bg-error mr-1"></span>已停机
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项11：设备CNC-11 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-11</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-850</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">8h</span></span>
+              <span>停机 <span class="text-on-surface">0h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+
+        <!-- 列表项12：设备CNC-12 -->
+        <div class="flex items-center px-4 py-3 hover:bg-surface-container transition-colors">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium text-on-surface">CNC-12</span>
+              <span class="text-xs text-on-surface-variant bg-surface-container px-1.5 py-0.5 rounded">VMC-1160</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1 text-xs text-on-surface-variant">
+              <span>运行 <span class="text-success font-medium">7h</span></span>
+              <span>停机 <span class="text-warning font-medium">1h</span></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/15 text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success mr-1 animate-pulse"></span>运行中
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 查看更多 -->
+      <div class="px-4 py-3 border-t border-outline-variant/20">
+        <button id="btn-load-more" class="w-full text-center text-sm text-primary font-medium py-2 hover:bg-surface-container transition-colors rounded-lg">
+          查看更多 (28台)
+        </button>
+      </div>
+    </div>
+
+    <!-- 设备效率排名图表 -->
+    <div class="bg-surface rounded-xl shadow-card p-4">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-on-surface">设备效率排名 TOP 5</h2>
+        <button id="btn-view-all-rank" class="text-xs text-primary font-medium">查看全部</button>
+      </div>
+      
+      <!-- 排名图表 -->
+      <div class="space-y-3">
+        <!-- 排名1：CNC-07 -->
+        <div class="flex items-center gap-3">
+          <div class="w-6 h-6 rounded-full bg-warning text-white text-xs font-bold flex items-center justify-center flex-shrink-0">1</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-medium text-on-surface">CNC-07</span>
+              <span class="text-sm font-bold text-success">100%</span>
+            </div>
+            <div class="h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-success rounded-full" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 排名2：CNC-01 -->
+        <div class="flex items-center gap-3">
+          <div class="w-6 h-6 rounded-full bg-on-surface-variant text-white text-xs font-bold flex items-center justify-center flex-shrink-0">2</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-medium text-on-surface">CNC-01</span>
+              <span class="text-sm font-bold text-success">100%</span>
+            </div>
+            <div class="h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-success rounded-full" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 排名3：CNC-04 -->
+        <div class="flex items-center gap-3">
+          <div class="w-6 h-6 rounded-full bg-outline-variant text-on-surface text-xs font-bold flex items-center justify-center flex-shrink-0">3</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-medium text-on-surface">CNC-04</span>
+              <span class="text-sm font-bold text-success">100%</span>
+            </div>
+            <div class="h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-success rounded-full" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 排名4：CNC-09 -->
+        <div class="flex items-center gap-3">
+          <div class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface text-xs font-bold flex items-center justify-center flex-shrink-0">4</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-medium text-on-surface">CNC-09</span>
+              <span class="text-sm font-bold text-success">100%</span>
+            </div>
+            <div class="h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-success rounded-full" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 排名5：CNC-11 -->
+        <div class="flex items-center gap-3">
+          <div class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface text-xs font-bold flex items-center justify-center flex-shrink-0">5</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-medium text-on-surface">CNC-11</span>
+              <span class="text-sm font-bold text-success">100%</span>
+            </div>
+            <div class="h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-success rounded-full" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 效率统计说明 -->
+      <div class="mt-4 pt-3 border-t border-outline-variant/20">
+        <div class="flex items-center justify-between text-xs text-on-surface-variant">
+          <span>平均效率</span>
+          <span class="text-success font-medium">87.5%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- @main-content:end -->
+
+  </main>
+
+  <script>
+    // 导航辅助函数
+    function navPush(route) {
+      console.log(`[原型演示] PUSH 到: ${route}`);
+      window.location.href = route;
+    }
+
+    function navReplace(route) {
+      console.log(`[原型演示] REPLACE 为: ${route}`);
+      window.location.replace(route);
+    }
+
+    function navReset(route) {
+      console.log(`[原型演示] RESET 到: ${route}`);
+      window.location.href = route;
+    }
+
+    function navBack() {
+      console.log(`[原型演示] BACK 返回上一页`);
+      if(window.history.length > 1) window.history.back();
+    }
+
+    $(function() {
+      // 初始化 Lucide 图标
+      lucide.createIcons();
+
+      // 导出按钮点击事件
+      $('#btn-export').on('click', function() {
+        console.log('[原型演示] 导出设备运行状态报表');
+        alert('报表导出功能待实现：将生成 Excel/PDF 格式的设备运行状态报表');
+      });
+
+      // 日期选择器点击事件
+      // 后续应实现：
+      // 1. 弹出日期选择器组件（可使用原生 input[type="date"] 或自定义日期选择器）
+      // 2. 选择日期后更新 #selected-date 显示内容
+      // 3. 根据选择日期重新加载报表数据
+      $('#btn-date-picker').on('click', function() {
+        console.log('[原型演示] 打开日期选择器');
+        alert('日期选择器待实现：弹出日期选择面板，选择后更新报表数据');
+      });
+
+      // 机台选择器点击事件
+      // 后续应实现：
+      // 1. 弹出机台选择器组件（多选/单选列表）
+      // 2. 选择后更新 #selected-machine 显示内容
+      // 3. 根据选择筛选设备列表数据
+      $('#btn-machine-picker').on('click', function() {
+        console.log('[原型演示] 打开机台选择器');
+        alert('机台选择器待实现：弹出机台列表，支持多选筛选');
+      });
+
+      // 查看更多设备点击事件
+      // 后续应实现：
+      // 1. 加载剩余设备数据（当前只显示12台，共40台）
+      // 2. 可使用分页加载或无限滚动方式
+      $('#btn-load-more').on('click', function() {
+        console.log('[原型演示] 加载更多设备');
+        alert('分页加载待实现：加载剩余28台设备数据');
+      });
+
+      // 查看全部排名点击事件
+      // 后续应实现：
+      // 1. 跳转到完整的设备效率排名页面
+      // 2. 或弹出模态框展示完整排名列表
+      $('#btn-view-all-rank').on('click', function() {
+        console.log('[原型演示] 查看全部效率排名');
+        alert('完整排名待实现：跳转到完整设备效率排名页面');
+      });
+    });
+  </script>
+</body>
+</html>

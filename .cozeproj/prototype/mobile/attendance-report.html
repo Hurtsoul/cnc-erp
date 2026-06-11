@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      /* === 品牌色 === */
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      /* === 背景 / 表面 === */
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #FFFFFF;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      /* === 文字 === */
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      /* === 功能色 === */
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      /* === 边框 === */
+      --color-outline:          #E6EAF2;
+      --color-outline-variant:  #DCDFE6;
+      /* === 圆角 === */
+      --radius-sm:   0.25rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.75rem;
+      --radius-xl:   1rem;
+      --radius-2xl:  1.5rem;
+      --radius-full: 9999px;
+      /* === 阴影 === */
+      --shadow-card:   0 2px 8px rgba(21,32,51,0.08);
+      --shadow-float:  0 4px 16px rgba(21,32,51,0.12);
+      --shadow-dialog: 0 8px 32px rgba(21,32,51,0.16);
+      /* === 字体 === */
+      --font-sans: "Inter", "IBM Plex Sans", system-ui, sans-serif;
+    }
+  </style>
+
+  <style>
+    body {
+      min-height: max(812px, 100dvh);
+      font-family: system-ui, sans-serif;
+    }
+  </style>
+
+  <!-- 图片兜底 -->
+  <script>
+    document.addEventListener('error', function (e) {
+      const img = e.target;
+      if (img.tagName !== 'IMG' || img.dataset.fallback) return;
+      img.dataset.fallback = '1';
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cat = img.getAttribute('data-category') || '其他';
+      const alt = img.getAttribute('alt') || '';
+      const label = esc(alt.length > 8 ? alt.slice(0, 8) + '…' : alt);
+      const icons = { '人物': '👤', '自然风景': '🏞', '动物': '🐾', '建筑城市': '🏙', '运动体育': '⚽', '交通工具': '🚗', '食物': '🍽', '服饰时尚': '👗', '商业科技': '💼', '游戏娱乐': '🎮', '艺术': '🎨', '其他': '🖼' };
+      img.outerHTML = `<div class="inline-flex items-center justify-center bg-surface-container text-on-surface-variant rounded" style="width:${img.offsetWidth||40}px;height:${img.offsetHeight||40}px;font-size:1.5em">${icons[cat]||icons['其他']}</div>`;
+    }, true);
+  </script>
+</head>
+
+<body class="bg-background text-on-surface">
+
+  <!-- @nav:start 导航组件 -->
+  <header class="sticky top-0 z-50 bg-surface border-b border-outline-variant/30 px-4 py-3">
+    <div class="flex items-center justify-between">
+      <h1 class="text-lg font-semibold text-on-surface">统计报表</h1>
+      <button class="p-2 rounded-lg hover:bg-surface-container transition-colors">
+        <i data-lucide="calendar" class="w-5 h-5 text-on-surface-variant"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- TabBar导航 -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-surface border-t border-outline-variant/30 z-50">
+    <div class="flex justify-around py-2">
+      <a href="reports.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="bar-chart-big" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">报表</span>
+      </a>
+      <a href="production-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="factory" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">生产</span>
+      </a>
+      <a href="attendance-report.html" class="flex flex-col items-center px-3 py-1 text-primary" aria-current="page">
+        <i data-lucide="users" class="w-5 h-5"></i>
+        <span class="text-xs mt-1 font-semibold">考勤</span>
+      </a>
+      <a href="material-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="package" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">物料</span>
+      </a>
+      <a href="equipment-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="cpu" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">设备</span>
+      </a>
+    </div>
+  </nav>
+  <!-- @nav:end 导航组件 -->
+
+  <!-- 主内容区域 -->
+  <main class="flex-1 px-4 py-4 pb-20">
+
+    <!-- @main-content:start -->
+    <!-- 页面标题 -->
+    <div class="mb-4">
+      <h2 class="text-xl font-bold text-on-surface">人员考勤统计表</h2>
+      <p class="text-sm text-on-surface-variant mt-1">查看班组成员出勤情况</p>
+    </div>
+
+    <!-- 筛选区域 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <!-- 班组选择器 -->
+      <div class="mb-3">
+        <label class="text-xs font-medium text-on-surface-variant mb-1.5 block">选择班组</label>
+        <div class="relative">
+          <select id="team-select" class="w-full bg-surface-container border-none rounded-xl px-4 py-3 text-base text-on-surface appearance-none focus:outline-none focus:ring-2 focus:ring-primary/30 pr-10">
+            <option value="all">全部班组</option>
+            <option value="team-a">A班组</option>
+            <option value="team-b">B班组</option>
+            <option value="team-c">C班组</option>
+          </select>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        </div>
+      </div>
+
+      <!-- 日期选择器 -->
+      <div>
+        <label class="text-xs font-medium text-on-surface-variant mb-1.5 block">选择日期</label>
+        <div class="flex items-center gap-2">
+          <div class="flex-1 relative">
+            <input id="date-start" type="date" value="2024-01-01" class="w-full bg-surface-container border-none rounded-xl px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+          <span class="text-on-surface-variant text-sm">至</span>
+          <div class="flex-1 relative">
+            <input id="date-end" type="date" value="2024-01-31" class="w-full bg-surface-container border-none rounded-xl px-4 py-3 text-base text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 出勤统计汇总卡片 -->
+    <div class="bg-surface rounded-xl shadow-card p-4 mb-4">
+      <h3 class="text-base font-semibold text-on-surface mb-3">出勤统计汇总</h3>
+      <div class="grid grid-cols-3 gap-3">
+        <!-- 应出勤人数 -->
+        <div class="bg-surface-container rounded-xl p-3 text-center">
+          <p class="text-2xl font-bold text-on-surface">20</p>
+          <p class="text-xs text-on-surface-variant mt-1">应出勤人数</p>
+        </div>
+        <!-- 实出勤人数 -->
+        <div class="bg-primary-container rounded-xl p-3 text-center">
+          <p class="text-2xl font-bold text-primary">18</p>
+          <p class="text-xs text-primary/70 mt-1">实出勤人数</p>
+        </div>
+        <!-- 出勤率 -->
+        <div class="bg-success/10 rounded-xl p-3 text-center">
+          <p class="text-2xl font-bold text-success">90%</p>
+          <p class="text-xs text-success/70 mt-1">出勤率</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 操作按钮 -->
+    <div class="flex items-center gap-3 mb-4">
+      <button id="btn-filter" class="flex-1 bg-surface-container text-on-surface py-3 rounded-xl text-sm font-semibold hover:bg-surface-container-high active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2">
+        <i data-lucide="filter" class="w-4 h-4"></i>筛选
+      </button>
+      <button id="btn-export" class="flex-1 bg-primary text-on-primary py-3 rounded-xl text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2">
+        <i data-lucide="download" class="w-4 h-4"></i>导出
+      </button>
+    </div>
+
+    <!-- 人员名单列表 -->
+    <div class="bg-surface rounded-xl shadow-card overflow-hidden">
+      <div class="px-4 py-3 border-b border-outline-variant/20">
+        <h3 class="text-base font-semibold text-on-surface">人员名单</h3>
+        <p class="text-xs text-on-surface-variant mt-0.5">共20人</p>
+      </div>
+
+      <!-- 列表-人员1 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">张三</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">A班组</span>
+          </div>
+          <span class="text-sm font-semibold text-success">100%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP001</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 22天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-success">迟到: 0次</span>
+          <span class="text-success">早退: 0次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员2 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">李四</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">A班组</span>
+          </div>
+          <span class="text-sm font-semibold text-success">95%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP002</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 21天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-warning">迟到: 1次</span>
+          <span class="text-success">早退: 0次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员3 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">王五</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">B班组</span>
+          </div>
+          <span class="text-sm font-semibold text-warning">91%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP003</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 20天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-warning">迟到: 2次</span>
+          <span class="text-warning">早退: 1次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员4 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">赵六</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">B班组</span>
+          </div>
+          <span class="text-sm font-semibold text-success">100%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP004</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 22天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-success">迟到: 0次</span>
+          <span class="text-success">早退: 0次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员5 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">陈七</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">C班组</span>
+          </div>
+          <span class="text-sm font-semibold text-error">86%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP005</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 19天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-warning">迟到: 3次</span>
+          <span class="text-warning">早退: 2次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员6 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">周八</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">C班组</span>
+          </div>
+          <span class="text-sm font-semibold text-success">96%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP006</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 21天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-warning">迟到: 1次</span>
+          <span class="text-success">早退: 0次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员7 -->
+      <div class="px-4 py-3 border-b border-outline-variant/10 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">吴九</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">A班组</span>
+          </div>
+          <span class="text-sm font-semibold text-success">100%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP007</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 22天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-success">迟到: 0次</span>
+          <span class="text-success">早退: 0次</span>
+        </div>
+      </div>
+
+      <!-- 列表-人员8 -->
+      <div class="px-4 py-3 hover:bg-surface-container transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-on-surface">郑十</span>
+            <span class="text-xs text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full">B班组</span>
+          </div>
+          <span class="text-sm font-semibold text-success">95%</span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-on-surface-variant">
+          <span>编号: EMP008</span>
+          <span>应出勤: 22天</span>
+          <span>实出勤: 21天</span>
+        </div>
+        <div class="flex items-center gap-4 mt-1 text-xs">
+          <span class="text-success">迟到: 0次</span>
+          <span class="text-warning">早退: 1次</span>
+        </div>
+      </div>
+
+      <!-- 查看更多 -->
+      <div class="px-4 py-3 text-center">
+        <button id="btn-load-more" class="text-sm text-primary font-medium hover:opacity-80 transition-opacity">
+          查看更多
+        </button>
+      </div>
+    </div>
+    <!-- @main-content:end -->
+
+  </main>
+
+  <script>
+    $(function() {
+      // 导航辅助函数
+      function navPush(route) {
+        console.log('[原型演示] PUSH 到: ' + route);
+        window.location.href = route;
+      }
+
+      function navReplace(route) {
+        console.log('[原型演示] REPLACE 为: ' + route);
+        window.location.replace(route);
+      }
+
+      function navReset(route) {
+        console.log('[原型演示] RESET 到: ' + route);
+        window.location.href = route;
+      }
+
+      function navBack() {
+        console.log('[原型演示] BACK 返回上一页');
+        if(window.history.length > 1) window.history.back();
+      }
+
+      // TabBar导航点击事件
+      $('#nav-home').on('click', function(e) {
+        e.preventDefault();
+        navReset('index.html');
+      });
+
+      // 班组选择器变化
+      $('#team-select').on('change', function() {
+        var team = $(this).val();
+        console.log('[原型演示] 切换班组筛选: ' + team);
+        // 后续应实现：根据选中班组重新加载人员列表数据
+      });
+
+      // 日期选择器变化
+      $('#date-start, #date-end').on('change', function() {
+        var startDate = $('#date-start').val();
+        var endDate = $('#date-end').val();
+        console.log('[原型演示] 日期范围: ' + startDate + ' 至 ' + endDate);
+        // 后续应实现：根据日期范围重新加载考勤统计数据
+      });
+
+      // 筛选按钮
+      $('#btn-filter').on('click', function() {
+        console.log('[原型演示] 打开高级筛选面板');
+        // 后续应实现：
+        // 1. 显示底部弹出筛选面板
+        // 2. 提供更多筛选条件（如出勤率范围、迟到次数等）
+        // 3. 应用筛选后刷新列表
+        alert('筛选功能：可按出勤率、迟到次数等条件筛选');
+      });
+
+      // 导出按钮
+      $('#btn-export').on('click', function() {
+        console.log('[原型演示] 导出考勤统计报表');
+        // 后续应实现：
+        // 1. 获取当前筛选条件
+        // 2. 调用后端接口生成Excel/PDF文件
+        // 3. 触发文件下载
+        alert('导出功能：将生成Excel格式的考勤统计报表');
+      });
+
+      // 查看更多按钮
+      $('#btn-load-more').on('click', function() {
+        console.log('[原型演示] 加载更多人员数据');
+        // 后续应实现：
+        // 1. 显示加载状态
+        // 2. 请求下一页数据
+        // 3. 将新数据追加到列表末尾
+        // 4. 更新或隐藏"查看更多"按钮
+        alert('加载更多人员数据');
+      });
+
+      // 初始化图标
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>

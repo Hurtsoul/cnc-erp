@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      /* === 品牌色 === */
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      /* === 背景 / 表面 === */
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #FFFFFF;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      /* === 文字 === */
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      /* === 功能色 === */
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      /* === 边框 === */
+      --color-outline:          #E6EAF2;
+      --color-outline-variant:  #DCDFE6;
+      /* === 圆角 === */
+      --radius-sm:   0.25rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.75rem;
+      --radius-xl:   1rem;
+      --radius-2xl:  1.5rem;
+      --radius-full: 9999px;
+      /* === 阴影 === */
+      --shadow-card:   0 2px 8px rgba(21,32,51,0.08);
+      --shadow-float:  0 4px 16px rgba(21,32,51,0.12);
+      --shadow-dialog: 0 8px 32px rgba(21,32,51,0.16);
+      /* === 字体 === */
+      --font-sans: "Inter", "IBM Plex Sans", system-ui, sans-serif;
+    }
+  </style>
+
+  <style>
+    body {
+      min-height: max(812px, 100dvh);
+      font-family: system-ui, sans-serif;
+    }
+  </style>
+
+  <!-- 图片兜底 -->
+  <script>
+    document.addEventListener('error', function (e) {
+      const img = e.target;
+      if (img.tagName !== 'IMG' || img.dataset.fallback) return;
+      img.dataset.fallback = '1';
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cat = img.getAttribute('data-category') || '其他';
+      const alt = img.getAttribute('alt') || '';
+      const label = esc(alt.length > 8 ? alt.slice(0, 8) + '…' : alt);
+      const icons = { '人物': '👤', '自然风景': '🏞', '动物': '🐾', '建筑城市': '🏙', '运动体育': '⚽', '交通工具': '🚗', '食物': '🍽', '服饰时尚': '👗', '商业科技': '💼', '游戏娱乐': '🎮', '艺术': '🎨', '其他': '🖼' };
+      img.outerHTML = `<div class="inline-flex items-center justify-center bg-surface-container text-on-surface-variant rounded" style="width:${img.offsetWidth||40}px;height:${img.offsetHeight||40}px;font-size:1.5em">${icons[cat]||icons['其他']}</div>`;
+    }, true);
+  </script>
+</head>
+
+<body class="bg-background text-on-surface">
+
+  <!-- @nav:start 导航组件 -->
+  <header class="sticky top-0 z-50 bg-surface border-b border-outline-variant/30 px-4 py-3">
+    <div class="flex items-center justify-between">
+      <h1 class="text-lg font-semibold text-on-surface">统计报表</h1>
+      <button class="p-2 rounded-lg hover:bg-surface-container transition-colors">
+        <i data-lucide="calendar" class="w-5 h-5 text-on-surface-variant"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- TabBar导航 -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-surface border-t border-outline-variant/30 z-50">
+    <div class="flex justify-around py-2">
+      <a href="reports.html" class="flex flex-col items-center px-3 py-1 text-primary">
+        <i data-lucide="bar-chart-big" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">报表</span>
+      </a>
+      <a href="production-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="factory" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">生产</span>
+      </a>
+      <a href="attendance-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="users" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">考勤</span>
+      </a>
+      <a href="material-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="package" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">物料</span>
+      </a>
+      <a href="equipment-report.html" class="flex flex-col items-center px-3 py-1 text-on-surface-variant hover:text-primary transition-colors">
+        <i data-lucide="cpu" class="w-5 h-5"></i>
+        <span class="text-xs mt-1">设备</span>
+      </a>
+    </div>
+  </nav>
+  <!-- @nav:end 导航组件 -->
+
+  <!-- 主内容区域 -->
+  <main class="flex-1 px-4 py-4 pb-16">
+
+    <!-- @main-content:start -->
+    <!-- @main-content:end -->
+
+  </main>
+
+  <script>
+    lucide.createIcons();
+  </script>
+</body>
+</html>

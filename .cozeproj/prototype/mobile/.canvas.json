@@ -1,0 +1,44 @@
+{
+  "elements": [
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/mobile/reports.html"
+      },
+      "title": "报表中心",
+      "size": "mobile"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/mobile/production-report.html"
+      },
+      "title": "生产日报",
+      "size": "mobile"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/mobile/attendance-report.html"
+      },
+      "title": "人员考勤",
+      "size": "mobile"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/mobile/material-report.html"
+      },
+      "title": "物料台账",
+      "size": "mobile"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/mobile/equipment-report.html"
+      },
+      "title": "设备运行",
+      "size": "mobile"
+    }
+  ]
+}

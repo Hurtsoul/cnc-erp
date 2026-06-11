@@ -41,6 +41,7 @@ export default function ProductionReportPage() {
   const [stats, setStats] = useState<ProductionStats | null>(null)
   const [orders, setOrders] = useState<OrderInfo[]>([])
   const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([])
+  const [machineOperations, setMachineOperations] = useState<any[]>([])
   const [, setLoading] = useState(true)
 
   useEffect(() => {
@@ -56,10 +57,14 @@ export default function ProductionReportPage() {
         data: { date: selectedDate, shift: selectedShift, dimension }
       })
       console.log('生产日报响应:', res.data)
-      if (res.data?.data) {
-        setStats(res.data.data.stats)
-        setOrders(res.data.data.orders || [])
-        setAnomalies(res.data.data.anomalies || [])
+      console.log('生产日报响应:', res.data)
+      // 后端直接返回数据对象
+      if (res.data) {
+        const data = res.data as any
+        setStats(data.stats || {})
+        setOrders(data.orders || [])
+        setAnomalies(data.anomalies || [])
+        setMachineOperations(data.machineOperations || [])
       }
     } catch (error) {
       console.error('获取生产日报失败:', error)
@@ -247,28 +252,67 @@ export default function ProductionReportPage() {
             </View>
           </View>
 
-          <View className="space-y-3">
-            {orders.map((order) => (
-              <Card key={order.id}>
-                <CardContent className="p-4">
-                  <View className="flex items-start justify-between">
-                    <View className="flex-1">
-                      <View className="flex items-center gap-2 mb-1">
-                        <Text className="block text-sm font-semibold text-foreground">{order.orderNo}</Text>
-                        {getStatusBadge(order.status)}
+          {orders.length > 0 ? (
+            <View className="space-y-3">
+              {orders.map((order) => (
+                <Card key={order.id}>
+                  <CardContent className="p-4">
+                    <View className="flex items-start justify-between">
+                      <View className="flex-1">
+                        <View className="flex items-center gap-2 mb-1">
+                          <Text className="block text-sm font-semibold text-foreground">{order.orderNo}</Text>
+                          {getStatusBadge(order.status)}
+                        </View>
+                        <Text className="block text-xs text-muted-foreground mb-2">产品型号: {order.productModel}</Text>
+                        <Text className="block text-xs text-muted-foreground">客户: {order.customer}</Text>
                       </View>
-                      <Text className="block text-xs text-muted-foreground mb-2">产品型号: {order.productModel}</Text>
-                      <Text className="block text-xs text-muted-foreground">客户: {order.customer}</Text>
+                      <View className="w-8 h-8 flex items-center justify-center text-muted-foreground">
+                        <ChevronRight size={16} color="#637089" />
+                      </View>
                     </View>
-                    <View className="w-8 h-8 flex items-center justify-center text-muted-foreground">
-                      <ChevronRight size={16} color="#637089" />
-                    </View>
-                  </View>
-                </CardContent>
-              </Card>
-            ))}
-          </View>
+                  </CardContent>
+                </Card>
+              ))}
+            </View>
+          ) : (
+            <Card>
+              <CardContent className="p-4">
+                <Text className="block text-sm text-muted-foreground text-center">暂无订单数据</Text>
+              </CardContent>
+            </Card>
+          )}
         </View>
+
+        {/* 机器操作列表 */}
+        {machineOperations.length > 0 && (
+          <View className="mb-6">
+            <View className="flex items-center justify-between mb-3">
+              <Text className="block text-base font-semibold text-foreground">机器操作记录</Text>
+              <Text className="block text-sm text-muted-foreground">共 {machineOperations.length} 条</Text>
+            </View>
+
+            <View className="space-y-3">
+              {machineOperations.slice(0, 10).map((op: any, index: number) => (
+                <Card key={index}>
+                  <CardContent className="p-4">
+                    <View className="flex items-center justify-between">
+                      <View className="flex-1">
+                        <View className="flex items-center gap-2 mb-1">
+                          <Text className="block text-sm font-semibold text-foreground">{op.machineNo || op.machineName}</Text>
+                          <Badge variant={op.status === 'active' ? 'default' : 'secondary'}>
+                            {op.status === 'active' ? '运行中' : '已结束'}
+                          </Badge>
+                        </View>
+                        <Text className="block text-xs text-muted-foreground">操作员: {op.operatorName} ({op.operatorNo})</Text>
+                      </View>
+                      <Text className="block text-xs text-muted-foreground">{op.hours ? `${op.hours}h` : ''}</Text>
+                    </View>
+                  </CardContent>
+                </Card>
+              ))}
+            </View>
+          </View>
+        )}
 
         {/* 异常记录 */}
         {anomalies.length > 0 && (

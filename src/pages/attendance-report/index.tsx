@@ -48,9 +48,12 @@ export default function AttendanceReportPage() {
         data: { team: selectedTeam, startDate, endDate }
       })
       console.log('考勤报表响应:', res.data)
-      if (res.data?.data) {
-        setSummary(res.data.data.summary)
-        setEmployees(res.data.data.employees || [])
+      console.log('考勤报表响应:', res.data)
+      // 后端直接返回数据对象
+      if (res.data) {
+        const data = res.data as any
+        setSummary(data.summary || {})
+        setEmployees(data.employees || [])
       }
     } catch (error) {
       console.error('获取考勤报表失败:', error)

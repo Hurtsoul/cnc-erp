@@ -45,9 +45,12 @@ export default function EquipmentReportPage() {
         data: { date: selectedDate, machine: selectedMachine }
       })
       console.log('设备报表响应:', res.data)
-      if (res.data?.data) {
-        setSummary(res.data.data.summary)
-        setEquipmentList(res.data.data.equipment || [])
+      console.log('设备报表响应:', res.data)
+      // 后端直接返回数据对象
+      if (res.data) {
+        const data = res.data as any
+        setSummary(data.summary || {})
+        setEquipmentList(data.equipment || [])
       }
     } catch (error) {
       console.error('获取设备报表失败:', error)

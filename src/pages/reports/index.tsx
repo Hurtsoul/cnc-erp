@@ -44,8 +44,9 @@ export default function ReportsPage() {
         data: { date: selectedDate, shift: selectedShift }
       })
       console.log('报表汇总响应:', res.data)
-      if (res.data?.data) {
-        setSummary(res.data.data)
+      // 后端直接返回数据对象，不包裹在data字段中
+      if (res.data) {
+        setSummary(res.data as ReportSummary)
       }
     } catch (error) {
       console.error('获取报表汇总失败:', error)

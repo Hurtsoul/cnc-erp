@@ -51,8 +51,10 @@ export default function MaterialReportPage() {
         data: { date: selectedDate }
       })
       console.log('物料报表响应:', res.data)
-      if (res.data?.data) {
-        setStats(res.data.data)
+      console.log('物料台账响应:', res.data)
+      // 后端直接返回数据对象
+      if (res.data) {
+        setStats(res.data as any)
       }
     } catch (error) {
       console.error('获取物料报表失败:', error)

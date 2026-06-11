@@ -249,6 +249,8 @@ export class AttendanceService {
     if (productionInfo) {
       // 继承生产信息到员工上机记录，用于统计报表展示每个时间段的生产内容
       // 过滤掉 null/None 值，避免数据库插入失败
+      // 只继承文本类生产信息，不继承外键约束字段(order_id, process_id)
+      // 这些外键字段如果对应的记录被删除，会导致插入失败
       const fieldsToInherit = {
         part_number: productionInfo.part_number,
         process_name: productionInfo.process_name,
@@ -256,9 +258,9 @@ export class AttendanceService {
         setup_time: productionInfo.setup_time,
         output_quantity: productionInfo.output_quantity,
         production_time: productionInfo.production_time,
-        order_id: productionInfo.order_id,
-        order_no: productionInfo.order_no,
-        process_id: productionInfo.process_id
+        order_no: productionInfo.order_no
+        // 注意：order_id 和 process_id 是外键字段，不直接继承
+        // 这些字段需要单独验证存在性后才能设置
       };
       // 只保留有效值（非 null、非 undefined）
       inheritedProductionInfo = Object.fromEntries(

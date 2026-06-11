@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus } from 'lucide-react-taro';
+import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 
@@ -83,6 +83,8 @@ const ProfilePage = () => {
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [showAttendanceRecords, setShowAttendanceRecords] = useState(false);
+  const [showEmployeeList, setShowEmployeeList] = useState(false);
 
   // 检查登录状态并刷新权限
   useEffect(() => {
@@ -471,16 +473,27 @@ const ProfilePage = () => {
         </CardContent>
       </Card>
 
-      {/* 打卡记录历史 */}
+      {/* 打卡记录历史 - 可折叠 */}
       <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <View className="flex items-center">
-            <Calendar size={18} color="#1E40AF" className="mr-2" />
-            <CardTitle className="text-base">打卡记录</CardTitle>
+        <CardHeader className="pb-2 cursor-pointer" onClick={() => setShowAttendanceRecords(!showAttendanceRecords)}>
+          <View className="flex items-center justify-between">
+            <View className="flex items-center">
+              <Calendar size={18} color="#1E40AF" className="mr-2" />
+              <CardTitle className="text-base">打卡记录</CardTitle>
+              <Badge variant="secondary" className="ml-2 text-xs">
+                {attendanceRecords.length}条
+              </Badge>
+            </View>
+            {showAttendanceRecords ? (
+              <ChevronUp size={20} color="#6B7280" />
+            ) : (
+              <ChevronDown size={20} color="#6B7280" />
+            )}
           </View>
         </CardHeader>
-        <CardContent className="p-0">
-          <ScrollView scrollY className="max-h-64">
+        {showAttendanceRecords && (
+          <CardContent className="p-0">
+            <ScrollView scrollY className="max-h-64">
             {loadingRecords ? (
               <View className="p-4 text-center">
                 <Text className="text-gray-400">加载中...</Text>
@@ -526,22 +539,29 @@ const ProfilePage = () => {
             )}
           </ScrollView>
         </CardContent>
+        )}
       </Card>
 
-      {/* 已注册用户列表 - 仅管理员可见 */}
+      {/* 已注册用户列表 - 仅管理员可见，可折叠 */}
       {isAdmin && (
         <Card className="mb-4">
-          <CardHeader className="pb-2">
+          <CardHeader className="pb-2 cursor-pointer" onClick={() => setShowEmployeeList(!showEmployeeList)}>
             <View className="flex items-center justify-between">
               <View className="flex items-center">
                 <Users size={20} color="#1E40AF" className="mr-2" />
                 <CardTitle className="text-lg">已注册用户</CardTitle>
+                <Badge variant="secondary" className="ml-2 text-sm px-2">
+                  共 {allEmployees.length} 人
+                </Badge>
               </View>
-              <Badge variant="secondary" className="text-sm px-2">
-                共 {allEmployees.length} 人
-              </Badge>
+              {showEmployeeList ? (
+                <ChevronUp size={20} color="#6B7280" />
+              ) : (
+                <ChevronDown size={20} color="#6B7280" />
+              )}
             </View>
           </CardHeader>
+          {showEmployeeList && (
           <CardContent className="p-3">
             <ScrollView scrollY className="max-h-80">
               {loadingEmployees ? (
@@ -624,6 +644,7 @@ const ProfilePage = () => {
               )}
             </ScrollView>
           </CardContent>
+          )}
         </Card>
       )}
 

@@ -189,16 +189,31 @@ export class AttendanceService {
     }
 
     // 从machine_production_info表获取该机器的生产信息（用于继承到员工上机记录）
+    // 使用 maybeSingle() 避免多条记录时报错
     const { data: productionInfo } = await client
       .from('machine_production_info')
       .select('*')
       .eq('machine_id', machineId)
-      .single();
+      .maybeSingle();
+    
+    // 如果有多条记录，获取最新的一条（按更新时间排序）
+    let latestProductionInfo = productionInfo;
+    if (!productionInfo) {
+      const { data: latestInfo } = await client
+        .from('machine_production_info')
+        .select('*')
+        .eq('machine_id', machineId)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      latestProductionInfo = latestInfo;
+    }
     
     let inheritedProductionInfo: Record<string, unknown> = {};
     if (productionInfo) {
       // 继承生产信息到员工上机记录，用于统计报表展示每个时间段的生产内容
-      inheritedProductionInfo = {
+      // 过滤掉 null/None 值，避免数据库插入失败
+      const fieldsToInherit = {
         part_number: productionInfo.part_number,
         process_name: productionInfo.process_name,
         cavity_count: productionInfo.cavity_count,
@@ -209,6 +224,10 @@ export class AttendanceService {
         order_no: productionInfo.order_no,
         process_id: productionInfo.process_id
       };
+      // 只保留有效值（非 null、非 undefined）
+      inheritedProductionInfo = Object.fromEntries(
+        Object.entries(fieldsToInherit).filter(([_, v]) => v !== null && v !== undefined && v !== 'None')
+      );
     }
     
     // 不再处理孤立记录，因为生产信息已经独立存储在machine_production_info表中

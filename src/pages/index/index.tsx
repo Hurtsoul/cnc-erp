@@ -206,9 +206,11 @@ export default function Index() {
       } else {
         Taro.showToast({ title: res.data.msg || '操作失败', icon: 'none' })
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('自动上机失败:', error)
-      Taro.showToast({ title: '操作失败', icon: 'none' })
+      // 显示更具体的错误信息
+      const errorMsg = error?.message || error?.data?.msg || '操作失败，请稍后重试'
+      Taro.showToast({ title: errorMsg, icon: 'none', duration: 3000 })
     }
   }
 

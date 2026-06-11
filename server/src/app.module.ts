@@ -13,6 +13,7 @@ import { ExportModule } from '@/export/export.module';
 import { ProductionModule } from '@/production/production.module';
 import { NotificationModule } from '@/notification/notification.module';
 import { ProcessModule } from '@/process/process.module';
+import { ReportsModule } from '@/reports/reports.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ProcessModule } from '@/process/process.module';
     ProductionModule,
     NotificationModule,
     ProcessModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -7,7 +7,12 @@ export default defineAppConfig({
     'pages/profile/index',
     'pages/qrcode/index',
     'pages/statistics/index',
-    'pages/machine-management/index'
+    'pages/machine-management/index',
+    'pages/reports/index',
+    'pages/production-report/index',
+    'pages/attendance-report/index',
+    'pages/material-report/index',
+    'pages/equipment-report/index'
   ],
   window: {
     backgroundTextStyle: 'light',

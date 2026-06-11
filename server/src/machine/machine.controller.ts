@@ -108,4 +108,15 @@ export class MachineController {
     }
     return await this.machineService.updateProductionInfo(parseInt(id), body);
   }
+
+  // 强制重置所有机台状态（管理员权限）
+  @Post('reset-all')
+  async resetAllMachines(@Body() body: { employee_id: number }) {
+    // 权限验证 - 只有管理员可以执行
+    const permission = await this.authService.checkManagePermission(body.employee_id);
+    if (!permission.canManage) {
+      throw new ForbiddenException('只有管理员或授权人员可以执行此操作');
+    }
+    return await this.machineService.resetAllMachines();
+  }
 }

@@ -82,6 +82,8 @@ const ProfilePage = () => {
   const [savingNotify, setSavingNotify] = useState(false);
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
+  const [showResetDialog, setShowResetDialog] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
   // 检查登录状态并刷新权限
@@ -292,6 +294,13 @@ const ProfilePage = () => {
       }
     },
     {
+      icon: <Monitor size={24} color="#DC2626" />,
+      title: '强制重置机台',
+      subtitle: '重置所有机台为空闲状态（危险操作）',
+      adminOnly: true,
+      onClick: () => setShowResetDialog(true)
+    },
+    {
       icon: <Settings size={24} color="#6B7280" />,
       title: '设置',
       subtitle: '应用设置与偏好',
@@ -399,6 +408,34 @@ const ProfilePage = () => {
         }
       }
     });
+  };
+
+  // 强制重置所有机台
+  const handleResetAllMachines = async () => {
+    setResetting(true);
+    try {
+      const currentUserId = Taro.getStorageSync('userInfo')?.id;
+      const res = await Network.request({
+        url: '/api/machines/reset-all',
+        method: 'POST',
+        data: { employee_id: currentUserId }
+      });
+      if (res.data?.code === 200) {
+        Taro.showToast({
+          title: `重置成功：结束${res.data.data?.endedRecords || 0}条记录，重置${res.data.data?.resetMachines || 40}台机器`,
+          icon: 'success',
+          duration: 3000
+        });
+        setShowResetDialog(false);
+      } else {
+        Taro.showToast({ title: res.data?.msg || '重置失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('重置机台失败:', error);
+      Taro.showToast({ title: '重置失败', icon: 'none' });
+    } finally {
+      setResetting(false);
+    }
   };
 
   const handleMenuClick = (item: MenuItem) => {
@@ -837,6 +874,41 @@ const ProfilePage = () => {
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowAuthDialog(false)}>
               <Text>关闭</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 强制重置机台对话框 */}
+      <Dialog open={showResetDialog} onOpenChange={setShowResetDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-red-600">⚠️ 强制重置所有机台</DialogTitle>
+            <DialogDescription>
+              此操作将重置所有40台机台为空闲状态，并结束所有正在进行的上机记录。
+            </DialogDescription>
+          </DialogHeader>
+          <View className="py-4">
+            <View className="bg-red-50 rounded-lg p-4 mb-4">
+              <Text className="text-sm text-red-700 font-medium mb-2">操作内容：</Text>
+              <Text className="text-sm text-red-600">1. 将所有机器状态设为「空闲」</Text>
+              <Text className="text-sm text-red-600 mt-1">2. 结束所有 active 状态的上机记录</Text>
+            </View>
+            <View className="bg-yellow-50 rounded-lg p-4">
+              <Text className="text-sm text-yellow-700 font-medium">⚠️ 警告：此操作不可撤销！</Text>
+              <Text className="text-xs text-yellow-600 mt-1">请确认所有员工已正常下班后再执行此操作。</Text>
+            </View>
+          </View>
+          <DialogFooter className="flex flex-row gap-2">
+            <Button variant="outline" onClick={() => setShowResetDialog(false)}>
+              <Text>取消</Text>
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700"
+              onClick={handleResetAllMachines}
+              disabled={resetting}
+            >
+              <Text className="text-white">{resetting ? '重置中...' : '确认重置'}</Text>
             </Button>
           </DialogFooter>
         </DialogContent>

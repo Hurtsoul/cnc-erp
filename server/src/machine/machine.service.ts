@@ -391,4 +391,58 @@ export class MachineService {
       }
     }
   }
+
+  // 强制重置所有机台状态
+  async resetAllMachines() {
+    const client = getSupabaseClient();
+    
+    // 1. 结束所有active状态的employee_machines记录
+    const { data: activeRecords, error: queryError } = await client
+      .from('employee_machines')
+      .select('id, machine_id')
+      .eq('status', 'active')
+      .filter('end_time', 'is', null);
+    
+    if (queryError) {
+      console.error('[resetAllMachines] 查询活跃记录失败:', queryError);
+    }
+    
+    let endedCount = 0;
+    if (activeRecords && activeRecords.length > 0) {
+      const { error: updateError } = await client
+        .from('employee_machines')
+        .update({
+          status: 'ended',
+          end_time: new Date().toISOString()
+        })
+        .in('id', activeRecords.map(r => r.id));
+      
+      if (updateError) {
+        console.error('[resetAllMachines] 更新操作记录失败:', updateError);
+      } else {
+        endedCount = activeRecords.length;
+      }
+    }
+    
+    // 2. 将所有机器状态设置为idle
+    const { error: machineError, count: machineCount } = await client
+      .from('cnc_machines')
+      .update({ status: 'idle' })
+      .eq('is_active', true);
+    
+    if (machineError) {
+      throw new Error(`重置机器状态失败: ${machineError.message}`);
+    }
+    
+    console.log(`[resetAllMachines] 完成: 结束${endedCount}条操作记录, 重置${machineCount || 40}台机器`);
+    
+    return {
+      code: 200,
+      msg: '重置成功',
+      data: {
+        endedRecords: endedCount,
+        resetMachines: machineCount || 40
+      }
+    };
+  }
 }

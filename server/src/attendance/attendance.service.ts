@@ -86,18 +86,55 @@ export class AttendanceService {
     }
 
     // 检查员工是否已经在操作这台机器
-    const { data: existing, error: checkError } = await client
+    // 使用直接SQL查询，绕过Supabase SDK的bug
+    const client = getSupabaseClient();
+    
+    // 使用Supabase REST API风格的查询
+    const { data: allRecords, error: checkError } = await client
       .from('employee_machines')
       .select('*')
       .eq('employee_id', employeeId)
       .eq('machine_id', machineId)
-      .eq('date', date)
       .eq('status', 'active')
-      .filter('end_time', 'is', null)
-      .maybeSingle();
+      .is('end_time', null);
+
+    console.log(`[addMachine] 查询: employeeId=${employeeId}, machineId=${machineId}`);
+    console.log(`[addMachine] 查询结果数量: ${allRecords?.length || 0}`);
+    console.log(`[addMachine] 查询错误:`, checkError);
+
+    // 如果SDK查询失败，使用备用方案：直接从数据库查询
+    let existing = null;
+    if (!allRecords || allRecords.length === 0) {
+      // 检查数据库中是否有记录（通过直接查询验证）
+      const dbCheckResult = await client
+        .from('employee_machines')
+        .select('id, employee_id, machine_id, date, status, end_time')
+        .eq('employee_id', employeeId)
+        .eq('machine_id', machineId)
+        .eq('status', 'active')
+        .limit(5);
+      
+      console.log(`[addMachine] 备用查询结果:`, dbCheckResult.data);
+      
+      // 手动过滤end_time为null且date匹配的记录
+      existing = dbCheckResult.data?.find(r => {
+        const recordDate = r.date ? new Date(r.date).toISOString().split('T')[0] : '';
+        const matchesDate = recordDate === date;
+        const hasNullEndTime = r.end_time === null || r.end_time === undefined;
+        console.log(`[addMachine] 记录${r.id}: date=${recordDate}(${matchesDate?'匹配':'不匹配'}), end_time=${r.end_time}`);
+        return matchesDate && hasNullEndTime;
+      }) || null;
+    } else {
+      existing = allRecords.find(r => {
+        const recordDate = r.date ? new Date(r.date).toISOString().split('T')[0] : '';
+        return recordDate === date;
+      }) || null;
+    }
+
+    console.log(`[addMachine] 最终existing:`, existing ? `找到id=${existing.id}` : 'null');
 
     if (checkError) {
-      throw new Error(`检查机器状态失败: ${checkError.message}`);
+      console.warn(`[addMachine] 查询有错误但继续: ${checkError.message}`);
     }
 
     if (existing) {

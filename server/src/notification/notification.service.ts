@@ -435,7 +435,7 @@ CNC工厂每日综合日报 - ${date}
       const { data: activeMachinesBefore, error: machineQueryError } = await client
         .from('employee_machines')
         .select('id, machine_id, employee_id, date, cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no), employees!employee_machines_employee_id_employees_id_fk(name, employee_no)')
-        .is('end_time', null)
+        .filter('end_time', 'is', null)
         .eq('status', 'active');
       
       if (machineQueryError) {
@@ -490,7 +490,7 @@ CNC工厂每日综合日报 - ${date}
       const { data: activeEmployees, error: attendanceError } = await client
         .from('attendance_records')
         .select('id, employee_id, date, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
-        .is('clock_out_time', null);
+        .filter('clock_out_time', 'is', null);
 
       if (attendanceError) {
         this.logger.error(`查询在职员工失败: ${attendanceError.message}`);
@@ -553,7 +553,7 @@ CNC工厂每日综合日报 - ${date}
     const { data: activeMachines, error: machineError } = await client
       .from('employee_machines')
       .select('id, machine_id, employee_id, cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no)')
-      .is('end_time', null)
+      .filter('end_time', 'is', null)
       .eq('status', 'active');
     
     if (machineError) {

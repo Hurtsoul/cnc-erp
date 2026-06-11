@@ -6,7 +6,8 @@ export default defineAppConfig({
     'pages/orders/index',
     'pages/profile/index',
     'pages/qrcode/index',
-    'pages/statistics/index'
+    'pages/statistics/index',
+    'pages/machine-management/index'
   ],
   window: {
     backgroundTextStyle: 'light',

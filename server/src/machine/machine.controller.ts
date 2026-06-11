@@ -119,4 +119,19 @@ export class MachineController {
     }
     return await this.machineService.resetAllMachines();
   }
+
+  /**
+   * 重置单台机器状态（管理员权限）
+   */
+  @Post('reset/:machineId')
+  async resetMachine(
+    @Param('machineId') machineId: string,
+    @Body() body: { employee_id: number }
+  ) {
+    const permission = await this.authService.checkManagePermission(body.employee_id);
+    if (!permission.canManage) {
+      throw new ForbiddenException('只有管理员或授权人员可以执行此操作');
+    }
+    return await this.machineService.resetMachine(Number(machineId));
+  }
 }

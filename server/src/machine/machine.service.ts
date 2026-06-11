@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
@@ -442,6 +442,73 @@ export class MachineService {
       data: {
         endedRecords: endedCount,
         resetMachines: machineCount || 40
+      }
+    };
+  }
+
+  // 强制重置单台机器状态
+  async resetMachine(machineId: number) {
+    const client = getSupabaseClient();
+    
+    // 1. 查询机器信息
+    const { data: machine, error: machineError } = await client
+      .from('cnc_machines')
+      .select('id, machine_no, name, status')
+      .eq('id', machineId)
+      .single();
+    
+    if (machineError || !machine) {
+      throw new NotFoundException(`机器ID ${machineId} 不存在`);
+    }
+    
+    // 2. 结束该机器所有active状态的employee_machines记录
+    const { data: activeRecords, error: queryError } = await client
+      .from('employee_machines')
+      .select('id, employee_id')
+      .eq('machine_id', machineId)
+      .eq('status', 'active')
+      .filter('end_time', 'is', null);
+    
+    if (queryError) {
+      console.error('[resetMachine] 查询活跃记录失败:', queryError);
+    }
+    
+    let endedCount = 0;
+    if (activeRecords && activeRecords.length > 0) {
+      const { error: updateError } = await client
+        .from('employee_machines')
+        .update({
+          status: 'ended',
+          end_time: new Date().toISOString()
+        })
+        .in('id', activeRecords.map(r => r.id));
+      
+      if (updateError) {
+        console.error('[resetMachine] 更新操作记录失败:', updateError);
+      } else {
+        endedCount = activeRecords.length;
+      }
+    }
+    
+    // 3. 将该机器状态设置为idle
+    const { error: statusError } = await client
+      .from('cnc_machines')
+      .update({ status: 'idle' })
+      .eq('id', machineId);
+    
+    if (statusError) {
+      throw new Error(`重置机器状态失败: ${statusError.message}`);
+    }
+    
+    console.log(`[resetMachine] ${machine.machine_no} 重置完成: 结束${endedCount}条操作记录`);
+    
+    return {
+      code: 200,
+      msg: `${machine.machine_no} 重置成功`,
+      data: {
+        machine_no: machine.machine_no,
+        previous_status: machine.status,
+        endedRecords: endedCount
       }
     };
   }

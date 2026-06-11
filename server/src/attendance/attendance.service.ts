@@ -23,7 +23,7 @@ export class AttendanceService {
       .eq('employee_id', employeeId)
       .eq('date', date)
       .eq('status', 'active')
-      .is('end_time', null)
+      .filter('end_time', 'is', null)
       .order('start_time', { ascending: false });
 
     if (error) {
@@ -58,7 +58,7 @@ export class AttendanceService {
       .select('id, clock_out_time')
       .eq('employee_id', employeeId)
       .eq('date', date)
-      .is('clock_out_time', null)
+      .filter('clock_out_time', 'is', null)
       .maybeSingle();
 
     if (attendanceError) {
@@ -93,7 +93,7 @@ export class AttendanceService {
       .eq('machine_id', machineId)
       .eq('date', date)
       .eq('status', 'active')
-      .is('end_time', null)
+      .filter('end_time', 'is', null)
       .maybeSingle();
 
     if (checkError) {
@@ -160,7 +160,7 @@ export class AttendanceService {
       `)
       .eq('machine_id', machineId)
       .eq('status', 'active')
-      .is('end_time', null);
+      .filter('end_time', 'is', null);
 
     if (checkOtherError) {
       throw new Error(`检查机器占用状态失败: ${checkOtherError.message}`);
@@ -369,7 +369,7 @@ export class AttendanceService {
       .select('id, clock_in_time')
       .eq('employee_id', employeeId)
       .eq('date', date)
-      .is('clock_out_time', null)
+      .filter('clock_out_time', 'is', null)
       .limit(1);
 
     if (checkError) {
@@ -419,6 +419,19 @@ export class AttendanceService {
   async clockOut(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
+    // 先查询该员工正在操作的机器ID列表（不限制日期，解决跨日期问题）
+    // 使用 .filter 而不是 .is 来处理 NULL 值
+    const { data: activeMachines, error: queryError } = await client
+      .from('employee_machines')
+      .select('id, machine_id')
+      .eq('employee_id', employeeId)
+      .eq('status', 'active')
+      .filter('end_time', 'is', null);
+
+    if (queryError) {
+      console.error('查询活跃机器失败:', queryError);
+    }
+
     // 结束该员工所有正在操作的机器（不管日期，解决跨日期问题）
     const { error: machinesError } = await client
       .from('employee_machines')
@@ -428,10 +441,26 @@ export class AttendanceService {
       })
       .eq('employee_id', employeeId)
       .eq('status', 'active')
-      .is('end_time', null);
+      .filter('end_time', 'is', null);
 
     if (machinesError) {
       console.error('结束机器操作失败:', machinesError);
+    }
+
+    // 将这些机器的状态更新为空闲
+    if (activeMachines && activeMachines.length > 0) {
+      const machineIds = activeMachines.map(m => m.machine_id);
+      for (const machineId of machineIds) {
+        if (machineId) {
+          const { error: statusError } = await client
+            .from('cnc_machines')
+            .update({ status: 'idle' })
+            .eq('id', machineId);
+          if (statusError) {
+            console.error(`更新机器${machineId}状态失败:`, statusError);
+          }
+        }
+      }
     }
 
     // 查找该员工所有未下班的记录（不限制日期，解决跨日期问题）
@@ -439,7 +468,7 @@ export class AttendanceService {
       .from('attendance_records')
       .select('*')
       .eq('employee_id', employeeId)
-      .is('clock_out_time', null)
+      .filter('clock_out_time', 'is', null)
       .order('clock_in_time', { ascending: false })
       .limit(1);
 
@@ -522,7 +551,7 @@ export class AttendanceService {
       .eq('employee_id', employeeId)
       .eq('date', date)
       .eq('status', 'active')
-      .is('end_time', null)
+      .filter('end_time', 'is', null)
       .order('start_time', { ascending: true });
 
     if (machinesError) {
@@ -652,7 +681,7 @@ export class AttendanceService {
       .from('employee_machines')
       .select('id, machine_id, start_time')
       .eq('status', 'active')
-      .is('employee_id', null);
+      .filter('employee_id', 'is', null);
 
     if (findError) {
       throw new Error(`查询孤立记录失败: ${findError.message}`);
@@ -674,7 +703,7 @@ export class AttendanceService {
         end_time: new Date().toISOString(),
         auto_end_reason: '系统清理孤立记录'
       })
-      .is('employee_id', null)
+      .filter('employee_id', 'is', null)
       .eq('status', 'active');
 
     if (updateError) {

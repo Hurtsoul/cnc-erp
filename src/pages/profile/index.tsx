@@ -247,8 +247,8 @@ const ProfilePage = () => {
     {
       icon: <ChartBar size={24} color="#1E40AF" />,
       title: '统计报表',
-      subtitle: '每日打卡、设备、订单统计数据',
-      path: '/pages/statistics/index'
+      subtitle: '生产日报、人员考勤、物料台账、设备运行报表',
+      path: '/pages/reports/index'
     },
     {
       icon: <QrCode size={24} color="#1E40AF" />,

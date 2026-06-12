@@ -234,7 +234,7 @@ export default function AttendanceReportPage() {
                 </View>
                 <View className="flex items-center gap-2">
                   <Clock size={14} color="#2F6BFF" />
-                  <Text className="block text-xs text-muted-foreground">加班 {summary.overtimeHours.toFixed(1)}h</Text>
+                  <Text className="block text-xs text-muted-foreground">加班 {(summary.overtimeHours || 0).toFixed(1)}h</Text>
                 </View>
               </View>
             </CardContent>
@@ -272,7 +272,7 @@ export default function AttendanceReportPage() {
                         <Text className="block text-xs text-muted-foreground">出勤</Text>
                       </View>
                       <View className="flex flex-col items-center">
-                        <Text className="block text-sm font-semibold text-foreground">{emp.totalHours.toFixed(1)}h</Text>
+                        <Text className="block text-sm font-semibold text-foreground">{(emp.totalHours || 0).toFixed(1)}h</Text>
                         <Text className="block text-xs text-muted-foreground">工时</Text>
                       </View>
                       {emp.lateCount > 0 && (

@@ -235,28 +235,28 @@ export default function ProductionReportPage() {
                   <Clock size={14} color="#2F6BFF" />
                   <Text className="block text-sm text-foreground">总工时</Text>
                 </View>
-                <Text className="block text-sm font-semibold text-foreground">{stats.totalHours.toFixed(1)} h</Text>
+                <Text className="block text-sm font-semibold text-foreground">{(stats.totalHours || 0).toFixed(1)} h</Text>
               </View>
               <View className="flex items-center justify-between py-2 border-b border-border">
                 <View className="flex items-center gap-2">
                   <UserCheck size={14} color="#16A37B" />
                   <Text className="block text-sm text-foreground">出勤工时</Text>
                 </View>
-                <Text className="block text-sm font-semibold text-success">{stats.attendanceHours.toFixed(1)} h</Text>
+                <Text className="block text-sm font-semibold text-success">{(stats.attendanceHours || 0).toFixed(1)} h</Text>
               </View>
               <View className="flex items-center justify-between py-2 border-b border-border">
                 <View className="flex items-center gap-2">
                   <Settings size={14} color="#2F6BFF" />
                   <Text className="block text-sm text-foreground">有效作业工时</Text>
                 </View>
-                <Text className="block text-sm font-semibold text-primary">{stats.effectiveHours.toFixed(1)} h</Text>
+                <Text className="block text-sm font-semibold text-primary">{(stats.effectiveHours || 0).toFixed(1)} h</Text>
               </View>
               <View className="flex items-center justify-between py-2">
                 <View className="flex items-center gap-2">
                   <CircleAlert size={14} color="#DC2626" />
                   <Text className="block text-sm text-foreground">停机工时</Text>
                 </View>
-                <Text className="block text-sm font-semibold text-destructive">{stats.downtimeHours.toFixed(1)} h</Text>
+                <Text className="block text-sm font-semibold text-destructive">{(stats.downtimeHours || 0).toFixed(1)} h</Text>
               </View>
             </CardContent>
           </Card>

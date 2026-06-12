@@ -221,7 +221,7 @@ export default function EquipmentReportPage() {
                   <View className="flex items-center gap-3">
                     <View className="flex items-center gap-1">
                       <Clock size={12} color="#637089" />
-                      <Text className="block text-xs text-muted-foreground">{item.runningHours.toFixed(1)}h</Text>
+                      <Text className="block text-xs text-muted-foreground">{(item.runningHours || 0).toFixed(1)}h</Text>
                     </View>
                     <View className="w-16 h-2 bg-muted rounded-full overflow-hidden">
                       <View className="h-full bg-success rounded-full" style={{ width: `${Math.min(item.runningHours / 8 * 100, 100)}%` }} />
@@ -250,7 +250,7 @@ export default function EquipmentReportPage() {
                   <View className="flex items-center gap-3">
                     <View className="flex items-center gap-1">
                       <TriangleAlert size={12} color="#DC2626" />
-                      <Text className="block text-xs text-destructive">{item.downtimeHours.toFixed(1)}h</Text>
+                      <Text className="block text-xs text-destructive">{(item.downtimeHours || 0).toFixed(1)}h</Text>
                     </View>
                   </View>
                 </View>

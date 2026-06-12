@@ -255,7 +255,7 @@ export default function MaterialReportPage() {
               </View>
               <View className="flex items-center justify-between py-2">
                 <Text className="block text-sm text-muted-foreground">消耗金额</Text>
-                <Text className="block text-sm font-semibold text-foreground">¥{stats.supplies.cost.toFixed(2)}</Text>
+                <Text className="block text-sm font-semibold text-foreground">¥{(stats.supplies.cost || 0).toFixed(2)}</Text>
               </View>
             </CardContent>
           </Card>

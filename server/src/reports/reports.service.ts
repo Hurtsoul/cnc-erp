@@ -330,6 +330,12 @@ export class ReportsService {
       .from('employees')
       .select('id, name, employee_no');
 
+    // 获取机器生产信息（包含调机状态）
+    const { data: productionInfo } = await client
+      .from('machine_production_info')
+      .select('*')
+      .eq('is_active', true);
+
     console.log('设备报表 - 查询日期:', date);
     console.log('设备报表 - 机器操作数量:', machineOps?.length || 0);
     console.log('设备报表 - 活跃操作数量:', machineOps?.filter(m => m.status === 'active' && !m.end_time).length || 0);
@@ -337,6 +343,7 @@ export class ReportsService {
     // 计算每台设备的运行时长
     const machineHours: Record<number, number> = {};
     const currentOperators: Record<number, { name: string; employee_no: string } | null> = {};
+    const machineSetupStatus: Record<number, string> = {}; // 存储机器状态: running, setup, stopped
     
     machineOps?.forEach(m => {
       if (m.start_time) {
@@ -353,20 +360,34 @@ export class ReportsService {
       }
     });
 
+    // 从machine_production_info获取调机状态
+    productionInfo?.forEach(p => {
+      if (p.machine_id) {
+        // 如果有setup_time或process_name包含"调机"，则为调机状态
+        if (p.setup_time && p.setup_time > 0) {
+          machineSetupStatus[p.machine_id] = 'setup';
+        }
+      }
+    });
+
     // 统计汇总
     const runningMachineIds = Object.keys(currentOperators).map(Number);
-    const uniqueRunning = runningMachineIds.length;
+    const setupMachineIds = Object.keys(machineSetupStatus).filter(id => machineSetupStatus[Number(id)] === 'setup').map(Number);
+    
     const totalEquipment = machines?.length || 40;
-    const runningEquipment = uniqueRunning;
-    const stoppedEquipment = totalEquipment - runningEquipment;
-    const runningRate = totalEquipment > 0 ? Math.round((runningEquipment / totalEquipment) * 100) : 0;
+    const runningEquipment = runningMachineIds.filter(id => !setupMachineIds.includes(id)).length;
+    const setupEquipment = setupMachineIds.length;
+    const stoppedEquipment = totalEquipment - runningEquipment - setupEquipment;
+    const runningRate = totalEquipment > 0 ? Math.round(((runningEquipment + setupEquipment) / totalEquipment) * 100) : 0;
 
     console.log('设备报表 - 运行设备数:', runningEquipment);
+    console.log('设备报表 - 调机设备数:', setupEquipment);
     console.log('设备报表 - 运行率:', runningRate);
 
     const summary = {
       totalEquipment,
       runningEquipment,
+      setupEquipment,
       stoppedEquipment,
       runningRate,
     };
@@ -376,8 +397,15 @@ export class ReportsService {
       const runningHours = machineHours[m.id] || 0;
       const totalDayHours = 8;
       const stoppedHours = Math.max(0, totalDayHours - runningHours);
-      const isRunning = currentOperators[m.id] !== undefined;
+      const hasOperator = currentOperators[m.id] !== undefined;
+      const isSetup = machineSetupStatus[m.id] === 'setup';
       const operator = currentOperators[m.id];
+      
+      // 确定状态：有操作员且在调机中 -> setup，有操作员 -> running，无操作员 -> stopped
+      let status: 'running' | 'setup' | 'stopped' = 'stopped';
+      if (hasOperator) {
+        status = isSetup ? 'setup' : 'running';
+      }
 
       return {
         id: m.id.toString(),
@@ -385,7 +413,7 @@ export class ReportsService {
         model: m.model || 'VMC-850',
         runningHours: Math.round(runningHours * 10) / 10,
         stoppedHours: Math.round(stoppedHours * 10) / 10,
-        status: isRunning ? 'running' : 'stopped',
+        status,
         operator: operator?.name || null,
         operatorNo: operator?.employee_no || null,
       };

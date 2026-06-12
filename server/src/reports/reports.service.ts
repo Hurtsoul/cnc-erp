@@ -349,7 +349,8 @@ export class ReportsService {
     // 获取设备数据 - 使用正确的表名
     const { data: machines } = await client
       .from('cnc_machines')
-      .select('*');
+      .select('*')
+      .order('id');
 
     // 获取机器操作数据 - 不使用关联查询，直接查询
     const { data: machineOps } = await client
@@ -363,20 +364,12 @@ export class ReportsService {
       .from('employees')
       .select('id, name, employee_no');
 
-    // 获取机器生产信息（包含调机状态）
-    const { data: productionInfo } = await client
-      .from('machine_production_info')
-      .select('*')
-      .eq('is_active', true);
-
     console.log('设备报表 - 查询日期:', date);
     console.log('设备报表 - 机器操作数量:', machineOps?.length || 0);
-    console.log('设备报表 - 活跃操作数量:', machineOps?.filter(m => m.status === 'active' && !m.end_time).length || 0);
 
     // 计算每台设备的运行时长 - 每天独立计算，使用北京时间（UTC+8）
     const machineHours: Record<number, number> = {};
-    const currentOperators: Record<number, { name: string; employee_no: string } | null> = {};
-    const machineSetupStatus: Record<number, string> = {}; // 存储机器状态: running, setup, stopped
+    const lastOperators: Record<number, { name: string; employee_no: string; start_time: string } | null> = {};
     
     // 当天的开始和结束时间（北京时间 UTC+8）
     const dayStart = new Date(`${date}T00:00:00+08:00`);
@@ -384,52 +377,96 @@ export class ReportsService {
     // 当前北京时间
     const nowBeijing = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
     
-    machineOps?.forEach(m => {
-      if (m.start_time) {
-        const start = new Date(m.start_time);
-        // 如果没有结束时间，使用当前北京时间
-        const end = m.end_time ? new Date(m.end_time) : nowBeijing;
-        
-        // 限制计算范围在当天（只计算当天内的工时）
-        const effectiveStart = start < dayStart ? dayStart : start;
-        const effectiveEnd = end > dayEnd ? dayEnd : end;
-        
-        // 只有当有效时间在当天范围内才计算
-        if (effectiveStart < effectiveEnd) {
-          const hours = (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
-          machineHours[m.machine_id] = (machineHours[m.machine_id] || 0) + hours;
-        }
-        
-        // 记录当前操作员（没有end_time的active记录，且当前时间在当天范围内）
-        if (m.status === 'active' && !m.end_time && nowBeijing >= dayStart && nowBeijing <= dayEnd) {
-          const emp = employees?.find(e => e.id === m.employee_id);
-          currentOperators[m.machine_id] = emp ? { name: emp.name, employee_no: emp.employee_no } : null;
-        }
-      }
-    });
-
-    // 从machine_production_info获取调机状态
-    productionInfo?.forEach(p => {
-      if (p.machine_id) {
-        // 如果有setup_time或process_name包含"调机"，则为调机状态
-        if (p.setup_time && p.setup_time > 0) {
-          machineSetupStatus[p.machine_id] = 'setup';
-        }
-      }
-    });
-
-    // 统计汇总
-    const runningMachineIds = Object.keys(currentOperators).map(Number);
-    const setupMachineIds = Object.keys(machineSetupStatus).filter(id => machineSetupStatus[Number(id)] === 'setup').map(Number);
+    // 定义操作记录类型
+    type MachineOp = {
+      id: number;
+      machine_id: number;
+      employee_id: number;
+      status: string;
+      start_time: string;
+      end_time: string | null;
+    };
     
+    // 按机器分组，获取每台机器当天的所有操作记录
+    const machineOpsByMachine: Record<number, MachineOp[]> = {};
+    machineOps?.forEach(m => {
+      if (!machineOpsByMachine[m.machine_id]) {
+        machineOpsByMachine[m.machine_id] = [];
+      }
+      machineOpsByMachine[m.machine_id]!.push(m as MachineOp);
+    });
+
+    // 计算每台机器的工时和最后操作员
+    for (const machineIdStr of Object.keys(machineOpsByMachine)) {
+      const machineId = Number(machineIdStr);
+      const ops = machineOpsByMachine[machineId];
+      if (!ops || ops.length === 0) continue;
+
+      let totalHours = 0;
+      let lastOp: MachineOp | undefined;
+
+      // 按开始时间排序
+      ops.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+
+      for (const m of ops) {
+        if (m.start_time) {
+          const start = new Date(m.start_time);
+          const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+          
+          // 限制计算范围在当天（只计算当天内的工时）
+          const effectiveStart = start < dayStart ? dayStart : start;
+          const effectiveEnd = end > dayEnd ? dayEnd : end;
+          
+          // 只有当有效时间在当天范围内才计算
+          if (effectiveStart < effectiveEnd) {
+            const hours = (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+            totalHours += hours;
+          }
+
+          // 记录最后一条操作记录
+          if (!lastOp || new Date(m.start_time) > new Date(lastOp.start_time)) {
+            lastOp = m;
+          }
+        }
+      }
+
+      machineHours[machineId] = Math.min(totalHours, 24); // 限制最大24小时
+
+      // 记录最后操作员
+      if (lastOp) {
+        const emp = employees?.find(e => e.id === lastOp.employee_id);
+        if (emp) {
+          lastOperators[machineId] = {
+            name: emp.name,
+            employee_no: emp.employee_no,
+            start_time: lastOp.start_time
+          };
+        }
+      }
+    }
+
+    // 统计汇总 - 使用 cnc_machines.machine_status 字段
+    let runningEquipment = 0;
+    let setupEquipment = 0;
+    let stoppedEquipment = 0;
+    
+    machines?.forEach(m => {
+      const machineStatus = m.machine_status;
+      if (machineStatus === '开机') {
+        runningEquipment++;
+      } else if (machineStatus === '调机') {
+        setupEquipment++;
+      } else {
+        stoppedEquipment++;
+      }
+    });
+
     const totalEquipment = machines?.length || 40;
-    const runningEquipment = runningMachineIds.filter(id => !setupMachineIds.includes(id)).length;
-    const setupEquipment = setupMachineIds.length;
-    const stoppedEquipment = totalEquipment - runningEquipment - setupEquipment;
     const runningRate = totalEquipment > 0 ? Math.round(((runningEquipment + setupEquipment) / totalEquipment) * 100) : 0;
 
     console.log('设备报表 - 运行设备数:', runningEquipment);
     console.log('设备报表 - 调机设备数:', setupEquipment);
+    console.log('设备报表 - 停机设备数:', stoppedEquipment);
     console.log('设备报表 - 运行率:', runningRate);
 
     const summary = {
@@ -440,19 +477,20 @@ export class ReportsService {
       runningRate,
     };
 
-    // 设备列表
+    // 设备列表 - 使用 cnc_machines.machine_status 字段判断状态
     const equipmentList = machines?.map(m => {
       const runningHours = machineHours[m.id] || 0;
-      const totalDayHours = 8;
+      const totalDayHours = 24; // 一天24小时
       const stoppedHours = Math.max(0, totalDayHours - runningHours);
-      const hasOperator = currentOperators[m.id] !== undefined;
-      const isSetup = machineSetupStatus[m.id] === 'setup';
-      const operator = currentOperators[m.id];
+      const lastOperator = lastOperators[m.id];
       
-      // 确定状态：有操作员且在调机中 -> setup，有操作员 -> running，无操作员 -> stopped
+      // 使用 cnc_machines.machine_status 字段判断状态
+      const machineStatus = m.machine_status;
       let status: 'running' | 'setup' | 'stopped' = 'stopped';
-      if (hasOperator) {
-        status = isSetup ? 'setup' : 'running';
+      if (machineStatus === '开机') {
+        status = 'running';
+      } else if (machineStatus === '调机') {
+        status = 'setup';
       }
 
       return {
@@ -462,8 +500,8 @@ export class ReportsService {
         runningHours: Math.round(runningHours * 10) / 10,
         stoppedHours: Math.round(stoppedHours * 10) / 10,
         status,
-        operator: operator?.name || null,
-        operatorNo: operator?.employee_no || null,
+        operator: lastOperator?.name || null,
+        operatorNo: lastOperator?.employee_no || null,
       };
     }) || [];
 

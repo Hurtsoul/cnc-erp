@@ -118,17 +118,31 @@ export class ReportsService {
 
     console.log('生产日报 - 机器操作数量:', machineOps?.length || 0);
 
+    // 当天的开始和结束时间（北京时间 UTC+8）
+    const dayStart = new Date(`${date}T00:00:00+08:00`);
+    const dayEnd = new Date(`${date}T23:59:59+08:00`);
+    // 当前北京时间
+    const nowBeijing = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+
     // 计算统计数据
     const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
     const actualOutput = schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 0;
     const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
 
-    // 计算工时
+    // 计算工时 - 每天独立计算，使用北京时间
     const totalMachineMinutes = machineOps?.reduce((sum, m) => {
       if (m.start_time) {
         const start = new Date(m.start_time);
-        const end = m.end_time ? new Date(m.end_time) : new Date();
-        return sum + (end.getTime() - start.getTime()) / 60000;
+        // 如果没有结束时间，使用当前北京时间
+        const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+        
+        // 限制计算范围在当天
+        const effectiveStart = start < dayStart ? dayStart : start;
+        const effectiveEnd = end > dayEnd ? dayEnd : end;
+        
+        if (effectiveStart < effectiveEnd) {
+          return sum + (effectiveEnd.getTime() - effectiveStart.getTime()) / 60000;
+        }
       }
       return sum;
     }, 0) || 0;
@@ -163,7 +177,14 @@ export class ReportsService {
       if (a.clock_in_time && a.clock_out_time) {
         const start = new Date(a.clock_in_time);
         const end = new Date(a.clock_out_time);
-        return sum + (end.getTime() - start.getTime()) / 3600000;
+        
+        // 限制计算范围在当天
+        const effectiveStart = start < dayStart ? dayStart : start;
+        const effectiveEnd = end > dayEnd ? dayEnd : end;
+        
+        if (effectiveStart < effectiveEnd) {
+          return sum + (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+        }
       }
       return sum;
     }, 0) || 0;
@@ -234,12 +255,24 @@ export class ReportsService {
       const lateCount = empAttendances.filter(a => a.is_late).length;
       const earlyLeaveCount = empAttendances.filter(a => a.is_early_leave).length;
 
-      // 计算总工作时长
+      // 计算总工作时长 - 每天独立计算
       const totalHours = empAttendances.reduce((sum, a) => {
         if (a.clock_in_time && a.clock_out_time) {
           const start = new Date(a.clock_in_time);
           const end = new Date(a.clock_out_time);
-          return sum + (end.getTime() - start.getTime()) / 3600000;
+          
+          // 获取该条记录的日期（北京时间）
+          const recordDate = new Date(a.clock_in_time).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+          const dayStart = new Date(`${recordDate}T00:00:00+08:00`);
+          const dayEnd = new Date(`${recordDate}T23:59:59+08:00`);
+          
+          // 限制计算范围在当天
+          const effectiveStart = start < dayStart ? dayStart : start;
+          const effectiveEnd = end > dayEnd ? dayEnd : end;
+          
+          if (effectiveStart < effectiveEnd) {
+            return sum + (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+          }
         }
         return sum;
       }, 0);
@@ -340,20 +373,35 @@ export class ReportsService {
     console.log('设备报表 - 机器操作数量:', machineOps?.length || 0);
     console.log('设备报表 - 活跃操作数量:', machineOps?.filter(m => m.status === 'active' && !m.end_time).length || 0);
 
-    // 计算每台设备的运行时长
+    // 计算每台设备的运行时长 - 每天独立计算，使用北京时间（UTC+8）
     const machineHours: Record<number, number> = {};
     const currentOperators: Record<number, { name: string; employee_no: string } | null> = {};
     const machineSetupStatus: Record<number, string> = {}; // 存储机器状态: running, setup, stopped
     
+    // 当天的开始和结束时间（北京时间 UTC+8）
+    const dayStart = new Date(`${date}T00:00:00+08:00`);
+    const dayEnd = new Date(`${date}T23:59:59+08:00`);
+    // 当前北京时间
+    const nowBeijing = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+    
     machineOps?.forEach(m => {
       if (m.start_time) {
         const start = new Date(m.start_time);
-        const end = m.end_time ? new Date(m.end_time) : new Date();
-        const hours = (end.getTime() - start.getTime()) / 3600000;
-        machineHours[m.machine_id] = (machineHours[m.machine_id] || 0) + hours;
+        // 如果没有结束时间，使用当前北京时间
+        const end = m.end_time ? new Date(m.end_time) : nowBeijing;
         
-        // 记录当前操作员（没有end_time的active记录）
-        if (m.status === 'active' && !m.end_time) {
+        // 限制计算范围在当天（只计算当天内的工时）
+        const effectiveStart = start < dayStart ? dayStart : start;
+        const effectiveEnd = end > dayEnd ? dayEnd : end;
+        
+        // 只有当有效时间在当天范围内才计算
+        if (effectiveStart < effectiveEnd) {
+          const hours = (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+          machineHours[m.machine_id] = (machineHours[m.machine_id] || 0) + hours;
+        }
+        
+        // 记录当前操作员（没有end_time的active记录，且当前时间在当天范围内）
+        if (m.status === 'active' && !m.end_time && nowBeijing >= dayStart && nowBeijing <= dayEnd) {
           const emp = employees?.find(e => e.id === m.employee_id);
           currentOperators[m.machine_id] = emp ? { name: emp.name, employee_no: emp.employee_no } : null;
         }

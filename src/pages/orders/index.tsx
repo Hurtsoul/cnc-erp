@@ -262,16 +262,23 @@ const OrdersPage = () => {
     }
     
     const userInfo = Taro.getStorageSync('userInfo');
+    console.log('[订单编辑] userInfo:', userInfo);
+    console.log('[订单编辑] editFormData:', editFormData);
     
     try {
+      const requestData = {
+        ...editFormData,
+        operator_id: userInfo?.id,
+      };
+      console.log('[订单编辑] 请求数据:', requestData);
+      
       const res = await Network.request({
         url: `/api/orders/${currentOrder.id}`,
         method: 'PUT',
-        data: {
-          ...editFormData,
-          operator_id: userInfo?.id,
-        },
+        data: requestData,
       });
+      
+      console.log('[订单编辑] 响应:', res.data);
       
       if (res.data?.code === 200) {
         Taro.showToast({ title: '修改成功', icon: 'success' });
@@ -283,7 +290,8 @@ const OrdersPage = () => {
       }
     } catch (error) {
       console.error('修改订单失败:', error);
-      Taro.showToast({ title: '修改失败', icon: 'none' });
+      const errorMsg = error instanceof Error ? error.message : '修改失败';
+      Taro.showToast({ title: errorMsg, icon: 'none' });
     }
   };
 

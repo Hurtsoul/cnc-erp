@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { User, QrCode, Settings, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp } from 'lucide-react-taro';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 
@@ -253,8 +253,14 @@ const ProfilePage = () => {
     {
       icon: <ChartBar size={24} color="#1E40AF" />,
       title: '统计报表',
-      subtitle: '生产日报、人员考勤、物料台账、设备运行报表',
+      subtitle: '生产日报、人员考勤、物料台账报表',
       path: '/pages/reports/index'
+    },
+    {
+      icon: <Settings2 size={24} color="#059669" />,
+      title: '设备运行报表',
+      subtitle: '设备运行状态、稼动率、故障统计',
+      path: '/pages/equipment-report/index'
     },
     {
       icon: <QrCode size={24} color="#1E40AF" />,
@@ -305,7 +311,7 @@ const ProfilePage = () => {
       path: '/pages/machine-management/index'
     },
     {
-      icon: <Settings size={24} color="#6B7280" />,
+      icon: <Settings2 size={24} color="#6B7280" />,
       title: '设置',
       subtitle: '应用设置与偏好',
       path: '',

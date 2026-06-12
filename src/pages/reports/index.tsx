@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { Factory, Users, Package, Cpu, CalendarDays, ChevronDown, ChevronRight, Target, BadgeCheck, TrendingUp, UserCheck, PackageOpen, Settings, TriangleAlert, Download } from 'lucide-react-taro'
+import { Factory, Users, Package, CalendarDays, ChevronDown, ChevronRight, Target, BadgeCheck, TrendingUp, UserCheck, PackageOpen, TriangleAlert, Download } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -208,13 +208,6 @@ export default function ReportsPage() {
               <Package size={16} color={activeTab === 'material' ? '#ffffff' : '#637089'} />
               <Text className="block">物料台账</Text>
             </View>
-            <View 
-              className={`flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium ${activeTab === 'equipment' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-              onClick={() => setActiveTab('equipment')}
-            >
-              <Cpu size={16} color={activeTab === 'equipment' ? '#ffffff' : '#637089'} />
-              <Text className="block">设备运行</Text>
-            </View>
           </View>
         </View>
 
@@ -355,39 +348,6 @@ export default function ReportsPage() {
                       <Text className="block text-sm text-foreground">损耗率</Text>
                     </View>
                     <Text className="block text-base font-semibold text-warning">{summary.materialLossRate}%</Text>
-                  </View>
-                </>
-              )}
-
-              {/* 设备运行数据 */}
-              {activeTab === 'equipment' && (
-                <>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-success bg-opacity-10 flex items-center justify-center">
-                        <Settings size={16} color="#16A37B" />
-                      </View>
-                      <Text className="block text-sm text-foreground">运行设备</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-success">{summary.equipmentRunning} 台</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center">
-                        <Cpu size={16} color="#637089" />
-                      </View>
-                      <Text className="block text-sm text-foreground">总设备数</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-foreground">{summary.equipmentTotal} 台</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-primary bg-opacity-10 flex items-center justify-center">
-                        <TrendingUp size={16} color="#2F6BFF" />
-                      </View>
-                      <Text className="block text-sm text-foreground">运行率</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-primary">{summary.equipmentRunningRate}%</Text>
                   </View>
                 </>
               )}

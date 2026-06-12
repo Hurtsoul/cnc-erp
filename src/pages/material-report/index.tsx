@@ -1,46 +1,48 @@
 import { useState, useEffect } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { Factory, Users, Package, Cpu, Calendar, ChevronDown, Download, ClipboardList, PackageOpen, Box } from 'lucide-react-taro'
+import { Badge } from '@/components/ui/badge'
+import { CalendarDays, ChevronDown, Download, TrendingDown, TriangleAlert, Box, Layers, Truck, Archive } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
 interface MaterialStats {
   rawMaterial: {
-    remaining: number
+    stock: number
     consumption: number
-    lossRate: number
+    consumptionRate: number
   }
   semiFinished: {
-    inbound: number
-    outbound: number
+    inStock: number
+    outStock: number
     inProgress: number
   }
   finished: {
-    inbound: number
-    outbound: number
+    completed: number
+    shipped: number
     pending: number
   }
-  consumables: {
-    name: string
-    used: number
-    consumed: number
-    balance: number
-  }[]
-  stagnantCount: number
+  supplies: {
+    usage: number
+    cost: number
+  }
+  stagnant: number
 }
 
 export default function MaterialReportPage() {
   const router = useRouter()
   const { date } = router.params
-  const [selectedDate] = useState(date || new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(date || new Date().toISOString().split('T')[0])
+  const [selectedCategory, setSelectedCategory] = useState('')
   const [stats, setStats] = useState<MaterialStats | null>(null)
-  const [, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true)
+
+  const categoryOptions = ['全部类型', '原材料', '半成品', '成品', '辅料耗材']
 
   useEffect(() => {
     fetchMaterialData()
-  }, [selectedDate])
+  }, [selectedDate, selectedCategory])
 
   const fetchMaterialData = async () => {
     setLoading(true)
@@ -48,240 +50,232 @@ export default function MaterialReportPage() {
       const res = await Network.request({
         url: '/api/reports/material',
         method: 'POST',
-        data: { date: selectedDate }
+        data: { date: selectedDate, category: selectedCategory }
       })
       console.log('物料报表响应:', res.data)
-      console.log('物料台账响应:', res.data)
-      // 后端直接返回数据对象
       if (res.data) {
-        setStats(res.data as any)
+        const data = res.data as any
+        setStats(data.stats || {
+          rawMaterial: { stock: 0, consumption: 0, consumptionRate: 0 },
+          semiFinished: { inStock: 0, outStock: 0, inProgress: 0 },
+          finished: { completed: 0, shipped: 0, pending: 0 },
+          supplies: { usage: 0, cost: 0 },
+          stagnant: 0
+        })
       }
     } catch (error) {
       console.error('获取物料报表失败:', error)
       setStats({
-        rawMaterial: { remaining: 500, consumption: 120, lossRate: 2.4 },
-        semiFinished: { inbound: 150, outbound: 120, inProgress: 30 },
-        finished: { inbound: 120, outbound: 100, pending: 20 },
-        consumables: [
-          { name: '切削液', used: 50, consumed: 45, balance: 5 },
-          { name: '润滑油', used: 20, consumed: 18, balance: 2 },
-          { name: '刀具', used: 100, consumed: 85, balance: 15 }
-        ],
-        stagnantCount: 12
+        rawMaterial: { stock: 0, consumption: 0, consumptionRate: 0 },
+        semiFinished: { inStock: 0, outStock: 0, inProgress: 0 },
+        finished: { completed: 0, shipped: 0, pending: 0 },
+        supplies: { usage: 0, cost: 0 },
+        stagnant: 0
       })
     }
     setLoading(false)
   }
 
-  const navigateToOtherReport = (type: string) => {
-    Taro.redirectTo({ url: `/pages/${type}-report/index` })
+  const formatDateDisplay = (dateStr: string) => {
+    const d = new Date(dateStr)
+    return `${d.getMonth() + 1}月${d.getDate()}日`
+  }
+
+  // 生成最近30天的日期列表
+  const getDateList = () => {
+    const dates: string[] = []
+    for (let i = 0; i < 30; i++) {
+      const d = new Date()
+      d.setDate(d.getDate() - i)
+      dates.push(d.toISOString().split('T')[0])
+    }
+    return dates
+  }
+
+  const dateList = getDateList()
+
+  const handleDateChange = (e) => {
+    setSelectedDate(dateList[e.detail.value])
+  }
+
+  const handleCategoryChange = (e) => {
+    const cat = categoryOptions[e.detail.value]
+    setSelectedCategory(cat === '全部类型' ? '' : cat)
+  }
+
+  const handleExport = async () => {
+    Taro.showLoading({ title: '导出中...' })
+    try {
+      await Network.request({
+        url: '/api/reports/export',
+        method: 'POST',
+        data: { date: selectedDate, category: selectedCategory, type: 'material' }
+      })
+      Taro.hideLoading()
+      Taro.showToast({ title: '导出成功', icon: 'success' })
+    } catch (error) {
+      Taro.hideLoading()
+      Taro.showToast({ title: '导出失败', icon: 'error' })
+    }
   }
 
   return (
-    <View className="min-h-screen bg-background pb-20">
+    <View className="min-h-screen bg-background">
       {/* 顶部导航 */}
       <View className="sticky top-0 z-50 bg-card border-b border-border px-4 py-3">
         <View className="flex items-center justify-between">
-          <Text className="block text-lg font-semibold text-foreground">物料进销存日报</Text>
-          <View className="p-2 rounded-lg">
-            <Calendar size={20} color="#637089" />
+          <Text className="block text-lg font-semibold text-foreground">物料进销存报表</Text>
+          <View className="flex items-center gap-2">
+            <View className="p-2 rounded-lg bg-muted" onClick={handleExport}>
+              <Download size={18} color="#637089" />
+            </View>
           </View>
         </View>
       </View>
 
-      {/* 主内容 */}
+      {/* 筛选器 */}
       <View className="px-4 py-4">
-        {/* 页面标题 */}
-        <View className="mb-4">
-          <Text className="block text-xl font-bold text-foreground">物料进销存日报</Text>
-          <Text className="block text-sm text-muted-foreground mt-1">查看物料台账与库存情况</Text>
+        <View className="flex gap-3 mb-4">
+          {/* 日期选择 */}
+          <View className="flex-1">
+            <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
+            <Picker mode="selector" range={dateList.map(d => formatDateDisplay(d))} onChange={handleDateChange}>
+              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
+                <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
+                <CalendarDays size={14} color="#637089" />
+              </View>
+            </Picker>
+          </View>
+          
+          {/* 类型选择 */}
+          <View className="flex-1">
+            <Text className="block text-xs text-muted-foreground mb-2">物料类型</Text>
+            <Picker mode="selector" range={categoryOptions} onChange={handleCategoryChange}>
+              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
+                <Text className="block text-sm text-foreground">{selectedCategory || '全部类型'}</Text>
+                <ChevronDown size={14} color="#637089" />
+              </View>
+            </Picker>
+          </View>
         </View>
 
-        {/* 日期选择器 */}
-        <Card className="mb-4">
-          <CardContent className="p-4">
-            <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
-              <View className="flex items-center gap-2">
-                <Calendar size={16} color="#637089" />
-                <Text className="block text-base text-foreground">{selectedDate}</Text>
-              </View>
-              <ChevronDown size={16} color="#637089" />
-            </View>
-          </CardContent>
-        </Card>
+        {/* 加载状态 */}
+        {loading && (
+          <View className="flex items-center justify-center py-8">
+            <Text className="block text-muted-foreground">加载中...</Text>
+          </View>
+        )}
 
         {/* 原材料统计 */}
-        {stats && (
+        {!loading && stats && (
           <Card className="mb-4">
             <CardContent className="p-4">
               <View className="flex items-center gap-2 mb-3">
-                <View className="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
-                  <Package size={16} color="#2F6BFF" />
-                </View>
-                <Text className="block text-base font-semibold text-foreground">原材料统计</Text>
+                <Box size={16} color="#2F6BFF" />
+                <Text className="block text-base font-semibold text-foreground">原材料</Text>
               </View>
-              <View className="grid grid-cols-3 gap-3">
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">剩余库存</Text>
-                  <Text className="block text-xl font-bold text-foreground">{stats.rawMaterial.remaining}<Text className="text-sm font-normal text-muted-foreground ml-1">kg</Text></Text>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">剩余库存</Text>
+                <Text className="block text-sm font-semibold text-foreground">{stats.rawMaterial.stock} 件</Text>
+              </View>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">损耗量</Text>
+                <View className="flex items-center gap-1">
+                  <TrendingDown size={14} color="#DC2626" />
+                  <Text className="block text-sm font-semibold text-destructive">{stats.rawMaterial.consumption} 件</Text>
                 </View>
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">损耗量</Text>
-                  <Text className="block text-xl font-bold text-destructive">{stats.rawMaterial.consumption}<Text className="text-sm font-normal text-muted-foreground ml-1">kg</Text></Text>
-                </View>
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">损耗率</Text>
-                  <Text className="block text-xl font-bold text-warning">{stats.rawMaterial.lossRate}<Text className="text-sm font-normal text-muted-foreground ml-1">%</Text></Text>
-                </View>
+              </View>
+              <View className="flex items-center justify-between py-2">
+                <Text className="block text-sm text-muted-foreground">损耗率</Text>
+                <Text className="block text-sm font-semibold text-warning">{stats.rawMaterial.consumptionRate}%</Text>
               </View>
             </CardContent>
           </Card>
         )}
 
         {/* 半成品统计 */}
-        {stats && (
+        {!loading && stats && (
           <Card className="mb-4">
             <CardContent className="p-4">
               <View className="flex items-center gap-2 mb-3">
-                <View className="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
-                  <PackageOpen size={16} color="#2F6BFF" />
-                </View>
-                <Text className="block text-base font-semibold text-foreground">半成品统计</Text>
+                <Layers size={16} color="#16A37B" />
+                <Text className="block text-base font-semibold text-foreground">半成品</Text>
               </View>
-              <View className="grid grid-cols-3 gap-3">
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">入库</Text>
-                  <Text className="block text-xl font-bold text-success">{stats.semiFinished.inbound}<Text className="text-sm font-normal text-muted-foreground ml-1">件</Text></Text>
-                </View>
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">转出</Text>
-                  <Text className="block text-xl font-bold text-foreground">{stats.semiFinished.outbound}<Text className="text-sm font-normal text-muted-foreground ml-1">件</Text></Text>
-                </View>
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">在制数量</Text>
-                  <Text className="block text-xl font-bold text-primary">{stats.semiFinished.inProgress}<Text className="text-sm font-normal text-muted-foreground ml-1">件</Text></Text>
-                </View>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">入库</Text>
+                <Text className="block text-sm font-semibold text-success">{stats.semiFinished.inStock} 件</Text>
+              </View>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">转出</Text>
+                <Text className="block text-sm font-semibold text-foreground">{stats.semiFinished.outStock} 件</Text>
+              </View>
+              <View className="flex items-center justify-between py-2">
+                <Text className="block text-sm text-muted-foreground">在制数量</Text>
+                <Text className="block text-sm font-semibold text-primary">{stats.semiFinished.inProgress} 件</Text>
               </View>
             </CardContent>
           </Card>
         )}
 
         {/* 成品统计 */}
-        {stats && (
+        {!loading && stats && (
           <Card className="mb-4">
             <CardContent className="p-4">
               <View className="flex items-center gap-2 mb-3">
-                <View className="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
-                  <Box size={16} color="#2F6BFF" />
-                </View>
-                <Text className="block text-base font-semibold text-foreground">成品统计</Text>
+                <Truck size={16} color="#F59E0B" />
+                <Text className="block text-base font-semibold text-foreground">成品</Text>
               </View>
-              <View className="grid grid-cols-3 gap-3">
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">完工入库</Text>
-                  <Text className="block text-xl font-bold text-success">{stats.finished.inbound}<Text className="text-sm font-normal text-muted-foreground ml-1">件</Text></Text>
-                </View>
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">出库</Text>
-                  <Text className="block text-xl font-bold text-foreground">{stats.finished.outbound}<Text className="text-sm font-normal text-muted-foreground ml-1">件</Text></Text>
-                </View>
-                <View className="bg-muted rounded-xl p-3 text-center">
-                  <Text className="block text-xs text-muted-foreground mb-1">待发货库存</Text>
-                  <Text className="block text-xl font-bold text-primary">{stats.finished.pending}<Text className="text-sm font-normal text-muted-foreground ml-1">件</Text></Text>
-                </View>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">完工入库</Text>
+                <Text className="block text-sm font-semibold text-success">{stats.finished.completed} 件</Text>
+              </View>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">出库</Text>
+                <Text className="block text-sm font-semibold text-foreground">{stats.finished.shipped} 件</Text>
+              </View>
+              <View className="flex items-center justify-between py-2">
+                <Text className="block text-sm text-muted-foreground">待发货库存</Text>
+                <Text className="block text-sm font-semibold text-warning">{stats.finished.pending} 件</Text>
               </View>
             </CardContent>
           </Card>
         )}
 
-        {/* 辅料/耗材领用消耗统计表 */}
-        <Card className="mb-4">
-          <CardContent className="p-4">
-            <View className="flex items-center justify-between mb-3">
-              <View className="flex items-center gap-2">
-                <View className="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center">
-                  <ClipboardList size={16} color="#2F6BFF" />
-                </View>
-                <Text className="block text-base font-semibold text-foreground">辅料/耗材领用消耗</Text>
-              </View>
-              <View className="text-sm text-primary font-medium">
-                <Text className="block">导出</Text>
-              </View>
-            </View>
-            <View className="overflow-x-auto">
-              <View className="w-full">
-                {/* 表头 */}
-                <View className="flex text-muted-foreground text-xs py-2">
-                  <View className="flex-1 pr-2"><Text className="block font-medium">名称</Text></View>
-                  <View className="flex-1 px-2 text-center"><Text className="block font-medium">领用</Text></View>
-                  <View className="flex-1 px-2 text-center"><Text className="block font-medium">消耗</Text></View>
-                  <View className="flex-1 pl-2 text-center"><Text className="block font-medium">结存</Text></View>
-                </View>
-                {/* 数据行 */}
-                {stats?.consumables.map((item, idx) => (
-                  <View key={idx} className="flex text-xs py-2 border-b border-border">
-                    <View className="flex-1 pr-2"><Text className="block text-foreground">{item.name}</Text></View>
-                    <View className="flex-1 px-2 text-center"><Text className="block text-foreground">{item.used}</Text></View>
-                    <View className="flex-1 px-2 text-center"><Text className="block text-foreground">{item.consumed}</Text></View>
-                    <View className="flex-1 pl-2 text-center"><Text className="block text-foreground">{item.balance}</Text></View>
-                  </View>
-                ))}
-              </View>
-            </View>
-          </CardContent>
-        </Card>
-
-        {/* 呆滞物料 */}
-        {stats && (
+        {/* 辅料/耗材统计 */}
+        {!loading && stats && (
           <Card className="mb-4">
             <CardContent className="p-4">
-              <View className="flex items-center justify-between">
-                <View className="flex items-center gap-2">
-                  <View className="w-8 h-8 bg-warning bg-opacity-20 rounded-lg flex items-center justify-center">
-                    <Package size={16} color="#F59E0B" />
-                  </View>
-                  <Text className="block text-base font-semibold text-foreground">呆滞物料</Text>
-                </View>
-                <View className="flex items-center gap-2">
-                  <Text className="block text-xl font-bold text-warning">{stats.stagnantCount}</Text>
-                  <Text className="block text-xs text-muted-foreground">项</Text>
-                </View>
+              <View className="flex items-center gap-2 mb-3">
+                <Archive size={16} color="#8B5CF6" />
+                <Text className="block text-base font-semibold text-foreground">辅料/耗材</Text>
+              </View>
+              <View className="flex items-center justify-between py-2 border-b border-border">
+                <Text className="block text-sm text-muted-foreground">领用数量</Text>
+                <Text className="block text-sm font-semibold text-foreground">{stats.supplies.usage} 件</Text>
+              </View>
+              <View className="flex items-center justify-between py-2">
+                <Text className="block text-sm text-muted-foreground">消耗金额</Text>
+                <Text className="block text-sm font-semibold text-foreground">¥{stats.supplies.cost.toFixed(2)}</Text>
               </View>
             </CardContent>
           </Card>
         )}
 
-        {/* 导出按钮 */}
-        <View className="flex-1 bg-primary text-primary-foreground py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 mb-4">
-          <Download size={16} color="#ffffff" />
-          <Text className="block">导出报表</Text>
-        </View>
-      </View>
-
-      {/* 底部导航 */}
-      <View className="fixed bottom-0 left-0 right-0 bg-card border-t border-border z-50">
-        <View className="flex justify-around py-2">
-          <View className="flex flex-col items-center px-3 py-1 text-muted-foreground" onClick={() => navigateToOtherReport('reports')}>
-            <Factory size={20} color="#637089" />
-            <Text className="block text-xs mt-1 text-muted-foreground">报表</Text>
-          </View>
-          <View className="flex flex-col items-center px-3 py-1 text-muted-foreground" onClick={() => navigateToOtherReport('production')}>
-            <Factory size={20} color="#637089" />
-            <Text className="block text-xs mt-1 text-muted-foreground">生产</Text>
-          </View>
-          <View className="flex flex-col items-center px-3 py-1 text-muted-foreground" onClick={() => navigateToOtherReport('attendance')}>
-            <Users size={20} color="#637089" />
-            <Text className="block text-xs mt-1 text-muted-foreground">考勤</Text>
-          </View>
-          <View className="flex flex-col items-center px-3 py-1 text-primary">
-            <Package size={20} color="#2F6BFF" />
-            <Text className="block text-xs mt-1 text-primary">物料</Text>
-          </View>
-          <View className="flex flex-col items-center px-3 py-1 text-muted-foreground" onClick={() => navigateToOtherReport('equipment')}>
-            <Cpu size={20} color="#637089" />
-            <Text className="block text-xs mt-1 text-muted-foreground">设备</Text>
-          </View>
-        </View>
+        {/* 呆滞物料 */}
+        {!loading && stats && stats.stagnant > 0 && (
+          <Card className="mb-4 border-warning border-opacity-20">
+            <CardContent className="p-4">
+              <View className="flex items-center gap-2 mb-2">
+                <TriangleAlert size={16} color="#F59E0B" />
+                <Text className="block text-base font-semibold text-foreground">呆滞物料预警</Text>
+              </View>
+              <View className="flex items-center justify-between py-2">
+                <Text className="block text-sm text-muted-foreground">呆滞物料数量</Text>
+                <Badge className="bg-warning bg-opacity-15 text-warning">{stats.stagnant} 项</Badge>
+              </View>
+            </CardContent>
+          </Card>
+        )}
       </View>
     </View>
   )

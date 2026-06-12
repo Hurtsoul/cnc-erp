@@ -7,40 +7,52 @@ export class ReportsService {
   async getSummary(date: string, shift: string) {
     const client = getSupabaseClient();
 
+    // 管理员工号列表，需要过滤
+    const adminEmployeeNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+
+    // 获取所有员工，排除管理员
+    const { data: allEmployees } = await client
+      .from('employees')
+      .select('id, employee_no');
+    const nonAdminEmployeeIds = allEmployees
+      ?.filter(e => !adminEmployeeNos.includes(e.employee_no || ''))
+      .map(e => e.id) || [];
+
     // 获取排程数据
     const { data: schedules } = await client
       .from('schedules')
       .select('*')
       .eq('schedule_date', date);
 
-    // 获取考勤数据 - 使用正确的表名 attendance_records
+    // 获取考勤数据 - 使用正确的表名 attendance_records，排除管理员
     const { data: attendances } = await client
       .from('attendance_records')
       .select('*')
       .gte('clock_in_time', `${date} 00:00:00`)
-      .lte('clock_in_time', `${date} 23:59:59`);
+      .lte('clock_in_time', `${date} 23:59:59`)
+      .in('employee_id', nonAdminEmployeeIds);
 
     // 获取设备数据 - 使用正确的表名 cnc_machines
     const { data: machines } = await client
       .from('cnc_machines')
       .select('*');
 
-    // 获取机器操作数据 - 使用正确的表名 employee_machines
+    // 获取机器操作数据 - 使用正确的表名 employee_machines，排除管理员
     const { data: machineOps } = await client
       .from('employee_machines')
       .select('*')
       .gte('start_time', `${date} 00:00:00`)
-      .lte('start_time', `${date} 23:59:59`);
+      .lte('start_time', `${date} 23:59:59`)
+      .in('employee_id', nonAdminEmployeeIds);
 
     // 计算统计数据
     const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
     const actualOutput = schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 0;
     const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
 
-    // 考勤统计
+    // 考勤统计 - 使用非管理员员工数量
     const attendanceCount = attendances?.filter(a => a.clock_in_time).length || 0;
-    const { data: employees } = await client.from('employees').select('id');
-    const totalEmployees = employees?.length || 0;
+    const totalEmployees = nonAdminEmployeeIds.length;
     const attendanceRate = totalEmployees > 0 ? Math.round((attendanceCount / totalEmployees) * 100) : 0;
 
     // 设备统计

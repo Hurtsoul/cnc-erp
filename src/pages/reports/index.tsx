@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { Factory, Users, Package, Cpu, Calendar, CalendarDays, ChevronDown, ChevronRight, Target, BadgeCheck, TrendingUp, UserCheck, PackageOpen, Settings, TriangleAlert } from 'lucide-react-taro'
+import { Factory, Users, Package, Cpu, CalendarDays, ChevronDown, ChevronRight, Target, BadgeCheck, TrendingUp, UserCheck, PackageOpen, Settings, TriangleAlert, Download } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -25,11 +25,15 @@ interface ReportSummary {
 }
 
 export default function ReportsPage() {
-  const [selectedDate] = useState(new Date().toISOString().split('T')[0])
-  const [selectedShift] = useState('白班')
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
+  const [selectedShift, setSelectedShift] = useState('白班')
   const [activeTab, setActiveTab] = useState('production')
   const [summary, setSummary] = useState<ReportSummary | null>(null)
-  const [, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [selectedTeam, setSelectedTeam] = useState('A班组')
+
+  const shiftOptions = ['白班', '夜班', '全天']
+  const teamOptions = ['A班组', 'B班组', 'C班组', '全部']
 
   useEffect(() => {
     fetchReportSummary()
@@ -44,29 +48,27 @@ export default function ReportsPage() {
         data: { date: selectedDate, shift: selectedShift }
       })
       console.log('报表汇总响应:', res.data)
-      // 后端直接返回数据对象，不包裹在data字段中
       if (res.data) {
         setSummary(res.data as ReportSummary)
       }
     } catch (error) {
       console.error('获取报表汇总失败:', error)
-      // 模拟数据
       setSummary({
         date: selectedDate,
         shift: selectedShift,
-        plannedOutput: 1000,
-        actualOutput: 850,
+        plannedOutput: 0,
+        actualOutput: 0,
         qualityRate: 98.5,
-        completionRate: 85,
-        attendanceCount: 18,
-        totalEmployees: 20,
-        attendanceRate: 90,
+        completionRate: 0,
+        attendanceCount: 0,
+        totalEmployees: 0,
+        attendanceRate: 0,
         materialRemaining: 500,
-        materialConsumption: 120,
-        materialLossRate: 2.4,
-        equipmentRunning: 35,
+        materialConsumption: 0,
+        materialLossRate: 0,
+        equipmentRunning: 0,
         equipmentTotal: 40,
-        equipmentRunningRate: 87.5
+        equipmentRunningRate: 0
       })
     }
     setLoading(false)
@@ -77,9 +79,69 @@ export default function ReportsPage() {
     return `${date.getMonth() + 1}月${date.getDate()}日`
   }
 
-  const navigateToDetail = (type: string) => {
-    Taro.navigateTo({ url: `/pages/${type}-report/index?date=${selectedDate}&shift=${selectedShift}` })
+  // 选择日期
+  const handleDateChange = (e) => {
+    const idx = e.detail.value
+    // 生成最近30天的日期列表
+    const dates: string[] = []
+    for (let i = 0; i < 30; i++) {
+      const d = new Date()
+      d.setDate(d.getDate() - i)
+      dates.push(d.toISOString().split('T')[0])
+    }
+    setSelectedDate(dates[idx])
   }
+
+  // 选择班次
+  const handleShiftChange = (e) => {
+    setSelectedShift(shiftOptions[e.detail.value])
+  }
+
+  // 选择班组
+  const handleTeamChange = (e) => {
+    setSelectedTeam(teamOptions[e.detail.value])
+  }
+
+  // 导出报表
+  const handleExport = async () => {
+    Taro.showLoading({ title: '导出中...' })
+    try {
+      // 调用导出API
+      const res = await Network.request({
+        url: '/api/reports/export',
+        method: 'POST',
+        data: { 
+          date: selectedDate, 
+          shift: selectedShift, 
+          type: activeTab,
+          team: selectedTeam
+        }
+      })
+      Taro.hideLoading()
+      Taro.showToast({ title: '导出成功', icon: 'success' })
+      console.log('导出结果:', res.data)
+    } catch (error) {
+      Taro.hideLoading()
+      Taro.showToast({ title: '导出失败', icon: 'error' })
+    }
+  }
+
+  const navigateToDetail = (type: string) => {
+    Taro.navigateTo({ url: `/pages/${type}-report/index?date=${selectedDate}&shift=${selectedShift}&team=${selectedTeam}` })
+  }
+
+  // 生成最近30天的日期列表
+  const getDateList = () => {
+    const dates: string[] = []
+    for (let i = 0; i < 30; i++) {
+      const d = new Date()
+      d.setDate(d.getDate() - i)
+      dates.push(d.toISOString().split('T')[0])
+    }
+    return dates
+  }
+
+  const dateList = getDateList()
 
   return (
     <View className="min-h-screen bg-background">
@@ -87,8 +149,10 @@ export default function ReportsPage() {
       <View className="sticky top-0 z-50 bg-card border-b border-border px-4 py-3">
         <View className="flex items-center justify-between">
           <Text className="block text-lg font-semibold text-foreground">统计报表</Text>
-          <View className="p-2 rounded-lg">
-            <Calendar size={20} color="#637089" />
+          <View className="flex items-center gap-2">
+            <View className="p-2 rounded-lg bg-muted" onClick={handleExport}>
+              <Download size={18} color="#637089" />
+            </View>
           </View>
         </View>
       </View>
@@ -97,19 +161,26 @@ export default function ReportsPage() {
       <View className="px-4 py-4">
         {/* 日期和班次选择器 */}
         <View className="flex gap-3 mb-4">
+          {/* 日期选择器 */}
           <View className="flex-1">
             <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
-            <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
-              <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
-              <CalendarDays size={16} color="#637089" />
-            </View>
+            <Picker mode="selector" range={dateList.map(d => formatDateDisplay(d))} onChange={handleDateChange}>
+              <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
+                <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
+                <CalendarDays size={16} color="#637089" />
+              </View>
+            </Picker>
           </View>
+          
+          {/* 班次选择器 */}
           <View className="flex-1">
             <Text className="block text-xs text-muted-foreground mb-2">选择班次</Text>
-            <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
-              <Text className="block text-sm text-foreground">{selectedShift}</Text>
-              <ChevronDown size={16} color="#637089" />
-            </View>
+            <Picker mode="selector" range={shiftOptions} onChange={handleShiftChange}>
+              <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
+                <Text className="block text-sm text-foreground">{selectedShift}</Text>
+                <ChevronDown size={16} color="#637089" />
+              </View>
+            </Picker>
           </View>
         </View>
 
@@ -147,8 +218,28 @@ export default function ReportsPage() {
           </View>
         </View>
 
+        {/* 班组选择器（人员考勤专用） */}
+        {activeTab === 'attendance' && (
+          <View className="mb-4">
+            <Text className="block text-xs text-muted-foreground mb-2">选择班组</Text>
+            <Picker mode="selector" range={teamOptions} onChange={handleTeamChange}>
+              <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
+                <Text className="block text-sm text-foreground">{selectedTeam}</Text>
+                <ChevronDown size={16} color="#637089" />
+              </View>
+            </Picker>
+          </View>
+        )}
+
+        {/* 加载状态 */}
+        {loading && (
+          <View className="flex items-center justify-center py-8">
+            <Text className="block text-muted-foreground">加载中...</Text>
+          </View>
+        )}
+
         {/* 当前报表预览 */}
-        {summary && (
+        {!loading && summary && (
           <Card className="mb-6">
             <CardContent className="p-4">
               <View className="flex items-center justify-between mb-3">
@@ -300,57 +391,18 @@ export default function ReportsPage() {
                   </View>
                 </>
               )}
+
+              {/* 查看详情按钮 */}
+              <View 
+                className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-border"
+                onClick={() => navigateToDetail(activeTab)}
+              >
+                <Text className="block text-sm text-primary">查看详细报表</Text>
+                <ChevronRight size={16} color="#2F6BFF" />
+              </View>
             </CardContent>
           </Card>
         )}
-
-        {/* 查看详情按钮 */}
-        <Card className="mb-4" onClick={() => navigateToDetail(activeTab)}>
-          <CardContent className="p-4">
-            <View className="flex items-center justify-between">
-              <View className="flex items-center gap-3">
-                <View className="w-10 h-10 bg-primary-container rounded-xl flex items-center justify-center">
-                  {activeTab === 'production' && <Factory size={20} color="#2F6BFF" />}
-                  {activeTab === 'attendance' && <Users size={20} color="#2F6BFF" />}
-                  {activeTab === 'material' && <Package size={20} color="#2F6BFF" />}
-                  {activeTab === 'equipment' && <Cpu size={20} color="#2F6BFF" />}
-                </View>
-                <View>
-                  <Text className="block text-base font-semibold text-foreground">
-                    {activeTab === 'production' ? '查看生产日报详情' : 
-                     activeTab === 'attendance' ? '查看人员考勤详情' : 
-                     activeTab === 'material' ? '查看物料台账详情' : '查看设备运行详情'}
-                  </Text>
-                  <Text className="block text-xs text-muted-foreground mt-1">点击查看完整报表</Text>
-                </View>
-              </View>
-              <ChevronRight size={20} color="#637089" />
-            </View>
-          </CardContent>
-        </Card>
-
-        {/* 其他报表入口 */}
-        <View className="grid grid-cols-2 gap-3">
-          {['production', 'attendance', 'material', 'equipment'].filter(t => t !== activeTab).map((type) => (
-            <Card key={type} onClick={() => navigateToDetail(type)}>
-              <CardContent className="p-3">
-                <View className="flex items-center gap-2">
-                  <View className="w-8 h-8 bg-muted rounded-lg flex items-center justify-center">
-                    {type === 'production' && <Factory size={16} color="#637089" />}
-                    {type === 'attendance' && <Users size={16} color="#637089" />}
-                    {type === 'material' && <Package size={16} color="#637089" />}
-                    {type === 'equipment' && <Cpu size={16} color="#637089" />}
-                  </View>
-                  <Text className="block text-sm font-medium text-foreground">
-                    {type === 'production' ? '生产日报' : 
-                     type === 'attendance' ? '人员考勤' : 
-                     type === 'material' ? '物料台账' : '设备运行'}
-                  </Text>
-                </View>
-              </CardContent>
-            </Card>
-          ))}
-        </View>
       </View>
     </View>
   )

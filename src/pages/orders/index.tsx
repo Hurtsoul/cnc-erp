@@ -204,6 +204,14 @@ const OrdersPage = () => {
 
   // 导出订单
   const handleExportOrders = async () => {
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB;
+    
+    if (isH5) {
+      // H5端直接使用window.open下载
+      window.open(`${PROJECT_DOMAIN}/api/orders/export`, '_blank');
+      return;
+    }
+    
     try {
       Taro.showLoading({ title: '导出中...' });
       
@@ -513,6 +521,52 @@ const OrdersPage = () => {
 
   // 导入订单
   const handleImportOrders = async () => {
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB;
+    
+    if (isH5) {
+      // H5端使用隐藏的file input
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.xlsx,.xls';
+      input.onchange = async (e) => {
+        const file = (e.target as HTMLInputElement).files?.[0];
+        if (!file) return;
+        
+        Taro.showLoading({ title: '导入中...' });
+        
+        try {
+          const uploadFormData = new FormData();
+          uploadFormData.append('file', file);
+          
+          const response = await fetch(`${PROJECT_DOMAIN}/api/orders/import`, {
+            method: 'POST',
+            body: uploadFormData,
+          });
+          
+          const data = await response.json();
+          Taro.hideLoading();
+          
+          if (data.code === 200) {
+            const result = data.data;
+            Taro.showModal({
+              title: '导入成功',
+              content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped} 条`,
+              showCancel: false,
+            });
+            fetchOrders();
+          } else {
+            Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
+          }
+        } catch (error) {
+          Taro.hideLoading();
+          console.error('导入订单失败:', error);
+          Taro.showToast({ title: '导入失败', icon: 'none' });
+        }
+      };
+      input.click();
+      return;
+    }
+    
     try {
       // 选择文件
       const res = await Taro.chooseMessageFile({
@@ -558,6 +612,14 @@ const OrdersPage = () => {
 
   // 下载导入模板
   const handleDownloadTemplate = async () => {
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB;
+    
+    if (isH5) {
+      // H5端直接使用window.open下载
+      window.open(`${PROJECT_DOMAIN}/api/orders/template`, '_blank');
+      return;
+    }
+    
     try {
       Taro.showLoading({ title: '下载中...' });
       

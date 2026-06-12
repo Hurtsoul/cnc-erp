@@ -200,10 +200,14 @@ export class ReportsService {
   async getAttendanceReport(team: string, startDate: string, endDate: string) {
     const client = getSupabaseClient();
 
-    // 获取员工数据
+    // 管理员工号列表（只排除HM前缀的管理员）
+    const adminEmployeeNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+
+    // 获取员工数据 - 过滤管理员
     const { data: employees } = await client
       .from('employees')
-      .select('*');
+      .select('*')
+      .not('employee_no', 'in', `("${adminEmployeeNos.join('","')}")`);
 
     // 获取考勤数据 - 使用正确的表名
     const { data: attendances } = await client
@@ -212,7 +216,7 @@ export class ReportsService {
       .gte('clock_in_time', `${startDate} 00:00:00`)
       .lte('clock_in_time', `${endDate} 23:59:59`);
 
-    // 计算汇总
+    // 计算汇总（使用过滤后的员工数量）
     const expectedAttendance = employees?.length || 0;
     const actualAttendance = attendances?.filter(a => a.clock_in_time).length || 0;
     const attendanceRate = expectedAttendance > 0 ? Math.round((actualAttendance / expectedAttendance) * 100) : 0;
@@ -245,6 +249,7 @@ export class ReportsService {
         name: e.name || '员工',
         employeeNo: e.employee_no || `EMP${e.id}`,
         team: e.team || 'A班组',
+        shift: e.shift || 'day',
         expectedDays: 22,
         actualDays: actualDays || 0,
         attendanceRate: actualDays > 0 ? Math.round((actualDays / 22) * 100) : 0,
@@ -387,5 +392,74 @@ export class ReportsService {
     }) || [];
 
     return { summary, equipment: equipmentList };
+  }
+
+  // 获取员工班次安排
+  async getEmployeeShifts() {
+    const client = getSupabaseClient();
+    
+    // 管理员工号列表（只排除HM前缀的管理员）
+    const adminEmployeeNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+    
+    const { data, error } = await client
+      .from('employees')
+      .select('id, name, employee_no, position, team, shift')
+      .not('employee_no', 'in', `("${adminEmployeeNos.join('","')}")`)
+      .eq('is_active', true)
+      .order('id');
+
+    if (error) {
+      console.error('获取员工班次失败:', error);
+      throw new Error('获取员工班次失败');
+    }
+
+    return {
+      employees: data || []
+    };
+  }
+
+  // 更新单个员工班次
+  async updateEmployeeShift(employeeId: number, team: string, shift: string) {
+    const client = getSupabaseClient();
+    
+    const { data, error } = await client
+      .from('employees')
+      .update({ team, shift })
+      .eq('id', employeeId)
+      .select();
+
+    if (error) {
+      console.error('更新员工班次失败:', error);
+      throw new Error('更新员工班次失败');
+    }
+
+    return {
+      success: true,
+      employee: data?.[0]
+    };
+  }
+
+  // 批量更新员工班次
+  async batchUpdateShifts(employees: { id: number; team: string; shift: string }[]) {
+    const client = getSupabaseClient();
+    const results: number[] = [];
+    
+    for (const emp of employees) {
+      const { error } = await client
+        .from('employees')
+        .update({ team: emp.team, shift: emp.shift })
+        .eq('id', emp.id);
+      
+      if (error) {
+        console.error(`更新员工${emp.id}班次失败:`, error);
+      } else {
+        results.push(emp.id);
+      }
+    }
+
+    return {
+      success: true,
+      updatedCount: results.length
+    };
   }
 }

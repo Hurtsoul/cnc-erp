@@ -3,7 +3,7 @@ import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Users, CalendarDays, ChevronDown, Download, UserCheck, Clock, CircleX, CircleCheck, CircleAlert } from 'lucide-react-taro'
+import { Users, CalendarDays, ChevronDown, Download, UserCheck, Clock, CircleX, CircleCheck, CircleAlert, Settings2 } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -21,6 +21,7 @@ interface Employee {
   name: string
   employeeNo: string
   team: string
+  shift: string
   actualDays: number
   lateCount: number
   earlyLeaveCount: number
@@ -37,8 +38,11 @@ export default function AttendanceReportPage() {
   const [summary, setSummary] = useState<AttendanceSummary | null>(null)
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
+  const [showShiftPanel, setShowShiftPanel] = useState(false)
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null)
 
   const teamOptions = ['全部班组', '班组A', '班组B', '班组C', '班组D']
+  const shiftOptions = ['白班', '夜班', '轮班']
 
   useEffect(() => {
     fetchAttendanceData()
@@ -135,6 +139,61 @@ export default function AttendanceReportPage() {
     }
   }
 
+  // 打开班次安排面板
+  const openShiftPanel = (employee: Employee) => {
+    setEditingEmployee({ ...employee })
+    setShowShiftPanel(true)
+  }
+
+  // 保存班次安排
+  const handleSaveShift = async () => {
+    if (!editingEmployee) return
+    
+    Taro.showLoading({ title: '保存中...' })
+    try {
+      await Network.request({
+        url: '/api/reports/assign-shift',
+        method: 'POST',
+        data: {
+          employeeId: editingEmployee.id,
+          team: editingEmployee.team,
+          shift: editingEmployee.shift
+        }
+      })
+      Taro.hideLoading()
+      Taro.showToast({ title: '保存成功', icon: 'success' })
+      setShowShiftPanel(false)
+      fetchAttendanceData() // 刷新数据
+    } catch (error) {
+      Taro.hideLoading()
+      Taro.showToast({ title: '保存失败', icon: 'error' })
+    }
+  }
+
+  // 批量设置班组
+  const handleBatchSetTeam = async (teamValue: string) => {
+    Taro.showLoading({ title: '设置中...' })
+    try {
+      const updates = employees.map(emp => ({
+        employeeId: emp.id,
+        team: teamValue,
+        shift: emp.shift || '白班'
+      }))
+      
+      await Network.request({
+        url: '/api/reports/batch-assign-shift',
+        method: 'POST',
+        data: { updates }
+      })
+      Taro.hideLoading()
+      Taro.showToast({ title: '设置成功', icon: 'success' })
+      fetchAttendanceData()
+    } catch (error) {
+      Taro.hideLoading()
+      Taro.showToast({ title: '设置失败', icon: 'error' })
+    }
+  }
+
   return (
     <View className="min-h-screen bg-background">
       {/* 顶部导航 */}
@@ -186,6 +245,20 @@ export default function AttendanceReportPage() {
               </View>
             </Picker>
           </View>
+        </View>
+
+        {/* 批量设置班组按钮 */}
+        <View className="flex gap-2 mb-4">
+          <Text className="block text-xs text-muted-foreground self-center">批量设置班组:</Text>
+          {['A', 'B', 'C', 'D'].map(t => (
+            <View 
+              key={t}
+              className="px-3 py-1 rounded-full bg-primary bg-opacity-10"
+              onClick={() => handleBatchSetTeam(t)}
+            >
+              <Text className="block text-xs text-primary">班组{t}</Text>
+            </View>
+          ))}
         </View>
 
         {/* 加载状态 */}
@@ -266,7 +339,15 @@ export default function AttendanceReportPage() {
                         <Text className="block text-xs text-muted-foreground">{emp.employeeNo}</Text>
                       </View>
                     </View>
-                    <View className="flex items-center gap-4">
+                    <View className="flex items-center gap-3">
+                      {/* 班组/班次显示 */}
+                      <View className="flex flex-col items-center">
+                        <Badge className="bg-primary bg-opacity-10 text-primary text-xs">
+                          {emp.team || 'A'}班
+                        </Badge>
+                        <Text className="block text-xs text-muted-foreground mt-1">{emp.shift || '白班'}</Text>
+                      </View>
+                      {/* 出勤/工时 */}
                       <View className="flex flex-col items-center">
                         <Text className="block text-sm font-semibold text-foreground">{emp.actualDays}</Text>
                         <Text className="block text-xs text-muted-foreground">出勤</Text>
@@ -275,12 +356,13 @@ export default function AttendanceReportPage() {
                         <Text className="block text-sm font-semibold text-foreground">{(emp.totalHours || 0).toFixed(1)}h</Text>
                         <Text className="block text-xs text-muted-foreground">工时</Text>
                       </View>
-                      {emp.lateCount > 0 && (
-                        <Badge className="bg-warning bg-opacity-15 text-warning text-xs">迟{emp.lateCount}</Badge>
-                      )}
-                      {emp.earlyLeaveCount > 0 && (
-                        <Badge className="bg-destructive bg-opacity-15 text-destructive text-xs">早{emp.earlyLeaveCount}</Badge>
-                      )}
+                      {/* 设置按钮 */}
+                      <View 
+                        className="p-2 rounded-lg bg-muted"
+                        onClick={() => openShiftPanel(emp)}
+                      >
+                        <Settings2 size={16} color="#637089" />
+                      </View>
                     </View>
                   </View>
                 ))
@@ -289,6 +371,70 @@ export default function AttendanceReportPage() {
           </Card>
         )}
       </View>
+
+      {/* 班次安排弹窗 */}
+      {showShiftPanel && editingEmployee && (
+        <View className="fixed inset-0 z-50 flex items-end justify-center bg-black bg-opacity-50" onClick={() => setShowShiftPanel(false)}>
+          <View 
+            className="w-full bg-card rounded-t-2xl p-4"
+            style={{ maxHeight: '60%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <View className="flex items-center justify-between mb-4">
+              <Text className="block text-lg font-semibold text-foreground">安排班次</Text>
+              <Text className="block text-sm text-muted-foreground">{editingEmployee.name}</Text>
+            </View>
+            
+            {/* 班组选择 */}
+            <View className="mb-4">
+              <Text className="block text-sm text-muted-foreground mb-2">选择班组</Text>
+              <View className="flex gap-2">
+                {['A', 'B', 'C', 'D'].map(t => (
+                  <View 
+                    key={t}
+                    className={`flex-1 py-2 rounded-lg text-center ${editingEmployee.team === t ? 'bg-primary' : 'bg-muted'}`}
+                    onClick={() => setEditingEmployee({ ...editingEmployee, team: t })}
+                  >
+                    <Text className={`block text-sm ${editingEmployee.team === t ? 'text-white' : 'text-foreground'}`}>班组{t}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+            
+            {/* 班次选择 */}
+            <View className="mb-6">
+              <Text className="block text-sm text-muted-foreground mb-2">选择班次</Text>
+              <View className="flex gap-2">
+                {shiftOptions.map(s => (
+                  <View 
+                    key={s}
+                    className={`flex-1 py-2 rounded-lg text-center ${editingEmployee.shift === s ? 'bg-primary' : 'bg-muted'}`}
+                    onClick={() => setEditingEmployee({ ...editingEmployee, shift: s })}
+                  >
+                    <Text className={`block text-sm ${editingEmployee.shift === s ? 'text-white' : 'text-foreground'}`}>{s}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+            
+            {/* 保存按钮 */}
+            <View className="flex gap-3">
+              <View 
+                className="flex-1 py-3 rounded-lg bg-muted text-center"
+                onClick={() => setShowShiftPanel(false)}
+              >
+                <Text className="block text-sm text-foreground">取消</Text>
+              </View>
+              <View 
+                className="flex-1 py-3 rounded-lg bg-primary text-center"
+                onClick={handleSaveShift}
+              >
+                <Text className="block text-sm text-white">保存</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   )
 }

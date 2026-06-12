@@ -109,6 +109,14 @@ export default function MaterialReportPage() {
       return
     }
     
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    if (isH5) {
+      // H5端直接使用window.open下载
+      window.open(`${PROJECT_DOMAIN}/api/reports/export/material?date=${selectedDate}&category=${selectedCategory}`, '_blank')
+      return
+    }
+    
     Taro.showLoading({ title: '导出中...' })
     try {
       const params = new URLSearchParams({ date: selectedDate, category: selectedCategory })

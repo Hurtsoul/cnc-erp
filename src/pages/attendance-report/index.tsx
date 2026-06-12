@@ -43,6 +43,17 @@ export default function AttendanceReportPage() {
 
   const teamOptions = ['全部班组', '班组A', '班组B', '班组C', '班组D']
   const shiftOptions = ['白班', '夜班', '轮班']
+  
+  // 班次转换函数
+  const shiftToDisplay = (shift: string) => {
+    const map = { 'day': '白班', 'night': '夜班', 'rotating': '轮班' }
+    return map[shift] || shift || '白班'
+  }
+  
+  const shiftToDb = (shift: string) => {
+    const map = { '白班': 'day', '夜班': 'night', '轮班': 'rotating' }
+    return map[shift] || shift || 'day'
+  }
 
   useEffect(() => {
     fetchAttendanceData()
@@ -124,6 +135,15 @@ export default function AttendanceReportPage() {
       return
     }
     
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    if (isH5) {
+      // H5端直接使用window.open下载
+      const teamParam = selectedTeam || ''
+      window.open(`${PROJECT_DOMAIN}/api/reports/export/attendance?team=${teamParam}&startDate=${selectedStartDate}&endDate=${selectedEndDate}`, '_blank')
+      return
+    }
+    
     Taro.showLoading({ title: '导出中...' })
     try {
       const params = new URLSearchParams({
@@ -154,7 +174,11 @@ export default function AttendanceReportPage() {
 
   // 打开班次安排面板
   const openShiftPanel = (employee: Employee) => {
-    setEditingEmployee({ ...employee })
+    // 将数据库值转换为显示值
+    setEditingEmployee({ 
+      ...employee, 
+      shift: shiftToDisplay(employee.shift) 
+    })
     setShowShiftPanel(true)
   }
 
@@ -170,7 +194,7 @@ export default function AttendanceReportPage() {
         data: {
           employeeId: editingEmployee.id,
           team: editingEmployee.team,
-          shift: editingEmployee.shift
+          shift: shiftToDb(editingEmployee.shift) // 转换为数据库值
         }
       })
       Taro.hideLoading()
@@ -190,7 +214,7 @@ export default function AttendanceReportPage() {
       const updates = employees.map(emp => ({
         employeeId: emp.id,
         team: teamValue,
-        shift: emp.shift || '白班'
+        shift: emp.shift || 'day' // 使用数据库值
       }))
       
       await Network.request({
@@ -358,7 +382,7 @@ export default function AttendanceReportPage() {
                         <Badge className="bg-primary bg-opacity-10 text-primary text-xs">
                           {emp.team || 'A'}班
                         </Badge>
-                        <Text className="block text-xs text-muted-foreground mt-1">{emp.shift || '白班'}</Text>
+                        <Text className="block text-xs text-muted-foreground mt-1">{shiftToDisplay(emp.shift)}</Text>
                       </View>
                       {/* 出勤/工时 */}
                       <View className="flex flex-col items-center">

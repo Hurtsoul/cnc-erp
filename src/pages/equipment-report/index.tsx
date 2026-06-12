@@ -87,6 +87,14 @@ export default function EquipmentReportPage() {
       return
     }
     
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    if (isH5) {
+      // H5端直接使用window.open下载
+      window.open(`${PROJECT_DOMAIN}/api/reports/export/equipment?date=${selectedDate}&status=${selectedStatus}`, '_blank')
+      return
+    }
+    
     Taro.showLoading({ title: '导出中...' })
     try {
       const params = new URLSearchParams({ date: selectedDate, status: selectedStatus })

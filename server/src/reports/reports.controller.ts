@@ -44,6 +44,13 @@ export class ReportsController {
     return this.reportsService.getEmployeeShifts()
   }
 
+  // 分配员工班次（前端调用）
+  @Post('assign-shift')
+  async assignShift(@Body() body: { employeeId: number; team: string; shift: string }) {
+    console.log('分配员工班次:', body)
+    return this.reportsService.updateEmployeeShift(body.employeeId, body.team, body.shift)
+  }
+
   // 更新单个员工班次
   @Put('shifts/:employeeId')
   async updateEmployeeShift(

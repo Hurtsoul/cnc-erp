@@ -118,6 +118,15 @@ export default function ProductionReportPage() {
   }
 
   const handleExport = async () => {
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    if (isH5) {
+      // H5端直接使用window.open下载
+      const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
+      window.open(`${PROJECT_DOMAIN}/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`, '_blank')
+      return
+    }
+    
     Taro.showLoading({ title: '导出中...' })
     try {
       // 使用Network下载文件

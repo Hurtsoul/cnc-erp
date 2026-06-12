@@ -120,16 +120,28 @@ export default function ProductionReportPage() {
   const handleExport = async () => {
     Taro.showLoading({ title: '导出中...' })
     try {
-      await Network.request({
-        url: '/api/reports/export',
-        method: 'POST',
-        data: { date: selectedDate, shift: selectedShift, type: 'production', dimension }
+      // 使用Network下载文件
+      const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
+      const result = await Network.downloadFile({
+        url: `/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`
       })
+      
+      if (result.statusCode === 200) {
+        // 打开文档预览
+        await Taro.openDocument({
+          filePath: result.filePath,
+          fileType: 'xlsx',
+          showMenu: true
+        })
+        Taro.showToast({ title: '导出成功', icon: 'success' })
+      } else {
+        throw new Error('下载失败')
+      }
       Taro.hideLoading()
-      Taro.showToast({ title: '导出成功', icon: 'success' })
     } catch (error) {
       Taro.hideLoading()
       Taro.showToast({ title: '导出失败', icon: 'error' })
+      console.error('导出失败:', error)
     }
   }
 

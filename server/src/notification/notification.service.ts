@@ -9,7 +9,9 @@ export class NotificationService implements OnModuleInit {
   private readonly logger = new Logger(NotificationService.name);
   private transporter: nodemailer.Transporter | null = null;
 
-  constructor(private readonly exportService: ExportService) {
+  constructor(
+    private readonly exportService: ExportService,
+  ) {
     this.initTransporter();
   }
 
@@ -895,5 +897,74 @@ CNC工厂每日综合日报 - ${date}
     this.logger.log('手动触发自动下班...');
     await this.performAutoClockOut('手动触发');
     return { success: true, message: '自动下班已执行' };
+  }
+
+  // 每天凌晨3点清理90天前的数据
+  @Cron('0 3 * * *', {
+    timeZone: 'Asia/Shanghai',
+  })
+  async cleanupOldData() {
+    this.logger.log('开始执行90天数据清理...');
+    
+    const client = getSupabaseClient();
+    const retentionDate = new Date();
+    retentionDate.setDate(retentionDate.getDate() - 90);
+    const dateStr = retentionDate.toISOString().split('T')[0];
+    
+    this.logger.log(`清理${dateStr}之前的数据...`);
+    
+    try {
+      // 清理上机记录
+      const { error: machineError } = await client
+        .from('employee_machines')
+        .delete()
+        .lt('start_time', dateStr);
+      
+      if (machineError) {
+        this.logger.error(`清理上机记录失败: ${machineError.message}`);
+      } else {
+        this.logger.log('上机记录清理完成');
+      }
+      
+      // 清理考勤记录
+      const { error: attendanceError } = await client
+        .from('attendance_records')
+        .delete()
+        .lt('clock_in_time', dateStr);
+      
+      if (attendanceError) {
+        this.logger.error(`清理考勤记录失败: ${attendanceError.message}`);
+      } else {
+        this.logger.log('考勤记录清理完成');
+      }
+      
+      // 清理排程记录
+      const { error: scheduleError } = await client
+        .from('schedules')
+        .delete()
+        .lt('schedule_date', dateStr);
+      
+      if (scheduleError) {
+        this.logger.error(`清理排程记录失败: ${scheduleError.message}`);
+      } else {
+        this.logger.log('排程记录清理完成');
+      }
+      
+      // 清理生产记录
+      const { error: productionError } = await client
+        .from('production_records')
+        .delete()
+        .lt('production_date', dateStr);
+      
+      if (productionError) {
+        this.logger.error(`清理生产记录失败: ${productionError.message}`);
+      } else {
+        this.logger.log('生产记录清理完成');
+      }
+      
+      this.logger.log('90天数据清理完成');
+    } catch (error) {
+      this.logger.error(`数据清理失败: ${error.message}`);
+    }
   }
 }

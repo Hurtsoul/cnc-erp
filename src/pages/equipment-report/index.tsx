@@ -89,25 +89,22 @@ export default function EquipmentReportPage() {
     
     Taro.showLoading({ title: '导出中...' })
     try {
-      // 生成CSV内容
-      const headers = ['设备编号', '设备型号', '状态', '运行时长(h)', '停机时长(h)', '操作员', '工号']
-      const rows = equipment.map(e => [
-        e.name,
-        e.model,
-        e.status === 'running' ? '运行中' : e.status === 'setup' ? '调机中' : '已停机',
-        e.runningHours.toFixed(1),
-        e.stoppedHours.toFixed(1),
-        e.operator || '-',
-        e.operatorNo || '-'
-      ])
+      const params = new URLSearchParams({ date: selectedDate, status: selectedStatus })
+      const result = await Network.downloadFile({
+        url: `/api/reports/export/equipment?${params.toString()}`
+      })
       
-      const csvContent = [headers, ...rows].map(row => row.join(',')).join('\n')
-      
-      // 在实际应用中应该下载文件，这里只显示成功
-      console.log('导出CSV:', csvContent)
-      
+      if (result.statusCode === 200) {
+        await Taro.openDocument({
+          filePath: result.filePath,
+          fileType: 'xlsx',
+          showMenu: true
+        })
+        Taro.showToast({ title: '导出成功', icon: 'success' })
+      } else {
+        throw new Error('下载失败')
+      }
       Taro.hideLoading()
-      Taro.showToast({ title: `导出成功(${equipment.length}条)`, icon: 'success' })
     } catch (error) {
       Taro.hideLoading()
       Taro.showToast({ title: '导出失败', icon: 'error' })

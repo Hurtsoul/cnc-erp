@@ -490,4 +490,171 @@ export class ReportsService {
       updatedCount: results.length
     };
   }
+
+  // 导出生产日报Excel
+  async exportProductionReport(date: string, shift: string) {
+    const data = await this.getProductionReport(date, shift, 'day');
+    const XLSX = require('xlsx');
+    
+    const wb = XLSX.utils.book_new();
+    
+    // 生产统计表
+    const statsData = [
+      ['生产日报统计'],
+      ['日期', date],
+      ['班次', shift === 'day' ? '白班' : '夜班'],
+      [],
+      ['指标', '数值'],
+      ['总工时(小时)', data.stats?.totalHours || 0],
+      ['出勤工时(小时)', data.stats?.attendanceHours || 0],
+      ['有效工时(小时)', data.stats?.effectiveHours || 0],
+      ['停机工时(小时)', data.stats?.downtimeHours || 0],
+    ];
+    const ws1 = XLSX.utils.aoa_to_sheet(statsData);
+    XLSX.utils.book_append_sheet(wb, ws1, '生产统计');
+    
+    // 机器操作记录
+    if (data.machineOperations && data.machineOperations.length > 0) {
+      const opsData = [
+        ['机器编号', '操作员', '工号', '状态', '开始时间', '结束时间', '工时(小时)']
+      ];
+      data.machineOperations.forEach((op: any) => {
+        opsData.push([
+          op.machineNo,
+          op.operatorName,
+          op.operatorNo,
+          op.status === 'running' ? '运行中' : '已结束',
+          op.startTime,
+          op.endTime || '',
+          op.hours || 0
+        ]);
+      });
+      const ws2 = XLSX.utils.aoa_to_sheet(opsData);
+      XLSX.utils.book_append_sheet(wb, ws2, '机器操作记录');
+    }
+    
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  // 导出人员考勤Excel
+  async exportAttendanceReport(startDate: string, endDate: string, team: string) {
+    const data = await this.getAttendanceReport(team, startDate, endDate);
+    const XLSX = require('xlsx');
+    
+    const wb = XLSX.utils.book_new();
+    
+    // 考勤汇总
+    const summaryData = [
+      ['人员考勤报表'],
+      ['日期范围', `${startDate} 至 ${endDate}`],
+      ['班组', team || '全部'],
+      [],
+      ['汇总项目', '数值'],
+      ['应出勤人数', data.summary?.expectedAttendance || 0],
+      ['实出勤人数', data.summary?.actualAttendance || 0],
+      ['出勤率(%)', data.summary?.attendanceRate || 0],
+    ];
+    const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(wb, ws1, '考勤汇总');
+    
+    // 人员明细
+    if (data.employees && data.employees.length > 0) {
+      const empData = [
+        ['姓名', '工号', '班组', '班次', '出勤天数', '工时(小时)', '迟到次数', '早退次数']
+      ];
+      data.employees.forEach((emp: any) => {
+        empData.push([
+          emp.name,
+          emp.employeeNo,
+          emp.team,
+          emp.shift,
+          emp.actualDays || 0,
+          emp.totalHours || 0,
+          emp.lateCount || 0,
+          emp.earlyLeaveCount || 0
+        ]);
+      });
+      const ws2 = XLSX.utils.aoa_to_sheet(empData);
+      XLSX.utils.book_append_sheet(wb, ws2, '人员明细');
+    }
+    
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  // 导出物料台账Excel
+  async exportMaterialReport(date: string, category: string) {
+    const data = await this.getMaterialReport(date);
+    const XLSX = require('xlsx');
+    
+    const wb = XLSX.utils.book_new();
+    
+    // 物料汇总
+    const statsData = [
+      ['物料台账报表'],
+      ['日期', date],
+      [],
+      ['原材料', '数量', '单位'],
+      ['剩余库存', data.rawMaterial?.remaining || 0, '件'],
+      ['消耗量', data.rawMaterial?.consumption || 0, '件'],
+      ['损耗率(%)', data.rawMaterial?.lossRate || 0, ''],
+      [],
+      ['半成品', '数量', '单位'],
+      ['入库', data.semiFinished?.inbound || 0, '件'],
+      ['转出', data.semiFinished?.outbound || 0, '件'],
+      ['在制数量', data.semiFinished?.inProgress || 0, '件'],
+      [],
+      ['成品', '数量', '单位'],
+      ['完工入库', data.finished?.inbound || 0, '件'],
+      ['出库', data.finished?.outbound || 0, '件'],
+      ['待发货库存', data.finished?.pending || 0, '件'],
+    ];
+    const ws1 = XLSX.utils.aoa_to_sheet(statsData);
+    XLSX.utils.book_append_sheet(wb, ws1, '物料汇总');
+    
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  // 导出设备运行Excel
+  async exportEquipmentReport(date: string) {
+    const data = await this.getEquipmentReport(date, '');
+    const XLSX = require('xlsx');
+    
+    const wb = XLSX.utils.book_new();
+    
+    // 设备汇总
+    const summaryData = [
+      ['设备运行状态报表'],
+      ['日期', date],
+      [],
+      ['汇总项目', '数值'],
+      ['总设备数', data.summary?.totalEquipment || 0],
+      ['运行中', data.summary?.runningEquipment || 0],
+      ['调机中', data.summary?.setupEquipment || 0],
+      ['已停机', data.summary?.stoppedEquipment || 0],
+      ['运行率(%)', data.summary?.runningRate || 0],
+    ];
+    const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(wb, ws1, '设备汇总');
+    
+    // 设备明细
+    if (data.equipment && data.equipment.length > 0) {
+      const equipData = [
+        ['设备编号', '设备名称', '状态', '操作员', '运行时长(小时)', '停机时长(小时)']
+      ];
+      data.equipment.forEach((eq: any) => {
+        equipData.push([
+          eq.machineNo,
+          eq.name,
+          eq.status === 'running' ? '运行中' : eq.status === 'setup' ? '调机中' : '已停机',
+          eq.operator || '无',
+          eq.runningHours || 0,
+          eq.downtimeHours || 0
+        ]);
+      });
+      const ws2 = XLSX.utils.aoa_to_sheet(equipData);
+      XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
+    }
+    
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
 }

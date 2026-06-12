@@ -104,15 +104,29 @@ export default function MaterialReportPage() {
   }
 
   const handleExport = async () => {
+    if (!stats || Object.keys(stats).length === 0) {
+      Taro.showToast({ title: '暂无数据可导出', icon: 'none' })
+      return
+    }
+    
     Taro.showLoading({ title: '导出中...' })
     try {
-      await Network.request({
-        url: '/api/reports/export',
-        method: 'POST',
-        data: { date: selectedDate, category: selectedCategory, type: 'material' }
+      const params = new URLSearchParams({ date: selectedDate, category: selectedCategory })
+      const result = await Network.downloadFile({
+        url: `/api/reports/export/material?${params.toString()}`
       })
+      
+      if (result.statusCode === 200) {
+        await Taro.openDocument({
+          filePath: result.filePath,
+          fileType: 'xlsx',
+          showMenu: true
+        })
+        Taro.showToast({ title: '导出成功', icon: 'success' })
+      } else {
+        throw new Error('下载失败')
+      }
       Taro.hideLoading()
-      Taro.showToast({ title: '导出成功', icon: 'success' })
     } catch (error) {
       Taro.hideLoading()
       Taro.showToast({ title: '导出失败', icon: 'error' })

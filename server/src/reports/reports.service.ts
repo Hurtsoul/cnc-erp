@@ -743,4 +743,67 @@ export class ReportsService {
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
+
+  // 获取排程报表
+  async getScheduleReport(date: string) {
+    const client = getSupabaseClient();
+    
+    // 获取当天所有机器操作记录
+    const { data: records, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        status,
+        start_time,
+        end_time,
+        production_qty,
+        material,
+        remarks,
+        employees!employee_machines_employee_id_fkey(name, employee_no)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .order('machine_id')
+      .order('start_time', { ascending: false });
+
+    if (error) {
+      console.error('获取排程记录失败:', error);
+      return [];
+    }
+
+    // 计算工时
+    return records?.map((r: any) => {
+      const startTime = new Date(r.start_time);
+      const endTime = r.end_time ? new Date(r.end_time) : new Date();
+      
+      // 限制在当天范围内
+      const dayStart = new Date(`${date}T00:00:00`);
+      const dayEnd = new Date(`${date}T23:59:59`);
+      
+      const effectiveStart = startTime < dayStart ? dayStart : startTime;
+      const effectiveEnd = endTime > dayEnd ? dayEnd : endTime;
+      
+      const hours = effectiveEnd > effectiveStart 
+        ? Math.round((effectiveEnd.getTime() - effectiveStart.getTime()) / (1000 * 60 * 60) * 10) / 10 
+        : 0;
+
+      return {
+        id: r.id,
+        machineId: r.machine_id,
+        machineName: `CNC-${String(r.machine_id).padStart(2, '0')}`,
+        employeeId: r.employee_id,
+        operatorName: r.employees?.name || '-',
+        operatorNo: r.employees?.employee_no || '-',
+        status: r.status,
+        startTime: r.start_time ? new Date(r.start_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
+        endTime: r.end_time ? new Date(r.end_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
+        hours,
+        productionQty: r.production_qty,
+        material: r.material,
+        remarks: r.remarks
+      };
+    }) || [];
+  }
 }

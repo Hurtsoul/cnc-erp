@@ -119,6 +119,38 @@ export default function EquipmentReportPage() {
     }
   }
 
+  // 导出排程记录
+  const handleExportSchedule = async () => {
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    if (isH5) {
+      window.open(`${PROJECT_DOMAIN}/api/reports/export/schedule?date=${selectedDate}`, '_blank')
+      return
+    }
+    
+    Taro.showLoading({ title: '导出中...' })
+    try {
+      const result = await Network.downloadFile({
+        url: `/api/reports/export/schedule?date=${selectedDate}`
+      })
+      
+      if (result.statusCode === 200) {
+        await Taro.openDocument({
+          filePath: result.filePath,
+          fileType: 'xlsx',
+          showMenu: true
+        })
+        Taro.showToast({ title: '导出成功', icon: 'success' })
+      } else {
+        throw new Error('下载失败')
+      }
+      Taro.hideLoading()
+    } catch (error) {
+      Taro.hideLoading()
+      Taro.showToast({ title: '导出失败', icon: 'error' })
+    }
+  }
+
   // 按状态筛选
   const filteredEquipment = equipment.filter(e => {
     if (selectedStatus === 'all') return true
@@ -137,6 +169,9 @@ export default function EquipmentReportPage() {
         <View className="flex items-center justify-between">
           <Text className="block text-lg font-semibold text-foreground">设备运行报表</Text>
           <View className="flex items-center gap-2">
+            <View className="px-3 py-2 rounded-lg bg-primary bg-opacity-10" onClick={handleExportSchedule}>
+              <Text className="text-xs text-primary">导出排程</Text>
+            </View>
             <View className="p-2 rounded-lg bg-muted" onClick={handleExport}>
               <Download size={18} color="#637089" />
             </View>

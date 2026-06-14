@@ -252,4 +252,45 @@ export class ReportsController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
     res.send(buffer)
   }
+
+  // 导出排程记录Excel
+  @Get('export/schedule')
+  async exportScheduleReport(
+    @Query('date') date: string,
+    @Res() res: Response
+  ) {
+    const data = await this.reportsService.getScheduleReport(date)
+    const workbook = XLSX.utils.book_new()
+    
+    // 排程记录sheet
+    if (data && data.length > 0) {
+      const scheduleData = [
+        ['机器编号', '机器名称', '操作员', '工号', '状态', '开始时间', '结束时间', '工时(小时)', '生产数量', '物料', '备注'],
+        ...data.map((item: any) => [
+          item.machineId,
+          item.machineName || `CNC-${String(item.machineId).padStart(2, '0')}`,
+          item.operatorName || '-',
+          item.operatorNo || '-',
+          item.status === 'active' ? '运行中' : item.status === 'setup' ? '调机中' : '已结束',
+          item.startTime || '-',
+          item.endTime || '-',
+          item.hours || 0,
+          item.productionQty || '-',
+          item.material || '-',
+          item.remarks || '-'
+        ])
+      ]
+      const scheduleSheet = XLSX.utils.aoa_to_sheet(scheduleData)
+      XLSX.utils.book_append_sheet(workbook, scheduleSheet, '排程记录')
+    } else {
+      const emptySheet = XLSX.utils.aoa_to_sheet([['暂无数据']])
+      XLSX.utils.book_append_sheet(workbook, emptySheet, '排程记录')
+    }
+
+    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
+    const filename = encodeURIComponent(`排程记录_${date}.xlsx`)
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.send(buffer)
+  }
 }

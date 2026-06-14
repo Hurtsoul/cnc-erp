@@ -25,6 +25,36 @@ interface Summary {
   runningRate: number
 }
 
+// 生成过去60天的日期列表
+function generateDateList(): string[] {
+  const dates: string[] = []
+  const today = new Date()
+  for (let i = 0; i < 60; i++) {
+    const date = new Date(today)
+    date.setDate(today.getDate() - i)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    dates.push(`${year}-${month}-${day}`)
+  }
+  return dates
+}
+
+// 生成日期显示列表
+function generateDateDisplayList(): string[] {
+  const displays: string[] = []
+  const today = new Date()
+  for (let i = 0; i < 60; i++) {
+    const date = new Date(today)
+    date.setDate(today.getDate() - i)
+    displays.push(`${date.getMonth() + 1}月${date.getDate()}日`)
+  }
+  return displays
+}
+
+const dateList = generateDateList()
+const dateDisplayList = generateDateDisplayList()
+
 export default function EquipmentReportPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [selectedStatus, setSelectedStatus] = useState('all')
@@ -69,10 +99,8 @@ export default function EquipmentReportPage() {
   }, [selectedDate])
 
   const handleDateChange = (e) => {
-    const idx = e.detail.value
-    const date = new Date()
-    date.setDate(date.getDate() - idx)
-    setSelectedDate(formatDate(date))
+    const idx = parseInt(e.detail.value, 10)
+    setSelectedDate(dateList[idx])
   }
 
   const handleStatusChange = (e) => {
@@ -185,7 +213,7 @@ export default function EquipmentReportPage() {
           {/* 日期选择 */}
           <View className="flex-1">
             <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
-            <Picker mode="selector" range={[formatDateDisplay(selectedDate)]} value={0} onChange={handleDateChange}>
+            <Picker mode="selector" range={dateDisplayList} value={dateList.indexOf(selectedDate) >= 0 ? dateList.indexOf(selectedDate) : 0} onChange={handleDateChange}>
               <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
                 <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
                 <CalendarDays size={14} color="#637089" />

@@ -293,4 +293,101 @@ export class ReportsController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
     res.send(buffer)
   }
+
+  // 导出综合统计报表Excel（打卡记录+设备统计+物料统计）
+  @Get('export/daily-summary')
+  async exportDailySummaryReport(
+    @Query('date') date: string,
+    @Res() res: Response
+  ) {
+    const data = await this.reportsService.getDailySummaryReport(date)
+    const workbook = XLSX.utils.book_new()
+
+    // Sheet 1: 打卡记录
+    if (data.attendance && data.attendance.length > 0) {
+      const attendanceData = [
+        ['工号', '姓名', '班组', '班次', '上班时间', '下班时间', '工时(小时)', '状态', '备注'],
+        ...data.attendance.map((item: any) => [
+          item.employeeNo || '-',
+          item.employeeName || '-',
+          item.team || '-',
+          item.shiftDisplay || '-',
+          item.clockInTime || '-',
+          item.clockOutTime || '-',
+          item.workHours || 0,
+          item.status || '-',
+          item.note || '-'
+        ])
+      ]
+      const attendanceSheet = XLSX.utils.aoa_to_sheet(attendanceData)
+      XLSX.utils.book_append_sheet(workbook, attendanceSheet, '打卡记录')
+    } else {
+      const emptySheet = XLSX.utils.aoa_to_sheet([['暂无打卡记录']])
+      XLSX.utils.book_append_sheet(workbook, emptySheet, '打卡记录')
+    }
+
+    // Sheet 2: 设备统计
+    if (data.equipment && data.equipment.length > 0) {
+      const equipmentData = [
+        ['机器编号', '机器名称', '状态', '操作员', '工号', '运行工时(小时)', '停机工时(小时)'],
+        ...data.equipment.map((item: any) => [
+          item.id || '-',
+          item.name || '-',
+          item.status === 'running' ? '运行中' : item.status === 'setup' ? '调机中' : '停机',
+          item.operator || '-',
+          item.operatorNo || '-',
+          item.runningHours || 0,
+          item.stoppedHours || 0
+        ])
+      ]
+      const equipmentSheet = XLSX.utils.aoa_to_sheet(equipmentData)
+      XLSX.utils.book_append_sheet(workbook, equipmentSheet, '设备统计')
+    } else {
+      const emptySheet = XLSX.utils.aoa_to_sheet([['暂无设备数据']])
+      XLSX.utils.book_append_sheet(workbook, emptySheet, '设备统计')
+    }
+
+    // Sheet 3: 物料统计
+    if (data.material && data.material.length > 0) {
+      const materialData = [
+        ['物料编号', '物料名称', '使用机器', '操作员', '生产数量', '使用时间'],
+        ...data.material.map((item: any) => [
+          item.partNumber || '-',
+          item.materialName || '-',
+          item.machineName || '-',
+          item.operatorName || '-',
+          item.quantity || 0,
+          item.useTime || '-'
+        ])
+      ]
+      const materialSheet = XLSX.utils.aoa_to_sheet(materialData)
+      XLSX.utils.book_append_sheet(workbook, materialSheet, '物料统计')
+    } else {
+      const emptySheet = XLSX.utils.aoa_to_sheet([['暂无物料数据']])
+      XLSX.utils.book_append_sheet(workbook, emptySheet, '物料统计')
+    }
+
+    // Sheet 4: 汇总统计
+    const summaryData = [
+      ['统计项目', '数量', '备注'],
+      ['总员工数', data.summary.totalEmployees || 0, '当日有打卡记录的员工数'],
+      ['出勤人数', data.summary.attendedEmployees || 0, '已上班人数'],
+      ['未出勤人数', data.summary.absentEmployees || 0, '未上班人数'],
+      ['总设备数', data.summary.totalEquipment || 0, ''],
+      ['运行设备数', data.summary.runningEquipment || 0, ''],
+      ['调机设备数', data.summary.setupEquipment || 0, ''],
+      ['停机设备数', data.summary.stoppedEquipment || 0, ''],
+      ['设备运行率', (data.summary.runningRate || 0) + '%', ''],
+      ['总物料使用', data.summary.totalMaterialUsage || 0, '物料使用次数'],
+      ['总生产数量', data.summary.totalProduction || 0, '']
+    ]
+    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData)
+    XLSX.utils.book_append_sheet(workbook, summarySheet, '汇总统计')
+
+    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
+    const filename = encodeURIComponent(`综合统计报表_${date}.xlsx`)
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.send(buffer)
+  }
 }

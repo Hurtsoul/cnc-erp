@@ -106,20 +106,34 @@ export default function ReportsPage() {
   const handleExport = async () => {
     Taro.showLoading({ title: '导出中...' })
     try {
-      // 调用导出API
-      const res = await Network.request({
-        url: '/api/reports/export',
-        method: 'POST',
-        data: { 
-          date: selectedDate, 
-          shift: selectedShift, 
-          type: activeTab,
-          team: selectedTeam
+      // 使用综合统计报表导出
+      const downloadUrl = `${PROJECT_DOMAIN}/api/reports/export/daily-summary?date=${selectedDate}`
+      
+      // H5端直接打开链接下载
+      if (typeof window !== 'undefined') {
+        window.open(downloadUrl, '_blank')
+        Taro.hideLoading()
+        Taro.showToast({ title: '开始下载', icon: 'success' })
+      } else {
+        // 小程序端使用下载API
+        const res = await Network.downloadFile({
+          url: `/api/reports/export/daily-summary?date=${selectedDate}`
+        })
+        Taro.hideLoading()
+        if (res.filePath) {
+          Taro.openDocument({
+            filePath: res.filePath,
+            fileType: 'xlsx',
+            success: () => {
+              Taro.showToast({ title: '打开成功', icon: 'success' })
+            },
+            fail: () => {
+              Taro.showToast({ title: '打开失败', icon: 'error' })
+            }
+          })
         }
-      })
-      Taro.hideLoading()
-      Taro.showToast({ title: '导出成功', icon: 'success' })
-      console.log('导出结果:', res.data)
+      }
+      console.log('导出综合统计报表:', selectedDate)
     } catch (error) {
       Taro.hideLoading()
       Taro.showToast({ title: '导出失败', icon: 'error' })

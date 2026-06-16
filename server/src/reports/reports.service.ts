@@ -806,4 +806,173 @@ export class ReportsService {
       };
     }) || [];
   }
+
+  // 获取综合统计报表数据（打卡记录+设备统计+物料统计）
+  async getDailySummaryReport(date: string) {
+    console.log(`获取综合统计报表: ${date}`);
+    const client = getSupabaseClient();
+
+    // 1. 获取打卡记录
+    const { data: attendanceRecords, error: attendanceError } = await client
+      .from('attendance_records')
+      .select(`
+        id,
+        clock_in_time,
+        clock_out_time,
+        date,
+        note,
+        is_auto_clock_out,
+        employee:employees!attendance_records_employee_id_fkey (
+          id,
+          name,
+          employee_no,
+          team,
+          shift
+        )
+      `)
+      .eq('date', date)
+      .order('clock_in_time', { ascending: true });
+
+    if (attendanceError) {
+      console.error('查询打卡记录失败:', attendanceError);
+    }
+
+    // 处理打卡记录
+    const attendance = (attendanceRecords || []).map((record: any) => {
+      const clockInTime = record.clock_in_time ? new Date(record.clock_in_time) : null;
+      const clockOutTime = record.clock_out_time ? new Date(record.clock_out_time) : null;
+      
+      let workHours = 0;
+      if (clockInTime && clockOutTime) {
+        workHours = Math.round((clockOutTime.getTime() - clockInTime.getTime()) / (1000 * 60 * 60) * 10) / 10;
+      }
+
+      const shiftMap: Record<string, string> = { 'day': '白班', 'night': '夜班' };
+      
+      return {
+        employeeNo: record.employee?.employee_no || '-',
+        employeeName: record.employee?.name || '-',
+        team: record.employee?.team || '-',
+        shiftDisplay: shiftMap[record.employee?.shift] || '-',
+        clockInTime: clockInTime ? clockInTime.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
+        clockOutTime: clockOutTime ? clockOutTime.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
+        workHours,
+        status: clockOutTime ? '已下班' : '在岗',
+        note: record.note || (record.is_auto_clock_out ? '自动下班' : '-')
+      };
+    });
+
+    // 2. 获取设备统计数据
+    const { data: machines, error: machinesError } = await client
+      .from('cnc_machines')
+      .select('id, machine_no, machine_name, machine_status');
+
+    if (machinesError) {
+      console.error('查询机器失败:', machinesError);
+    }
+
+    // 获取当天机器操作记录
+    const { data: machineOperations, error: operationsError } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        status,
+        start_time,
+        end_time,
+        employees!employee_machines_employee_id_fkey (name, employee_no)
+      `)
+      .gte('start_time', `${date}T00:00:00+08:00`)
+      .lt('start_time', `${date}T23:59:59+08:00`);
+
+    if (operationsError) {
+      console.error('查询机器操作记录失败:', operationsError);
+    }
+
+    // 处理设备数据
+    const equipment = (machines || []).map((machine: any) => {
+      const operations = (machineOperations || []).filter((op: any) => op.machine_id === machine.id);
+      const lastOp = operations[operations.length - 1] as any;
+      
+      let status = 'stopped';
+      if (machine.machine_status === '开机') status = 'running';
+      else if (machine.machine_status === '调机') status = 'setup';
+
+      // 计算运行工时
+      let runningHours = 0;
+      operations.forEach((op: any) => {
+        if (op.start_time) {
+          const start = new Date(op.start_time);
+          const end = op.end_time ? new Date(op.end_time) : new Date();
+          runningHours += (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+        }
+      });
+      runningHours = Math.round(runningHours * 10) / 10;
+
+      return {
+        id: machine.machine_no || machine.id,
+        name: machine.machine_name || `CNC-${String(machine.id).padStart(2, '0')}`,
+        status,
+        operator: lastOp?.employees?.name || '-',
+        operatorNo: lastOp?.employees?.employee_no || '-',
+        runningHours,
+        stoppedHours: Math.round((24 - runningHours) * 10) / 10
+      };
+    });
+
+    // 3. 获取物料统计
+    const { data: materialRecords, error: materialError } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        part_number,
+        output_quantity,
+        start_time,
+        employees!employee_machines_employee_id_fkey (name),
+        cnc_machines!employee_machines_machine_id_fkey (machine_name)
+      `)
+      .gte('start_time', `${date}T00:00:00+08:00`)
+      .lt('start_time', `${date}T23:59:59+08:00`)
+      .not('part_number', 'is', null);
+
+    if (materialError) {
+      console.error('查询物料记录失败:', materialError);
+    }
+
+    const material = (materialRecords || []).map((record: any) => ({
+      partNumber: record.part_number || '-',
+      materialName: record.part_number || '-',
+      machineName: record.cnc_machines?.machine_name || '-',
+      operatorName: record.employees?.name || '-',
+      quantity: record.output_quantity || 0,
+      useTime: record.start_time ? new Date(record.start_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-'
+    }));
+
+    // 4. 汇总统计
+    const runningEquipment = equipment.filter((e: any) => e.status === 'running').length;
+    const setupEquipment = equipment.filter((e: any) => e.status === 'setup').length;
+    const stoppedEquipment = equipment.filter((e: any) => e.status === 'stopped').length;
+
+    const summary = {
+      totalEmployees: attendance.length,
+      attendedEmployees: attendance.filter((a: any) => a.clockInTime !== '-').length,
+      absentEmployees: 0,
+      totalEquipment: equipment.length,
+      runningEquipment,
+      setupEquipment,
+      stoppedEquipment,
+      runningRate: equipment.length > 0 ? Math.round((runningEquipment / equipment.length) * 100) : 0,
+      totalMaterialUsage: material.length,
+      totalProduction: material.reduce((sum: number, m: any) => sum + (m.quantity || 0), 0)
+    };
+
+    return {
+      attendance,
+      equipment,
+      material,
+      summary
+    };
+  }
 }

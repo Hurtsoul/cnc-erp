@@ -702,42 +702,135 @@ export class ReportsService {
 
   // 导出设备运行Excel
   async exportEquipmentReport(date: string) {
-    const data = await this.getEquipmentReport(date, '');
+    const client = getSupabaseClient();
     const XLSX = require('xlsx');
     
     const wb = XLSX.utils.book_new();
     
+    // 查询当天所有机器操作记录（包含详细信息）
+    const { data: records, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        status,
+        start_time,
+        end_time,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        production_time,
+        updated_by,
+        note,
+        cnc_machines!employee_machines_machine_id_fkey(machine_no, machine_name, machine_status),
+        employees!employee_machines_employee_id_fkey(name, employee_no)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .order('machine_id', { ascending: true });
+
+    if (error) {
+      console.error('查询设备记录失败:', error);
+    }
+
     // 设备汇总
+    const totalEquipment = 40;
+    const recordsList = records || [];
+    const runningCount = recordsList.filter((r: any) => r.status === 'active' && (r.cnc_machines as any)?.machine_status === '开机')?.length || 0;
+    const setupCount = recordsList.filter((r: any) => (r.cnc_machines as any)?.machine_status === '调机')?.length || 0;
+    const stoppedCount = totalEquipment - runningCount - setupCount;
+    
     const summaryData = [
       ['设备运行状态报表'],
       ['日期', date],
       [],
       ['汇总项目', '数值'],
-      ['总设备数', data.summary?.totalEquipment || 0],
-      ['运行中', data.summary?.runningEquipment || 0],
-      ['调机中', data.summary?.setupEquipment || 0],
-      ['已停机', data.summary?.stoppedEquipment || 0],
-      ['运行率(%)', data.summary?.runningRate || 0],
+      ['总设备数', totalEquipment],
+      ['运行中', runningCount],
+      ['调机中', setupCount],
+      ['已停机', stoppedCount],
+      ['运行率(%)', Math.round((runningCount / totalEquipment) * 100)],
     ];
     const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
     XLSX.utils.book_append_sheet(wb, ws1, '设备汇总');
     
-    // 设备明细
-    if (data.equipment && data.equipment.length > 0) {
-      const equipData = [
-        ['设备编号', '设备名称', '状态', '操作员', '运行时长(小时)', '停机时长(小时)']
+    // 设备明细（详细字段）
+    if (records && records.length > 0) {
+      const detailData = [
+        ['设备编号', '设备名称', '状态', '扫码人', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '提交人', '开始时间', '结束时间', '工时(小时)']
       ];
-      data.equipment.forEach((eq: any) => {
-        equipData.push([
-          eq.machineNo,
-          eq.name,
-          eq.status === 'running' ? '运行中' : eq.status === 'setup' ? '调机中' : '已停机',
-          eq.operator || '无',
-          eq.runningHours || 0,
-          eq.downtimeHours || 0
+      
+      for (const record of records) {
+        const machine = (record.cnc_machines || {}) as { machine_no?: string; machine_name?: string; machine_status?: string };
+        const employee = (record.employees || {}) as { name?: string; employee_no?: string };
+        
+        // 计算工时
+        let workHours = 0;
+        if (record.start_time) {
+          const startTime = new Date(record.start_time);
+          const endTime = record.end_time ? new Date(record.end_time) : new Date();
+          workHours = Math.min((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60), 24);
+        }
+        
+        // 获取提交人信息
+        let submitterName = '';
+        if (record.updated_by) {
+          const { data: submitter } = await client
+            .from('employees')
+            .select('name')
+            .eq('id', record.updated_by)
+            .single();
+          submitterName = submitter?.name || '';
+        }
+        
+        // 状态转换
+        let statusText = '已结束';
+        if (record.status === 'active') {
+          if (machine.machine_status === '调机') {
+            statusText = '调机中';
+          } else if (machine.machine_status === '修机') {
+            statusText = '修机中';
+          } else {
+            statusText = '运行中';
+          }
+        }
+        
+        // 格式化时间
+        const formatTime = (time: string | null) => {
+          if (!time) return '';
+          const d = new Date(time);
+          return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+        };
+        
+        detailData.push([
+          machine.machine_no || '',
+          machine.machine_name || '',
+          statusText,
+          employee.name || '',
+          record.part_number || '',
+          record.process_name || '',
+          record.cavity_count || 0,
+          record.setup_time || 0,
+          record.output_quantity || 0,
+          record.production_time || 0,
+          submitterName,
+          formatTime(record.start_time),
+          formatTime(record.end_time),
+          workHours.toFixed(2)
         ]);
-      });
-      const ws2 = XLSX.utils.aoa_to_sheet(equipData);
+      }
+      
+      const ws2 = XLSX.utils.aoa_to_sheet(detailData);
+      // 设置列宽
+      ws2['!cols'] = [
+        { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 10 },
+        { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 },
+        { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 16 },
+        { wch: 16 }, { wch: 10 }
+      ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
     }
     

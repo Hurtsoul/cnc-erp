@@ -3,18 +3,33 @@ import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Download, Cpu, CircleCheck, TriangleAlert, Clock, Wrench } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Download, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface EquipmentItem {
   id: string
   name: string
   model: string
-  runningHours: number
-  stoppedHours: number
   status: 'running' | 'stopped' | 'setup'
-  operator: string | null
-  operatorNo: string | null
+}
+
+interface OperationRecord {
+  id: number
+  machineNo: string
+  machineName: string
+  status: string
+  operatorName: string
+  operatorNo: string
+  partNumber: string | null
+  processName: string | null
+  cavityCount: number | null
+  setupTime: number | null
+  outputQuantity: number | null
+  productionTime: number | null
+  submitter: string | null
+  startTime: string
+  endTime: string | null
+  workHours: number
 }
 
 interface Summary {
@@ -23,6 +38,7 @@ interface Summary {
   stoppedEquipment: number
   setupEquipment: number
   runningRate: number
+  totalRecords: number
 }
 
 // 生成过去60天的日期列表
@@ -59,6 +75,7 @@ export default function EquipmentReportPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [selectedStatus, setSelectedStatus] = useState('all')
   const [equipment, setEquipment] = useState<EquipmentItem[]>([])
+  const [records, setRecords] = useState<OperationRecord[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -85,6 +102,7 @@ export default function EquipmentReportPage() {
       console.log('设备报表数据:', res.data)
       const data = res.data || {}
       setEquipment(data.equipment || [])
+      setRecords(data.records || [])
       setSummary(data.summary || null)
     } catch (error) {
       console.error('加载设备报表失败:', error)
@@ -180,9 +198,12 @@ export default function EquipmentReportPage() {
   }
 
   // 按状态筛选
-  const filteredEquipment = equipment.filter(e => {
+  const filteredRecords = records.filter(r => {
     if (selectedStatus === 'all') return true
-    return e.status === selectedStatus
+    if (selectedStatus === 'running') return r.status === 'running' || r.status === 'active'
+    if (selectedStatus === 'setup') return r.status === 'setup'
+    if (selectedStatus === 'stopped') return r.status === 'stopped' || r.status === 'ended' || r.status === 'maintenance'
+    return true
   })
 
   // 按状态分组统计
@@ -287,45 +308,65 @@ export default function EquipmentReportPage() {
           </Card>
         )}
 
-        {/* 设备列表 */}
-        {!loading && filteredEquipment.length > 0 && (
+        {/* 操作记录列表 */}
+        {!loading && filteredRecords.length > 0 && (
           <Card className="mb-4">
             <CardContent className="p-4">
               <View className="flex items-center justify-between mb-3">
-                <Text className="block text-base font-semibold text-foreground">设备列表</Text>
-                <Badge className="bg-primary bg-opacity-15 text-primary">{filteredEquipment.length} 台</Badge>
+                <Text className="block text-base font-semibold text-foreground">操作记录</Text>
+                <Badge className="bg-primary bg-opacity-15 text-primary">{filteredRecords.length} 条</Badge>
               </View>
-              {filteredEquipment.map((item, idx) => (
-                <View key={idx} className="flex items-center justify-between py-3 border-b border-border last:border-b-0">
-                  <View className="flex items-center gap-3">
+              {filteredRecords.map((record, idx) => (
+                <View key={idx} className="py-3 border-b border-border last:border-b-0">
+                  <View className="flex items-center justify-between mb-2">
+                    <View className="flex items-center gap-2">
+                      <Badge className={
+                        record.status === 'running' || record.status === 'active' ? 'bg-success bg-opacity-15 text-success text-xs' :
+                        record.status === 'setup' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
+                        'bg-muted text-muted-foreground text-xs'
+                      }
+                      >
+                        {record.machineNo}
+                      </Badge>
+                      <Text className="block text-sm text-foreground">{record.machineName}</Text>
+                    </View>
                     <Badge className={
-                      item.status === 'running' ? 'bg-success bg-opacity-15 text-success text-xs' :
-                      item.status === 'setup' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
+                      record.status === 'running' || record.status === 'active' ? 'bg-success bg-opacity-15 text-success text-xs' :
+                      record.status === 'setup' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
                       'bg-muted text-muted-foreground text-xs'
                     }
                     >
-                      {item.name}
+                      {record.status === 'running' || record.status === 'active' ? '运行' : 
+                       record.status === 'setup' ? '调机' : 
+                       record.status === 'maintenance' ? '修机' : '已结束'}
                     </Badge>
-                    <View>
-                      <Text className="block text-sm text-foreground">{item.operator || '无操作员'}</Text>
-                      {item.operatorNo && (
-                        <Text className="block text-xs text-muted-foreground">工号: {item.operatorNo}</Text>
-                      )}
-                    </View>
                   </View>
+                  <View className="flex items-center gap-2 mb-1">
+                    <User size={12} color="#637089" />
+                    <Text className="block text-xs text-muted-foreground">
+                      {record.operatorName} ({record.operatorNo})
+                    </Text>
+                  </View>
+                  {record.partNumber && (
+                    <View className="flex items-center gap-4 mb-1">
+                      <Text className="block text-xs text-muted-foreground">料号: {record.partNumber}</Text>
+                      {record.processName && <Text className="block text-xs text-muted-foreground">工序: {record.processName}</Text>}
+                    </View>
+                  )}
+                  {record.outputQuantity && record.outputQuantity > 0 && (
+                    <View className="flex items-center gap-4 mb-1">
+                      <Text className="block text-xs text-muted-foreground">产量: {record.outputQuantity}</Text>
+                      {record.cavityCount && <Text className="block text-xs text-muted-foreground">一模出: {record.cavityCount}</Text>}
+                    </View>
+                  )}
                   <View className="flex items-center gap-4">
                     <View className="flex items-center gap-1">
                       <Clock size={12} color="#637089" />
-                      <Text className="block text-xs text-muted-foreground">{(item.runningHours || 0).toFixed(1)}h</Text>
+                      <Text className="block text-xs text-muted-foreground">{record.workHours.toFixed(1)}h</Text>
                     </View>
-                    <Badge className={
-                      item.status === 'running' ? 'bg-success bg-opacity-15 text-success text-xs' :
-                      item.status === 'setup' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
-                      'bg-muted text-muted-foreground text-xs'
-                    }
-                    >
-                      {item.status === 'running' ? '运行' : item.status === 'setup' ? '调机' : '停机'}
-                    </Badge>
+                    <Text className="block text-xs text-muted-foreground">
+                      {record.startTime} ~ {record.endTime || '进行中'}
+                    </Text>
                   </View>
                 </View>
               ))}
@@ -334,15 +375,15 @@ export default function EquipmentReportPage() {
         )}
 
         {/* 无数据提示 */}
-        {!loading && filteredEquipment.length === 0 && equipment.length > 0 && (
+        {!loading && filteredRecords.length === 0 && records.length > 0 && (
           <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">当前筛选条件下无设备</Text>
+            <Text className="block text-muted-foreground">当前筛选条件下无记录</Text>
           </View>
         )}
 
-        {!loading && equipment.length === 0 && (
+        {!loading && records.length === 0 && (
           <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">暂无设备数据</Text>
+            <Text className="block text-muted-foreground">暂无操作记录</Text>
           </View>
         )}
       </View>

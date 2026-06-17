@@ -214,6 +214,39 @@ export class ReportsService {
           status: m.status,
         };
       }) || [],
+      // 甘特图数据
+      ganttData: machineOps?.map(m => {
+        const machine = machines?.find(mac => mac.id === m.machine_id);
+        const employee = employees?.find(emp => emp.id === m.employee_id);
+        const start = m.start_time ? new Date(m.start_time) : null;
+        const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+        
+        // 计算相对于当天0点的分钟数
+        let startMinute = 0;
+        let duration = 0;
+        
+        if (start) {
+          const hours = start.getHours();
+          const minutes = start.getMinutes();
+          startMinute = hours * 60 + minutes;
+          
+          const durationMs = end.getTime() - start.getTime();
+          duration = Math.max(0, Math.round(durationMs / 60000)); // 分钟
+        }
+        
+        return {
+          id: m.id.toString(),
+          machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
+          machineName: `设备 ${machine?.machine_no || m.machine_id}`,
+          operatorName: employee?.name || '未知',
+          startTime: m.start_time,
+          endTime: m.end_time,
+          status: m.status === 'active' ? '运行中' : '已结束',
+          startMinute,
+          duration,
+          color: m.status === 'active' ? '#22c55e' : '#6b7280',
+        };
+      }) || [],
     };
   }
 

@@ -103,6 +103,8 @@ export default function ProductionReportPage() {
     return dates
   }
 
+  // 甘特图数据已集成到machineOperations渲染中
+
   const dateList = getDateList()
 
   const handleDateChange = (e) => {
@@ -337,6 +339,69 @@ export default function ProductionReportPage() {
                   )}
                 </>
               )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 甘特图展示 */}
+        {!loading && machineOperations.length > 0 && (
+          <Card className="mb-4">
+            <CardContent className="p-4">
+              <Text className="block text-base font-semibold text-foreground mb-3">生产时间线（甘特图）</Text>
+              <View className="overflow-x-auto">
+                {/* 时间刻度 */}
+                <View className="flex flex-row border-b border-border mb-2 pb-1" style={{ minWidth: '800px' }}>
+                  <View className="w-16 flex-shrink-0">
+                    <Text className="block text-xs text-muted-foreground">设备</Text>
+                  </View>
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <View key={i} className="flex-1 text-center">
+                      <Text className="block text-xs text-muted-foreground">{i.toString().padStart(2, '0')}</Text>
+                    </View>
+                  ))}
+                </View>
+                
+                {/* 甘特图条目 */}
+                {machineOperations.slice(0, 20).map((m, idx) => {
+                  const startTime = m.startTime ? new Date(m.startTime) : null
+                  const endTime = m.endTime ? new Date(m.endTime) : new Date()
+                  const startHour = startTime ? startTime.getHours() + startTime.getMinutes() / 60 : 0
+                  const endHour = endTime ? endTime.getHours() + endTime.getMinutes() / 60 : 24
+                  const leftPercent = (startHour / 24) * 100
+                  const widthPercent = Math.min(((endHour - startHour) / 24) * 100, 100 - leftPercent)
+                  
+                  return (
+                    <View key={idx} className="flex flex-row items-center py-1 border-b border-border" style={{ minWidth: '800px' }}>
+                      <View className="w-16 flex-shrink-0">
+                        <Text className="block text-xs text-foreground truncate">{m.machineNo}</Text>
+                      </View>
+                      <View className="flex-1 relative h-5 bg-muted rounded">
+                        <View
+                          className={`absolute h-5 rounded ${m.status === 'active' ? 'bg-success' : 'bg-primary'}`}
+                          style={{
+                            left: `${Math.max(0, leftPercent)}%`,
+                            width: `${Math.max(2, Math.min(widthPercent, 100 - leftPercent))}%`
+                          }}
+                        >
+                          <Text className="block text-xs text-white px-1 truncate">{m.employeeName}</Text>
+                        </View>
+                      </View>
+                    </View>
+                  )
+                })}
+                
+                {/* 图例 */}
+                <View className="flex flex-row gap-4 mt-3 pt-2 border-t border-border">
+                  <View className="flex items-center gap-1">
+                    <View className="w-3 h-3 bg-success rounded" />
+                    <Text className="block text-xs text-muted-foreground">运行中</Text>
+                  </View>
+                  <View className="flex items-center gap-1">
+                    <View className="w-3 h-3 bg-primary rounded" />
+                    <Text className="block text-xs text-muted-foreground">已完成</Text>
+                  </View>
+                </View>
+              </View>
             </CardContent>
           </Card>
         )}

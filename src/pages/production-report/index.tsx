@@ -361,8 +361,8 @@ export default function ProductionReportPage() {
                   ))}
                 </View>
                 
-                {/* 甘特图条目 */}
-                {machineOperations.slice(0, 20).map((m, idx) => {
+                {/* 甘特图条目 - 显示所有机台 */}
+                {machineOperations.map((m, idx) => {
                   const startTime = m.startTime ? new Date(m.startTime) : null
                   const endTime = m.endTime ? new Date(m.endTime) : new Date()
                   const startHour = startTime ? startTime.getHours() + startTime.getMinutes() / 60 : 0

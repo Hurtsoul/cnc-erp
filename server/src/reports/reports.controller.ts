@@ -26,9 +26,9 @@ export class ReportsController {
   }
 
   @Post('material')
-  async getMaterialReport(@Body() body: { date: string }) {
+  async getMaterialReport(@Body() body: { date: string; orderId?: string; partNumber?: string }) {
     console.log('获取物料台账:', body)
-    return this.reportsService.getMaterialReport(body.date)
+    return this.reportsService.getMaterialReport(body.date, body.orderId, body.partNumber)
   }
 
   @Post('equipment')
@@ -42,6 +42,13 @@ export class ReportsController {
   async getEmployeeShifts() {
     console.log('获取员工班次安排')
     return this.reportsService.getEmployeeShifts()
+  }
+
+  // 获取所有订单列表（用于物料台账筛选）
+  @Get('orders')
+  async getAllOrders() {
+    console.log('获取订单列表')
+    return this.reportsService.getAllOrders()
   }
 
   // 分配员工班次（前端调用）
@@ -168,31 +175,10 @@ export class ReportsController {
   @Get('export/material')
   async exportMaterialReport(
     @Query('date') date: string,
+    @Query('orderId') orderId: string,
     @Res() res: Response
   ) {
-    const data = await this.reportsService.getMaterialReport(date)
-    const workbook = XLSX.utils.book_new()
-    
-    // 汇总sheet
-    const summaryData = [
-      ['物料进销存日报', '', ''],
-      ['日期:', date, ''],
-      ['', '', ''],
-      ['类别', '项目', '数值'],
-      ['原材料', '剩余库存', data.rawMaterial?.remaining || 0],
-      ['原材料', '消耗量', data.rawMaterial?.consumption || 0],
-      ['原材料', '损耗率', `${data.rawMaterial?.lossRate || 0}%`],
-      ['半成品', '入库', data.semiFinished?.inbound || 0],
-      ['半成品', '转出', data.semiFinished?.outbound || 0],
-      ['半成品', '在制数量', data.semiFinished?.inProgress || 0],
-      ['成品', '完工入库', data.finished?.inbound || 0],
-      ['成品', '出库', data.finished?.outbound || 0],
-      ['成品', '待发货库存', data.finished?.pending || 0],
-    ]
-    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData)
-    XLSX.utils.book_append_sheet(workbook, summarySheet, '汇总')
-
-    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
+    const buffer = await this.reportsService.exportMaterialReport(date, '', orderId)
     const filename = encodeURIComponent(`物料台账_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)

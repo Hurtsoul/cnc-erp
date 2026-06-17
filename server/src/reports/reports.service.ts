@@ -82,6 +82,21 @@ export class ReportsService {
     };
   }
 
+  // 获取所有订单列表（用于物料台账筛选）
+  async getAllOrders() {
+    const client = getSupabaseClient();
+    const { data: orders, error } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, part_number, quantity, completed_quantity, status')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('获取订单列表错误:', error);
+      return [];
+    }
+    return orders || [];
+  }
+
   // 获取生产日报详情
   async getProductionReport(date: string, shift: string, dimension: string) {
     const client = getSupabaseClient();
@@ -328,50 +343,135 @@ export class ReportsService {
     return { summary, employees: employeeList };
   }
 
-  // 获取物料报表
-  async getMaterialReport(date: string) {
+  // 获取物料报表 - 关联订单数据
+  async getMaterialReport(date: string, orderId?: string, partNumber?: string) {
     const client = getSupabaseClient();
 
-    // 从排程获取物料使用数据
-    const { data: schedules } = await client
-      .from('schedules')
-      .select('*')
-      .gte('schedule_date', `${date} 00:00:00`)
-      .lte('schedule_date', `${date} 23:59:59`);
+    // 构建查询 - 从员工机器操作记录获取实际生产数据
+    let query = client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        order_id,
+        order_no,
+        part_number,
+        process_name,
+        output_quantity,
+        cavity_count,
+        start_time,
+        end_time,
+        status
+      `)
+      .gte('start_time', `${date} 00:00:00`)
+      .lte('start_time', `${date} 23:59:59`)
+      .not('part_number', 'is', null)
+      .order('start_time', { ascending: false });
 
-    // 从订单获取产品数据
+    // 按订单筛选
+    if (orderId) {
+      query = query.eq('order_id', orderId);
+    }
+
+    // 按料号筛选
+    if (partNumber) {
+      query = query.eq('part_number', partNumber);
+    }
+
+    const { data: machineOps, error } = await query;
+
+    if (error) {
+      console.error('获取物料报表失败:', error);
+    }
+
+    // 获取关联的订单信息
+    const orderIds = [...new Set(machineOps?.map(op => op.order_id).filter(Boolean))];
     const { data: orders } = await client
       .from('orders')
-      .select('*')
-      .gte('created_at', `${date} 00:00:00`)
-      .lte('created_at', `${date} 23:59:59`);
+      .select('id, order_no, customer_name, product_name, part_number, quantity, completed_quantity, status')
+      .in('id', orderIds.length > 0 ? orderIds : [0]);
 
-    // 计算物料消耗
-    const materialUsed = schedules?.reduce((sum, s) => sum + (s.material_used || 0), 0) || 0;
-    const productsCompleted = orders?.filter(o => o.status === 'completed').length || 0;
+    // 获取员工信息
+    const employeeIds = [...new Set(machineOps?.map(op => op.employee_id).filter(Boolean))];
+    const { data: employees } = await client
+      .from('employees')
+      .select('id, name, employee_no')
+      .in('id', employeeIds.length > 0 ? employeeIds : [0]);
+
+    // 获取机器信息
+    const machineIds = [...new Set(machineOps?.map(op => op.machine_id).filter(Boolean))];
+    const { data: machines } = await client
+      .from('cnc_machines')
+      .select('id, machine_no, machine_name')
+      .in('id', machineIds.length > 0 ? machineIds : [0]);
+
+    // 创建映射
+    const orderMap = new Map(orders?.map(o => [o.id, o]));
+    const employeeMap = new Map(employees?.map(e => [e.id, e]));
+    const machineMap = new Map(machines?.map(m => [m.id, m]));
+
+    // 构建物料明细列表
+    const materialList = (machineOps || []).map(op => {
+      const order = orderMap.get(op.order_id);
+      const employee = employeeMap.get(op.employee_id);
+      const machine = machineMap.get(op.machine_id);
+      
+      return {
+        id: op.id,
+        // 订单信息
+        orderId: op.order_id,
+        orderNo: op.order_no || order?.order_no || '-',
+        customerName: order?.customer_name || '-',
+        productName: order?.product_name || '-',
+        // 物料信息
+        partNumber: op.part_number || '-',
+        processName: op.process_name || '-',
+        cavityCount: op.cavity_count || 0,
+        // 数量信息
+        plannedQuantity: order?.quantity || 0,
+        outputQuantity: op.output_quantity || 0,
+        orderCompletedQuantity: order?.completed_quantity || 0,
+        orderStatus: order?.status || '-',
+        // 操作信息
+        machineNo: machine?.machine_no || '-',
+        machineName: machine?.machine_name || '-',
+        operatorName: employee?.name || '-',
+        operatorNo: employee?.employee_no || '-',
+        startTime: op.start_time,
+        endTime: op.end_time,
+        status: op.status,
+      };
+    });
+
+    // 统计汇总
+    const summary = {
+      totalRecords: materialList.length,
+      totalOutput: materialList.reduce((sum, m) => sum + m.outputQuantity, 0),
+      uniqueOrders: new Set(materialList.map(m => m.orderId).filter(Boolean)).size,
+      uniqueParts: new Set(materialList.map(m => m.partNumber).filter(p => p !== '-')).size,
+      byOrder: [] as { orderNo: string; customerName: string; totalOutput: number; plannedQuantity: number; progress: number }[],
+    };
+
+    // 按订单统计
+    const orderStats = new Map<string, { orderNo: string; customerName: string; totalOutput: number; plannedQuantity: number }>();
+    materialList.forEach(m => {
+      if (m.orderId) {
+        const key = m.orderId.toString();
+        const existing = orderStats.get(key) || { orderNo: m.orderNo, customerName: m.customerName, totalOutput: 0, plannedQuantity: m.plannedQuantity };
+        existing.totalOutput += m.outputQuantity;
+        orderStats.set(key, existing);
+      }
+    });
+
+    summary.byOrder = Array.from(orderStats.values()).map(stat => ({
+      ...stat,
+      progress: stat.plannedQuantity > 0 ? Math.round((stat.totalOutput / stat.plannedQuantity) * 100) : 0,
+    }));
 
     return {
-      rawMaterial: {
-        remaining: 500 - materialUsed,
-        consumption: materialUsed,
-        lossRate: materialUsed > 0 ? 2.4 : 0,
-      },
-      semiFinished: {
-        inbound: productsCompleted * 10,
-        outbound: productsCompleted * 8,
-        inProgress: productsCompleted * 2,
-      },
-      finished: {
-        inbound: productsCompleted * 8,
-        outbound: productsCompleted * 6,
-        pending: productsCompleted * 2,
-      },
-      consumables: [
-        { name: '切削液', used: Math.round(materialUsed * 0.1), consumed: Math.round(materialUsed * 0.09), balance: Math.round(materialUsed * 0.01) },
-        { name: '润滑油', used: Math.round(materialUsed * 0.05), consumed: Math.round(materialUsed * 0.04), balance: Math.round(materialUsed * 0.01) },
-        { name: '刀具', used: Math.round(materialUsed * 0.2), consumed: Math.round(materialUsed * 0.15), balance: Math.round(materialUsed * 0.05) },
-      ],
-      stagnantCount: 0,
+      materialList,
+      summary,
     };
   }
 
@@ -679,34 +779,62 @@ export class ReportsService {
   }
 
   // 导出物料台账Excel
-  async exportMaterialReport(date: string, category: string) {
-    const data = await this.getMaterialReport(date);
+  async exportMaterialReport(date: string, category: string, orderId?: string) {
+    const data = await this.getMaterialReport(date, orderId);
     const XLSX = require('xlsx');
     
     const wb = XLSX.utils.book_new();
     
-    // 物料汇总
-    const statsData = [
+    // 物料明细表
+    const detailHeaders = ['订单号', '客户名称', '产品名称', '料号', '计划数量', '已生产数量', '完成率(%)', '机器', '操作员', '生产时间'];
+    const detailData = [detailHeaders];
+    
+    if (data.materialList && data.materialList.length > 0) {
+      data.materialList.forEach((m: any) => {
+        detailData.push([
+          m.orderNo || '-',
+          m.customerName || '-',
+          m.productName || '-',
+          m.partNumber || '-',
+          m.plannedQty || 0,
+          m.actualQty || 0,
+          m.completionRate || 0,
+          m.machineNos || '-',
+          m.operators || '-',
+          m.productionTime || '-',
+        ]);
+      });
+    }
+    
+    const ws1 = XLSX.utils.aoa_to_sheet(detailData);
+    // 设置列宽
+    ws1['!cols'] = [
+      { wch: 15 }, // 订单号
+      { wch: 15 }, // 客户名称
+      { wch: 20 }, // 产品名称
+      { wch: 15 }, // 料号
+      { wch: 10 }, // 计划数量
+      { wch: 12 }, // 已生产数量
+      { wch: 10 }, // 完成率
+      { wch: 15 }, // 机器
+      { wch: 10 }, // 操作员
+      { wch: 20 }, // 生产时间
+    ];
+    XLSX.utils.book_append_sheet(wb, ws1, '物料明细');
+    
+    // 物料汇总表
+    const summaryData = [
       ['物料台账报表'],
       ['日期', date],
       [],
-      ['原材料', '数量', '单位'],
-      ['剩余库存', data.rawMaterial?.remaining || 0, '件'],
-      ['消耗量', data.rawMaterial?.consumption || 0, '件'],
-      ['损耗率(%)', data.rawMaterial?.lossRate || 0, ''],
-      [],
-      ['半成品', '数量', '单位'],
-      ['入库', data.semiFinished?.inbound || 0, '件'],
-      ['转出', data.semiFinished?.outbound || 0, '件'],
-      ['在制数量', data.semiFinished?.inProgress || 0, '件'],
-      [],
-      ['成品', '数量', '单位'],
-      ['完工入库', data.finished?.inbound || 0, '件'],
-      ['出库', data.finished?.outbound || 0, '件'],
-      ['待发货库存', data.finished?.pending || 0, '件'],
+      ['汇总统计', '数量'],
+      ['总记录数', data.summary?.totalRecords || 0],
+      ['总生产数量', data.summary?.totalOutput || 0],
+      ['涉及订单数', data.summary?.uniqueOrders || 0],
+      ['涉及料号数', data.summary?.uniqueParts || 0],
     ];
-    const ws1 = XLSX.utils.aoa_to_sheet(statsData);
-    XLSX.utils.book_append_sheet(wb, ws1, '物料汇总');
+    const ws2 = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(wb, ws2, '物料汇总');
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }

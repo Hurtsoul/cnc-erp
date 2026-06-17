@@ -14,27 +14,30 @@ interface MaterialRecord {
   customerName: string
   productName: string
   partNumber: string
-  machineId: number
+  processName: string
+  cavityCount: number
+  plannedQuantity: number
+  outputQuantity: number
+  orderCompletedQuantity: number
+  orderStatus: string
   machineNo: string
   machineName: string
-  operatorId: number
   operatorName: string
   employeeNo: string
-  outputQuantity: number
-  orderQuantity: number
-  completedQuantity: number
   startTime: string
   endTime: string | null
-  workHours: number
+  status: string
 }
 
 interface MaterialSummary {
   totalOrders: number
+  inProgressOrders: number
+  completedOrders: number
   totalRecords: number
   totalOutput: number
-  totalOrderQuantity: number
-  totalCompletedQuantity: number
-  completionRate: number
+  totalWorkHours: number
+  uniqueOrders: number
+  uniqueParts: number
 }
 
 interface OrderOption {
@@ -239,21 +242,19 @@ export default function MaterialReportPage() {
               <View className="grid grid-cols-2 gap-3">
                 <View className="bg-muted rounded-lg p-3">
                   <Text className="block text-xs text-muted-foreground">关联订单</Text>
-                  <Text className="block text-lg font-bold text-foreground">{summary.totalOrders}</Text>
+                  <Text className="block text-lg font-bold text-foreground">{summary.uniqueOrders || 0}</Text>
                 </View>
                 <View className="bg-muted rounded-lg p-3">
                   <Text className="block text-xs text-muted-foreground">生产记录</Text>
-                  <Text className="block text-lg font-bold text-foreground">{summary.totalRecords}</Text>
+                  <Text className="block text-lg font-bold text-foreground">{summary.totalRecords || 0}</Text>
                 </View>
                 <View className="bg-muted rounded-lg p-3">
                   <Text className="block text-xs text-muted-foreground">实际产量</Text>
-                  <Text className="block text-lg font-bold text-green-600">{summary.totalOutput}</Text>
+                  <Text className="block text-lg font-bold text-green-600">{summary.totalOutput || 0}</Text>
                 </View>
                 <View className="bg-muted rounded-lg p-3">
-                  <Text className="block text-xs text-muted-foreground">完成率</Text>
-                  <Text className={`block text-lg font-bold ${getCompletionColor(summary.completionRate)}`}>
-                    {summary.completionRate.toFixed(1)}%
-                  </Text>
+                  <Text className="block text-xs text-muted-foreground">物料种类</Text>
+                  <Text className="block text-lg font-bold text-foreground">{summary.uniqueParts || 0}</Text>
                 </View>
               </View>
             </CardContent>
@@ -315,17 +316,17 @@ export default function MaterialReportPage() {
                         <Text className="block text-sm font-semibold text-green-600">{record.outputQuantity || 0}</Text>
                       </View>
                       <View>
-                        <Text className="block text-xs text-muted-foreground">订单数量</Text>
-                        <Text className="block text-sm font-semibold text-foreground">{record.orderQuantity || '-'}</Text>
+                        <Text className="block text-xs text-muted-foreground">计划数量</Text>
+                        <Text className="block text-sm font-semibold text-foreground">{record.plannedQuantity || '-'}</Text>
                       </View>
                       <View>
-                        <Text className="block text-xs text-muted-foreground">工时</Text>
-                        <Text className="block text-sm font-semibold text-foreground">{record.workHours?.toFixed(1) || 0}h</Text>
+                        <Text className="block text-xs text-muted-foreground">已完成</Text>
+                        <Text className="block text-sm font-semibold text-foreground">{record.orderCompletedQuantity || 0}</Text>
                       </View>
                     </View>
-                    {record.orderQuantity > 0 && (
-                      <Text className={`text-sm font-semibold ${getCompletionColor((record.outputQuantity / record.orderQuantity) * 100)}`}>
-                        {((record.outputQuantity / record.orderQuantity) * 100).toFixed(0)}%
+                    {record.plannedQuantity > 0 && record.outputQuantity > 0 && (
+                      <Text className={`text-sm font-semibold ${getCompletionColor(((record.outputQuantity || 0) / (record.plannedQuantity || 1)) * 100)}`}>
+                        {(((record.outputQuantity || 0) / (record.plannedQuantity || 1)) * 100).toFixed(0)}%
                       </Text>
                     )}
                   </View>

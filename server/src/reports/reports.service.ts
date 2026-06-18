@@ -480,12 +480,30 @@ export class ReportsService {
     const client = getSupabaseClient();
 
     // 获取机器操作数据
-    const { data: machineOps } = await client
+    let { data: machineOps } = await client
       .from('employee_machines')
       .select('*')
       .gte('start_time', `${date} 00:00:00`)
       .lte('start_time', `${date} 23:59:59`)
       .order('start_time', { ascending: false });
+
+    // 如果当天没有数据，查找最近有数据的日期
+    let suggestedDate: string | null = null;
+    if (!machineOps || machineOps.length === 0) {
+      const { data: recentOps } = await client
+        .from('employee_machines')
+        .select('start_time')
+        .order('start_time', { ascending: false })
+        .limit(1);
+      
+      if (recentOps && recentOps.length > 0 && recentOps[0].start_time) {
+        // 提取日期部分（北京时间）
+        const recentDate = new Date(recentOps[0].start_time);
+        const beijingDate = new Date(recentDate.toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+        suggestedDate = `${beijingDate.getFullYear()}-${String(beijingDate.getMonth() + 1).padStart(2, '0')}-${String(beijingDate.getDate()).padStart(2, '0')}`;
+        console.log('设备报表 - 当天无数据，建议日期:', suggestedDate);
+      }
+    }
 
     // 获取员工数据
     const { data: employees } = await client
@@ -601,6 +619,7 @@ export class ReportsService {
     return {
       summary,
       records,
+      suggestedDate, // 当天无数据时返回最近有数据的日期
       equipment: machines?.map(m => {
         const machineStatus = m.machine_status;
         let status: 'running' | 'setup' | 'stopped' = 'stopped';

@@ -105,6 +105,13 @@ export default function EquipmentReportPage() {
       setEquipment(data.equipment || [])
       setRecords(data.records || [])
       setSummary(data.summary || null)
+      
+      // 如果当天没有数据，且后端返回了建议日期，自动切换
+      if ((!data.records || data.records.length === 0) && data.suggestedDate) {
+        console.log('当天无数据，自动切换到:', data.suggestedDate)
+        setSelectedDate(data.suggestedDate)
+        return // 切换日期后会自动重新加载
+      }
     } catch (error) {
       console.error('加载设备报表失败:', error)
       Taro.showToast({ title: '加载失败', icon: 'error' })

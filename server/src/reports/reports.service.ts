@@ -545,8 +545,9 @@ export class ReportsService {
         machineId: op.machine_id,
         machineNo: machineData?.machine_no || `CNC-${op.machine_id}`,
         machineName: machineData?.machine_name || `CNC-${op.machine_id}`,
+        machineStatus: machineData?.machine_status || '未知',
         status: recordStatus,
-        operator: emp?.name || '',
+        operatorName: emp?.name || '',
         operatorNo: emp?.employee_no || '',
         partNumber: op.part_number || '',
         processName: op.process_name || '',
@@ -899,7 +900,7 @@ export class ReportsService {
     // 设备明细（详细字段）
     if (records && records.length > 0) {
       const detailData = [
-        ['设备编号', '设备名称', '状态', '扫码人', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '提交人', '开始时间', '结束时间', '工时(小时)']
+        ['设备编号', '设备名称', '机器状态', '操作状态', '开机员', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '提交人', '开始时间', '结束时间', '工时(小时)', '备注']
       ];
       
       for (const record of records) {
@@ -944,9 +945,16 @@ export class ReportsService {
           return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
         };
         
+        // 机器状态
+        const machineStatus = machine.machine_status || '开机';
+        const machineStatusText = machineStatus === '开机' ? '开机' : 
+                                   machineStatus === '调机' ? '调机' : 
+                                   machineStatus === '修机' ? '修机' : machineStatus;
+        
         detailData.push([
           machine.machine_no || '',
           machine.machine_name || '',
+          machineStatusText,
           statusText,
           employee.name || '',
           record.part_number || '',
@@ -958,17 +966,18 @@ export class ReportsService {
           submitterName,
           formatTime(record.start_time),
           formatTime(record.end_time),
-          workHours.toFixed(2)
+          workHours.toFixed(2),
+          record.note || ''
         ]);
       }
       
       const ws2 = XLSX.utils.aoa_to_sheet(detailData);
       // 设置列宽
       ws2['!cols'] = [
-        { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 10 },
-        { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 },
-        { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 16 },
-        { wch: 16 }, { wch: 10 }
+        { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 8 },
+        { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 10 },
+        { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 10 },
+        { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 15 }
       ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
     }

@@ -3,7 +3,7 @@ import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Download, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface EquipmentItem {
@@ -17,9 +17,10 @@ interface OperationRecord {
   id: number
   machineNo: string
   machineName: string
+  machineStatus: string
   status: string
   operatorName: string
-  operatorNo: string
+  employeeNo: string
   partNumber: string | null
   processName: string | null
   cavityCount: number | null
@@ -221,8 +222,8 @@ export default function EquipmentReportPage() {
             <View className="px-3 py-2 rounded-lg bg-primary bg-opacity-10" onClick={handleExportSchedule}>
               <Text className="text-xs text-primary">导出排程</Text>
             </View>
-            <View className="p-2 rounded-lg bg-muted" onClick={handleExport}>
-              <Download size={18} color="#637089" />
+            <View className="px-3 py-2 rounded-lg bg-primary bg-opacity-10" onClick={handleExport}>
+              <Text className="text-xs text-primary">导出报表</Text>
             </View>
           </View>
         </View>
@@ -331,20 +332,19 @@ export default function EquipmentReportPage() {
                       <Text className="block text-sm text-foreground">{record.machineName}</Text>
                     </View>
                     <Badge className={
-                      record.status === 'running' || record.status === 'active' ? 'bg-success bg-opacity-15 text-success text-xs' :
-                      record.status === 'setup' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
+                      record.machineStatus === '开机' ? 'bg-success bg-opacity-15 text-success text-xs' :
+                      record.machineStatus === '调机' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
+                      record.machineStatus === '修机' ? 'bg-destructive bg-opacity-15 text-destructive text-xs' :
                       'bg-muted text-muted-foreground text-xs'
                     }
                     >
-                      {record.status === 'running' || record.status === 'active' ? '运行' : 
-                       record.status === 'setup' ? '调机' : 
-                       record.status === 'maintenance' ? '修机' : '已结束'}
+                      {record.machineStatus || '-'}
                     </Badge>
                   </View>
                   <View className="flex items-center gap-2 mb-1">
                     <User size={12} color="#637089" />
                     <Text className="block text-xs text-muted-foreground">
-                      {record.operatorName} ({record.operatorNo})
+                      {record.operatorName} ({record.employeeNo || '-'})
                     </Text>
                   </View>
                   {record.partNumber && (

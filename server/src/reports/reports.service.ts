@@ -1053,6 +1053,7 @@ export class ReportsService {
         total_production_time_total: number;
         total_setup_time: number;
         total_setup_time_total: number;
+        total_work_hours: number;
         machines: string[];
       }> = {};
       
@@ -1072,6 +1073,7 @@ export class ReportsService {
             total_production_time_total: 0,
             total_setup_time: 0,
             total_setup_time_total: 0,
+            total_work_hours: 0,
             machines: []
           };
         }
@@ -1106,6 +1108,14 @@ export class ReportsService {
         // 累计装夹时间总和（产量 × 装夹时间）
         if (record.setup_time && record.output_quantity) {
           employeeStats[key].total_setup_time_total += Number(record.output_quantity) * Number(record.setup_time);
+        }
+        
+        // 累加工时总和（通过start_time和end_time计算）
+        if (record.start_time) {
+          const startTime = new Date(record.start_time);
+          const endTime = record.end_time ? new Date(record.end_time) : new Date();
+          const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+          employeeStats[key].total_work_hours += hours;
         }
       }
       
@@ -1172,7 +1182,7 @@ export class ReportsService {
         ['员工汇总统计'],
         ['日期', date],
         [],
-        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)', '装夹效率(件/小时)']
+        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)', '装夹效率(件/小时)', '工时总和(小时)']
       ];
       
       let empIndex = 1;
@@ -1196,14 +1206,15 @@ export class ReportsService {
           String(emp.total_setup_time),
           String(emp.total_setup_time_total),
           String(avgEfficiency),
-          String(setupEfficiency)
+          String(setupEfficiency),
+          String(emp.total_work_hours)
         ] as string[]);
       }
       
       const ws3 = XLSX.utils.aoa_to_sheet(employeeSummaryData);
       ws3['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
-        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
       ];
       XLSX.utils.book_append_sheet(wb, ws3, '员工汇总');
       

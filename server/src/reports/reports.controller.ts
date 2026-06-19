@@ -192,47 +192,7 @@ export class ReportsController {
     @Query('status') status: string,
     @Res() res: Response
   ) {
-    const data = await this.reportsService.getEquipmentReport(date, '')
-    const workbook = XLSX.utils.book_new()
-    
-    // 汇总sheet
-    const summaryData = [
-      ['设备运行状态报表', '', ''],
-      ['日期:', date, ''],
-      ['', '', ''],
-      ['总设备数', data.summary?.totalEquipment || 0, '台'],
-      ['运行中', data.summary?.runningEquipment || 0, '台'],
-      ['调机中', data.summary?.setupEquipment || 0, '台'],
-      ['已停机', data.summary?.stoppedEquipment || 0, '台'],
-      ['运行率', `${data.summary?.runningRate || 0}%`, ''],
-    ]
-    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData)
-    XLSX.utils.book_append_sheet(workbook, summarySheet, '汇总')
-
-    // 设备明细sheet
-    let equipmentList = data.equipment || []
-    if (status && status !== 'all') {
-      equipmentList = equipmentList.filter((e: any) => e.status === status)
-    }
-    
-    if (equipmentList.length > 0) {
-      const equipData = [
-        ['设备编号', '设备型号', '状态', '操作员', '工号', '运行时长(h)', '停机时长(h)'],
-        ...equipmentList.map((e: any) => [
-          e.name,
-          e.model || '-',
-          e.status === 'running' ? '运行中' : e.status === 'setup' ? '调机中' : '已停机',
-          e.operator || '-',
-          e.operatorNo || '-',
-          e.runningHours || 0,
-          e.downtimeHours || 0
-        ])
-      ]
-      const equipSheet = XLSX.utils.aoa_to_sheet(equipData)
-      XLSX.utils.book_append_sheet(workbook, equipSheet, '设备明细')
-    }
-
-    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
+    const buffer = await this.reportsService.exportEquipmentReport(date)
     const filename = encodeURIComponent(`设备运行报表_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)

@@ -205,12 +205,12 @@ export default function EquipmentReportPage() {
     }
   }
 
-  // 按状态筛选
+  // 按状态筛选（后端返回中文状态）
   const filteredRecords = records.filter(r => {
     if (selectedStatus === 'all') return true
-    if (selectedStatus === 'running') return r.status === 'running' || r.status === 'active'
-    if (selectedStatus === 'setup') return r.status === 'setup'
-    if (selectedStatus === 'stopped') return r.status === 'stopped' || r.status === 'ended' || r.status === 'maintenance'
+    if (selectedStatus === 'running') return r.status === '运行中'
+    if (selectedStatus === 'setup') return r.status === '调机中'
+    if (selectedStatus === 'stopped') return r.status === '已结束' || r.status === '停机' || r.status === '维修'
     return true
   })
 
@@ -325,8 +325,8 @@ export default function EquipmentReportPage() {
                 <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
               </View>
               {filteredRecords.map((record, idx) => {
-                const statusColor = record.status === 'running' || record.status === 'active' ? '#16A37B' :
-                  record.status === 'setup' ? '#F59E0B' : '#637089'
+                const statusColor = record.status === '运行中' ? '#16A37B' :
+                  record.status === '调机中' ? '#F59E0B' : '#637089'
                 const machineStatusColor = record.machineStatus === '开机' ? '#16A37B' :
                   record.machineStatus === '调机' ? '#F59E0B' :
                   record.machineStatus === '修机' ? '#EF4444' : '#637089'

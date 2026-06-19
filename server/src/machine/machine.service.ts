@@ -352,6 +352,17 @@ export class MachineService {
     if (data.updated_by !== undefined) employeeMachineUpdateData.updated_by = data.updated_by;
 
     if (Object.keys(employeeMachineUpdateData).length > 0) {
+      // 获取当前机器状态并一起保存
+      const { data: machineData } = await client
+        .from('cnc_machines')
+        .select('machine_status')
+        .eq('id', machineId)
+        .single();
+      
+      if (machineData?.machine_status) {
+        employeeMachineUpdateData.machine_status = machineData.machine_status;
+      }
+      
       await client
         .from('employee_machines')
         .update(employeeMachineUpdateData)

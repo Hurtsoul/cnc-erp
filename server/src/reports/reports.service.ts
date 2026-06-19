@@ -905,6 +905,7 @@ export class ReportsService {
         production_time,
         updated_by,
         note,
+        machine_status,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)
@@ -979,8 +980,8 @@ export class ReportsService {
           workHours = Math.min((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60), 24);
         }
         
-        // 机器状态
-        const machineStatus = machine.machine_status || '开机';
+        // 机器状态：优先使用保存的历史状态，否则使用当前机器状态
+        const machineStatus = record.machine_status || machine.machine_status || '开机';
         
         // 格式化时间
         const formatTime = (time: string | null) => {
@@ -1660,6 +1661,7 @@ export class ReportsService {
         production_time,
         note,
         updated_by,
+        machine_status,
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name),
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status)
@@ -1725,7 +1727,7 @@ export class ReportsService {
         machineId: r.machine_id,
         machineNo: r.cnc_machines?.machine_no || `CNC-${String(r.machine_id).padStart(2, '0')}`,
         machineName: r.cnc_machines?.name || `CNC加工中心-${String(r.machine_id).padStart(2, '0')}`,
-        machineStatus: r.cnc_machines?.machine_status || '-',
+        machineStatus: r.machine_status || r.cnc_machines?.machine_status || '-',
         employeeId: r.employee_id,
         operatorName: r.employees?.name || '-',
         operatorNo: r.employees?.employee_no || '-',

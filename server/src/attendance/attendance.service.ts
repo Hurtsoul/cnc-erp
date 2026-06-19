@@ -44,7 +44,7 @@ export class AttendanceService {
     // 验证机器是否存在
     const { data: machine, error: machineError } = await client
       .from('cnc_machines')
-      .select('id, name, machine_no, status')
+      .select('id, name, machine_no, status, machine_status')
       .eq('id', machineId)
       .single();
     
@@ -279,6 +279,7 @@ export class AttendanceService {
         date,
         status: 'active',
         note,
+        machine_status: machine.machine_status || '开机', // 保存上机时的机器状态
         ...inheritedProductionInfo // 继承之前的生产信息
       })
       .select(`

@@ -1046,6 +1046,168 @@ export class ReportsService {
         { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 20 }
       ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
+      
+      // 员工汇总统计
+      const employeeStats: Record<string, {
+        name: string;
+        employee_no: string;
+        team: string;
+        machine_count: number;
+        total_output: number;
+        total_production_time: number;
+        total_setup_time: number;
+        machines: string[];
+      }> = {};
+      
+      for (const record of records) {
+        const employee = (record.employees || {}) as { name?: string; employee_no?: string; team?: string };
+        const machine = (record.cnc_machines || {}) as { machine_no?: string };
+        const key = employee.employee_no || 'unknown';
+        
+        if (!employeeStats[key]) {
+          employeeStats[key] = {
+            name: employee.name || '',
+            employee_no: employee.employee_no || '',
+            team: employee.team || '',
+            machine_count: 0,
+            total_output: 0,
+            total_production_time: 0,
+            total_setup_time: 0,
+            machines: []
+          };
+        }
+        
+        // 统计机台数（去重）
+        const machineNo = machine.machine_no || '';
+        if (machineNo && !employeeStats[key].machines.includes(machineNo)) {
+          employeeStats[key].machines.push(machineNo);
+          employeeStats[key].machine_count++;
+        }
+        
+        // 累计产量
+        if (record.output_quantity) {
+          employeeStats[key].total_output += Number(record.output_quantity);
+        }
+        
+        // 累计生产时间
+        if (record.production_time) {
+          employeeStats[key].total_production_time += Number(record.production_time);
+        }
+        
+        // 累计装夹时间
+        if (record.setup_time) {
+          employeeStats[key].total_setup_time += Number(record.setup_time);
+        }
+      }
+      
+      // 机器效率统计
+      const machineEfficiency: Record<string, {
+        machine_no: string;
+        machine_name: string;
+        total_output: number;
+        total_production_time: number;
+        total_setup_time: number;
+        efficiency: number;
+      }> = {};
+      
+      for (const record of records) {
+        const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
+        const machineNo = machine.machine_no || '';
+        
+        if (!machineNo) continue;
+        
+        if (!machineEfficiency[machineNo]) {
+          machineEfficiency[machineNo] = {
+            machine_no: machineNo,
+            machine_name: machine.name || '',
+            total_output: 0,
+            total_production_time: 0,
+            total_setup_time: 0,
+            efficiency: 0
+          };
+        }
+        
+        if (record.output_quantity) {
+          machineEfficiency[machineNo].total_output += Number(record.output_quantity);
+        }
+        if (record.production_time) {
+          machineEfficiency[machineNo].total_production_time += Number(record.production_time);
+        }
+        if (record.setup_time) {
+          machineEfficiency[machineNo].total_setup_time += Number(record.setup_time);
+        }
+      }
+      
+      // 计算效率（产量/生产时间，每小时产量）
+      for (const key of Object.keys(machineEfficiency)) {
+        const m = machineEfficiency[key];
+        if (m.total_production_time > 0) {
+          m.efficiency = Math.round((m.total_output / (m.total_production_time / 3600)) * 100) / 100;
+        }
+      }
+      
+      // 员工汇总表
+      const employeeSummaryData = [
+        ['员工汇总统计'],
+        ['日期', date],
+        [],
+        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '装夹时间(秒)', '平均效率(件/小时)']
+      ];
+      
+      let empIndex = 1;
+      for (const key of Object.keys(employeeStats)) {
+        const emp = employeeStats[key];
+        const avgEfficiency = emp.total_production_time > 0 
+          ? Math.round((emp.total_output / (emp.total_production_time / 3600)) * 100) / 100 
+          : 0;
+        employeeSummaryData.push([
+          String(empIndex++),
+          emp.employee_no,
+          emp.name,
+          emp.team || '',
+          String(emp.machine_count),
+          String(emp.total_output),
+          String(emp.total_production_time),
+          String(emp.total_setup_time),
+          String(avgEfficiency)
+        ] as string[]);
+      }
+      
+      const ws3 = XLSX.utils.aoa_to_sheet(employeeSummaryData);
+      ws3['!cols'] = [
+        { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }
+      ];
+      XLSX.utils.book_append_sheet(wb, ws3, '员工汇总');
+      
+      // 机器效率表
+      const machineEfficiencyData = [
+        ['机器效率统计'],
+        ['日期', date],
+        [],
+        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '装夹时间(秒)', '效率(件/小时)']
+      ];
+      
+      let machineIndex = 1;
+      const sortedMachines = Object.values(machineEfficiency).sort((a, b) => a.machine_no.localeCompare(b.machine_no, undefined, { numeric: true }));
+      for (const m of sortedMachines) {
+        machineEfficiencyData.push([
+          String(machineIndex++),
+          m.machine_no,
+          m.machine_name,
+          String(m.total_output),
+          String(m.total_production_time),
+          String(m.total_setup_time),
+          String(m.efficiency)
+        ] as string[]);
+      }
+      
+      const ws4 = XLSX.utils.aoa_to_sheet(machineEfficiencyData);
+      ws4['!cols'] = [
+        { wch: 6 }, { wch: 10 }, { wch: 14 },
+        { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }
+      ];
+      XLSX.utils.book_append_sheet(wb, ws4, '机器效率');
     }
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });

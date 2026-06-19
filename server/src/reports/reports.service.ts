@@ -941,26 +941,12 @@ export class ReportsService {
       }
     }
 
-    // 设备汇总
+    // 设备汇总数据（将合并到设备效率统计表中）
     const totalEquipment = 40;
     const recordsList = records || [];
     const runningCount = recordsList.filter((r: any) => r.status === 'active' && (r.cnc_machines as any)?.machine_status === '开机')?.length || 0;
     const setupCount = recordsList.filter((r: any) => (r.cnc_machines as any)?.machine_status === '调机')?.length || 0;
     const stoppedCount = totalEquipment - runningCount - setupCount;
-    
-    const summaryData = [
-      ['设备运行状态报表'],
-      ['日期', date],
-      [],
-      ['汇总项目', '数值'],
-      ['总设备数', totalEquipment],
-      ['运行中', runningCount],
-      ['调机中', setupCount],
-      ['已停机', stoppedCount],
-      ['运行率(%)', Math.round((runningCount / totalEquipment) * 100)],
-    ];
-    const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
-    XLSX.utils.book_append_sheet(wb, ws1, '设备汇总');
     
     // 设备明细（按用户要求的字段顺序）
     // 基础信息：机器编号、设备名称、机器运行状态、上机人员、班组
@@ -1186,7 +1172,7 @@ export class ReportsService {
         ['员工汇总统计'],
         ['日期', date],
         [],
-        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)']
+        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)', '装夹效率(件/小时)']
       ];
       
       let empIndex = 1;
@@ -1194,6 +1180,9 @@ export class ReportsService {
         const emp = employeeStats[key];
         const avgEfficiency = emp.total_production_time_total > 0 
           ? Math.round((emp.total_output / (emp.total_production_time_total / 3600)) * 100) / 100 
+          : 0;
+        const setupEfficiency = emp.total_setup_time_total > 0
+          ? Math.round((emp.total_output / (emp.total_setup_time_total / 3600)) * 100) / 100
           : 0;
         employeeSummaryData.push([
           String(empIndex++),
@@ -1206,14 +1195,15 @@ export class ReportsService {
           String(emp.total_production_time_total),
           String(emp.total_setup_time),
           String(emp.total_setup_time_total),
-          String(avgEfficiency)
+          String(avgEfficiency),
+          String(setupEfficiency)
         ] as string[]);
       }
       
       const ws3 = XLSX.utils.aoa_to_sheet(employeeSummaryData);
       ws3['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
-        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
       ];
       XLSX.utils.book_append_sheet(wb, ws3, '员工汇总');
       
@@ -1444,12 +1434,20 @@ export class ReportsService {
         }
       }
       
-      // 设备汇总表
+      // 设备效率统计表（合并设备汇总）
       const deviceSummaryData = [
-        ['设备汇总统计'],
+        ['设备效率统计'],
         ['日期', date],
         [],
-        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(秒)', '效率(件/小时)', '利用率(%)']
+        ['=== 设备汇总 ==='],
+        ['总设备数', totalEquipment],
+        ['运行中', runningCount],
+        ['调机中', setupCount],
+        ['已停机', stoppedCount],
+        ['运行率(%)', Math.round((runningCount / totalEquipment) * 100)],
+        [],
+        ['=== 设备明细 ==='],
+        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(小时)', '装夹时间总和(小时)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
       ];
       
       let deviceIndex = 1;
@@ -1460,11 +1458,11 @@ export class ReportsService {
           d.machine_no,
           d.machine_name,
           String(d.total_output),
-          String(d.total_production_time),
-          String(d.total_production_time_sum),
-          String(d.total_setup_time),
-          String(d.total_setup_time_sum),
-          String(d.idle_time),
+          String(Math.round(d.total_production_time / 36) / 100), // 转换为小时
+          String(Math.round(d.total_production_time_sum / 36) / 100), // 转换为小时
+          String(Math.round(d.total_setup_time / 36) / 100), // 转换为小时
+          String(Math.round(d.total_setup_time_sum / 36) / 100), // 转换为小时
+          String(Math.round(d.idle_time / 36) / 100), // 转换为小时
           String(d.efficiency),
           String(d.utilization_rate)
         ] as string[]);
@@ -1483,7 +1481,7 @@ export class ReportsService {
         : 0;
       
       deviceSummaryData.push([]);
-      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(totalProdTime), String(totalProdTimeSum), String(totalSetupTime), String(totalSetupTimeSum), String(totalIdleTime), String(avgEfficiency), String(avgUtilization)]);
+      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(Math.round(totalProdTime / 36) / 100), String(Math.round(totalProdTimeSum / 36) / 100), String(Math.round(totalSetupTime / 36) / 100), String(Math.round(totalSetupTimeSum / 36) / 100), String(Math.round(totalIdleTime / 36) / 100), String(avgEfficiency), String(avgUtilization)]);
       
       const wsDeviceEfficiency = XLSX.utils.aoa_to_sheet(deviceSummaryData);
       wsDeviceEfficiency['!cols'] = [
@@ -1496,26 +1494,28 @@ export class ReportsService {
       const trendData = [
         ['30天产量与时间趋势'],
         [],
-        ['日期', '产量(件)', '生产时间(秒)', '生产时间(小时)', '生产时间总和(秒)', '装夹时间总和(秒)']
+        ['日期', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)']
       ];
       
       // 按日期排序（从早到晚）
       const sortedDates = Object.keys(dailyStats).sort();
       for (const d of sortedDates) {
         const stat = dailyStats[d];
+        const prodTimeHours = Math.round((stat.production_time / 3600) * 100) / 100;
+        const prodTimeSumHours = Math.round((stat.production_time_sum / 3600) * 100) / 100;
+        const setupTimeSumHours = Math.round((stat.setup_time_sum / 3600) * 100) / 100;
         trendData.push([
           d,
           String(stat.output),
-          String(stat.production_time),
-          String(Math.round(stat.production_time / 3600 * 100) / 100),
-          String(stat.production_time_sum),
-          String(stat.setup_time_sum)
+          String(prodTimeHours),
+          String(prodTimeSumHours),
+          String(setupTimeSumHours)
         ]);
       }
       
       const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
       wsTrend['!cols'] = [
-        { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
+        { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 }
       ];
       XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
     }

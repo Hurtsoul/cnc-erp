@@ -965,13 +965,13 @@ export class ReportsService {
     // 设备明细（按用户要求的字段顺序）
     // 基础信息：机器编号、设备名称、机器运行状态、上机人员、班组
     // 生产核心：料号、工序、一模出(个)
-    // 时间数据：装夹时间(秒)、生产时间(秒)
+    // 时间数据：装夹时间(秒)、装夹时间总和(秒)、生产时间(秒)、生产时间总和(秒)
     // 产量数据：当班产量
     // 其他：开始时间、结束时间、工时(小时)、填写人员、备注
     if (records && records.length > 0) {
       const detailData = [
-        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
+        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', '', ''],
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
       ];
       
       for (const record of records) {
@@ -1003,6 +1003,13 @@ export class ReportsService {
           return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
         };
         
+        // 计算时间总和
+        const outputQty = Number(record.output_quantity) || 0;
+        const setupTime = Number(record.setup_time) || 0;
+        const productionTime = Number(record.production_time) || 0;
+        const setupTimeTotal = outputQty * setupTime;
+        const productionTimeTotal = outputQty * productionTime;
+        
         detailData.push([
           // 基础信息
           machine.machine_no || '',
@@ -1015,10 +1022,12 @@ export class ReportsService {
           record.process_name || '',
           record.cavity_count || '',
           // 时间数据
-          record.setup_time || '',
-          record.production_time || '',
+          setupTime || '',
+          setupTimeTotal || '',
+          productionTime || '',
+          productionTimeTotal || '',
           // 产量数据
-          record.output_quantity || '',
+          outputQty || '',
           // 其他信息
           formatTime(record.start_time),
           formatTime(record.end_time),
@@ -1033,15 +1042,15 @@ export class ReportsService {
       ws2['!merges'] = [
         { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },  // 基础信息
         { s: { r: 0, c: 5 }, e: { r: 0, c: 7 } },  // 生产核心
-        { s: { r: 0, c: 8 }, e: { r: 0, c: 9 } },  // 时间数据
-        { s: { r: 0, c: 10 }, e: { r: 0, c: 10 } },  // 产量数据
-        { s: { r: 0, c: 11 }, e: { r: 0, c: 15 } }, // 其他信息
+        { s: { r: 0, c: 8 }, e: { r: 0, c: 11 } },  // 时间数据
+        { s: { r: 0, c: 12 }, e: { r: 0, c: 12 } },  // 产量数据
+        { s: { r: 0, c: 13 }, e: { r: 0, c: 17 } }, // 其他信息
       ];
       // 设置列宽
       ws2['!cols'] = [
         { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
         { wch: 14 }, { wch: 12 }, { wch: 10 },
-        { wch: 12 }, { wch: 12 },
+        { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 },
         { wch: 10 },
         { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 20 }
       ];
@@ -1055,7 +1064,9 @@ export class ReportsService {
         machine_count: number;
         total_output: number;
         total_production_time: number;
+        total_production_time_total: number;
         total_setup_time: number;
+        total_setup_time_total: number;
         machines: string[];
       }> = {};
       
@@ -1072,7 +1083,9 @@ export class ReportsService {
             machine_count: 0,
             total_output: 0,
             total_production_time: 0,
+            total_production_time_total: 0,
             total_setup_time: 0,
+            total_setup_time_total: 0,
             machines: []
           };
         }
@@ -1089,14 +1102,24 @@ export class ReportsService {
           employeeStats[key].total_output += Number(record.output_quantity);
         }
         
-        // 累计生产时间
+        // 累计生产时间（原值）
         if (record.production_time) {
           employeeStats[key].total_production_time += Number(record.production_time);
         }
         
-        // 累计装夹时间
+        // 累计装夹时间（原值）
         if (record.setup_time) {
           employeeStats[key].total_setup_time += Number(record.setup_time);
+        }
+        
+        // 累计生产时间总和（产量 × 生产时间）
+        if (record.production_time && record.output_quantity) {
+          employeeStats[key].total_production_time_total += Number(record.output_quantity) * Number(record.production_time);
+        }
+        
+        // 累计装夹时间总和（产量 × 装夹时间）
+        if (record.setup_time && record.output_quantity) {
+          employeeStats[key].total_setup_time_total += Number(record.output_quantity) * Number(record.setup_time);
         }
       }
       
@@ -1107,6 +1130,8 @@ export class ReportsService {
         total_output: number;
         total_production_time: number;
         total_setup_time: number;
+        total_production_time_total: number;
+        total_setup_time_total: number;
         efficiency: number;
       }> = {};
       
@@ -1123,6 +1148,8 @@ export class ReportsService {
             total_output: 0,
             total_production_time: 0,
             total_setup_time: 0,
+            total_production_time_total: 0,
+            total_setup_time_total: 0,
             efficiency: 0
           };
         }
@@ -1135,6 +1162,14 @@ export class ReportsService {
         }
         if (record.setup_time) {
           machineEfficiency[machineNo].total_setup_time += Number(record.setup_time);
+        }
+        // 生产时间总和 = 产量 × 生产时间
+        if (record.production_time && record.output_quantity) {
+          machineEfficiency[machineNo].total_production_time_total += Number(record.output_quantity) * Number(record.production_time);
+        }
+        // 装夹时间总和 = 产量 × 装夹时间
+        if (record.setup_time && record.output_quantity) {
+          machineEfficiency[machineNo].total_setup_time_total += Number(record.output_quantity) * Number(record.setup_time);
         }
       }
       
@@ -1151,14 +1186,14 @@ export class ReportsService {
         ['员工汇总统计'],
         ['日期', date],
         [],
-        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '装夹时间(秒)', '平均效率(件/小时)']
+        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)']
       ];
       
       let empIndex = 1;
       for (const key of Object.keys(employeeStats)) {
         const emp = employeeStats[key];
-        const avgEfficiency = emp.total_production_time > 0 
-          ? Math.round((emp.total_output / (emp.total_production_time / 3600)) * 100) / 100 
+        const avgEfficiency = emp.total_production_time_total > 0 
+          ? Math.round((emp.total_output / (emp.total_production_time_total / 3600)) * 100) / 100 
           : 0;
         employeeSummaryData.push([
           String(empIndex++),
@@ -1168,7 +1203,9 @@ export class ReportsService {
           String(emp.machine_count),
           String(emp.total_output),
           String(emp.total_production_time),
+          String(emp.total_production_time_total),
           String(emp.total_setup_time),
+          String(emp.total_setup_time_total),
           String(avgEfficiency)
         ] as string[]);
       }
@@ -1176,7 +1213,7 @@ export class ReportsService {
       const ws3 = XLSX.utils.aoa_to_sheet(employeeSummaryData);
       ws3['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
-        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }
       ];
       XLSX.utils.book_append_sheet(wb, ws3, '员工汇总');
       
@@ -1185,7 +1222,7 @@ export class ReportsService {
         ['机器效率统计'],
         ['日期', date],
         [],
-        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '装夹时间(秒)', '效率(件/小时)']
+        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '效率(件/小时)']
       ];
       
       let machineIndex = 1;
@@ -1197,7 +1234,9 @@ export class ReportsService {
           m.machine_name,
           String(m.total_output),
           String(m.total_production_time),
+          String(m.total_production_time_total),
           String(m.total_setup_time),
+          String(m.total_setup_time_total),
           String(m.efficiency)
         ] as string[]);
       }
@@ -1205,7 +1244,7 @@ export class ReportsService {
       const ws4 = XLSX.utils.aoa_to_sheet(machineEfficiencyData);
       ws4['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 14 },
-        { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }
+        { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }
       ];
       XLSX.utils.book_append_sheet(wb, ws4, '机器效率');
       
@@ -1240,8 +1279,22 @@ export class ReportsService {
         utilization_rate: number;
       }> = {};
       
+      // 设备效率统计（包含生产时间总和、装夹时间总和）
+      const deviceSummaryFull: Record<string, {
+        machine_no: string;
+        machine_name: string;
+        total_output: number;
+        total_production_time: number;
+        total_production_time_sum: number;  // 生产时间总和 = 产量 × 生产时间
+        total_setup_time: number;
+        total_setup_time_sum: number;  // 装夹时间总和 = 产量 × 装夹时间
+        idle_time: number;
+        efficiency: number;
+        utilization_rate: number;
+      }> = {};
+      
       // 按日期统计趋势
-      const dailyStats: Record<string, { date: string; output: number; production_time: number }> = {};
+      const dailyStats: Record<string, { date: string; output: number; production_time: number; production_time_sum: number; setup_time_sum: number }> = {};
       const dailyMachineStats: Record<string, Record<string, { output: number; production_time: number }>> = {};
       
       // 初始化30天日期
@@ -1249,7 +1302,7 @@ export class ReportsService {
         const d = new Date(date);
         d.setDate(d.getDate() - i);
         const dateStr = d.toISOString().split('T')[0];
-        dailyStats[dateStr] = { date: dateStr, output: 0, production_time: 0 };
+        dailyStats[dateStr] = { date: dateStr, output: 0, production_time: 0, production_time_sum: 0, setup_time_sum: 0 };
       }
       
       // 处理月度数据
@@ -1260,9 +1313,15 @@ export class ReportsService {
         // 按日期统计
         if (record.start_time) {
           const recordDate = new Date(record.start_time).toISOString().split('T')[0];
+          const outputQty = Number(record.output_quantity) || 0;
+          const prodTime = Number(record.production_time) || 0;
+          const setupTime = Number(record.setup_time) || 0;
+          
           if (dailyStats[recordDate]) {
-            dailyStats[recordDate].output += Number(record.output_quantity) || 0;
-            dailyStats[recordDate].production_time += Number(record.production_time) || 0;
+            dailyStats[recordDate].output += outputQty;
+            dailyStats[recordDate].production_time += prodTime;
+            dailyStats[recordDate].production_time_sum += outputQty * prodTime;
+            dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
           }
           
           // 按机器和日期统计
@@ -1273,8 +1332,8 @@ export class ReportsService {
             if (!dailyMachineStats[machineNo][recordDate]) {
               dailyMachineStats[machineNo][recordDate] = { output: 0, production_time: 0 };
             }
-            dailyMachineStats[machineNo][recordDate].output += Number(record.output_quantity) || 0;
-            dailyMachineStats[machineNo][recordDate].production_time += Number(record.production_time) || 0;
+            dailyMachineStats[machineNo][recordDate].output += outputQty;
+            dailyMachineStats[machineNo][recordDate].production_time += prodTime;
           }
         }
         
@@ -1283,32 +1342,41 @@ export class ReportsService {
         const recordDate = new Date(record.start_time).toISOString().split('T')[0];
         if (recordDate !== date) continue;
         
-        if (!deviceSummary[machineNo]) {
-          deviceSummary[machineNo] = {
+        const outputQty = Number(record.output_quantity) || 0;
+        const prodTime = Number(record.production_time) || 0;
+        const setupTime = Number(record.setup_time) || 0;
+        
+        if (!deviceSummaryFull[machineNo]) {
+          deviceSummaryFull[machineNo] = {
             machine_no: machineNo,
             machine_name: machine.name || '',
             total_output: 0,
             total_production_time: 0,
+            total_production_time_sum: 0,
             total_setup_time: 0,
+            total_setup_time_sum: 0,
             idle_time: 86400, // 24小时（秒）
             efficiency: 0,
             utilization_rate: 0
           };
         }
         
-        deviceSummary[machineNo].total_output += Number(record.output_quantity) || 0;
-        deviceSummary[machineNo].total_production_time += Number(record.production_time) || 0;
-        deviceSummary[machineNo].total_setup_time += Number(record.setup_time) || 0;
+        deviceSummaryFull[machineNo].total_output += outputQty;
+        deviceSummaryFull[machineNo].total_production_time += prodTime;
+        deviceSummaryFull[machineNo].total_production_time_sum += outputQty * prodTime;  // 生产时间总和
+        deviceSummaryFull[machineNo].total_setup_time += setupTime;
+        deviceSummaryFull[machineNo].total_setup_time_sum += outputQty * setupTime;  // 装夹时间总和
       }
       
       // 计算空置时间和效率
-      for (const key of Object.keys(deviceSummary)) {
-        const d = deviceSummary[key];
-        const totalWorkTime = d.total_production_time + d.total_setup_time;
+      for (const key of Object.keys(deviceSummaryFull)) {
+        const d = deviceSummaryFull[key];
+        // 使用时间总和计算工作时间
+        const totalWorkTime = d.total_production_time_sum + d.total_setup_time_sum;
         d.idle_time = Math.max(0, 86400 - totalWorkTime); // 24小时 - 工作时间
         d.utilization_rate = Math.round((totalWorkTime / 86400) * 100 * 100) / 100; // 利用率
-        if (d.total_production_time > 0) {
-          d.efficiency = Math.round((d.total_output / (d.total_production_time / 3600)) * 100) / 100;
+        if (d.total_production_time_sum > 0) {
+          d.efficiency = Math.round((d.total_output / (d.total_production_time_sum / 3600)) * 100) / 100;
         }
       }
       
@@ -1317,11 +1385,11 @@ export class ReportsService {
         ['设备汇总统计'],
         ['日期', date],
         [],
-        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '装夹时间(秒)', '空置时间(秒)', '效率(件/小时)', '利用率(%)']
+        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(秒)', '效率(件/小时)', '利用率(%)']
       ];
       
       let deviceIndex = 1;
-      const sortedDevices = Object.values(deviceSummary).sort((a, b) => a.machine_no.localeCompare(b.machine_no, undefined, { numeric: true }));
+      const sortedDevices = Object.values(deviceSummaryFull).sort((a, b) => a.machine_no.localeCompare(b.machine_no, undefined, { numeric: true }));
       for (const d of sortedDevices) {
         deviceSummaryData.push([
           String(deviceIndex++),
@@ -1329,7 +1397,9 @@ export class ReportsService {
           d.machine_name,
           String(d.total_output),
           String(d.total_production_time),
+          String(d.total_production_time_sum),
           String(d.total_setup_time),
+          String(d.total_setup_time_sum),
           String(d.idle_time),
           String(d.efficiency),
           String(d.utilization_rate)
@@ -1339,28 +1409,30 @@ export class ReportsService {
       // 添加汇总行
       const totalOutput = sortedDevices.reduce((sum, d) => sum + d.total_output, 0);
       const totalProdTime = sortedDevices.reduce((sum, d) => sum + d.total_production_time, 0);
+      const totalProdTimeSum = sortedDevices.reduce((sum, d) => sum + d.total_production_time_sum, 0);
       const totalSetupTime = sortedDevices.reduce((sum, d) => sum + d.total_setup_time, 0);
+      const totalSetupTimeSum = sortedDevices.reduce((sum, d) => sum + d.total_setup_time_sum, 0);
       const totalIdleTime = sortedDevices.reduce((sum, d) => sum + d.idle_time, 0);
-      const avgEfficiency = totalProdTime > 0 ? Math.round((totalOutput / (totalProdTime / 3600)) * 100) / 100 : 0;
+      const avgEfficiency = totalProdTimeSum > 0 ? Math.round((totalOutput / (totalProdTimeSum / 3600)) * 100) / 100 : 0;
       const avgUtilization = sortedDevices.length > 0 
         ? Math.round(sortedDevices.reduce((sum, d) => sum + d.utilization_rate, 0) / sortedDevices.length * 100) / 100 
         : 0;
       
       deviceSummaryData.push([]);
-      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(totalProdTime), String(totalSetupTime), String(totalIdleTime), String(avgEfficiency), String(avgUtilization)]);
+      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(totalProdTime), String(totalProdTimeSum), String(totalSetupTime), String(totalSetupTimeSum), String(totalIdleTime), String(avgEfficiency), String(avgUtilization)]);
       
       const ws5 = XLSX.utils.aoa_to_sheet(deviceSummaryData);
       ws5['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 14 },
-        { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
+        { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
       ];
       XLSX.utils.book_append_sheet(wb, ws5, '设备效率统计');
       
       // 30天趋势表
       const trendData = [
-        ['30天产量与生产时间趋势'],
+        ['30天产量与时间趋势'],
         [],
-        ['日期', '产量(件)', '生产时间(秒)', '生产时间(小时)']
+        ['日期', '产量(件)', '生产时间(秒)', '生产时间(小时)', '生产时间总和(秒)', '装夹时间总和(秒)']
       ];
       
       // 按日期排序（从早到晚）
@@ -1371,13 +1443,15 @@ export class ReportsService {
           d,
           String(stat.output),
           String(stat.production_time),
-          String(Math.round(stat.production_time / 3600 * 100) / 100)
+          String(Math.round(stat.production_time / 3600 * 100) / 100),
+          String(stat.production_time_sum),
+          String(stat.setup_time_sum)
         ]);
       }
       
       const ws6 = XLSX.utils.aoa_to_sheet(trendData);
       ws6['!cols'] = [
-        { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 14 }
+        { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
       ];
       XLSX.utils.book_append_sheet(wb, ws6, '30天趋势');
     }

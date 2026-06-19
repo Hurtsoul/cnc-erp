@@ -256,7 +256,7 @@ export class AttendanceService {
         process_name: productionInfo.process_name,
         cavity_count: productionInfo.cavity_count,
         setup_time: productionInfo.setup_time,
-        output_quantity: productionInfo.output_quantity,
+        // 注意：output_quantity（当班产量）不继承，只有排程填写生产信息时才记录
         production_time: productionInfo.production_time,
         order_no: productionInfo.order_no
         // 注意：order_id 和 process_id 是外键字段，不直接继承

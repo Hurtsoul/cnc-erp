@@ -549,16 +549,25 @@ export default function StatisticsPage() {
                     {ganttData?.ganttData?.map((machine) => {
                       const statusColor = machine.machineStatus === 'running' ? 'bg-emerald-500' : 
                                          machine.machineStatus === 'setup' ? 'bg-amber-500' :
-                                         machine.machineStatus === 'repair' ? 'bg-red-500' : 'bg-slate-300';
+                                         machine.machineStatus === 'repair' ? 'bg-red-500' :
+                                         machine.machineStatus === 'stopped' ? 'bg-gray-400' : 'bg-slate-300';
+                      
+                      const statusText = machine.machineStatus === 'running' ? '运行中' :
+                                        machine.machineStatus === 'setup' ? '调机中' :
+                                        machine.machineStatus === 'repair' ? '维修中' :
+                                        machine.machineStatus === 'stopped' ? '已停机' : '空闲';
                       
                       return (
                         <View key={machine.machineId} className="hover:bg-slate-50">
                           {/* 机台行 */}
                           <View className="flex items-center px-4 py-3">
                             {/* 机台名称 */}
-                            <View className="w-24 shrink-0 flex items-center gap-2">
-                              <View className={`w-3 h-3 rounded-full ${statusColor}`} />
-                              <Text className="text-sm font-bold text-slate-700">{machine.machineNo}</Text>
+                            <View className="w-24 shrink-0 flex flex-col gap-1">
+                              <View className="flex items-center gap-2">
+                                <View className={`w-3 h-3 rounded-full ${statusColor}`} />
+                                <Text className="text-sm font-bold text-slate-700">{machine.machineNo}</Text>
+                              </View>
+                              <Text className="text-xs text-slate-400 ml-5">{statusText}</Text>
                             </View>
                             
                             {/* 时间条区域 */}

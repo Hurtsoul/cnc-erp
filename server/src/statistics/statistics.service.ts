@@ -520,7 +520,7 @@ export class StatisticsService {
     // 获取所有CNC机台
     const { data: machines, error: machineError } = await supabase
       .from('cnc_machines')
-      .select('id, machine_no, name, status')
+      .select('id, machine_no, name, machine_status')
       .order('machine_no');
 
     if (machineError) throw machineError;
@@ -601,11 +601,22 @@ export class StatisticsService {
           updaterNo: u.updater?.employee_no || null,
         }));
 
+      // 将中文状态映射为英文状态
+      const mapMachineStatus = (status: string): string => {
+        switch (status) {
+          case '开机': return 'running';
+          case '调机': return 'setup';
+          case '修机': return 'repair';
+          case '停机': return 'stopped';
+          default: return 'idle';
+        }
+      };
+
       return {
         machineId: machine.id,
         machineNo: machine.machine_no,
         machineName: machine.name,
-        machineStatus: machine.status,
+        machineStatus: mapMachineStatus(machine.machine_status),
         usageRecords,
       };
     });

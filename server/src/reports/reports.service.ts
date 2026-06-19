@@ -906,7 +906,8 @@ export class ReportsService {
         updated_by,
         note,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
-        employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
+        updater:employees!employee_machines_updated_by_fkey(name)
       `)
       .gte('start_time', `${date}T00:00:00`)
       .lte('start_time', `${date}T23:59:59`)
@@ -938,20 +939,21 @@ export class ReportsService {
     XLSX.utils.book_append_sheet(wb, ws1, '设备汇总');
     
     // 设备明细（按用户要求的字段顺序）
-    // 基础信息：机器编号、设备名称、机器运行状态、上机人员
+    // 基础信息：机器编号、设备名称、机器运行状态、上机人员、班组
     // 生产核心：料号、工序、一模出(个)
     // 时间数据：装夹时间(秒)、生产时间(秒)
     // 产量数据：当班产量
-    // 其他：开始时间、结束时间、工时(小时)、备注
+    // 其他：开始时间、结束时间、工时(小时)、填写人员、备注
     if (records && records.length > 0) {
       const detailData = [
-        ['=== 基础信息 ===', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '备注']
+        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', '', ''],
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
       ];
       
       for (const record of records) {
         const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string; machine_status?: string };
-        const employee = (record.employees || {}) as { name?: string; employee_no?: string };
+        const employee = (record.employees || {}) as { name?: string; employee_no?: string; team?: string };
+        const updater = (record.updater || {}) as { name?: string };
         
         // 计算工时
         let workHours = 0;
@@ -977,6 +979,7 @@ export class ReportsService {
           machine.name || '',
           machineStatus,
           employee.name || '',
+          employee.team || '',
           // 生产核心
           record.part_number || '',
           record.process_name || '',
@@ -990,6 +993,7 @@ export class ReportsService {
           formatTime(record.start_time),
           formatTime(record.end_time),
           workHours.toFixed(2),
+          updater.name || '',
           record.note || ''
         ]);
       }
@@ -997,19 +1001,19 @@ export class ReportsService {
       const ws2 = XLSX.utils.aoa_to_sheet(detailData);
       // 合并标题行单元格
       ws2['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },  // 基础信息
-        { s: { r: 0, c: 4 }, e: { r: 0, c: 6 } },  // 生产核心
-        { s: { r: 0, c: 7 }, e: { r: 0, c: 8 } },  // 时间数据
-        { s: { r: 0, c: 9 }, e: { r: 0, c: 9 } },  // 产量数据
-        { s: { r: 0, c: 10 }, e: { r: 0, c: 13 } }, // 其他信息
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },  // 基础信息
+        { s: { r: 0, c: 5 }, e: { r: 0, c: 7 } },  // 生产核心
+        { s: { r: 0, c: 8 }, e: { r: 0, c: 9 } },  // 时间数据
+        { s: { r: 0, c: 10 }, e: { r: 0, c: 10 } },  // 产量数据
+        { s: { r: 0, c: 11 }, e: { r: 0, c: 15 } }, // 其他信息
       ];
       // 设置列宽
       ws2['!cols'] = [
-        { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 },
+        { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
         { wch: 14 }, { wch: 12 }, { wch: 10 },
         { wch: 12 }, { wch: 12 },
         { wch: 10 },
-        { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 20 }
+        { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 20 }
       ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
     }

@@ -220,42 +220,42 @@ export default function EquipmentReportPage() {
   const stoppedEquipment = equipment.filter(e => e.status === 'stopped')
 
   return (
-    <View className="min-h-screen bg-background">
+    <View style={{ minHeight: '100vh', backgroundColor: '#F6F8FB' }}>
       {/* 顶部导航 */}
-      <View className="sticky top-0 z-50 bg-card border-b border-border px-4 py-3">
-        <View className="flex items-center justify-between">
-          <Text className="block text-lg font-semibold text-foreground">设备运行报表</Text>
-          <View className="flex items-center gap-2">
-            <View className="px-3 py-2 rounded-lg bg-primary bg-opacity-10" onClick={handleExportSchedule}>
-              <Text className="text-xs text-primary">导出排程</Text>
+      <View style={{ position: 'sticky', top: 0, zIndex: 50, backgroundColor: '#FFFFFF', borderBottom: '1px solid #E6EAF2', padding: '12px 16px' }}>
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={{ display: 'block', fontSize: '18px', fontWeight: '600', color: '#152033' }}>设备运行报表</Text>
+          <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(47,107,255,0.1)' }} onClick={handleExportSchedule}>
+              <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>导出排程</Text>
             </View>
-            <View className="px-3 py-2 rounded-lg bg-primary bg-opacity-10" onClick={handleExport}>
-              <Text className="text-xs text-primary">导出报表</Text>
+            <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(47,107,255,0.1)' }} onClick={handleExport}>
+              <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>导出报表</Text>
             </View>
           </View>
         </View>
       </View>
 
       {/* 筛选器 */}
-      <View className="px-4 py-4">
-        <View className="flex gap-3 mb-4">
+      <View style={{ padding: '16px' }}>
+        <View style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
           {/* 日期选择 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>选择日期</Text>
             <Picker mode="selector" range={dateDisplayList} value={dateList.indexOf(selectedDate) >= 0 ? dateList.indexOf(selectedDate) : 0} onChange={handleDateChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
-                <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
+                <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>{formatDateDisplay(selectedDate)}</Text>
                 <CalendarDays size={14} color="#637089" />
               </View>
             </Picker>
           </View>
           
           {/* 状态筛选 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">设备状态</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>设备状态</Text>
             <Picker mode="selector" range={['全部状态', '运行中', '调机中', '已停机']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
-                <Text className="block text-sm text-foreground">
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
+                <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>
                   {selectedStatus === 'all' ? '全部状态' : 
                    selectedStatus === 'running' ? '运行中' :
                    selectedStatus === 'setup' ? '调机中' : '已停机'}
@@ -268,8 +268,8 @@ export default function EquipmentReportPage() {
 
         {/* 加载状态 */}
         {loading && (
-          <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">加载中...</Text>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+            <Text style={{ display: 'block', color: '#637089' }}>加载中...</Text>
           </View>
         )}
 
@@ -277,40 +277,40 @@ export default function EquipmentReportPage() {
         {!loading && summary && (
           <Card className="mb-4">
             <CardContent className="p-4">
-              <Text className="block text-base font-semibold text-foreground mb-3">设备统计汇总</Text>
-              <View className="flex justify-around py-4">
-                <View className="flex flex-col items-center">
-                  <View className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-2">
+              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>设备统计汇总</Text>
+              <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
                     <Cpu size={20} color="#637089" />
                   </View>
-                  <Text className="block text-xl font-bold text-foreground">{summary.totalEquipment}</Text>
-                  <Text className="block text-xs text-muted-foreground">总设备</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#152033', display: 'block' }}>{summary.totalEquipment}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>总设备</Text>
                 </View>
-                <View className="flex flex-col items-center">
-                  <View className="w-12 h-12 rounded-full bg-success bg-opacity-10 flex items-center justify-center mb-2">
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
                     <CircleCheck size={20} color="#16A37B" />
                   </View>
-                  <Text className="block text-xl font-bold text-success">{runningEquipment.length}</Text>
-                  <Text className="block text-xs text-muted-foreground">运行中</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{runningEquipment.length}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>运行中</Text>
                 </View>
-                <View className="flex flex-col items-center">
-                  <View className="w-12 h-12 rounded-full bg-warning bg-opacity-10 flex items-center justify-center mb-2">
-                    <Wrench size={20} color="#D97706" />
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Wrench size={20} color="#F59E0B" />
                   </View>
-                  <Text className="block text-xl font-bold text-warning">{setupEquipment.length}</Text>
-                  <Text className="block text-xs text-muted-foreground">调机中</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{setupEquipment.length}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>调机中</Text>
                 </View>
-                <View className="flex flex-col items-center">
-                  <View className="w-12 h-12 rounded-full bg-destructive bg-opacity-10 flex items-center justify-center mb-2">
-                    <TriangleAlert size={20} color="#DC2626" />
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(239,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <TriangleAlert size={20} color="#EF4444" />
                   </View>
-                  <Text className="block text-xl font-bold text-destructive">{stoppedEquipment.length}</Text>
-                  <Text className="block text-xs text-muted-foreground">已停机</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedEquipment.length}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>已停机</Text>
                 </View>
               </View>
-              <View className="flex items-center justify-center pt-4 border-t border-border">
-                <Text className="block text-sm text-muted-foreground mr-2">运行率</Text>
-                <Text className="block text-lg font-bold text-primary">{summary.runningRate}%</Text>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
+                <Text style={{ fontSize: '14px', color: '#637089', display: 'block', marginRight: '8px' }}>运行率</Text>
+                <Text style={{ fontSize: '18px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{summary.runningRate}%</Text>
               </View>
             </CardContent>
           </Card>
@@ -320,77 +320,74 @@ export default function EquipmentReportPage() {
         {!loading && filteredRecords.length > 0 && (
           <Card className="mb-4">
             <CardContent className="p-4">
-              <View className="flex items-center justify-between mb-3">
-                <Text className="block text-base font-semibold text-foreground">操作记录</Text>
-                <Badge className="bg-primary bg-opacity-15 text-primary">{filteredRecords.length} 条</Badge>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block' }}>操作记录</Text>
+                <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
               </View>
-              {filteredRecords.map((record, idx) => (
-                <View key={idx} className="py-3 border-b border-border last:border-b-0">
-                  <View className="flex items-center justify-between mb-2">
-                    <View className="flex items-center gap-2">
-                      <Badge className={
-                        record.status === 'running' || record.status === 'active' ? 'bg-success bg-opacity-15 text-success text-xs' :
-                        record.status === 'setup' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
-                        'bg-muted text-muted-foreground text-xs'
-                      }
-                      >
-                        {record.machineNo}
-                      </Badge>
-                      <Text className="block text-sm text-foreground">{record.machineName}</Text>
+              {filteredRecords.map((record, idx) => {
+                const statusColor = record.status === 'running' || record.status === 'active' ? '#16A37B' :
+                  record.status === 'setup' ? '#F59E0B' : '#637089'
+                const machineStatusColor = record.machineStatus === '开机' ? '#16A37B' :
+                  record.machineStatus === '调机' ? '#F59E0B' :
+                  record.machineStatus === '修机' ? '#EF4444' : '#637089'
+                
+                return (
+                  <View key={idx} style={{ padding: '12px 0', borderBottom: '1px solid #E6EAF2' }}>
+                    <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <View style={{ backgroundColor: `${statusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
+                          <Text style={{ fontSize: '12px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
+                        </View>
+                        <Text style={{ fontSize: '14px', color: '#152033', display: 'block' }}>{record.machineName}</Text>
+                      </View>
+                      <View style={{ backgroundColor: `${machineStatusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
+                        <Text style={{ fontSize: '12px', color: machineStatusColor, display: 'block' }}>{record.machineStatus || '-'}</Text>
+                      </View>
                     </View>
-                    <Badge className={
-                      record.machineStatus === '开机' ? 'bg-success bg-opacity-15 text-success text-xs' :
-                      record.machineStatus === '调机' ? 'bg-warning bg-opacity-15 text-warning text-xs' :
-                      record.machineStatus === '修机' ? 'bg-destructive bg-opacity-15 text-destructive text-xs' :
-                      'bg-muted text-muted-foreground text-xs'
-                    }
-                    >
-                      {record.machineStatus || '-'}
-                    </Badge>
+                    <View style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                      <User size={12} color="#637089" />
+                      <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                        {record.operatorName} ({record.employeeNo || '-'})
+                      </Text>
+                    </View>
+                    {record.partNumber && (
+                      <View style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '4px' }}>
+                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>
+                        {record.processName && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>工序: {record.processName}</Text>}
+                      </View>
+                    )}
+                    {record.outputQuantity && record.outputQuantity > 0 && (
+                      <View style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '4px' }}>
+                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>产量: {record.outputQuantity}</Text>
+                        {record.cavityCount && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
+                      </View>
+                    )}
+                    <View style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                      <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={12} color="#637089" />
+                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>{record.workHours.toFixed(1)}h</Text>
+                      </View>
+                      <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                        {record.startTime} ~ {record.endTime || '进行中'}
+                      </Text>
+                    </View>
                   </View>
-                  <View className="flex items-center gap-2 mb-1">
-                    <User size={12} color="#637089" />
-                    <Text className="block text-xs text-muted-foreground">
-                      {record.operatorName} ({record.employeeNo || '-'})
-                    </Text>
-                  </View>
-                  {record.partNumber && (
-                    <View className="flex items-center gap-4 mb-1">
-                      <Text className="block text-xs text-muted-foreground">料号: {record.partNumber}</Text>
-                      {record.processName && <Text className="block text-xs text-muted-foreground">工序: {record.processName}</Text>}
-                    </View>
-                  )}
-                  {record.outputQuantity && record.outputQuantity > 0 && (
-                    <View className="flex items-center gap-4 mb-1">
-                      <Text className="block text-xs text-muted-foreground">产量: {record.outputQuantity}</Text>
-                      {record.cavityCount && <Text className="block text-xs text-muted-foreground">一模出: {record.cavityCount}</Text>}
-                    </View>
-                  )}
-                  <View className="flex items-center gap-4">
-                    <View className="flex items-center gap-1">
-                      <Clock size={12} color="#637089" />
-                      <Text className="block text-xs text-muted-foreground">{record.workHours.toFixed(1)}h</Text>
-                    </View>
-                    <Text className="block text-xs text-muted-foreground">
-                      {record.startTime} ~ {record.endTime || '进行中'}
-                    </Text>
-                  </View>
-                </View>
-              ))}
+                )
+              })}
             </CardContent>
           </Card>
         )}
 
         {/* 无数据提示 */}
         {!loading && filteredRecords.length === 0 && records.length > 0 && (
-          <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">当前筛选条件下无记录</Text>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+            <Text style={{ color: '#637089', display: 'block' }}>当前筛选条件下无记录</Text>
           </View>
         )}
 
         {!loading && records.length === 0 && (
-          <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">暂无操作记录</Text>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+            <Text style={{ color: '#637089', display: 'block' }}>暂无操作记录</Text>
           </View>
         )}
       </View>

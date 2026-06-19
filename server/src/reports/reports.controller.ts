@@ -211,7 +211,8 @@ export class ReportsController {
     // 排程记录sheet
     if (data && data.length > 0) {
       const scheduleData = [
-        ['机器编号', '机器名称', '操作员', '工号', '状态', '开始时间', '结束时间', '工时(小时)', '生产数量', '物料', '备注'],
+        ['=== 基础信息 ===', '', '', '', '', '', '', ''],
+        ['机器编号', '机器名称', '操作员', '工号', '状态', '开始时间', '结束时间', '工时(小时)'],
         ...data.map((item: any) => [
           item.machineId,
           item.machineName || `CNC-${String(item.machineId).padStart(2, '0')}`,
@@ -220,10 +221,20 @@ export class ReportsController {
           item.status === 'active' ? '运行中' : item.status === 'setup' ? '调机中' : '已结束',
           item.startTime || '-',
           item.endTime || '-',
-          item.hours || 0,
-          item.productionQty || '-',
-          item.material || '-',
-          item.remarks || '-'
+          item.hours || 0
+        ]),
+        [],
+        ['=== 生产信息 ===', '', '', '', '', '', '', ''],
+        ['机器编号', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '备注'],
+        ...data.map((item: any) => [
+          item.machineId,
+          item.partNumber || '-',
+          item.processName || '-',
+          item.cavityCount || '-',
+          item.setupTime || '-',
+          item.productionTime || '-',
+          item.outputQuantity || '-',
+          item.note || '-'
         ])
       ]
       const scheduleSheet = XLSX.utils.aoa_to_sheet(scheduleData)

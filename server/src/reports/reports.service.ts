@@ -1035,10 +1035,14 @@ export class ReportsService {
         status,
         start_time,
         end_time,
-        production_qty,
-        material,
-        remarks,
-        employees!employee_machines_employee_id_fkey(name, employee_no)
+        output_quantity,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        production_time,
+        note,
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
       `)
       .gte('start_time', `${date}T00:00:00`)
       .lte('start_time', `${date}T23:59:59`)
@@ -1077,9 +1081,13 @@ export class ReportsService {
         startTime: formatDateTime(r.start_time),
         endTime: formatDateTime(r.end_time),
         hours,
-        productionQty: r.production_qty,
-        material: r.material,
-        remarks: r.remarks
+        outputQuantity: r.output_quantity,
+        partNumber: r.part_number,
+        processName: r.process_name,
+        cavityCount: r.cavity_count,
+        setupTime: r.setup_time,
+        productionTime: r.production_time,
+        note: r.note
       };
     }) || [];
   }
@@ -1158,7 +1166,7 @@ export class ReportsService {
         status,
         start_time,
         end_time,
-        employees!employee_machines_employee_id_fkey (name, employee_no)
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
       `)
       .gte('start_time', `${date}T00:00:00+08:00`)
       .lt('start_time', `${date}T23:59:59+08:00`);
@@ -1207,7 +1215,7 @@ export class ReportsService {
         part_number,
         output_quantity,
         start_time,
-        employees!employee_machines_employee_id_fkey (name),
+        employees!employee_machines_employee_id_employees_id_fk(name),
         cnc_machines!employee_machines_machine_id_fkey (name)
       `)
       .gte('start_time', `${date}T00:00:00+08:00`)

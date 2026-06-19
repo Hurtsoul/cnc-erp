@@ -208,32 +208,27 @@ export class ReportsController {
     const data = await this.reportsService.getScheduleReport(date)
     const workbook = XLSX.utils.book_new()
     
-    // 排程记录sheet
+    // 排程记录sheet（与设备明细格式一致）
     if (data && data.length > 0) {
       const scheduleData = [
-        ['=== 基础信息 ===', '', '', '', '', '', '', ''],
-        ['机器编号', '机器名称', '操作员', '工号', '状态', '开始时间', '结束时间', '工时(小时)'],
+        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '=== 产量数据 ===', '', '', '', '', '', ''],
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注'],
         ...data.map((item: any) => [
-          item.machineId,
-          item.machineName || `CNC-${String(item.machineId).padStart(2, '0')}`,
+          item.machineNo || '-',
+          item.machineName || '-',
+          item.machineStatus || '-',
           item.operatorName || '-',
-          item.operatorNo || '-',
-          item.status === 'active' ? '运行中' : item.status === 'setup' ? '调机中' : '已结束',
-          item.startTime || '-',
-          item.endTime || '-',
-          item.hours || 0
-        ]),
-        [],
-        ['=== 生产信息 ===', '', '', '', '', '', '', ''],
-        ['机器编号', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '备注'],
-        ...data.map((item: any) => [
-          item.machineId,
+          item.team || '-',
           item.partNumber || '-',
           item.processName || '-',
           item.cavityCount || '-',
           item.setupTime || '-',
           item.productionTime || '-',
           item.outputQuantity || '-',
+          item.startTime || '-',
+          item.endTime || '-',
+          item.hours || 0,
+          item.updaterName || '-',
           item.note || '-'
         ])
       ]

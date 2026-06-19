@@ -1042,7 +1042,10 @@ export class ReportsService {
         setup_time,
         production_time,
         note,
-        employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
+        updated_by,
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
+        updater:employees!employee_machines_updated_by_fkey(name),
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status)
       `)
       .gte('start_time', `${date}T00:00:00`)
       .lte('start_time', `${date}T23:59:59`)
@@ -1073,10 +1076,13 @@ export class ReportsService {
       return {
         id: r.id,
         machineId: r.machine_id,
-        machineName: `CNC-${String(r.machine_id).padStart(2, '0')}`,
+        machineNo: r.cnc_machines?.machine_no || `CNC-${String(r.machine_id).padStart(2, '0')}`,
+        machineName: r.cnc_machines?.name || `CNC加工中心-${String(r.machine_id).padStart(2, '0')}`,
+        machineStatus: r.cnc_machines?.machine_status || '-',
         employeeId: r.employee_id,
         operatorName: r.employees?.name || '-',
         operatorNo: r.employees?.employee_no || '-',
+        team: r.employees?.team || '-',
         status: r.status,
         startTime: formatDateTime(r.start_time),
         endTime: formatDateTime(r.end_time),
@@ -1087,7 +1093,8 @@ export class ReportsService {
         cavityCount: r.cavity_count,
         setupTime: r.setup_time,
         productionTime: r.production_time,
-        note: r.note
+        note: r.note,
+        updaterName: r.updater?.name || '-'
       };
     }) || [];
   }

@@ -1327,6 +1327,8 @@ export class ReportsService {
           production_time,
           setup_time,
           start_time,
+          end_time,
+          part_number,
           cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name)
         `)
         .gte('start_time', `${startDate}T00:00:00`)
@@ -1359,15 +1361,39 @@ export class ReportsService {
       }> = {};
       
       // 按日期统计趋势
-      const dailyStats: Record<string, { date: string; output: number; production_time: number; production_time_sum: number; setup_time_sum: number }> = {};
+      const dailyStats: Record<string, {
+        date: string;
+        output: number;
+        production_time: number;
+        production_time_sum: number;
+        setup_time_sum: number;
+        work_hours: number;
+        part_number_count: number;
+        idle_time: number;
+        utilization_rate: number;
+      }> = {};
       const dailyMachineStats: Record<string, Record<string, { output: number; production_time: number }>> = {};
+      const dailyPartNumbers: Record<string, Set<string>> = {};  // 每天的料号集合
+      const dailyActiveMachines: Record<string, Set<string>> = {};  // 每天有活动的机器集合
       
       // 初始化30天日期
       for (let i = 0; i < 30; i++) {
         const d = new Date(date);
         d.setDate(d.getDate() - i);
         const dateStr = d.toISOString().split('T')[0];
-        dailyStats[dateStr] = { date: dateStr, output: 0, production_time: 0, production_time_sum: 0, setup_time_sum: 0 };
+        dailyStats[dateStr] = {
+          date: dateStr,
+          output: 0,
+          production_time: 0,
+          production_time_sum: 0,
+          setup_time_sum: 0,
+          work_hours: 0,
+          part_number_count: 0,
+          idle_time: 86400,  // 默认24小时（秒）
+          utilization_rate: 0
+        };
+        dailyPartNumbers[dateStr] = new Set();
+        dailyActiveMachines[dateStr] = new Set();
       }
       
       // 处理月度数据
@@ -1387,6 +1413,24 @@ export class ReportsService {
             dailyStats[recordDate].production_time += prodTime;
             dailyStats[recordDate].production_time_sum += outputQty * prodTime;
             dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
+            
+            // 计算工时
+            if (record.start_time) {
+              const startTime = new Date(record.start_time);
+              const endTime = record.end_time ? new Date(record.end_time) : new Date();
+              const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+              dailyStats[recordDate].work_hours += hours;
+            }
+            
+            // 统计料号
+            if (record.part_number && dailyPartNumbers[recordDate]) {
+              dailyPartNumbers[recordDate].add(record.part_number);
+            }
+            
+            // 统计活动机器
+            if (machineNo && dailyActiveMachines[recordDate]) {
+              dailyActiveMachines[recordDate].add(machineNo);
+            }
           }
           
           // 按机器和日期统计
@@ -1502,31 +1546,92 @@ export class ReportsService {
       XLSX.utils.book_append_sheet(wb, wsDeviceEfficiency, '设备效率统计');
       
       // 30天趋势表
+      // 先计算每天的料号数量和利用率
+      for (const d of Object.keys(dailyStats)) {
+        dailyStats[d].part_number_count = dailyPartNumbers[d]?.size || 0;
+        // 利用率 = (活动机器数 / 总机器数) * 100
+        const activeMachineCount = dailyActiveMachines[d]?.size || 0;
+        dailyStats[d].utilization_rate = totalEquipment > 0 
+          ? Math.round((activeMachineCount / totalEquipment) * 100 * 100) / 100 
+          : 0;
+        // 空置时间 = 24小时 - 实际工作时间
+        const workTimeHours = dailyStats[d].work_hours;
+        dailyStats[d].idle_time = Math.max(0, 24 - workTimeHours) * 3600;  // 转换为秒
+      }
+      
       const trendData = [
-        ['30天产量与时间趋势'],
+        ['30天趋势统计'],
         [],
-        ['日期', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)']
+        ['日期', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)', '工时总和(小时)', '料号数量', '空置时间(小时)', '综合利用率(%)']
       ];
       
       // 按日期排序（从早到晚）
       const sortedDates = Object.keys(dailyStats).sort();
+      let trendTotalOutput = 0;
+      let trendTotalProdTime = 0;
+      let trendTotalProdTimeSum = 0;
+      let trendTotalSetupTimeSum = 0;
+      let trendTotalWorkHours = 0;
+      let trendTotalPartNumbers = new Set<string>();
+      let trendTotalIdleTime = 0;
+      let trendUtilizationSum = 0;
+      
       for (const d of sortedDates) {
         const stat = dailyStats[d];
         const prodTimeHours = Math.round((stat.production_time / 3600) * 100) / 100;
         const prodTimeSumHours = Math.round((stat.production_time_sum / 3600) * 100) / 100;
         const setupTimeSumHours = Math.round((stat.setup_time_sum / 3600) * 100) / 100;
+        const workHoursRounded = Math.round(stat.work_hours * 100) / 100;
+        const idleTimeHours = Math.round((stat.idle_time / 3600) * 100) / 100;
+        
         trendData.push([
           d,
           String(stat.output),
           String(prodTimeHours),
           String(prodTimeSumHours),
-          String(setupTimeSumHours)
+          String(setupTimeSumHours),
+          String(workHoursRounded),
+          String(stat.part_number_count),
+          String(idleTimeHours),
+          String(stat.utilization_rate)
         ]);
+        
+        // 累计汇总
+        trendTotalOutput += stat.output;
+        trendTotalProdTime += stat.production_time;
+        trendTotalProdTimeSum += stat.production_time_sum;
+        trendTotalSetupTimeSum += stat.setup_time_sum;
+        trendTotalWorkHours += stat.work_hours;
+        trendTotalIdleTime += stat.idle_time;
+        trendUtilizationSum += stat.utilization_rate;
+        
+        // 合并所有料号
+        if (dailyPartNumbers[d]) {
+          dailyPartNumbers[d].forEach(pn => trendTotalPartNumbers.add(pn));
+        }
       }
+      
+      // 添加汇总行
+      const trendAvgUtilization = sortedDates.length > 0 
+        ? Math.round((trendUtilizationSum / sortedDates.length) * 100) / 100 
+        : 0;
+      trendData.push([]);
+      trendData.push([
+        '汇总',
+        String(trendTotalOutput),
+        String(Math.round((trendTotalProdTime / 3600) * 100) / 100),
+        String(Math.round((trendTotalProdTimeSum / 3600) * 100) / 100),
+        String(Math.round((trendTotalSetupTimeSum / 3600) * 100) / 100),
+        String(Math.round(trendTotalWorkHours * 100) / 100),
+        String(trendTotalPartNumbers.size),
+        String(Math.round((trendTotalIdleTime / 3600) * 100) / 100),
+        String(trendAvgUtilization)
+      ]);
       
       const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
       wsTrend['!cols'] = [
-        { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 }
+        { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
+        { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 14 }
       ];
       XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
     }

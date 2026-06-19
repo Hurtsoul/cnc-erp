@@ -887,7 +887,14 @@ export class ReportsService {
     
     const wb = XLSX.utils.book_new();
     
-    // 查询当天所有机器操作记录（包含详细信息）
+    // 格式化时间函数
+    const formatTime = (time: string | null) => {
+      if (!time) return '';
+      const d = new Date(time);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+    };
+
+    // ========== 1. 查询员工操作记录 ==========
     const { data: records, error } = await client
       .from('employee_machines')
       .select(`
@@ -903,7 +910,6 @@ export class ReportsService {
         setup_time,
         output_quantity,
         production_time,
-        updated_by,
         note,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
@@ -916,7 +922,45 @@ export class ReportsService {
       console.error('查询设备记录失败:', error);
     }
 
-    // 设备汇总
+    // ========== 2. 查询员工排班信息 ==========
+    const { data: schedules, error: scheduleError } = await client
+      .from('schedules')
+      .select(`
+        id,
+        machine_id,
+        assigned_employee_id,
+        operator_id,
+        start_time,
+        end_time,
+        part_number,
+        process_name
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .order('machine_id', { ascending: true });
+
+    if (scheduleError) {
+      console.error('查询排班记录失败:', scheduleError);
+    }
+
+    // 获取排班相关的机器和员工信息
+    const scheduleMachineIds = [...new Set((schedules || []).map((s: any) => s.machine_id).filter(Boolean))];
+    const scheduleEmployeeIds = [...new Set((schedules || []).map((s: any) => s.assigned_employee_id).filter(Boolean))];
+    
+    const { data: scheduleMachines } = await client
+      .from('cnc_machines')
+      .select('id, machine_no, name')
+      .in('id', scheduleMachineIds.length > 0 ? scheduleMachineIds : [0]);
+    
+    const { data: scheduleEmployees } = await client
+      .from('employees')
+      .select('id, name, employee_no')
+      .in('id', scheduleEmployeeIds.length > 0 ? scheduleEmployeeIds : [0]);
+    
+    const scheduleMachineMap = new Map((scheduleMachines || []).map((m: any) => [m.id, m]));
+    const scheduleEmployeeMap = new Map((scheduleEmployees || []).map((e: any) => [e.id, e]));
+
+    // ========== 3. 设备汇总表 ==========
     const totalEquipment = 40;
     const recordsList = records || [];
     const runningCount = recordsList.filter((r: any) => r.status === 'active' && (r.cnc_machines as any)?.machine_status === '开机')?.length || 0;
@@ -937,82 +981,110 @@ export class ReportsService {
     const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
     XLSX.utils.book_append_sheet(wb, ws1, '设备汇总');
     
-    // 设备明细（按用户要求的字段顺序）
-    // 基础信息：机器编号、设备名称、机器运行状态、上机人员
-    // 生产核心：料号、工序、一模出(个)
-    // 时间数据：装夹时间(秒)、生产时间(秒)
-    // 产量数据：当班产量
-    // 其他：开始时间、结束时间、工时(小时)、备注
-    if (records && records.length > 0) {
-      const detailData = [
-        ['=== 基础信息 ===', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '备注']
-      ];
+    // ========== 4. 操作记录表（仅记录操作时间） ==========
+    const operationData = [
+      ['操作记录（员工上下机记录）'],
+      [],
+      ['机器编号', '设备名称', '机器状态', '上机人员', '工号', '开始时间', '结束时间', '工时(小时)', '状态']
+    ];
+    
+    for (const record of recordsList) {
+      const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string; machine_status?: string };
+      const employee = (record.employees || {}) as { name?: string; employee_no?: string };
       
-      for (const record of records) {
-        const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string; machine_status?: string };
-        const employee = (record.employees || {}) as { name?: string; employee_no?: string };
-        
-        // 计算工时
-        let workHours = 0;
-        if (record.start_time) {
-          const startTime = new Date(record.start_time);
-          const endTime = record.end_time ? new Date(record.end_time) : new Date();
-          workHours = Math.min((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60), 24);
-        }
-        
-        // 机器状态
-        const machineStatus = machine.machine_status || '开机';
-        
-        // 格式化时间
-        const formatTime = (time: string | null) => {
-          if (!time) return '';
-          const d = new Date(time);
-          return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
-        };
-        
-        detailData.push([
-          // 基础信息
-          machine.machine_no || '',
-          machine.name || '',
-          machineStatus,
-          employee.name || '',
-          // 生产核心
-          record.part_number || '',
-          record.process_name || '',
-          record.cavity_count || '',
-          // 时间数据
-          record.setup_time || '',
-          record.production_time || '',
-          // 产量数据
-          record.output_quantity || '',
-          // 其他信息
-          formatTime(record.start_time),
-          formatTime(record.end_time),
-          workHours.toFixed(2),
-          record.note || ''
-        ]);
+      let workHours = 0;
+      if (record.start_time) {
+        const startTime = new Date(record.start_time);
+        const endTime = record.end_time ? new Date(record.end_time) : new Date();
+        workHours = Math.min((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60), 24);
       }
       
-      const ws2 = XLSX.utils.aoa_to_sheet(detailData);
-      // 合并标题行单元格
-      ws2['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },  // 基础信息
-        { s: { r: 0, c: 4 }, e: { r: 0, c: 6 } },  // 生产核心
-        { s: { r: 0, c: 7 }, e: { r: 0, c: 8 } },  // 时间数据
-        { s: { r: 0, c: 9 }, e: { r: 0, c: 9 } },  // 产量数据
-        { s: { r: 0, c: 10 }, e: { r: 0, c: 13 } }, // 其他信息
-      ];
-      // 设置列宽
-      ws2['!cols'] = [
-        { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 },
-        { wch: 14 }, { wch: 12 }, { wch: 10 },
-        { wch: 12 }, { wch: 12 },
-        { wch: 10 },
-        { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 20 }
-      ];
-      XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
+      operationData.push([
+        machine.machine_no || '',
+        machine.name || '',
+        machine.machine_status || '开机',
+        employee.name || '',
+        employee.employee_no || '',
+        formatTime(record.start_time),
+        formatTime(record.end_time),
+        workHours.toFixed(2),
+        record.status === 'active' ? '在机' : '已下机'
+      ]);
     }
+    
+    const ws2 = XLSX.utils.aoa_to_sheet(operationData);
+    ws2['!cols'] = [
+      { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
+      { wch: 20 }, { wch: 20 }, { wch: 10 }, { wch: 8 }
+    ];
+    XLSX.utils.book_append_sheet(wb, ws2, '操作记录');
+
+    // ========== 5. 生产记录表（已保存排程的生产信息） ==========
+    const productionRecords = recordsList.filter((r: any) => r.part_number && r.part_number.trim() !== '');
+    
+    const productionData = [
+      ['生产记录（已保存排程的生产信息）'],
+      [],
+      ['机器编号', '设备名称', '上机人员', '工号', '料号', '工序', '一模出(个)', '装夹时间(秒)', '生产时间(秒)', '当班产量', '备注']
+    ];
+    
+    for (const record of productionRecords) {
+      const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
+      const employee = (record.employees || {}) as { name?: string; employee_no?: string };
+      
+      productionData.push([
+        machine.machine_no || '',
+        machine.name || '',
+        employee.name || '',
+        employee.employee_no || '',
+        record.part_number || '',
+        record.process_name || '',
+        record.cavity_count || '',
+        record.setup_time || '',
+        record.production_time || '',
+        record.output_quantity || '',
+        record.note || ''
+      ]);
+    }
+    
+    const ws3 = XLSX.utils.aoa_to_sheet(productionData);
+    ws3['!cols'] = [
+      { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 },
+      { wch: 16 }, { wch: 12 }, { wch: 10 },
+      { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 20 }
+    ];
+    XLSX.utils.book_append_sheet(wb, ws3, '生产记录');
+
+    // ========== 6. 排班信息表 ==========
+    const scheduleData = [
+      ['员工排班信息'],
+      [],
+      ['机器编号', '设备名称', '排班员工', '工号', '排班日期', '开始时间', '结束时间', '料号', '工序']
+    ];
+    
+    for (const schedule of (schedules || [])) {
+      const machine = scheduleMachineMap.get(schedule.machine_id) as { machine_no?: string; name?: string } | undefined;
+      const employee = scheduleEmployeeMap.get(schedule.assigned_employee_id) as { name?: string; employee_no?: string } | undefined;
+      
+      scheduleData.push([
+        machine?.machine_no || '',
+        machine?.name || '',
+        employee?.name || '',
+        employee?.employee_no || '',
+        date,
+        formatTime(schedule.start_time),
+        formatTime(schedule.end_time),
+        schedule.part_number || '',
+        schedule.process_name || ''
+      ]);
+    }
+    
+    const ws4 = XLSX.utils.aoa_to_sheet(scheduleData);
+    ws4['!cols'] = [
+      { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 8 },
+      { wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 16 }, { wch: 12 }
+    ];
+    XLSX.utils.book_append_sheet(wb, ws4, '排班信息');
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }

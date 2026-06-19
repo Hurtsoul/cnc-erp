@@ -1374,7 +1374,6 @@ export class ReportsService {
       }> = {};
       const dailyMachineStats: Record<string, Record<string, { output: number; production_time: number }>> = {};
       const dailyPartNumbers: Record<string, Set<string>> = {};  // 每天的料号集合
-      const dailyActiveMachines: Record<string, Set<string>> = {};  // 每天有活动的机器集合
       
       // 初始化30天日期
       for (let i = 0; i < 30; i++) {
@@ -1393,7 +1392,6 @@ export class ReportsService {
           utilization_rate: 0
         };
         dailyPartNumbers[dateStr] = new Set();
-        dailyActiveMachines[dateStr] = new Set();
       }
       
       // 处理月度数据
@@ -1425,11 +1423,6 @@ export class ReportsService {
             // 统计料号
             if (record.part_number && dailyPartNumbers[recordDate]) {
               dailyPartNumbers[recordDate].add(record.part_number);
-            }
-            
-            // 统计活动机器
-            if (machineNo && dailyActiveMachines[recordDate]) {
-              dailyActiveMachines[recordDate].add(machineNo);
             }
           }
           
@@ -1549,14 +1542,18 @@ export class ReportsService {
       // 先计算每天的料号数量和利用率
       for (const d of Object.keys(dailyStats)) {
         dailyStats[d].part_number_count = dailyPartNumbers[d]?.size || 0;
-        // 利用率 = (活动机器数 / 总机器数) * 100
-        const activeMachineCount = dailyActiveMachines[d]?.size || 0;
-        dailyStats[d].utilization_rate = totalEquipment > 0 
-          ? Math.round((activeMachineCount / totalEquipment) * 100 * 100) / 100 
-          : 0;
-        // 空置时间 = 24小时 - 实际工作时间
+        
+        // 每天最大工作时间 = 40台机器 × 24小时 = 960小时
+        const maxWorkHoursPerDay = totalEquipment * 24;
+        
+        // 综合利用率 = 实际工时总和 / (40台机器 × 24小时) × 100
         const workTimeHours = dailyStats[d].work_hours;
-        dailyStats[d].idle_time = Math.max(0, 24 - workTimeHours) * 3600;  // 转换为秒
+        dailyStats[d].utilization_rate = maxWorkHoursPerDay > 0 
+          ? Math.round((workTimeHours / maxWorkHoursPerDay) * 100 * 100) / 100 
+          : 0;
+        
+        // 空置时间 = 40台机器 × 24小时 - 实际工时总和（小时）
+        dailyStats[d].idle_time = Math.max(0, maxWorkHoursPerDay - workTimeHours) * 3600;  // 转换为秒
       }
       
       const trendData = [
@@ -1573,8 +1570,6 @@ export class ReportsService {
       let trendTotalSetupTimeSum = 0;
       let trendTotalWorkHours = 0;
       let trendTotalPartNumbers = new Set<string>();
-      let trendTotalIdleTime = 0;
-      let trendUtilizationSum = 0;
       
       for (const d of sortedDates) {
         const stat = dailyStats[d];
@@ -1602,8 +1597,6 @@ export class ReportsService {
         trendTotalProdTimeSum += stat.production_time_sum;
         trendTotalSetupTimeSum += stat.setup_time_sum;
         trendTotalWorkHours += stat.work_hours;
-        trendTotalIdleTime += stat.idle_time;
-        trendUtilizationSum += stat.utilization_rate;
         
         // 合并所有料号
         if (dailyPartNumbers[d]) {
@@ -1612,9 +1605,15 @@ export class ReportsService {
       }
       
       // 添加汇总行
-      const trendAvgUtilization = sortedDates.length > 0 
-        ? Math.round((trendUtilizationSum / sortedDates.length) * 100) / 100 
+      // 汇总行：空置时间 = 40台 × 24小时 × 天数 - 总工时
+      // 综合利用率 = 总工时 / (40台 × 24小时 × 天数) × 100
+      const totalDays = sortedDates.length;
+      const maxTotalWorkHours = totalEquipment * 24 * totalDays;
+      const trendTotalIdleTimeHours = Math.max(0, maxTotalWorkHours - trendTotalWorkHours);
+      const trendOverallUtilization = maxTotalWorkHours > 0 
+        ? Math.round((trendTotalWorkHours / maxTotalWorkHours) * 100 * 100) / 100 
         : 0;
+      
       trendData.push([]);
       trendData.push([
         '汇总',
@@ -1624,8 +1623,8 @@ export class ReportsService {
         String(Math.round((trendTotalSetupTimeSum / 3600) * 100) / 100),
         String(Math.round(trendTotalWorkHours * 100) / 100),
         String(trendTotalPartNumbers.size),
-        String(Math.round((trendTotalIdleTime / 3600) * 100) / 100),
-        String(trendAvgUtilization)
+        String(Math.round(trendTotalIdleTimeHours * 100) / 100),
+        String(trendOverallUtilization)
       ]);
       
       const wsTrend = XLSX.utils.aoa_to_sheet(trendData);

@@ -1217,36 +1217,152 @@ export class ReportsService {
       ];
       XLSX.utils.book_append_sheet(wb, ws3, '员工汇总');
       
-      // 机器效率表
-      const machineEfficiencyData = [
-        ['机器效率统计'],
+      
+      // 料号生产统计表
+      const partNumberStats: Record<string, {
+        part_number: string;
+        total_output: number;
+        record_count: number;
+      }> = {};
+
+      // 工序用时统计表
+      const processTimeStats: Record<string, {
+        process_name: string;
+        total_production_time: number;
+        total_production_time_sum: number;
+        record_count: number;
+      }> = {};
+
+      // 工序装夹时间统计表
+      const processSetupStats: Record<string, {
+        process_name: string;
+        total_setup_time: number;
+        total_setup_time_sum: number;
+        record_count: number;
+      }> = {};
+
+      // 统计料号和工序数据
+      for (const record of (records || [])) {
+        const output = record.output_quantity || 0;
+        const prodTime = record.production_time || 0;
+        const setupTime = record.setup_time || 0;
+        const partNumber = record.part_number || '未知料号';
+        const processName = record.process_name || '未知工序';
+
+        // 料号统计
+        if (!partNumberStats[partNumber]) {
+          partNumberStats[partNumber] = {
+            part_number: partNumber,
+            total_output: 0,
+            record_count: 0
+          };
+        }
+        partNumberStats[partNumber].total_output += output;
+        partNumberStats[partNumber].record_count += 1;
+
+        // 工序用时统计
+        if (!processTimeStats[processName]) {
+          processTimeStats[processName] = {
+            process_name: processName,
+            total_production_time: 0,
+            total_production_time_sum: 0,
+            record_count: 0
+          };
+        }
+        processTimeStats[processName].total_production_time += prodTime;
+        processTimeStats[processName].total_production_time_sum += output * prodTime;
+        processTimeStats[processName].record_count += 1;
+
+        // 工序装夹时间统计
+        if (!processSetupStats[processName]) {
+          processSetupStats[processName] = {
+            process_name: processName,
+            total_setup_time: 0,
+            total_setup_time_sum: 0,
+            record_count: 0
+          };
+        }
+        processSetupStats[processName].total_setup_time += setupTime;
+        processSetupStats[processName].total_setup_time_sum += output * setupTime;
+        processSetupStats[processName].record_count += 1;
+      }
+
+      // 料号生产统计表
+      const partNumberData = [
+        ['料号生产统计'],
         ['日期', date],
         [],
-        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '效率(件/小时)']
+        ['序号', '料号', '生产数量(件)', '记录数']
       ];
       
-      let machineIndex = 1;
-      const sortedMachines = Object.values(machineEfficiency).sort((a, b) => a.machine_no.localeCompare(b.machine_no, undefined, { numeric: true }));
-      for (const m of sortedMachines) {
-        machineEfficiencyData.push([
-          String(machineIndex++),
-          m.machine_no,
-          m.machine_name,
-          String(m.total_output),
-          String(m.total_production_time),
-          String(m.total_production_time_total),
-          String(m.total_setup_time),
-          String(m.total_setup_time_total),
-          String(m.efficiency)
+      let pnIndex = 1;
+      const sortedPartNumbers = Object.values(partNumberStats).sort((a, b) => b.total_output - a.total_output);
+      for (const pn of sortedPartNumbers) {
+        partNumberData.push([
+          String(pnIndex++),
+          pn.part_number,
+          String(pn.total_output),
+          String(pn.record_count)
         ] as string[]);
       }
       
-      const ws4 = XLSX.utils.aoa_to_sheet(machineEfficiencyData);
+      const ws4 = XLSX.utils.aoa_to_sheet(partNumberData);
       ws4['!cols'] = [
-        { wch: 6 }, { wch: 10 }, { wch: 14 },
-        { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }
+        { wch: 6 }, { wch: 20 }, { wch: 14 }, { wch: 10 }
       ];
-      XLSX.utils.book_append_sheet(wb, ws4, '机器效率');
+      XLSX.utils.book_append_sheet(wb, ws4, '料号生产统计');
+
+      // 工序用时统计表
+      const processTimeData = [
+        ['工序用时统计'],
+        ['日期', date],
+        [],
+        ['序号', '工序名称', '生产时间(秒)', '生产时间总和(秒)', '记录数']
+      ];
+      
+      let ptIndex = 1;
+      const sortedProcessTimes = Object.values(processTimeStats).sort((a, b) => b.total_production_time_sum - a.total_production_time_sum);
+      for (const pt of sortedProcessTimes) {
+        processTimeData.push([
+          String(ptIndex++),
+          pt.process_name,
+          String(pt.total_production_time),
+          String(pt.total_production_time_sum),
+          String(pt.record_count)
+        ] as string[]);
+      }
+      
+      const wsProcessTime = XLSX.utils.aoa_to_sheet(processTimeData);
+      wsProcessTime['!cols'] = [
+        { wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 10 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsProcessTime, '工序用时统计');
+
+      // 工序装夹时间统计表
+      const processSetupData = [
+        ['工序装夹时间统计'],
+        ['日期', date],
+        [],
+        ['序号', '工序名称', '装夹时间(秒)', '装夹时间总和(秒)', '记录数']
+      ];
+      
+      let psIndex = 1;
+      const sortedProcessSetups = Object.values(processSetupStats).sort((a, b) => b.total_setup_time_sum - a.total_setup_time_sum);
+      for (const ps of sortedProcessSetups) {
+        processSetupData.push([
+          String(psIndex++),
+          ps.process_name,
+          String(ps.total_setup_time),
+          String(ps.total_setup_time_sum),
+          String(ps.record_count)
+        ] as string[]);
+      }
+      
+      const wsProcessSetup = XLSX.utils.aoa_to_sheet(processSetupData);
+      wsProcessSetup['!cols'] = [
+        { wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 10 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsProcessSetup, '工序装夹统计');
       
       // 设备汇总表（包含空置时间、效率、趋势）
       // 查询30天数据用于趋势分析
@@ -1421,12 +1537,12 @@ export class ReportsService {
       deviceSummaryData.push([]);
       deviceSummaryData.push(['合计', '', '', String(totalOutput), String(totalProdTime), String(totalProdTimeSum), String(totalSetupTime), String(totalSetupTimeSum), String(totalIdleTime), String(avgEfficiency), String(avgUtilization)]);
       
-      const ws5 = XLSX.utils.aoa_to_sheet(deviceSummaryData);
-      ws5['!cols'] = [
+      const wsDeviceEfficiency = XLSX.utils.aoa_to_sheet(deviceSummaryData);
+      wsDeviceEfficiency['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 14 },
         { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
       ];
-      XLSX.utils.book_append_sheet(wb, ws5, '设备效率统计');
+      XLSX.utils.book_append_sheet(wb, wsDeviceEfficiency, '设备效率统计');
       
       // 30天趋势表
       const trendData = [
@@ -1449,11 +1565,11 @@ export class ReportsService {
         ]);
       }
       
-      const ws6 = XLSX.utils.aoa_to_sheet(trendData);
-      ws6['!cols'] = [
+      const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
+      wsTrend['!cols'] = [
         { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
       ];
-      XLSX.utils.book_append_sheet(wb, ws6, '30天趋势');
+      XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
     }
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });

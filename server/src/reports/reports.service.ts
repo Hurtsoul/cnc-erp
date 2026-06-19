@@ -1,6 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
+// 格式化时间为 YYYY-MM-DD HH:mm:ss
+function formatDateTime(date: Date | string | null): string {
+  if (!date) return '-';
+  const d = new Date(date);
+  // 转换为北京时间
+  const beijingDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+  const year = beijingDate.getFullYear();
+  const month = String(beijingDate.getMonth() + 1).padStart(2, '0');
+  const day = String(beijingDate.getDate()).padStart(2, '0');
+  const hours = String(beijingDate.getHours()).padStart(2, '0');
+  const minutes = String(beijingDate.getMinutes()).padStart(2, '0');
+  const seconds = String(beijingDate.getSeconds()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}
+
 @Injectable()
 export class ReportsService {
   // 获取报表汇总数据
@@ -224,8 +239,8 @@ export class ReportsService {
           machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
           operatorName: employee?.name || '未知',
           operatorNo: employee?.employee_no || '未知',
-          startTime: m.start_time,
-          endTime: m.end_time,
+          startTime: formatDateTime(m.start_time),
+          endTime: formatDateTime(m.end_time),
           status: m.status,
         };
       }) || [],
@@ -254,8 +269,8 @@ export class ReportsService {
           machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
           machineName: `设备 ${machine?.machine_no || m.machine_id}`,
           operatorName: employee?.name || '未知',
-          startTime: m.start_time,
-          endTime: m.end_time,
+          startTime: formatDateTime(m.start_time),
+          endTime: formatDateTime(m.end_time),
           status: m.status === 'active' ? '运行中' : '已结束',
           startMinute,
           duration,
@@ -403,7 +418,7 @@ export class ReportsService {
     const machineIds = [...new Set(machineOps?.map(op => op.machine_id).filter(Boolean))];
     const { data: machines } = await client
       .from('cnc_machines')
-      .select('id, machine_no, machine_name')
+      .select('id, machine_no, name')
       .in('id', machineIds.length > 0 ? machineIds : [0]);
 
     // 创建映射
@@ -435,11 +450,11 @@ export class ReportsService {
         orderStatus: order?.status || '-',
         // 操作信息
         machineNo: machine?.machine_no || '-',
-        machineName: machine?.machine_name || '-',
+        machineName: machine?.name || '-',
         operatorName: employee?.name || '-',
         operatorNo: employee?.employee_no || '-',
-        startTime: op.start_time,
-        endTime: op.end_time,
+        startTime: formatDateTime(op.start_time),
+        endTime: formatDateTime(op.end_time),
         status: op.status,
       };
     });
@@ -511,12 +526,18 @@ export class ReportsService {
       .select('id, name, employee_no');
 
     // 获取机器数据
-    const { data: machines } = await client
+    const machinesResult = await client
       .from('cnc_machines')
-      .select('id, machine_no, machine_name, machine_status');
+      .select('id, machine_no, name, machine_status');
+    const machines = machinesResult.data;
+    console.log('设备报表 - machines 查询结果:', machinesResult.data?.length, 'error:', machinesResult.error?.message);
 
     console.log('设备报表 - 查询日期:', date);
     console.log('设备报表 - 操作记录数量:', machineOps?.length || 0);
+    console.log('设备报表 - 机器数量:', machines?.length || 0);
+    if (machines && machines.length > 0) {
+      console.log('设备报表 - 第一台机器状态:', machines[0].machine_status);
+    }
 
     // 当前北京时间
     const nowBeijing = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
@@ -562,7 +583,7 @@ export class ReportsService {
         id: op.id,
         machineId: op.machine_id,
         machineNo: machineData?.machine_no || `CNC-${op.machine_id}`,
-        machineName: machineData?.machine_name || `CNC-${op.machine_id}`,
+        machineName: machineData?.name || `CNC-${op.machine_id}`,
         machineStatus: machineData?.machine_status || '未知',
         status: recordStatus,
         operatorName: emp?.name || '',
@@ -574,8 +595,8 @@ export class ReportsService {
         outputQuantity: op.output_quantity || 0,
         productionTime: op.production_time || 0,
         submitter: op.updated_by || '',
-        startTime: op.start_time || '',
-        endTime: op.end_time || '',
+        startTime: formatDateTime(op.start_time),
+        endTime: formatDateTime(op.end_time),
         workHours: Math.round(workHours * 100) / 100
       };
     }) || [];
@@ -884,7 +905,7 @@ export class ReportsService {
         production_time,
         updated_by,
         note,
-        cnc_machines!employee_machines_machine_id_fkey(machine_no, machine_name, machine_status),
+        cnc_machines!employee_machines_machine_id_fkey(machine_no, name, machine_status),
         employees!employee_machines_employee_id_fkey(name, employee_no)
       `)
       .gte('start_time', `${date}T00:00:00`)
@@ -923,7 +944,7 @@ export class ReportsService {
       ];
       
       for (const record of records) {
-        const machine = (record.cnc_machines || {}) as { machine_no?: string; machine_name?: string; machine_status?: string };
+        const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string; machine_status?: string };
         const employee = (record.employees || {}) as { name?: string; employee_no?: string };
         
         // 计算工时
@@ -972,7 +993,7 @@ export class ReportsService {
         
         detailData.push([
           machine.machine_no || '',
-          machine.machine_name || '',
+          machine.name || '',
           machineStatusText,
           statusText,
           employee.name || '',
@@ -1057,8 +1078,8 @@ export class ReportsService {
         operatorName: r.employees?.name || '-',
         operatorNo: r.employees?.employee_no || '-',
         status: r.status,
-        startTime: r.start_time ? new Date(r.start_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
-        endTime: r.end_time ? new Date(r.end_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
+        startTime: formatDateTime(r.start_time),
+        endTime: formatDateTime(r.end_time),
         hours,
         productionQty: r.production_qty,
         material: r.material,
@@ -1114,8 +1135,8 @@ export class ReportsService {
         employeeName: record.employee?.name || '-',
         team: record.employee?.team || '-',
         shiftDisplay: shiftMap[record.employee?.shift] || '-',
-        clockInTime: clockInTime ? clockInTime.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
-        clockOutTime: clockOutTime ? clockOutTime.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-',
+        clockInTime: formatDateTime(clockInTime),
+        clockOutTime: formatDateTime(clockOutTime),
         workHours,
         status: clockOutTime ? '已下班' : '在岗',
         note: record.note || (record.is_auto_clock_out ? '自动下班' : '-')
@@ -1125,7 +1146,7 @@ export class ReportsService {
     // 2. 获取设备统计数据
     const { data: machines, error: machinesError } = await client
       .from('cnc_machines')
-      .select('id, machine_no, machine_name, machine_status');
+      .select('id, machine_no, name, machine_status');
 
     if (machinesError) {
       console.error('查询机器失败:', machinesError);
@@ -1172,7 +1193,7 @@ export class ReportsService {
 
       return {
         id: machine.machine_no || machine.id,
-        name: machine.machine_name || `CNC-${String(machine.id).padStart(2, '0')}`,
+        name: machine.name || `CNC-${String(machine.id).padStart(2, '0')}`,
         status,
         operator: lastOp?.employees?.name || '-',
         operatorNo: lastOp?.employees?.employee_no || '-',
@@ -1191,7 +1212,7 @@ export class ReportsService {
         output_quantity,
         start_time,
         employees!employee_machines_employee_id_fkey (name),
-        cnc_machines!employee_machines_machine_id_fkey (machine_name)
+        cnc_machines!employee_machines_machine_id_fkey (name)
       `)
       .gte('start_time', `${date}T00:00:00+08:00`)
       .lt('start_time', `${date}T23:59:59+08:00`)
@@ -1204,10 +1225,10 @@ export class ReportsService {
     const material = (materialRecords || []).map((record: any) => ({
       partNumber: record.part_number || '-',
       materialName: record.part_number || '-',
-      machineName: record.cnc_machines?.machine_name || '-',
+      machineName: record.cnc_machines?.name || '-',
       operatorName: record.employees?.name || '-',
       quantity: record.output_quantity || 0,
-      useTime: record.start_time ? new Date(record.start_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '-'
+      useTime: formatDateTime(record.start_time)
     }));
 
     // 4. 汇总统计

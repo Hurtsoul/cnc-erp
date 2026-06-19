@@ -329,6 +329,7 @@ export class MachineService {
     if (data.order_id !== undefined) updateData.order_id = data.order_id;
     if (data.order_no !== undefined) updateData.order_no = data.order_no;
     if (data.process_id !== undefined) updateData.process_id = data.process_id;
+    if (data.updated_by !== undefined) updateData.updated_by = data.updated_by;
     
     const { data: result, error } = await client
       .from('machine_production_info')

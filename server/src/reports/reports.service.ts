@@ -917,6 +917,30 @@ export class ReportsService {
       console.error('查询设备记录失败:', error);
     }
 
+    // 获取所有需要查询填写人员的机器ID
+    const machineIds = (records || []).map((r: any) => r.machine_id);
+    
+    // 批量查询 machine_production_info 表中的 updated_by
+    let productionUpdaters: Record<number, { updater_id: number; updater_name: string }> = {};
+    if (machineIds.length > 0) {
+      const { data: productionInfo } = await client
+        .from('machine_production_info')
+        .select('machine_id, updated_by, updater:employees!machine_production_info_updated_by_fkey(name)')
+        .in('machine_id', machineIds)
+        .not('updated_by', 'is', null);
+      
+      if (productionInfo) {
+        for (const pi of productionInfo) {
+          if (pi.updated_by && !productionUpdaters[pi.machine_id]) {
+            productionUpdaters[pi.machine_id] = {
+              updater_id: pi.updated_by,
+              updater_name: (pi.updater as any)?.name || ''
+            };
+          }
+        }
+      }
+    }
+
     // 设备汇总
     const totalEquipment = 40;
     const recordsList = records || [];
@@ -954,6 +978,12 @@ export class ReportsService {
         const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string; machine_status?: string };
         const employee = (record.employees || {}) as { name?: string; employee_no?: string; team?: string };
         const updater = (record.updater || {}) as { name?: string };
+        
+        // 优先使用 employee_machines.updated_by，否则从 machine_production_info 获取
+        let updaterName = updater.name || '';
+        if (!updaterName && record.machine_id && productionUpdaters[record.machine_id]) {
+          updaterName = productionUpdaters[record.machine_id].updater_name;
+        }
         
         // 计算工时
         let workHours = 0;
@@ -993,7 +1023,7 @@ export class ReportsService {
           formatTime(record.start_time),
           formatTime(record.end_time),
           workHours.toFixed(2),
-          updater.name || '',
+          updaterName,
           record.note || ''
         ]);
       }
@@ -1057,6 +1087,30 @@ export class ReportsService {
       return [];
     }
 
+    // 获取所有需要查询填写人员的机器ID
+    const machineIds = (records || []).map((r: any) => r.machine_id);
+    
+    // 批量查询 machine_production_info 表中的 updated_by
+    let productionUpdaters: Record<number, { updater_id: number; updater_name: string }> = {};
+    if (machineIds.length > 0) {
+      const { data: productionInfo } = await client
+        .from('machine_production_info')
+        .select('machine_id, updated_by, updater:employees!machine_production_info_updated_by_fkey(name)')
+        .in('machine_id', machineIds)
+        .not('updated_by', 'is', null);
+      
+      if (productionInfo) {
+        for (const pi of productionInfo) {
+          if (pi.updated_by && !productionUpdaters[pi.machine_id]) {
+            productionUpdaters[pi.machine_id] = {
+              updater_id: pi.updated_by,
+              updater_name: (pi.updater as any)?.name || ''
+            };
+          }
+        }
+      }
+    }
+
     // 计算工时
     return records?.map((r: any) => {
       const startTime = new Date(r.start_time);
@@ -1072,6 +1126,12 @@ export class ReportsService {
       const hours = effectiveEnd > effectiveStart 
         ? Math.round((effectiveEnd.getTime() - effectiveStart.getTime()) / (1000 * 60 * 60) * 10) / 10 
         : 0;
+
+      // 优先使用 employee_machines.updated_by，否则从 machine_production_info 获取
+      let updaterName = r.updater?.name || '';
+      if (!updaterName && r.machine_id && productionUpdaters[r.machine_id]) {
+        updaterName = productionUpdaters[r.machine_id].updater_name;
+      }
 
       return {
         id: r.id,
@@ -1094,7 +1154,7 @@ export class ReportsService {
         setupTime: r.setup_time,
         productionTime: r.production_time,
         note: r.note,
-        updaterName: r.updater?.name || '-'
+        updaterName: updaterName || '-'
       };
     }) || [];
   }

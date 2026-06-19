@@ -356,18 +356,30 @@ export class AttendanceService {
   async updateMachineInfo(
     recordId: number,
     body: {
+      employee_id?: number;
       part_number?: string;
       process_name?: string;
       cavity_count?: number;
       setup_time?: number;
+      production_time?: number;
       output_quantity?: number;
     }
   ) {
     const client = getSupabaseClient();
-    
+
+    // 构建更新数据，如果有 employee_id 则设置 updated_by
+    const updateData: Record<string, unknown> = {};
+    if (body.part_number !== undefined) updateData.part_number = body.part_number;
+    if (body.process_name !== undefined) updateData.process_name = body.process_name;
+    if (body.cavity_count !== undefined) updateData.cavity_count = body.cavity_count;
+    if (body.setup_time !== undefined) updateData.setup_time = body.setup_time;
+    if (body.production_time !== undefined) updateData.production_time = body.production_time;
+    if (body.output_quantity !== undefined) updateData.output_quantity = body.output_quantity;
+    if (body.employee_id !== undefined) updateData.updated_by = body.employee_id;
+
     const { data, error } = await client
       .from('employee_machines')
-      .update(body)
+      .update(updateData)
       .eq('id', recordId)
       .select(`
         id,
@@ -381,7 +393,9 @@ export class AttendanceService {
         process_name,
         cavity_count,
         setup_time,
+        production_time,
         output_quantity,
+        updated_by,
         machines:cnc_machines!machine_id (id, name, machine_no, status)
       `)
       .single();

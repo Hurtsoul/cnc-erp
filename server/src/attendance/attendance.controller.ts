@@ -107,19 +107,23 @@ export class AttendanceController {
   async updateMachineInfo(
     @Body() body: {
       record_id: number;
+      employee_id?: number;  // 填写人员ID
       part_number?: string;
       process_name?: string;
       cavity_count?: number;
       setup_time?: number;
+      production_time?: number;
       output_quantity?: number;
     }
   ) {
     console.log('更新机器生产信息请求:', body);
     return await this.attendanceService.updateMachineInfo(body.record_id, {
+      employee_id: body.employee_id,
       part_number: body.part_number,
       process_name: body.process_name,
       cavity_count: body.cavity_count,
       setup_time: body.setup_time,
+      production_time: body.production_time,
       output_quantity: body.output_quantity,
     });
   }

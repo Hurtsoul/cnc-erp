@@ -341,6 +341,24 @@ export class MachineService {
       throw new Error(`保存生产信息失败: ${error.message}`);
     }
 
+    // 同步更新当前活跃的 employee_machines 记录
+    const employeeMachineUpdateData: any = {};
+    if (data.part_number !== undefined) employeeMachineUpdateData.part_number = data.part_number;
+    if (data.process_name !== undefined) employeeMachineUpdateData.process_name = data.process_name;
+    if (data.cavity_count !== undefined) employeeMachineUpdateData.cavity_count = data.cavity_count;
+    if (data.setup_time !== undefined) employeeMachineUpdateData.setup_time = data.setup_time;
+    if (data.output_quantity !== undefined) employeeMachineUpdateData.output_quantity = data.output_quantity;
+    if (data.production_time !== undefined) employeeMachineUpdateData.production_time = data.production_time;
+    if (data.updated_by !== undefined) employeeMachineUpdateData.updated_by = data.updated_by;
+
+    if (Object.keys(employeeMachineUpdateData).length > 0) {
+      await client
+        .from('employee_machines')
+        .update(employeeMachineUpdateData)
+        .eq('machine_id', machineId)
+        .is('end_time', null);
+    }
+
     return {
       code: 200,
       msg: '生产信息保存成功',

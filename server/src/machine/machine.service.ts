@@ -370,6 +370,44 @@ export class MachineService {
         .is('end_time', null);
     }
 
+    // 同步更新订单工序信息
+    if (data.process_id) {
+      const processUpdateData: any = {
+        status: 'producing',
+        machine_id: machineId,
+        employee_id: data.updated_by || null,
+        updated_at: new Date().toISOString()
+      };
+      
+      if (data.output_quantity !== undefined) {
+        processUpdateData.output_quantity = data.output_quantity;
+      }
+      if (data.cavity_count !== undefined) {
+        processUpdateData.cavity_count = data.cavity_count;
+      }
+      
+      await client
+        .from('order_processes')
+        .update(processUpdateData)
+        .eq('id', data.process_id);
+      
+      // 更新订单完成数量
+      if (data.order_id) {
+        const { data: allProcesses } = await client
+          .from('order_processes')
+          .select('output_quantity')
+          .eq('order_id', data.order_id);
+        
+        if (allProcesses && allProcesses.length > 0) {
+          const minOutput = Math.min(...allProcesses.map(p => p.output_quantity || 0));
+          await client
+            .from('orders')
+            .update({ completed_quantity: minOutput, updated_at: new Date().toISOString() })
+            .eq('id', data.order_id);
+        }
+      }
+    }
+
     return {
       code: 200,
       msg: '生产信息保存成功',

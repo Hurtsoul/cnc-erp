@@ -1043,7 +1043,7 @@ export class ReportsService {
       ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
       
-      // 员工汇总统计
+      // 员工汇总统计，包含每台机器的装夹数据（用于计算装夹效率）
       const employeeStats: Record<string, {
         name: string;
         employee_no: string;
@@ -1056,6 +1056,8 @@ export class ReportsService {
         total_setup_time_total: number;
         total_work_hours: number;
         machines: string[];
+        // 每台机器的装夹数据：{ 装夹时间总和, 装夹次数 }
+        perMachineSetup: Record<string, { total_setup_time: number; setup_count: number }>;
       }> = {};
       
       for (const record of records) {
@@ -1075,7 +1077,8 @@ export class ReportsService {
             total_setup_time: 0,
             total_setup_time_total: 0,
             total_work_hours: 0,
-            machines: []
+            machines: [],
+            perMachineSetup: {}
           };
         }
         
@@ -1099,6 +1102,15 @@ export class ReportsService {
         // 累计装夹时间（原值）
         if (record.setup_time) {
           employeeStats[key].total_setup_time += Number(record.setup_time);
+          
+          // 追踪每台机器的装夹数据（用于计算装夹效率）
+          if (machineNo) {
+            if (!employeeStats[key].perMachineSetup[machineNo]) {
+              employeeStats[key].perMachineSetup[machineNo] = { total_setup_time: 0, setup_count: 0 };
+            }
+            employeeStats[key].perMachineSetup[machineNo].total_setup_time += Number(record.setup_time);
+            employeeStats[key].perMachineSetup[machineNo].setup_count += 1;
+          }
         }
         
         // 累计生产时间总和（产量 × 生产时间）
@@ -1183,7 +1195,7 @@ export class ReportsService {
         ['员工汇总统计'],
         ['日期', date],
         [],
-        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)', '装夹效率(件/小时)', '工时总和(小时)']
+        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)', '装夹效率', '工时总和(小时)']
       ];
       
       let empIndex = 1;
@@ -1192,9 +1204,24 @@ export class ReportsService {
         const avgEfficiency = emp.total_production_time_total > 0 
           ? Math.round((emp.total_output / (emp.total_production_time_total / 3600)) * 100) / 100 
           : 0;
-        const setupEfficiency = emp.total_setup_time_total > 0
-          ? Math.round((emp.total_output / (emp.total_setup_time_total / 3600)) * 100) / 100
-          : 0;
+        
+        // 装夹效率计算：
+        // 单个机台装夹效率 = 该机台的总装夹时间 ÷ 装夹次数
+        // 员工最终装夹效率 = 所有机台装夹效率的平均值
+        let setupEfficiency = 0;
+        const machineSetupEfficiencies: number[] = [];
+        for (const machineNo of Object.keys(emp.perMachineSetup)) {
+          const machineData = emp.perMachineSetup[machineNo];
+          if (machineData.setup_count > 0) {
+            const machineSetupEff = machineData.total_setup_time / machineData.setup_count;
+            machineSetupEfficiencies.push(machineSetupEff);
+          }
+        }
+        if (machineSetupEfficiencies.length > 0) {
+          const sum = machineSetupEfficiencies.reduce((a, b) => a + b, 0);
+          setupEfficiency = Math.round((sum / machineSetupEfficiencies.length) * 100) / 100;
+        }
+        
         employeeSummaryData.push([
           String(empIndex++),
           emp.employee_no,
@@ -1496,7 +1523,7 @@ export class ReportsService {
         ['运行率(%)', Math.round((runningCount / totalEquipment) * 100)],
         [],
         ['=== 设备明细 ==='],
-        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(小时)', '装夹时间总和(小时)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
+        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
       ];
       
       let deviceIndex = 1;
@@ -1509,8 +1536,8 @@ export class ReportsService {
           String(d.total_output),
           String(Math.round(d.total_production_time / 36) / 100), // 转换为小时
           String(Math.round(d.total_production_time_sum / 36) / 100), // 转换为小时
-          String(Math.round(d.total_setup_time / 36) / 100), // 转换为小时
-          String(Math.round(d.total_setup_time_sum / 36) / 100), // 转换为小时
+          String(d.total_setup_time), // 装夹时间保持秒
+          String(d.total_setup_time_sum), // 装夹时间总和保持秒
           String(Math.round(d.idle_time / 36) / 100), // 转换为小时
           String(d.efficiency),
           String(d.utilization_rate)
@@ -1530,7 +1557,7 @@ export class ReportsService {
         : 0;
       
       deviceSummaryData.push([]);
-      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(Math.round(totalProdTime / 36) / 100), String(Math.round(totalProdTimeSum / 36) / 100), String(Math.round(totalSetupTime / 36) / 100), String(Math.round(totalSetupTimeSum / 36) / 100), String(Math.round(totalIdleTime / 36) / 100), String(avgEfficiency), String(avgUtilization)]);
+      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(Math.round(totalProdTime / 36) / 100), String(Math.round(totalProdTimeSum / 36) / 100), String(totalSetupTime), String(totalSetupTimeSum), String(Math.round(totalIdleTime / 36) / 100), String(avgEfficiency), String(avgUtilization)]);
       
       const wsDeviceEfficiency = XLSX.utils.aoa_to_sheet(deviceSummaryData);
       wsDeviceEfficiency['!cols'] = [

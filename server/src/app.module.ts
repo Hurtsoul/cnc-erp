@@ -14,6 +14,7 @@ import { ProductionModule } from '@/production/production.module';
 import { NotificationModule } from '@/notification/notification.module';
 import { ProcessModule } from '@/process/process.module';
 import { ReportsModule } from '@/reports/reports.module';
+import { InboundModule } from '@/inbound/inbound.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ReportsModule } from '@/reports/reports.module';
     NotificationModule,
     ProcessModule,
     ReportsModule,
+    InboundModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -210,7 +210,7 @@ export default function EquipmentReportPage() {
     if (selectedStatus === 'all') return true
     if (selectedStatus === 'running') return r.status === '运行中'
     if (selectedStatus === 'setup') return r.status === '调机中'
-    if (selectedStatus === 'stopped') return r.status === '已结束' || r.status === '停机' || r.status === '维修'
+    if (selectedStatus === 'stopped') return r.status === '修机' || r.status === '停机' || r.status === '维修' || r.status === '已结束'
     return true
   })
 
@@ -253,12 +253,12 @@ export default function EquipmentReportPage() {
           {/* 状态筛选 */}
           <View style={{ flex: 1 }}>
             <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>设备状态</Text>
-            <Picker mode="selector" range={['全部状态', '运行中', '调机中', '已结束']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
+            <Picker mode="selector" range={['全部状态', '运行中', '调机中', '修机']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
               <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
                 <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>
                   {selectedStatus === 'all' ? '全部状态' : 
                    selectedStatus === 'running' ? '运行中' :
-                   selectedStatus === 'setup' ? '调机中' : '已结束'}
+                   selectedStatus === 'setup' ? '调机中' : '修机'}
                 </Text>
                 <ChevronDown size={14} color="#637089" />
               </View>
@@ -305,7 +305,7 @@ export default function EquipmentReportPage() {
                     <TriangleAlert size={20} color="#EF4444" />
                   </View>
                   <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedEquipment.length}</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>已结束</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>修机</Text>
                 </View>
               </View>
               <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>

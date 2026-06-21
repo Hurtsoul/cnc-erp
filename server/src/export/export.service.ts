@@ -391,7 +391,7 @@ export class ExportService {
   private getStatusText(status: string): string {
     const statusMap: Record<string, string> = {
       active: '运行中',
-      ended: '已结束',
+      ended: '修机',
     };
     return statusMap[status] || status;
   }

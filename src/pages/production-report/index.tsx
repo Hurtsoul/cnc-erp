@@ -63,7 +63,14 @@ interface MachineOperation {
 export default function ProductionReportPage() {
   const router = useRouter()
   const { date, shift } = router.params
-  const [selectedDate, setSelectedDate] = useState(date || new Date().toISOString().split('T')[0])
+  // 默认选择昨天（更有可能有数据）
+  const getDefaultDate = () => {
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    return yesterday.toISOString().split('T')[0]
+  }
+  
+  const [selectedDate, setSelectedDate] = useState(date || getDefaultDate())
   const [selectedShift, setSelectedShift] = useState(shift || '白班')
   const [dimension, setDimension] = useState('day')
   const [stats, setStats] = useState<ProductionStats | null>(null)

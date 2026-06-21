@@ -91,10 +91,12 @@ export class ReportsController {
       ['日期:', date, '班次:', shift === 'day' ? '白班' : '夜班'],
       ['', '', '', ''],
       ['指标', '数值', '单位', ''],
-      ['总工时', data.stats?.totalHours || 0, '小时', ''],
-      ['出勤工时', data.stats?.attendanceHours || 0, '小时', ''],
-      ['有效工时', data.stats?.effectiveHours || 0, '小时', ''],
-      ['停机工时', data.stats?.downtimeHours || 0, '小时', ''],
+      ['开机率', data.stats?.startupRate || 0, '%', ''],
+      ['活动机台', data.stats?.activeMachines || 0, '台', ''],
+      ['总产量', data.stats?.totalOutput || 0, '件', ''],
+      ['生产时间', data.stats?.totalHours || 0, '小时', ''],
+      ['参与员工', data.stats?.employeeCount || 0, '人', ''],
+      ['生产料号', data.stats?.partNumberCount || 0, '种', ''],
     ]
     const statsSheet = XLSX.utils.aoa_to_sheet(statsData)
     XLSX.utils.book_append_sheet(workbook, statsSheet, '统计数据')

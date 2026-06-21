@@ -3,21 +3,20 @@ import { View, Text, Picker, ScrollView } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Download, Clock, Cpu, Package, Activity, Users, ChartBarBig } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Download, Clock, Cpu, Package, Activity, Users, ChartBarBig, Wrench, CircleCheck, TriangleAlert } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
 interface ProductionStats {
-  plannedOutput: number
-  actualOutput: number
-  completionRate: number
-  totalHours: number
-  attendanceHours: number
-  effectiveHours: number
-  downtimeHours: number
   startupRate: number
   activeMachines: number
   totalMachines: number
+  totalOutput: number
+  totalHours: number
+  effectiveHours: number
+  employeeCount: number
+  partNumberCount: number
+  recordCount: number
 }
 
 interface TrendData {
@@ -202,6 +201,10 @@ export default function ProductionReportPage() {
 
   const summary = getSummaryData()
 
+  // 统计状态
+  const stoppedRecords = machineOperations.filter(m => m.status === 'stopped' || m.status === '停机' || m.status === '修机')
+  const setupRecords = machineOperations.filter(m => m.status === 'setup' || m.status === '调机中')
+
   return (
     <View className="min-h-screen bg-background">
       {/* 顶部导航 */}
@@ -275,131 +278,140 @@ export default function ProductionReportPage() {
           {/* 概览 Tab */}
           {!loading && activeTab === 'overview' && (
             <View>
-              {/* 核心指标仪表盘 */}
+              {/* 设备统计汇总 */}
               {stats && (
-                <View className="mb-4">
-                  {/* 主指标卡片 */}
-                  <Card className="mb-3">
-                    <CardContent className="p-4">
-                      <View className="flex items-center justify-between mb-4">
-                        <Text className="block text-base font-semibold text-foreground">核心指标</Text>
-                        <Badge className="bg-primary bg-opacity-20 text-primary">{selectedDate}</Badge>
+                <Card className="mb-4">
+                  <CardContent className="p-4">
+                    <Text className="block text-base font-semibold text-foreground mb-3">设备统计汇总</Text>
+                    <View className="flex justify-around py-4">
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-2">
+                          <Cpu size={20} color="#637089" />
+                        </View>
+                        <Text className="block text-xl font-bold text-foreground">{stats.totalMachines}</Text>
+                        <Text className="block text-xs text-muted-foreground">总机台</Text>
                       </View>
-                      
-                      {/* 大数字展示 */}
-                      <View className="grid grid-cols-2 gap-4 mb-4">
-                        <View className="text-center p-4 bg-primary bg-opacity-5 rounded-2xl">
-                          <View className="flex items-center justify-center mb-2">
-                            <Activity size={24} color="#2F6BFF" />
-                          </View>
-                          <Text className="block text-3xl font-bold text-primary">{stats.startupRate}%</Text>
-                          <Text className="block text-sm text-muted-foreground mt-1">开机率</Text>
-                          <Text className="block text-xs text-muted-foreground">{stats.activeMachines}/{stats.totalMachines} 台运行</Text>
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-success bg-opacity-10 flex items-center justify-center mb-2">
+                          <CircleCheck size={20} color="#16A37B" />
                         </View>
-                        
-                        <View className="text-center p-4 bg-success bg-opacity-5 rounded-2xl">
-                          <View className="flex items-center justify-center mb-2">
-                            <Package size={24} color="#16A37B" />
-                          </View>
-                          <Text className="block text-3xl font-bold text-success">{stats.actualOutput || 0}</Text>
-                          <Text className="block text-sm text-muted-foreground mt-1">实际产量(件)</Text>
-                          <Text className="block text-xs text-muted-foreground">{partNumberStats.length} 种料号</Text>
-                        </View>
+                        <Text className="block text-xl font-bold text-success">{stats.activeMachines}</Text>
+                        <Text className="block text-xs text-muted-foreground">运行中</Text>
                       </View>
-                      
-                      {/* 次指标 */}
-                      <View className="grid grid-cols-2 gap-3">
-                        <View className="flex items-center gap-3 p-3 bg-warning bg-opacity-5 rounded-xl">
-                          <View className="p-2 bg-warning bg-opacity-20 rounded-lg">
-                            <Clock size={16} color="#F59E0B" />
-                          </View>
-                          <View>
-                            <Text className="block text-lg font-bold text-warning">{stats.totalHours?.toFixed(1)}h</Text>
-                            <Text className="block text-xs text-muted-foreground">生产时间</Text>
-                          </View>
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-warning bg-opacity-10 flex items-center justify-center mb-2">
+                          <Wrench size={20} color="#F59E0B" />
                         </View>
-                        
-                        <View className="flex items-center gap-3 p-3 bg-success bg-opacity-5 rounded-xl">
-                          <View className="p-2 bg-success bg-opacity-20 rounded-lg">
-                            <Cpu size={16} color="#16A37B" />
-                          </View>
-                          <View>
-                            <Text className="block text-lg font-bold text-success">{stats.effectiveHours?.toFixed(1)}h</Text>
-                            <Text className="block text-xs text-muted-foreground">有效工时</Text>
-                          </View>
-                        </View>
+                        <Text className="block text-xl font-bold text-warning">{setupRecords.length}</Text>
+                        <Text className="block text-xs text-muted-foreground">调机中</Text>
                       </View>
-                    </CardContent>
-                  </Card>
-
-                  {/* 30天汇总 */}
-                  {summary && (
-                    <Card>
-                      <CardContent className="p-4">
-                        <Text className="block text-base font-semibold text-foreground mb-3">30天汇总</Text>
-                        <View className="grid grid-cols-3 gap-3">
-                          <View className="text-center">
-                            <Text className="block text-xl font-bold text-foreground">{summary.avgStartupRate}%</Text>
-                            <Text className="block text-xs text-muted-foreground">平均开机率</Text>
-                          </View>
-                          <View className="text-center">
-                            <Text className="block text-xl font-bold text-foreground">{summary.totalHours?.toFixed(1)}</Text>
-                            <Text className="block text-xs text-muted-foreground">总工时(h)</Text>
-                          </View>
-                          <View className="text-center">
-                            <Text className="block text-xl font-bold text-foreground">{summary.totalOutput}</Text>
-                            <Text className="block text-xs text-muted-foreground">总产量(件)</Text>
-                          </View>
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-destructive bg-opacity-10 flex items-center justify-center mb-2">
+                          <TriangleAlert size={20} color="#EF4444" />
                         </View>
-                      </CardContent>
-                    </Card>
-                  )}
-                </View>
+                        <Text className="block text-xl font-bold text-destructive">{stoppedRecords.length}</Text>
+                        <Text className="block text-xs text-muted-foreground">停机</Text>
+                      </View>
+                    </View>
+                    <View className="flex items-center justify-center pt-4 border-t border-border">
+                      <Text className="block text-sm text-muted-foreground mr-2">开机率</Text>
+                      <Text className="block text-lg font-bold text-primary">{stats.startupRate}%</Text>
+                    </View>
+                  </CardContent>
+                </Card>
               )}
 
-              {/* 快速统计 */}
-              <View className="grid grid-cols-2 gap-3 mb-4">
-                <Card>
-                  <CardContent className="p-4 text-center">
-                    <Users size={24} color="#2F6BFF" className="mx-auto mb-2" />
-                    <Text className="block text-2xl font-bold text-foreground">{employeeOutput.length}</Text>
-                    <Text className="block text-xs text-muted-foreground">参与员工</Text>
+              {/* 生产统计汇总 */}
+              {stats && (
+                <Card className="mb-4">
+                  <CardContent className="p-4">
+                    <Text className="block text-base font-semibold text-foreground mb-3">生产统计汇总</Text>
+                    <View className="flex justify-around py-4">
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-primary bg-opacity-10 flex items-center justify-center mb-2">
+                          <Package size={20} color="#2F6BFF" />
+                        </View>
+                        <Text className="block text-xl font-bold text-foreground">{stats.totalOutput || 0}</Text>
+                        <Text className="block text-xs text-muted-foreground">总产量(件)</Text>
+                      </View>
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-success bg-opacity-10 flex items-center justify-center mb-2">
+                          <Clock size={20} color="#16A37B" />
+                        </View>
+                        <Text className="block text-xl font-bold text-foreground">{stats.totalHours?.toFixed(1) || 0}</Text>
+                        <Text className="block text-xs text-muted-foreground">生产时间(h)</Text>
+                      </View>
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-warning bg-opacity-10 flex items-center justify-center mb-2">
+                          <Users size={20} color="#F59E0B" />
+                        </View>
+                        <Text className="block text-xl font-bold text-foreground">{stats.employeeCount || employeeOutput.length}</Text>
+                        <Text className="block text-xs text-muted-foreground">参与员工</Text>
+                      </View>
+                      <View className="flex flex-col items-center">
+                        <View className="w-12 h-12 rounded-full bg-primary bg-opacity-10 flex items-center justify-center mb-2">
+                          <Activity size={20} color="#2F6BFF" />
+                        </View>
+                        <Text className="block text-xl font-bold text-foreground">{stats.partNumberCount || partNumberStats.length}</Text>
+                        <Text className="block text-xs text-muted-foreground">生产料号</Text>
+                      </View>
+                    </View>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="p-4 text-center">
-                    <Package size={24} color="#16A37B" className="mx-auto mb-2" />
-                    <Text className="block text-2xl font-bold text-foreground">{partNumberStats.length}</Text>
-                    <Text className="block text-xs text-muted-foreground">生产料号</Text>
+              )}
+
+              {/* 30天汇总 */}
+              {summary && (
+                <Card className="mb-4">
+                  <CardContent className="p-4">
+                    <Text className="block text-base font-semibold text-foreground mb-3">30天汇总</Text>
+                    <View className="grid grid-cols-3 gap-3">
+                      <View className="text-center">
+                        <Text className="block text-xl font-bold text-foreground">{summary.avgStartupRate}%</Text>
+                        <Text className="block text-xs text-muted-foreground">平均开机率</Text>
+                      </View>
+                      <View className="text-center">
+                        <Text className="block text-xl font-bold text-foreground">{summary.totalHours?.toFixed(1)}</Text>
+                        <Text className="block text-xs text-muted-foreground">总工时(h)</Text>
+                      </View>
+                      <View className="text-center">
+                        <Text className="block text-xl font-bold text-foreground">{summary.totalOutput}</Text>
+                        <Text className="block text-xs text-muted-foreground">总产量(件)</Text>
+                      </View>
+                    </View>
                   </CardContent>
                 </Card>
-              </View>
+              )}
 
               {/* 今日机器操作记录 */}
               {machineOperations.length > 0 && (
                 <Card>
                   <CardContent className="p-4">
                     <View className="flex items-center justify-between mb-3">
-                      <Text className="block text-base font-semibold text-foreground">今日操作记录</Text>
+                      <Text className="block text-base font-semibold text-foreground">操作记录</Text>
                       <Badge className="bg-muted text-muted-foreground">{machineOperations.length} 条</Badge>
                     </View>
-                    {machineOperations.slice(0, 10).map((m, idx) => (
-                      <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
-                        <View className="flex items-center gap-2">
-                          <Badge className={m.status === 'active' ? 'bg-success bg-opacity-20 text-success text-xs' : 'bg-muted text-muted-foreground text-xs'}>
-                            {m.machineNo}
-                          </Badge>
-                          <View>
-                            <Text className="block text-sm text-foreground">{m.employeeName}</Text>
-                            <Text className="block text-xs text-muted-foreground">{m.partNumber}</Text>
+                    {machineOperations.slice(0, 10).map((m, idx) => {
+                      const statusColor = m.status === 'active' || m.status === '运行中' ? '#16A37B' :
+                        m.status === 'setup' || m.status === '调机中' ? '#F59E0B' : '#637089'
+                      return (
+                        <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
+                          <View className="flex items-center gap-2">
+                            <View className="px-2 py-1 rounded" style={{ backgroundColor: `${statusColor}20` }}>
+                              <Text className="block text-xs" style={{ color: statusColor }}>{m.machineNo}</Text>
+                            </View>
+                            <View>
+                              <Text className="block text-sm text-foreground">{m.employeeName}</Text>
+                              <Text className="block text-xs text-muted-foreground">{m.partNumber || '-'}</Text>
+                            </View>
+                          </View>
+                          <View className="text-right">
+                            <Text className="block text-sm text-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
+                            <Text className="block text-xs text-muted-foreground">{m.outputQuantity || 0} 件</Text>
                           </View>
                         </View>
-                        <View className="text-right">
-                          <Text className="block text-sm text-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
-                          <Text className="block text-xs text-muted-foreground">{m.outputQuantity} 件</Text>
-                        </View>
-                      </View>
-                    ))}
+                      )
+                    })}
                   </CardContent>
                 </Card>
               )}
@@ -561,15 +573,12 @@ export default function ProductionReportPage() {
                       </View>
                       <View>
                         <Text className="block text-sm text-foreground font-medium">{p.partNumber}</Text>
-                        <Text className="block text-xs text-muted-foreground">{p.totalHours?.toFixed(1)}h</Text>
+                        <Text className="block text-xs text-muted-foreground">{p.machineCount} 台机台</Text>
                       </View>
                     </View>
                     <View className="text-right">
-                      <View className="flex items-center gap-1 justify-end">
-                        <Cpu size={12} color="#2F6BFF" />
-                        <Text className="block text-lg font-bold text-primary">{p.machineCount} 台</Text>
-                      </View>
-                      <Text className="block text-xs text-muted-foreground">{p.totalOutput} 件</Text>
+                      <Text className="block text-lg font-bold text-foreground">{p.totalOutput} 件</Text>
+                      <Text className="block text-xs text-muted-foreground">{p.totalHours?.toFixed(1)}h</Text>
                     </View>
                   </View>
                 ))}
@@ -577,10 +586,20 @@ export default function ProductionReportPage() {
             </Card>
           )}
 
-          {/* 无数据提示 */}
-          {!loading && !stats && trendData.length === 0 && (
-            <View className="flex items-center justify-center py-12">
-              <Text className="block text-muted-foreground">暂无数据</Text>
+          {/* 空状态 */}
+          {!loading && activeTab === 'trend' && trendData.length === 0 && (
+            <View className="flex items-center justify-center py-8">
+              <Text className="block text-muted-foreground">暂无趋势数据</Text>
+            </View>
+          )}
+          {!loading && activeTab === 'employee' && employeeOutput.length === 0 && (
+            <View className="flex items-center justify-center py-8">
+              <Text className="block text-muted-foreground">暂无员工数据</Text>
+            </View>
+          )}
+          {!loading && activeTab === 'part' && partNumberStats.length === 0 && (
+            <View className="flex items-center justify-center py-8">
+              <Text className="block text-muted-foreground">暂无料号数据</Text>
             </View>
           )}
         </View>

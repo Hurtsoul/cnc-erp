@@ -335,47 +335,21 @@ export class ReportsService {
     console.log('生产日报 - 员工产量:', employeeOutput.length);
     console.log('生产日报 - 料号统计:', partNumberStats.length);
 
-    // 计划产量和实际产量
-    const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
+    // 实际产量
     const actualOutput = machineOps?.reduce((sum, m) => sum + (m.output_quantity || 0), 0) || 0;
-    const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
-
-    // 生产工时统计
-    const { data: attendances } = await client
-      .from('attendance_records')
-      .select('*')
-      .gte('clock_in_time', `${date} 00:00:00`)
-      .lte('clock_in_time', `${date} 23:59:59`);
-
-    const attendanceHours = attendances?.reduce((sum, a) => {
-      if (a.clock_in_time && a.clock_out_time) {
-        const start = new Date(a.clock_in_time);
-        const end = new Date(a.clock_out_time);
-        
-        // 限制计算范围在当天
-        const effectiveStart = start < dayStart ? dayStart : start;
-        const effectiveEnd = end > dayEnd ? dayEnd : end;
-        
-        if (effectiveStart < effectiveEnd) {
-          return sum + (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
-        }
-      }
-      return sum;
-    }, 0) || 0;
 
     return {
       // 概览统计
       stats: {
-        plannedOutput,
-        actualOutput,
-        completionRate,
-        totalHours: totalProductionHours,
-        attendanceHours: Math.round(attendanceHours * 10) / 10,
-        effectiveHours: Math.round(totalProductionHours * 0.8 * 10) / 10,
-        downtimeHours: Math.round((totalProductionHours * 0.2) * 10) / 10,
         startupRate,
         activeMachines: todayActiveMachines,
-        totalMachines
+        totalMachines,
+        totalOutput: actualOutput,
+        totalHours: totalProductionHours,
+        effectiveHours: Math.round(totalProductionHours * 0.8 * 10) / 10,
+        employeeCount: employeeOutput.length,
+        partNumberCount: partNumberStats.length,
+        recordCount: machineOps?.length || 0
       },
       // 30天生产趋势
       trendData,
@@ -927,10 +901,12 @@ export class ReportsService {
       ['班次', shift === 'day' ? '白班' : '夜班'],
       [],
       ['指标', '数值'],
-      ['总工时(小时)', data.stats?.totalHours || 0],
-      ['出勤工时(小时)', data.stats?.attendanceHours || 0],
-      ['有效工时(小时)', data.stats?.effectiveHours || 0],
-      ['停机工时(小时)', data.stats?.downtimeHours || 0],
+      ['开机率(%)', data.stats?.startupRate || 0],
+      ['活动机台(台)', data.stats?.activeMachines || 0],
+      ['总产量(件)', data.stats?.totalOutput || 0],
+      ['生产时间(小时)', data.stats?.totalHours || 0],
+      ['参与员工(人)', data.stats?.employeeCount || 0],
+      ['生产料号(种)', data.stats?.partNumberCount || 0],
     ];
     const ws1 = XLSX.utils.aoa_to_sheet(statsData);
     XLSX.utils.book_append_sheet(wb, ws1, '生产统计');

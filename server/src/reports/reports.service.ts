@@ -609,22 +609,35 @@ export class ReportsService {
       };
     }) || [];
 
-    // 统计当前机器状态
-    let runningEquipment = 0;
-    let setupEquipment = 0;
-    let stoppedEquipment = 0;
+    // 统计当天活动的机器（从原始操作记录中统计）
+    const totalEquipment = machines?.length || 40;
+    const activeMachineIds = new Set<number>();
+    const runningMachineIds = new Set<number>();  // 正在运行（active状态）
+    const setupMachineIds = new Set<number>();  // 调机中
     
-    machines?.forEach(m => {
-      if (m.machine_status === '开机') {
-        runningEquipment++;
-      } else if (m.machine_status === '调机') {
-        setupEquipment++;
-      } else {
-        stoppedEquipment++;
+    // 遍历原始操作记录，统计每台机器的状态
+    machineOps?.forEach(op => {
+      if (op.machine_id) {
+        activeMachineIds.add(op.machine_id);
+        if (op.status === 'active') {
+          // 检查机器是否是调机状态
+          const machineData = machines?.find(m => m.id === op.machine_id);
+          if (machineData?.machine_status === '调机') {
+            setupMachineIds.add(op.machine_id);
+          } else {
+            runningMachineIds.add(op.machine_id);
+          }
+        }
       }
     });
+    
+    // 运行设备：当天有active状态记录且机器状态不是调机的机器
+    // 调机设备：当天有active状态记录且机器状态是调机的机器
+    // 停机设备：当天没有任何记录的机器
+    const runningEquipment = runningMachineIds.size;
+    const setupEquipment = setupMachineIds.size;
+    const stoppedEquipment = totalEquipment - activeMachineIds.size;
 
-    const totalEquipment = machines?.length || 40;
     const runningRate = totalEquipment > 0 ? Math.round(((runningEquipment + setupEquipment) / totalEquipment) * 100) : 0;
 
     const summary = {

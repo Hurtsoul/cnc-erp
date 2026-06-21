@@ -116,85 +116,229 @@ export class ReportsService {
   async getProductionReport(date: string, shift: string, dimension: string) {
     const client = getSupabaseClient();
 
-    // 获取排程数据 - 不使用关联查询
-    const { data: schedules } = await client
-      .from('schedules')
-      .select('*')
-      .eq('schedule_date', date);
+    // 当前北京时间
+    const nowBeijing = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+    
+    // 获取机器总数
+    const { data: machines } = await client
+      .from('cnc_machines')
+      .select('id, machine_no');
+    const totalMachines = machines?.length || 40;
 
-    // 获取订单数据
-    const { data: orders } = await client
-      .from('orders')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(10);
+    // 获取员工数据
+    const { data: employees } = await client
+      .from('employees')
+      .select('id, name, employee_no');
 
-    // 获取机器操作数据 - 不使用关联查询
+    // ========== 1. 计算15天生产趋势 ==========
+    const trendData: Array<{
+      date: string;
+      dateDisplay: string;
+      startupRate: number;
+      productionHours: number;
+      totalOutput: number;
+      activeMachines: number;
+    }> = [];
+    for (let i = 14; i >= 0; i--) {
+      const trendDate = new Date(nowBeijing);
+      trendDate.setDate(trendDate.getDate() - i);
+      const dateStr = trendDate.toISOString().split('T')[0];
+      
+      // 获取当天的机器操作数据
+      const { data: dayMachineOps } = await client
+        .from('employee_machines')
+        .select('*')
+        .gte('start_time', `${dateStr} 00:00:00`)
+        .lte('start_time', `${dateStr} 23:59:59`);
+
+      // 计算当天活动的机器数量（开机率）
+      const activeMachineIds = new Set(dayMachineOps?.map(m => m.machine_id) || []);
+      const activeMachineCount = activeMachineIds.size;
+      const startupRate = totalMachines > 0 ? Math.round((activeMachineCount / totalMachines) * 100) : 0;
+
+      // 计算当天的生产时间总和
+      const dayStart = new Date(`${dateStr}T00:00:00+08:00`);
+      const dayEnd = new Date(`${dateStr}T23:59:59+08:00`);
+      
+      let totalMinutes = 0;
+      dayMachineOps?.forEach(m => {
+        if (m.start_time) {
+          const start = new Date(m.start_time);
+          const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+          const effectiveStart = start < dayStart ? dayStart : start;
+          const effectiveEnd = end > dayEnd ? dayEnd : end;
+          if (effectiveStart < effectiveEnd) {
+            totalMinutes += (effectiveEnd.getTime() - effectiveStart.getTime()) / 60000;
+          }
+        }
+      });
+      const productionHours = Math.round(totalMinutes / 60 * 10) / 10;
+
+      // 计算当天的产量总和
+      const totalOutput = dayMachineOps?.reduce((sum, m) => sum + (m.output_quantity || 0), 0) || 0;
+
+      trendData.push({
+        date: dateStr,
+        dateDisplay: `${trendDate.getMonth() + 1}/${trendDate.getDate()}`,
+        startupRate,
+        productionHours,
+        totalOutput,
+        activeMachines: activeMachineCount
+      });
+    }
+
+    // ========== 2. 当天详细统计 ==========
+    // 获取当天的机器操作数据
     const { data: machineOps } = await client
       .from('employee_machines')
       .select('*')
       .gte('start_time', `${date} 00:00:00`)
       .lte('start_time', `${date} 23:59:59`);
 
-    // 获取机器数据用于显示机器编号
-    const { data: machines } = await client
-      .from('cnc_machines')
-      .select('id, machine_no');
+    // 获取当天的排程数据
+    const { data: schedules } = await client
+      .from('schedules')
+      .select('*')
+      .eq('schedule_date', date);
 
-    // 获取员工数据用于显示员工姓名
-    const { data: employees } = await client
-      .from('employees')
-      .select('id, name, employee_no');
-
-    console.log('生产日报 - 机器操作数量:', machineOps?.length || 0);
-
-    // 当天的开始和结束时间（北京时间 UTC+8）
+    // 当天的开始和结束时间
     const dayStart = new Date(`${date}T00:00:00+08:00`);
     const dayEnd = new Date(`${date}T23:59:59+08:00`);
-    // 当前北京时间
-    const nowBeijing = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
 
-    // 计算统计数据
-    const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
-    const actualOutput = schedules?.reduce((sum, s) => sum + (s.actual_quantity || 0), 0) || 0;
-    const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
+    // 计算开机率（当天有活动的机器数 / 总机器数）
+    const todayActiveMachineIds = new Set(machineOps?.map(m => m.machine_id) || []);
+    const todayActiveMachines = todayActiveMachineIds.size;
+    const startupRate = totalMachines > 0 ? Math.round((todayActiveMachines / totalMachines) * 100) : 0;
 
-    // 计算工时 - 每天独立计算，使用北京时间
-    const totalMachineMinutes = machineOps?.reduce((sum, m) => {
+    // 计算生产时间总和
+    let todayTotalMinutes = 0;
+    machineOps?.forEach(m => {
       if (m.start_time) {
         const start = new Date(m.start_time);
-        // 如果没有结束时间，使用当前北京时间
         const end = m.end_time ? new Date(m.end_time) : nowBeijing;
-        
-        // 限制计算范围在当天
         const effectiveStart = start < dayStart ? dayStart : start;
         const effectiveEnd = end > dayEnd ? dayEnd : end;
-        
         if (effectiveStart < effectiveEnd) {
-          return sum + (effectiveEnd.getTime() - effectiveStart.getTime()) / 60000;
+          todayTotalMinutes += (effectiveEnd.getTime() - effectiveStart.getTime()) / 60000;
         }
       }
-      return sum;
-    }, 0) || 0;
-    const totalHours = Math.round(totalMachineMinutes / 60 * 10) / 10;
+    });
+    const totalProductionHours = Math.round(todayTotalMinutes / 60 * 10) / 10;
 
-    // 订单列表
-    const orderList = orders?.map(o => ({
-      id: o.id.toString(),
-      orderNo: o.order_no || `ORD-${o.id}`,
-      productModel: o.product_model || o.product_name || '未知型号',
-      customer: o.customer_name || '未知客户',
-      quantity: o.quantity || 0,
-      status: o.status || 'pending',
-    })) || [];
+    // ========== 3. 员工产量总和 ==========
+    const employeeOutputMap = new Map<number, { name: string; employeeNo: string; totalOutput: number; totalHours: number }>();
+    machineOps?.forEach(m => {
+      const empId = m.employee_id;
+      if (!empId) return;
+      
+      const employee = employees?.find(e => e.id === empId);
+      const existing = employeeOutputMap.get(empId) || { 
+        name: employee?.name || '未知', 
+        employeeNo: employee?.employee_no || '-', 
+        totalOutput: 0,
+        totalHours: 0 
+      };
+      
+      existing.totalOutput += m.output_quantity || 0;
+      
+      // 计算工时
+      if (m.start_time) {
+        const start = new Date(m.start_time);
+        const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+        const effectiveStart = start < dayStart ? dayStart : start;
+        const effectiveEnd = end > dayEnd ? dayEnd : end;
+        if (effectiveStart < effectiveEnd) {
+          existing.totalHours += (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+        }
+      }
+      
+      employeeOutputMap.set(empId, existing);
+    });
 
-    // 异常记录（从排程中获取有问题的）
-    const anomalies = schedules?.filter(s => s.status === 'abnormal' || s.notes?.includes('异常')).map(s => ({
-      id: s.id.toString(),
-      reason: s.notes || '未知原因',
-      duration: 30,
-      result: '处理中',
-    })) || [];
+    const employeeOutput = Array.from(employeeOutputMap.entries()).map(([id, data]) => ({
+      employeeId: id,
+      employeeName: data.name,
+      employeeNo: data.employeeNo,
+      totalOutput: data.totalOutput,
+      totalHours: Math.round(data.totalHours * 10) / 10
+    })).sort((a, b) => b.totalOutput - a.totalOutput);
+
+    // ========== 4. 每个料号所用机台数量 ==========
+    const partNumberMachineMap = new Map<string, { partNumber: string; machines: Set<number>; totalOutput: number; totalHours: number }>();
+    machineOps?.forEach(m => {
+      const partNumber = m.part_number || '未指定';
+      const machineId = m.machine_id;
+      
+      const existing = partNumberMachineMap.get(partNumber) || { 
+        partNumber, 
+        machines: new Set<number>(), 
+        totalOutput: 0,
+        totalHours: 0
+      };
+      
+      if (machineId) {
+        existing.machines.add(machineId);
+      }
+      existing.totalOutput += m.output_quantity || 0;
+      
+      // 计算工时
+      if (m.start_time) {
+        const start = new Date(m.start_time);
+        const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+        const effectiveStart = start < dayStart ? dayStart : start;
+        const effectiveEnd = end > dayEnd ? dayEnd : end;
+        if (effectiveStart < effectiveEnd) {
+          existing.totalHours += (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+        }
+      }
+      
+      partNumberMachineMap.set(partNumber, existing);
+    });
+
+    const partNumberStats = Array.from(partNumberMachineMap.values()).map(data => ({
+      partNumber: data.partNumber,
+      machineCount: data.machines.size,
+      totalOutput: data.totalOutput,
+      totalHours: Math.round(data.totalHours * 10) / 10
+    })).sort((a, b) => b.machineCount - a.machineCount);
+
+    // ========== 5. 机器操作详情 ==========
+    const machineOperations = machineOps?.map(m => {
+      const machine = machines?.find(mac => mac.id === m.machine_id);
+      const employee = employees?.find(emp => emp.id === m.employee_id);
+      const start = m.start_time ? new Date(m.start_time) : null;
+      const end = m.end_time ? new Date(m.end_time) : nowBeijing;
+      let hours = 0;
+      if (start) {
+        hours = Math.round((end.getTime() - start.getTime()) / 3600000 * 10) / 10;
+      }
+      return {
+        id: m.id.toString(),
+        machineId: m.machine_id,
+        machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
+        employeeId: m.employee_id,
+        employeeName: employee?.name || '未知',
+        employeeNo: employee?.employee_no || '-',
+        status: m.status,
+        startTime: formatDateTime(m.start_time),
+        endTime: formatDateTime(m.end_time),
+        hours,
+        partNumber: m.part_number || '-',
+        processName: m.process_name || '-',
+        outputQuantity: m.output_quantity || 0
+      };
+    }) || [];
+
+    console.log('生产日报 - 机器操作数量:', machineOps?.length || 0);
+    console.log('生产日报 - 开机率:', startupRate + '%');
+    console.log('生产日报 - 生产时间:', totalProductionHours + 'h');
+    console.log('生产日报 - 员工产量:', employeeOutput.length);
+    console.log('生产日报 - 料号统计:', partNumberStats.length);
+
+    // 计划产量和实际产量
+    const plannedOutput = schedules?.reduce((sum, s) => sum + (s.planned_quantity || s.quantity || 0), 0) || 0;
+    const actualOutput = machineOps?.reduce((sum, m) => sum + (m.output_quantity || 0), 0) || 0;
+    const completionRate = plannedOutput > 0 ? Math.round((actualOutput / plannedOutput) * 100) : 0;
 
     // 生产工时统计
     const { data: attendances } = await client
@@ -220,37 +364,27 @@ export class ReportsService {
     }, 0) || 0;
 
     return {
+      // 概览统计
       stats: {
         plannedOutput,
         actualOutput,
         completionRate,
-        totalHours: Math.round(totalHours * 10) / 10,
+        totalHours: totalProductionHours,
         attendanceHours: Math.round(attendanceHours * 10) / 10,
-        effectiveHours: Math.round(totalHours * 0.8 * 10) / 10,
-        downtimeHours: Math.round((totalHours * 0.2) * 10) / 10,
+        effectiveHours: Math.round(totalProductionHours * 0.8 * 10) / 10,
+        downtimeHours: Math.round((totalProductionHours * 0.2) * 10) / 10,
+        startupRate,
+        activeMachines: todayActiveMachines,
+        totalMachines
       },
-      orders: orderList,
-      anomalies,
-      machineOperations: machineOps?.map(m => {
-        const machine = machines?.find(mac => mac.id === m.machine_id);
-        const employee = employees?.find(emp => emp.id === m.employee_id);
-        const start = m.start_time ? new Date(m.start_time) : null;
-        const end = m.end_time ? new Date(m.end_time) : new Date();
-        let hours = 0;
-        if (start) {
-          hours = Math.round((end.getTime() - start.getTime()) / 3600000 * 10) / 10;
-        }
-        return {
-          id: m.id.toString(),
-          machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
-          operatorName: employee?.name || '未知',
-          operatorNo: employee?.employee_no || '未知',
-          startTime: formatDateTime(m.start_time),
-          endTime: formatDateTime(m.end_time),
-          status: m.status,
-          hours,
-        };
-      }) || [],
+      // 15天生产趋势
+      trendData,
+      // 员工产量统计
+      employeeOutput,
+      // 料号机台统计
+      partNumberStats,
+      // 机器操作详情
+      machineOperations,
       // 甘特图数据
       ganttData: machineOps?.map(m => {
         const machine = machines?.find(mac => mac.id === m.machine_id);

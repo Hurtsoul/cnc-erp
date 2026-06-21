@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
-import { View, Text, Picker } from '@tarojs/components'
+import { View, Text, Picker, ScrollView } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Download, Target, BadgeCheck, TrendingUp, Clock, UserCheck, Settings, CircleAlert } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Download, TrendingUp, Clock, Cpu, Package, Activity } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -15,6 +15,33 @@ interface ProductionStats {
   attendanceHours: number
   effectiveHours: number
   downtimeHours: number
+  startupRate: number
+  activeMachines: number
+  totalMachines: number
+}
+
+interface TrendData {
+  date: string
+  dateDisplay: string
+  startupRate: number
+  productionHours: number
+  totalOutput: number
+  activeMachines: number
+}
+
+interface EmployeeOutput {
+  employeeId: number
+  employeeName: string
+  employeeNo: string
+  totalOutput: number
+  totalHours: number
+}
+
+interface PartNumberStats {
+  partNumber: string
+  machineCount: number
+  totalOutput: number
+  totalHours: number
 }
 
 interface MachineOperation {
@@ -30,6 +57,7 @@ interface MachineOperation {
   hours: number
   partNumber: string
   processName: string
+  outputQuantity: number
 }
 
 export default function ProductionReportPage() {
@@ -39,6 +67,9 @@ export default function ProductionReportPage() {
   const [selectedShift, setSelectedShift] = useState(shift || '白班')
   const [dimension, setDimension] = useState('day')
   const [stats, setStats] = useState<ProductionStats | null>(null)
+  const [trendData, setTrendData] = useState<TrendData[]>([])
+  const [employeeOutput, setEmployeeOutput] = useState<EmployeeOutput[]>([])
+  const [partNumberStats, setPartNumberStats] = useState<PartNumberStats[]>([])
   const [machineOperations, setMachineOperations] = useState<MachineOperation[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -60,28 +91,18 @@ export default function ProductionReportPage() {
       console.log('生产日报响应:', res.data)
       if (res.data) {
         const data = res.data as any
-        setStats(data.stats || {
-          plannedOutput: 0,
-          actualOutput: 0,
-          completionRate: 0,
-          totalHours: 0,
-          attendanceHours: 0,
-          effectiveHours: 0,
-          downtimeHours: 0
-        })
+        setStats(data.stats || null)
+        setTrendData(data.trendData || [])
+        setEmployeeOutput(data.employeeOutput || [])
+        setPartNumberStats(data.partNumberStats || [])
         setMachineOperations(data.machineOperations || [])
       }
     } catch (error) {
       console.error('获取生产日报失败:', error)
-      setStats({
-        plannedOutput: 0,
-        actualOutput: 0,
-        completionRate: 0,
-        totalHours: 0,
-        attendanceHours: 0,
-        effectiveHours: 0,
-        downtimeHours: 0
-      })
+      setStats(null)
+      setTrendData([])
+      setEmployeeOutput([])
+      setPartNumberStats([])
       setMachineOperations([])
     }
     setLoading(false)
@@ -103,8 +124,6 @@ export default function ProductionReportPage() {
     return dates
   }
 
-  // 甘特图数据已集成到machineOperations渲染中
-
   const dateList = getDateList()
 
   const handleDateChange = (e) => {
@@ -123,7 +142,6 @@ export default function ProductionReportPage() {
     const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
     
     if (isH5) {
-      // H5端直接使用window.open下载
       const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
       window.open(`${PROJECT_DOMAIN}/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`, '_blank')
       return
@@ -131,14 +149,12 @@ export default function ProductionReportPage() {
     
     Taro.showLoading({ title: '导出中...' })
     try {
-      // 使用Network下载文件
       const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
       const result = await Network.downloadFile({
         url: `/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`
       })
       
       if (result.statusCode === 200) {
-        // 打开文档预览
         await Taro.openDocument({
           filePath: result.filePath,
           fileType: 'xlsx',
@@ -156,9 +172,10 @@ export default function ProductionReportPage() {
     }
   }
 
-  // 按状态分组机器操作
-  const runningMachines = machineOperations.filter(m => m.status === 'active' || !m.endTime)
-  const endedMachines = machineOperations.filter(m => m.status === 'ended' && m.endTime)
+  // 获取趋势图最大值
+  const getMaxStartupRate = () => Math.max(...trendData.map(t => t.startupRate), 100)
+  const getMaxProductionHours = () => Math.max(...trendData.map(t => t.productionHours), 1)
+  const getMaxOutput = () => Math.max(...trendData.map(t => t.totalOutput), 1)
 
   return (
     <View className="min-h-screen bg-background">
@@ -174,238 +191,245 @@ export default function ProductionReportPage() {
         </View>
       </View>
 
-      {/* 筛选器 */}
-      <View className="px-4 py-4">
-        <View className="flex gap-3 mb-4">
-          {/* 日期选择 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
-            <Picker mode="selector" range={dateList.map(d => formatDateDisplay(d))} onChange={handleDateChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
-                <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
-                <CalendarDays size={14} color="#637089" />
-              </View>
-            </Picker>
+      <ScrollView scrollY className="h-screen">
+        <View className="px-4 py-4 pb-20">
+          {/* 筛选器 */}
+          <View className="flex gap-3 mb-4">
+            <View className="flex-1">
+              <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
+              <Picker mode="selector" range={dateList.map(d => formatDateDisplay(d))} onChange={handleDateChange}>
+                <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
+                  <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
+                  <CalendarDays size={14} color="#637089" />
+                </View>
+              </Picker>
+            </View>
+            
+            <View className="flex-1">
+              <Text className="block text-xs text-muted-foreground mb-2">选择班次</Text>
+              <Picker mode="selector" range={shiftOptions} onChange={handleShiftChange}>
+                <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
+                  <Text className="block text-sm text-foreground">{selectedShift}</Text>
+                  <ChevronDown size={14} color="#637089" />
+                </View>
+              </Picker>
+            </View>
+            
+            <View className="flex-1">
+              <Text className="block text-xs text-muted-foreground mb-2">统计维度</Text>
+              <Picker mode="selector" range={dimensionOptions} onChange={handleDimensionChange}>
+                <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
+                  <Text className="block text-sm text-foreground">{dimensionOptions[['day', 'shift', 'line', 'machine'].indexOf(dimension)]}</Text>
+                  <ChevronDown size={14} color="#637089" />
+                </View>
+              </Picker>
+            </View>
           </View>
-          
-          {/* 班次选择 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">选择班次</Text>
-            <Picker mode="selector" range={shiftOptions} onChange={handleShiftChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
-                <Text className="block text-sm text-foreground">{selectedShift}</Text>
-                <ChevronDown size={14} color="#637089" />
-              </View>
-            </Picker>
-          </View>
-          
-          {/* 维度选择 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">统计维度</Text>
-            <Picker mode="selector" range={dimensionOptions} onChange={handleDimensionChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-3 py-2">
-                <Text className="block text-sm text-foreground">{dimensionOptions[['day', 'shift', 'line', 'machine'].indexOf(dimension)]}</Text>
-                <ChevronDown size={14} color="#637089" />
-              </View>
-            </Picker>
-          </View>
+
+          {loading && (
+            <View className="flex items-center justify-center py-8">
+              <Text className="block text-muted-foreground">加载中...</Text>
+            </View>
+          )}
+
+          {/* 概览统计卡片 */}
+          {!loading && stats && (
+            <Card className="mb-4">
+              <CardContent className="p-4">
+                <Text className="block text-base font-semibold text-foreground mb-3">当日概览</Text>
+                <View className="grid grid-cols-2 gap-3">
+                  <View className="bg-primary bg-opacity-10 rounded-xl p-3">
+                    <View className="flex items-center gap-2 mb-1">
+                      <Activity size={14} color="#2F6BFF" />
+                      <Text className="block text-xs text-muted-foreground">开机率</Text>
+                    </View>
+                    <Text className="block text-xl font-bold text-primary">{stats.startupRate}%</Text>
+                    <Text className="block text-xs text-muted-foreground mt-1">{stats.activeMachines}/{stats.totalMachines} 台</Text>
+                  </View>
+                  <View className="bg-success bg-opacity-10 rounded-xl p-3">
+                    <View className="flex items-center gap-2 mb-1">
+                      <Clock size={14} color="#16A37B" />
+                      <Text className="block text-xs text-muted-foreground">生产时间</Text>
+                    </View>
+                    <Text className="block text-xl font-bold text-success">{stats.totalHours} h</Text>
+                    <Text className="block text-xs text-muted-foreground mt-1">有效 {stats.effectiveHours}h</Text>
+                  </View>
+                  <View className="bg-warning bg-opacity-10 rounded-xl p-3">
+                    <View className="flex items-center gap-2 mb-1">
+                      <TrendingUp size={14} color="#F59E0B" />
+                      <Text className="block text-xs text-muted-foreground">完成率</Text>
+                    </View>
+                    <Text className="block text-xl font-bold text-warning">{stats.completionRate}%</Text>
+                    <Text className="block text-xs text-muted-foreground mt-1">{stats.actualOutput}/{stats.plannedOutput} 件</Text>
+                  </View>
+                  <View className="bg-destructive bg-opacity-10 rounded-xl p-3">
+                    <View className="flex items-center gap-2 mb-1">
+                      <Clock size={14} color="#DC2626" />
+                      <Text className="block text-xs text-muted-foreground">停机时间</Text>
+                    </View>
+                    <Text className="block text-xl font-bold text-destructive">{stats.downtimeHours} h</Text>
+                    <Text className="block text-xs text-muted-foreground mt-1">出勤 {stats.attendanceHours}h</Text>
+                  </View>
+                </View>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 15天生产趋势 */}
+          {!loading && trendData.length > 0 && (
+            <Card className="mb-4">
+              <CardContent className="p-4">
+                <Text className="block text-base font-semibold text-foreground mb-3">15天生产趋势</Text>
+                
+                {/* 开机率趋势 */}
+                <View className="mb-4">
+                  <Text className="block text-xs text-muted-foreground mb-2">开机率</Text>
+                  <View className="flex items-end gap-1 h-20">
+                    {trendData.map((t, idx) => (
+                      <View key={idx} className="flex-1 flex flex-col items-center">
+                        <View 
+                          className="w-full bg-primary rounded-t" 
+                          style={{ height: `${(t.startupRate / getMaxStartupRate()) * 100}%`, minHeight: '4px' }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                  <View className="flex justify-between mt-1">
+                    <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
+                    <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
+                  </View>
+                </View>
+
+                {/* 生产时间趋势 */}
+                <View className="mb-4">
+                  <Text className="block text-xs text-muted-foreground mb-2">生产时间 (h)</Text>
+                  <View className="flex items-end gap-1 h-20">
+                    {trendData.map((t, idx) => (
+                      <View key={idx} className="flex-1 flex flex-col items-center">
+                        <View 
+                          className="w-full bg-success rounded-t" 
+                          style={{ height: `${(t.productionHours / getMaxProductionHours()) * 100}%`, minHeight: '4px' }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                  <View className="flex justify-between mt-1">
+                    <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
+                    <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
+                  </View>
+                </View>
+
+                {/* 产量趋势 */}
+                <View>
+                  <Text className="block text-xs text-muted-foreground mb-2">产量 (件)</Text>
+                  <View className="flex items-end gap-1 h-20">
+                    {trendData.map((t, idx) => (
+                      <View key={idx} className="flex-1 flex flex-col items-center">
+                        <View 
+                          className="w-full bg-warning rounded-t" 
+                          style={{ height: `${(t.totalOutput / getMaxOutput()) * 100}%`, minHeight: '4px' }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                  <View className="flex justify-between mt-1">
+                    <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
+                    <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
+                  </View>
+                </View>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 员工产量统计 */}
+          {!loading && employeeOutput.length > 0 && (
+            <Card className="mb-4">
+              <CardContent className="p-4">
+                <View className="flex items-center justify-between mb-3">
+                  <Text className="block text-base font-semibold text-foreground">员工产量统计</Text>
+                  <Badge className="bg-muted text-muted-foreground">{employeeOutput.length} 人</Badge>
+                </View>
+                {employeeOutput.slice(0, 10).map((e, idx) => (
+                  <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
+                    <View className="flex items-center gap-2">
+                      <View className="w-6 h-6 rounded-full bg-primary bg-opacity-20 flex items-center justify-center">
+                        <Text className="block text-xs text-primary font-semibold">{idx + 1}</Text>
+                      </View>
+                      <View>
+                        <Text className="block text-sm text-foreground">{e.employeeName}</Text>
+                        <Text className="block text-xs text-muted-foreground">{e.employeeNo}</Text>
+                      </View>
+                    </View>
+                    <View className="text-right">
+                      <Text className="block text-sm font-semibold text-foreground">{e.totalOutput} 件</Text>
+                      <Text className="block text-xs text-muted-foreground">{e.totalHours}h</Text>
+                    </View>
+                  </View>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 料号机台统计 */}
+          {!loading && partNumberStats.length > 0 && (
+            <Card className="mb-4">
+              <CardContent className="p-4">
+                <View className="flex items-center justify-between mb-3">
+                  <Text className="block text-base font-semibold text-foreground">料号机台统计</Text>
+                  <Badge className="bg-muted text-muted-foreground">{partNumberStats.length} 种</Badge>
+                </View>
+                {partNumberStats.slice(0, 10).map((p, idx) => (
+                  <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
+                    <View className="flex items-center gap-2">
+                      <Package size={14} color="#637089" />
+                      <View>
+                        <Text className="block text-sm text-foreground">{p.partNumber}</Text>
+                        <Text className="block text-xs text-muted-foreground">{p.totalHours}h</Text>
+                      </View>
+                    </View>
+                    <View className="text-right">
+                      <View className="flex items-center gap-1">
+                        <Cpu size={12} color="#2F6BFF" />
+                        <Text className="block text-sm font-semibold text-primary">{p.machineCount} 台</Text>
+                      </View>
+                      <Text className="block text-xs text-muted-foreground">{p.totalOutput} 件</Text>
+                    </View>
+                  </View>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 机器操作记录 */}
+          {!loading && machineOperations.length > 0 && (
+            <Card className="mb-4">
+              <CardContent className="p-4">
+                <View className="flex items-center justify-between mb-3">
+                  <Text className="block text-base font-semibold text-foreground">机器操作记录</Text>
+                  <Badge className="bg-muted text-muted-foreground">{machineOperations.length} 条</Badge>
+                </View>
+                {machineOperations.slice(0, 15).map((m, idx) => (
+                  <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
+                    <View className="flex items-center gap-2">
+                      <Badge className={m.status === 'active' ? 'bg-success bg-opacity-20 text-success text-xs' : 'bg-muted text-muted-foreground text-xs'}>
+                        {m.machineNo}
+                      </Badge>
+                      <View>
+                        <Text className="block text-sm text-foreground">{m.employeeName}</Text>
+                        <Text className="block text-xs text-muted-foreground">{m.partNumber}</Text>
+                      </View>
+                    </View>
+                    <View className="text-right">
+                      <Text className="block text-sm text-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
+                      <Text className="block text-xs text-muted-foreground">{m.outputQuantity} 件</Text>
+                    </View>
+                  </View>
+                ))}
+              </CardContent>
+            </Card>
+          )}
         </View>
-
-        {/* 加载状态 */}
-        {loading && (
-          <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">加载中...</Text>
-          </View>
-        )}
-
-        {/* 产量统计 */}
-        {!loading && stats && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <Text className="block text-base font-semibold text-foreground mb-3">产量统计</Text>
-              <View className="flex items-center justify-between py-2 border-b border-border">
-                <View className="flex items-center gap-2">
-                  <Target size={14} color="#2F6BFF" />
-                  <Text className="block text-sm text-foreground">计划产量</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-foreground">{stats.plannedOutput} 件</Text>
-              </View>
-              <View className="flex items-center justify-between py-2 border-b border-border">
-                <View className="flex items-center gap-2">
-                  <BadgeCheck size={14} color="#16A37B" />
-                  <Text className="block text-sm text-foreground">实际产量</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-success">{stats.actualOutput} 件</Text>
-              </View>
-              <View className="flex items-center justify-between py-2">
-                <View className="flex items-center gap-2">
-                  <TrendingUp size={14} color="#F59E0B" />
-                  <Text className="block text-sm text-foreground">完成率</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-warning">{stats.completionRate}%</Text>
-              </View>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* 生产工时 */}
-        {!loading && stats && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <Text className="block text-base font-semibold text-foreground mb-3">生产工时</Text>
-              <View className="flex items-center justify-between py-2 border-b border-border">
-                <View className="flex items-center gap-2">
-                  <Clock size={14} color="#2F6BFF" />
-                  <Text className="block text-sm text-foreground">总工时</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-foreground">{(stats.totalHours || 0).toFixed(1)} h</Text>
-              </View>
-              <View className="flex items-center justify-between py-2 border-b border-border">
-                <View className="flex items-center gap-2">
-                  <UserCheck size={14} color="#16A37B" />
-                  <Text className="block text-sm text-foreground">出勤工时</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-success">{(stats.attendanceHours || 0).toFixed(1)} h</Text>
-              </View>
-              <View className="flex items-center justify-between py-2 border-b border-border">
-                <View className="flex items-center gap-2">
-                  <Settings size={14} color="#2F6BFF" />
-                  <Text className="block text-sm text-foreground">有效作业工时</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-primary">{(stats.effectiveHours || 0).toFixed(1)} h</Text>
-              </View>
-              <View className="flex items-center justify-between py-2">
-                <View className="flex items-center gap-2">
-                  <CircleAlert size={14} color="#DC2626" />
-                  <Text className="block text-sm text-foreground">停机工时</Text>
-                </View>
-                <Text className="block text-sm font-semibold text-destructive">{(stats.downtimeHours || 0).toFixed(1)} h</Text>
-              </View>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* 机器操作记录 */}
-        {!loading && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <View className="flex items-center justify-between mb-3">
-                <Text className="block text-base font-semibold text-foreground">机器操作记录</Text>
-                <Badge className="bg-muted text-muted-foreground">{machineOperations.length} 条</Badge>
-              </View>
-              
-              {machineOperations.length === 0 ? (
-                <View className="flex items-center justify-center py-8">
-                  <Text className="block text-muted-foreground">暂无数据</Text>
-                </View>
-              ) : (
-                <>
-                  {/* 运行中的机器 */}
-                  {runningMachines.length > 0 && (
-                    <View className="mb-3">
-                      <Text className="block text-xs text-muted-foreground mb-2">运行中 ({runningMachines.length})</Text>
-                      {runningMachines.slice(0, 10).map((m, idx) => (
-                        <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
-                          <View className="flex items-center gap-2">
-                            <Badge className="bg-success bg-opacity-15 text-success text-xs">{m.machineNo}</Badge>
-                            <Text className="block text-sm text-foreground">{m.employeeName}</Text>
-                          </View>
-                          <View className="flex items-center gap-2">
-                            <Text className="block text-xs text-muted-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
-                            {m.partNumber && <Text className="block text-xs text-primary">{m.partNumber}</Text>}
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  
-                  {/* 已结束的机器 */}
-                  {endedMachines.length > 0 && (
-                    <View>
-                      <Text className="block text-xs text-muted-foreground mb-2">已完成 ({endedMachines.length})</Text>
-                      {endedMachines.slice(0, 10).map((m, idx) => (
-                        <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
-                          <View className="flex items-center gap-2">
-                            <Badge className="bg-muted text-muted-foreground text-xs">{m.machineNo}</Badge>
-                            <Text className="block text-sm text-foreground">{m.employeeName}</Text>
-                          </View>
-                          <View className="flex items-center gap-2">
-                            <Text className="block text-xs text-muted-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
-                            {m.partNumber && <Text className="block text-xs text-muted-foreground">{m.partNumber}</Text>}
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* 甘特图展示 */}
-        {!loading && machineOperations.length > 0 && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <Text className="block text-base font-semibold text-foreground mb-3">生产时间线（甘特图）</Text>
-              <View className="overflow-x-auto">
-                {/* 时间刻度 */}
-                <View className="flex flex-row border-b border-border mb-2 pb-1" style={{ minWidth: '800px' }}>
-                  <View className="w-16 flex-shrink-0">
-                    <Text className="block text-xs text-muted-foreground">设备</Text>
-                  </View>
-                  {Array.from({ length: 24 }, (_, i) => (
-                    <View key={i} className="flex-1 text-center">
-                      <Text className="block text-xs text-muted-foreground">{i.toString().padStart(2, '0')}</Text>
-                    </View>
-                  ))}
-                </View>
-                
-                {/* 甘特图条目 - 显示所有机台 */}
-                {machineOperations.map((m, idx) => {
-                  const startTime = m.startTime ? new Date(m.startTime) : null
-                  const endTime = m.endTime ? new Date(m.endTime) : new Date()
-                  const startHour = startTime ? startTime.getHours() + startTime.getMinutes() / 60 : 0
-                  const endHour = endTime ? endTime.getHours() + endTime.getMinutes() / 60 : 24
-                  const leftPercent = (startHour / 24) * 100
-                  const widthPercent = Math.min(((endHour - startHour) / 24) * 100, 100 - leftPercent)
-                  
-                  return (
-                    <View key={idx} className="flex flex-row items-center py-1 border-b border-border" style={{ minWidth: '800px' }}>
-                      <View className="w-16 flex-shrink-0">
-                        <Text className="block text-xs text-foreground truncate">{m.machineNo}</Text>
-                      </View>
-                      <View className="flex-1 relative h-5 bg-muted rounded">
-                        <View
-                          className={`absolute h-5 rounded ${m.status === 'active' ? 'bg-success' : 'bg-primary'}`}
-                          style={{
-                            left: `${Math.max(0, leftPercent)}%`,
-                            width: `${Math.max(2, Math.min(widthPercent, 100 - leftPercent))}%`
-                          }}
-                        >
-                          <Text className="block text-xs text-white px-1 truncate">{m.employeeName}</Text>
-                        </View>
-                      </View>
-                    </View>
-                  )
-                })}
-                
-                {/* 图例 */}
-                <View className="flex flex-row gap-4 mt-3 pt-2 border-t border-border">
-                  <View className="flex items-center gap-1">
-                    <View className="w-3 h-3 bg-success rounded" />
-                    <Text className="block text-xs text-muted-foreground">运行中</Text>
-                  </View>
-                  <View className="flex items-center gap-1">
-                    <View className="w-3 h-3 bg-primary rounded" />
-                    <Text className="block text-xs text-muted-foreground">已完成</Text>
-                  </View>
-                </View>
-              </View>
-            </CardContent>
-          </Card>
-        )}
-      </View>
+      </ScrollView>
     </View>
   )
 }

@@ -130,7 +130,7 @@ export class ReportsService {
       .from('employees')
       .select('id, name, employee_no');
 
-    // ========== 1. 计算15天生产趋势 ==========
+    // ========== 1. 计算30天生产趋势 ==========
     const trendData: Array<{
       date: string;
       dateDisplay: string;
@@ -139,7 +139,7 @@ export class ReportsService {
       totalOutput: number;
       activeMachines: number;
     }> = [];
-    for (let i = 14; i >= 0; i--) {
+    for (let i = 29; i >= 0; i--) {
       const trendDate = new Date(nowBeijing);
       trendDate.setDate(trendDate.getDate() - i);
       const dateStr = trendDate.toISOString().split('T')[0];
@@ -377,7 +377,7 @@ export class ReportsService {
         activeMachines: todayActiveMachines,
         totalMachines
       },
-      // 15天生产趋势
+      // 30天生产趋势
       trendData,
       // 员工产量统计
       employeeOutput,

@@ -3,7 +3,7 @@ import { View, Text, Picker, ScrollView } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Download, TrendingUp, Clock, Cpu, Package, Activity } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Download, TrendingUp, Clock, Cpu, Package, Activity, Users, ChartBarBig, Zap } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -72,9 +72,16 @@ export default function ProductionReportPage() {
   const [partNumberStats, setPartNumberStats] = useState<PartNumberStats[]>([])
   const [machineOperations, setMachineOperations] = useState<MachineOperation[]>([])
   const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState('overview')
 
   const shiftOptions = ['白班', '夜班', '全天']
   const dimensionOptions = ['日', '班次', '产线', '机台']
+  const tabs = [
+    { key: 'overview', label: '概览' },
+    { key: 'trend', label: '30天趋势' },
+    { key: 'employee', label: '员工产量' },
+    { key: 'part', label: '料号统计' }
+  ]
 
   useEffect(() => {
     fetchProductionData()
@@ -110,7 +117,7 @@ export default function ProductionReportPage() {
 
   const formatDateDisplay = (dateStr: string) => {
     const d = new Date(dateStr)
-    return `${d.getMonth() + 1}月${d.getDate()}日`
+    return `${d.getMonth() + 1}/${d.getDate()}`
   }
 
   // 生成最近30天的日期列表
@@ -177,6 +184,17 @@ export default function ProductionReportPage() {
   const getMaxProductionHours = () => Math.max(...trendData.map(t => t.productionHours), 1)
   const getMaxOutput = () => Math.max(...trendData.map(t => t.totalOutput), 1)
 
+  // 计算汇总数据
+  const getSummaryData = () => {
+    if (trendData.length === 0) return null
+    const totalHours = trendData.reduce((sum, t) => sum + t.productionHours, 0)
+    const totalOutput = trendData.reduce((sum, t) => sum + t.totalOutput, 0)
+    const avgStartupRate = Math.round(trendData.reduce((sum, t) => sum + t.startupRate, 0) / trendData.length)
+    return { totalHours, totalOutput, avgStartupRate }
+  }
+
+  const summary = getSummaryData()
+
   return (
     <View className="min-h-screen bg-background">
       {/* 顶部导航 */}
@@ -226,142 +244,289 @@ export default function ProductionReportPage() {
             </View>
           </View>
 
+          {/* Tab 切换 */}
+          <View className="flex gap-2 mb-4 bg-muted rounded-xl p-1">
+            {tabs.map(tab => (
+              <View 
+                key={tab.key}
+                className={`flex-1 py-2 rounded-lg ${activeTab === tab.key ? 'bg-primary' : ''}`}
+                onClick={() => setActiveTab(tab.key)}
+              >
+                <Text className={`block text-center text-sm ${activeTab === tab.key ? 'text-primary-foreground font-semibold' : 'text-muted-foreground'}`}>
+                  {tab.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+
           {loading && (
             <View className="flex items-center justify-center py-8">
               <Text className="block text-muted-foreground">加载中...</Text>
             </View>
           )}
 
-          {/* 概览统计卡片 */}
-          {!loading && stats && (
-            <Card className="mb-4">
-              <CardContent className="p-4">
-                <Text className="block text-base font-semibold text-foreground mb-3">当日概览</Text>
-                <View className="grid grid-cols-2 gap-3">
-                  <View className="bg-primary bg-opacity-10 rounded-xl p-3">
-                    <View className="flex items-center gap-2 mb-1">
-                      <Activity size={14} color="#2F6BFF" />
-                      <Text className="block text-xs text-muted-foreground">开机率</Text>
-                    </View>
-                    <Text className="block text-xl font-bold text-primary">{stats.startupRate}%</Text>
-                    <Text className="block text-xs text-muted-foreground mt-1">{stats.activeMachines}/{stats.totalMachines} 台</Text>
-                  </View>
-                  <View className="bg-success bg-opacity-10 rounded-xl p-3">
-                    <View className="flex items-center gap-2 mb-1">
-                      <Clock size={14} color="#16A37B" />
-                      <Text className="block text-xs text-muted-foreground">生产时间</Text>
-                    </View>
-                    <Text className="block text-xl font-bold text-success">{stats.totalHours} h</Text>
-                    <Text className="block text-xs text-muted-foreground mt-1">有效 {stats.effectiveHours}h</Text>
-                  </View>
-                  <View className="bg-warning bg-opacity-10 rounded-xl p-3">
-                    <View className="flex items-center gap-2 mb-1">
-                      <TrendingUp size={14} color="#F59E0B" />
-                      <Text className="block text-xs text-muted-foreground">完成率</Text>
-                    </View>
-                    <Text className="block text-xl font-bold text-warning">{stats.completionRate}%</Text>
-                    <Text className="block text-xs text-muted-foreground mt-1">{stats.actualOutput}/{stats.plannedOutput} 件</Text>
-                  </View>
-                  <View className="bg-destructive bg-opacity-10 rounded-xl p-3">
-                    <View className="flex items-center gap-2 mb-1">
-                      <Clock size={14} color="#DC2626" />
-                      <Text className="block text-xs text-muted-foreground">停机时间</Text>
-                    </View>
-                    <Text className="block text-xl font-bold text-destructive">{stats.downtimeHours} h</Text>
-                    <Text className="block text-xs text-muted-foreground mt-1">出勤 {stats.attendanceHours}h</Text>
-                  </View>
+          {/* 概览 Tab */}
+          {!loading && activeTab === 'overview' && (
+            <View>
+              {/* 核心指标仪表盘 */}
+              {stats && (
+                <View className="mb-4">
+                  {/* 主指标卡片 */}
+                  <Card className="mb-3">
+                    <CardContent className="p-4">
+                      <View className="flex items-center justify-between mb-4">
+                        <Text className="block text-base font-semibold text-foreground">核心指标</Text>
+                        <Badge className="bg-primary bg-opacity-20 text-primary">{selectedDate}</Badge>
+                      </View>
+                      
+                      {/* 大数字展示 */}
+                      <View className="grid grid-cols-2 gap-4 mb-4">
+                        <View className="text-center p-4 bg-primary bg-opacity-5 rounded-2xl">
+                          <View className="flex items-center justify-center mb-2">
+                            <Activity size={24} color="#2F6BFF" />
+                          </View>
+                          <Text className="block text-3xl font-bold text-primary">{stats.startupRate}%</Text>
+                          <Text className="block text-sm text-muted-foreground mt-1">开机率</Text>
+                          <Text className="block text-xs text-muted-foreground">{stats.activeMachines}/{stats.totalMachines} 台运行</Text>
+                        </View>
+                        
+                        <View className="text-center p-4 bg-success bg-opacity-5 rounded-2xl">
+                          <View className="flex items-center justify-center mb-2">
+                            <Clock size={24} color="#16A37B" />
+                          </View>
+                          <Text className="block text-3xl font-bold text-success">{stats.totalHours}</Text>
+                          <Text className="block text-sm text-muted-foreground mt-1">生产时间(h)</Text>
+                          <Text className="block text-xs text-muted-foreground">有效 {stats.effectiveHours}h</Text>
+                        </View>
+                      </View>
+                      
+                      {/* 次指标 */}
+                      <View className="grid grid-cols-2 gap-3">
+                        <View className="flex items-center gap-3 p-3 bg-warning bg-opacity-5 rounded-xl">
+                          <View className="p-2 bg-warning bg-opacity-20 rounded-lg">
+                            <TrendingUp size={16} color="#F59E0B" />
+                          </View>
+                          <View>
+                            <Text className="block text-lg font-bold text-warning">{stats.completionRate}%</Text>
+                            <Text className="block text-xs text-muted-foreground">完成率</Text>
+                          </View>
+                        </View>
+                        
+                        <View className="flex items-center gap-3 p-3 bg-destructive bg-opacity-5 rounded-xl">
+                          <View className="p-2 bg-destructive bg-opacity-20 rounded-lg">
+                            <Zap size={16} color="#DC2626" />
+                          </View>
+                          <View>
+                            <Text className="block text-lg font-bold text-destructive">{stats.downtimeHours}h</Text>
+                            <Text className="block text-xs text-muted-foreground">停机时间</Text>
+                          </View>
+                        </View>
+                      </View>
+                    </CardContent>
+                  </Card>
+
+                  {/* 30天汇总 */}
+                  {summary && (
+                    <Card>
+                      <CardContent className="p-4">
+                        <Text className="block text-base font-semibold text-foreground mb-3">30天汇总</Text>
+                        <View className="grid grid-cols-3 gap-3">
+                          <View className="text-center">
+                            <Text className="block text-xl font-bold text-foreground">{summary.avgStartupRate}%</Text>
+                            <Text className="block text-xs text-muted-foreground">平均开机率</Text>
+                          </View>
+                          <View className="text-center">
+                            <Text className="block text-xl font-bold text-foreground">{summary.totalHours}</Text>
+                            <Text className="block text-xs text-muted-foreground">总工时(h)</Text>
+                          </View>
+                          <View className="text-center">
+                            <Text className="block text-xl font-bold text-foreground">{summary.totalOutput}</Text>
+                            <Text className="block text-xs text-muted-foreground">总产量(件)</Text>
+                          </View>
+                        </View>
+                      </CardContent>
+                    </Card>
+                  )}
                 </View>
-              </CardContent>
-            </Card>
+              )}
+
+              {/* 快速统计 */}
+              <View className="grid grid-cols-2 gap-3 mb-4">
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <Users size={24} color="#2F6BFF" className="mx-auto mb-2" />
+                    <Text className="block text-2xl font-bold text-foreground">{employeeOutput.length}</Text>
+                    <Text className="block text-xs text-muted-foreground">参与员工</Text>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4 text-center">
+                    <Package size={24} color="#16A37B" className="mx-auto mb-2" />
+                    <Text className="block text-2xl font-bold text-foreground">{partNumberStats.length}</Text>
+                    <Text className="block text-xs text-muted-foreground">生产料号</Text>
+                  </CardContent>
+                </Card>
+              </View>
+
+              {/* 今日机器操作记录 */}
+              {machineOperations.length > 0 && (
+                <Card>
+                  <CardContent className="p-4">
+                    <View className="flex items-center justify-between mb-3">
+                      <Text className="block text-base font-semibold text-foreground">今日操作记录</Text>
+                      <Badge className="bg-muted text-muted-foreground">{machineOperations.length} 条</Badge>
+                    </View>
+                    {machineOperations.slice(0, 10).map((m, idx) => (
+                      <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
+                        <View className="flex items-center gap-2">
+                          <Badge className={m.status === 'active' ? 'bg-success bg-opacity-20 text-success text-xs' : 'bg-muted text-muted-foreground text-xs'}>
+                            {m.machineNo}
+                          </Badge>
+                          <View>
+                            <Text className="block text-sm text-foreground">{m.employeeName}</Text>
+                            <Text className="block text-xs text-muted-foreground">{m.partNumber}</Text>
+                          </View>
+                        </View>
+                        <View className="text-right">
+                          <Text className="block text-sm text-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
+                          <Text className="block text-xs text-muted-foreground">{m.outputQuantity} 件</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </View>
           )}
 
-          {/* 15天生产趋势 */}
-          {!loading && trendData.length > 0 && (
-            <Card className="mb-4">
-              <CardContent className="p-4">
-                <Text className="block text-base font-semibold text-foreground mb-3">15天生产趋势</Text>
-                
-                {/* 开机率趋势 */}
-                <View className="mb-4">
-                  <Text className="block text-xs text-muted-foreground mb-2">开机率</Text>
-                  <View className="flex items-end gap-1 h-20">
+          {/* 30天趋势 Tab */}
+          {!loading && activeTab === 'trend' && trendData.length > 0 && (
+            <View>
+              {/* 开机率趋势 */}
+              <Card className="mb-4">
+                <CardContent className="p-4">
+                  <View className="flex items-center gap-2 mb-3">
+                    <Activity size={16} color="#2F6BFF" />
+                    <Text className="block text-base font-semibold text-foreground">开机率趋势</Text>
+                  </View>
+                  <View className="flex items-end gap-1 h-32 mb-2">
                     {trendData.map((t, idx) => (
                       <View key={idx} className="flex-1 flex flex-col items-center">
                         <View 
-                          className="w-full bg-primary rounded-t" 
-                          style={{ height: `${(t.startupRate / getMaxStartupRate()) * 100}%`, minHeight: '4px' }}
+                          className="w-full bg-primary rounded-t transition-all" 
+                          style={{ height: `${(t.startupRate / getMaxStartupRate()) * 100}%`, minHeight: '2px' }}
                         />
                       </View>
                     ))}
                   </View>
-                  <View className="flex justify-between mt-1">
+                  <View className="flex justify-between">
                     <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
+                    <Text className="block text-xs text-muted-foreground">30天</Text>
                     <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
-                </View>
+                  <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
+                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-primary font-semibold">{Math.max(...trendData.map(t => t.startupRate))}%</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">平均: <Text className="text-foreground font-semibold">{summary?.avgStartupRate}%</Text></Text>
+                  </View>
+                </CardContent>
+              </Card>
 
-                {/* 生产时间趋势 */}
-                <View className="mb-4">
-                  <Text className="block text-xs text-muted-foreground mb-2">生产时间 (h)</Text>
-                  <View className="flex items-end gap-1 h-20">
+              {/* 生产时间趋势 */}
+              <Card className="mb-4">
+                <CardContent className="p-4">
+                  <View className="flex items-center gap-2 mb-3">
+                    <Clock size={16} color="#16A37B" />
+                    <Text className="block text-base font-semibold text-foreground">生产时间趋势</Text>
+                  </View>
+                  <View className="flex items-end gap-1 h-32 mb-2">
                     {trendData.map((t, idx) => (
                       <View key={idx} className="flex-1 flex flex-col items-center">
                         <View 
-                          className="w-full bg-success rounded-t" 
-                          style={{ height: `${(t.productionHours / getMaxProductionHours()) * 100}%`, minHeight: '4px' }}
+                          className="w-full bg-success rounded-t transition-all" 
+                          style={{ height: `${(t.productionHours / getMaxProductionHours()) * 100}%`, minHeight: '2px' }}
                         />
                       </View>
                     ))}
                   </View>
-                  <View className="flex justify-between mt-1">
+                  <View className="flex justify-between">
                     <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
+                    <Text className="block text-xs text-muted-foreground">30天</Text>
                     <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
-                </View>
+                  <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
+                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-success font-semibold">{Math.max(...trendData.map(t => t.productionHours))}h</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">总计: <Text className="text-foreground font-semibold">{summary?.totalHours}h</Text></Text>
+                  </View>
+                </CardContent>
+              </Card>
 
-                {/* 产量趋势 */}
-                <View>
-                  <Text className="block text-xs text-muted-foreground mb-2">产量 (件)</Text>
-                  <View className="flex items-end gap-1 h-20">
+              {/* 产量趋势 */}
+              <Card className="mb-4">
+                <CardContent className="p-4">
+                  <View className="flex items-center gap-2 mb-3">
+                    <ChartBarBig size={16} color="#F59E0B" />
+                    <Text className="block text-base font-semibold text-foreground">产量趋势</Text>
+                  </View>
+                  <View className="flex items-end gap-1 h-32 mb-2">
                     {trendData.map((t, idx) => (
                       <View key={idx} className="flex-1 flex flex-col items-center">
                         <View 
-                          className="w-full bg-warning rounded-t" 
-                          style={{ height: `${(t.totalOutput / getMaxOutput()) * 100}%`, minHeight: '4px' }}
+                          className="w-full bg-warning rounded-t transition-all" 
+                          style={{ height: `${(t.totalOutput / getMaxOutput()) * 100}%`, minHeight: '2px' }}
                         />
                       </View>
                     ))}
                   </View>
-                  <View className="flex justify-between mt-1">
+                  <View className="flex justify-between">
                     <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
+                    <Text className="block text-xs text-muted-foreground">30天</Text>
                     <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
-                </View>
-              </CardContent>
-            </Card>
+                  <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
+                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-warning font-semibold">{Math.max(...trendData.map(t => t.totalOutput))}件</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">总计: <Text className="text-foreground font-semibold">{summary?.totalOutput}件</Text></Text>
+                  </View>
+                </CardContent>
+              </Card>
+            </View>
           )}
 
-          {/* 员工产量统计 */}
-          {!loading && employeeOutput.length > 0 && (
-            <Card className="mb-4">
+          {/* 员工产量 Tab */}
+          {!loading && activeTab === 'employee' && employeeOutput.length > 0 && (
+            <Card>
               <CardContent className="p-4">
                 <View className="flex items-center justify-between mb-3">
-                  <Text className="block text-base font-semibold text-foreground">员工产量统计</Text>
+                  <View className="flex items-center gap-2">
+                    <Users size={16} color="#2F6BFF" />
+                    <Text className="block text-base font-semibold text-foreground">员工产量排行</Text>
+                  </View>
                   <Badge className="bg-muted text-muted-foreground">{employeeOutput.length} 人</Badge>
                 </View>
-                {employeeOutput.slice(0, 10).map((e, idx) => (
-                  <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-6 h-6 rounded-full bg-primary bg-opacity-20 flex items-center justify-center">
-                        <Text className="block text-xs text-primary font-semibold">{idx + 1}</Text>
+                {employeeOutput.map((e, idx) => (
+                  <View key={idx} className="flex items-center justify-between py-3 border-b border-border">
+                    <View className="flex items-center gap-3">
+                      <View
+                        className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                          idx === 0 ? 'bg-warning bg-opacity-20' : 
+                          idx === 1 ? 'bg-gray-300 bg-opacity-30' : 
+                          idx === 2 ? 'bg-orange-400 bg-opacity-20' : 'bg-muted'
+                        }`}
+                      >
+                        <Text
+                          className={`block text-sm font-semibold ${
+                            idx === 0 ? 'text-warning' : 
+                            idx === 1 ? 'text-gray-500' : 
+                            idx === 2 ? 'text-orange-500' : 'text-muted-foreground'
+                          }`}
+                        >{idx + 1}</Text>
                       </View>
                       <View>
-                        <Text className="block text-sm text-foreground">{e.employeeName}</Text>
+                        <Text className="block text-sm text-foreground font-medium">{e.employeeName}</Text>
                         <Text className="block text-xs text-muted-foreground">{e.employeeNo}</Text>
                       </View>
                     </View>
                     <View className="text-right">
-                      <Text className="block text-sm font-semibold text-foreground">{e.totalOutput} 件</Text>
+                      <Text className="block text-lg font-bold text-foreground">{e.totalOutput} 件</Text>
                       <Text className="block text-xs text-muted-foreground">{e.totalHours}h</Text>
                     </View>
                   </View>
@@ -370,27 +535,32 @@ export default function ProductionReportPage() {
             </Card>
           )}
 
-          {/* 料号机台统计 */}
-          {!loading && partNumberStats.length > 0 && (
-            <Card className="mb-4">
+          {/* 料号统计 Tab */}
+          {!loading && activeTab === 'part' && partNumberStats.length > 0 && (
+            <Card>
               <CardContent className="p-4">
                 <View className="flex items-center justify-between mb-3">
-                  <Text className="block text-base font-semibold text-foreground">料号机台统计</Text>
+                  <View className="flex items-center gap-2">
+                    <Package size={16} color="#16A37B" />
+                    <Text className="block text-base font-semibold text-foreground">料号机台统计</Text>
+                  </View>
                   <Badge className="bg-muted text-muted-foreground">{partNumberStats.length} 种</Badge>
                 </View>
-                {partNumberStats.slice(0, 10).map((p, idx) => (
-                  <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <Package size={14} color="#637089" />
+                {partNumberStats.map((p, idx) => (
+                  <View key={idx} className="flex items-center justify-between py-3 border-b border-border">
+                    <View className="flex items-center gap-3">
+                      <View className="p-2 bg-primary bg-opacity-10 rounded-lg">
+                        <Package size={14} color="#2F6BFF" />
+                      </View>
                       <View>
-                        <Text className="block text-sm text-foreground">{p.partNumber}</Text>
+                        <Text className="block text-sm text-foreground font-medium">{p.partNumber}</Text>
                         <Text className="block text-xs text-muted-foreground">{p.totalHours}h</Text>
                       </View>
                     </View>
                     <View className="text-right">
-                      <View className="flex items-center gap-1">
+                      <View className="flex items-center gap-1 justify-end">
                         <Cpu size={12} color="#2F6BFF" />
-                        <Text className="block text-sm font-semibold text-primary">{p.machineCount} 台</Text>
+                        <Text className="block text-lg font-bold text-primary">{p.machineCount} 台</Text>
                       </View>
                       <Text className="block text-xs text-muted-foreground">{p.totalOutput} 件</Text>
                     </View>
@@ -400,33 +570,11 @@ export default function ProductionReportPage() {
             </Card>
           )}
 
-          {/* 机器操作记录 */}
-          {!loading && machineOperations.length > 0 && (
-            <Card className="mb-4">
-              <CardContent className="p-4">
-                <View className="flex items-center justify-between mb-3">
-                  <Text className="block text-base font-semibold text-foreground">机器操作记录</Text>
-                  <Badge className="bg-muted text-muted-foreground">{machineOperations.length} 条</Badge>
-                </View>
-                {machineOperations.slice(0, 15).map((m, idx) => (
-                  <View key={idx} className="flex items-center justify-between py-2 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <Badge className={m.status === 'active' ? 'bg-success bg-opacity-20 text-success text-xs' : 'bg-muted text-muted-foreground text-xs'}>
-                        {m.machineNo}
-                      </Badge>
-                      <View>
-                        <Text className="block text-sm text-foreground">{m.employeeName}</Text>
-                        <Text className="block text-xs text-muted-foreground">{m.partNumber}</Text>
-                      </View>
-                    </View>
-                    <View className="text-right">
-                      <Text className="block text-sm text-foreground">{m.hours?.toFixed(1) || '0'}h</Text>
-                      <Text className="block text-xs text-muted-foreground">{m.outputQuantity} 件</Text>
-                    </View>
-                  </View>
-                ))}
-              </CardContent>
-            </Card>
+          {/* 无数据提示 */}
+          {!loading && !stats && trendData.length === 0 && (
+            <View className="flex items-center justify-center py-12">
+              <Text className="block text-muted-foreground">暂无数据</Text>
+            </View>
           )}
         </View>
       </ScrollView>

@@ -24,17 +24,14 @@ export class NotificationController {
     smtp_pass?: string;
     smtp_secure?: boolean;
     webhook_url?: string;
-    report_type?: 'daily' | 'weekly';
-    daily_content?: string[];
-    weekly_content?: string[];
   }) {
     return this.notificationService.updateSettings(settings);
   }
 
-  // 手动发送日报
+  // 手动发送设备运行报表
   @Post('send-report')
-  async sendReport(@Body() body?: { date?: string; report_type?: 'daily' | 'weekly' }) {
-    return this.notificationService.sendReportManually(body?.date, body?.report_type);
+  async sendReport(@Body() body?: { date?: string }) {
+    return this.notificationService.sendReportManually(body?.date);
   }
 
   // 手动触发自动下班

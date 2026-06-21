@@ -3,7 +3,6 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import * as nodemailer from 'nodemailer';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { ExportService } from '../export/export.service';
-import { ReportsService } from '../reports/reports.service';
 
 @Injectable()
 export class NotificationService implements OnModuleInit {
@@ -12,14 +11,13 @@ export class NotificationService implements OnModuleInit {
 
   constructor(
     private readonly exportService: ExportService,
-    private readonly reportsService: ReportsService,
   ) {
     this.initTransporter();
   }
 
   onModuleInit() {
     this.logger.log('NotificationService 已初始化');
-    this.logger.log('Cron 任务已注册: 早上8点自动下班, 晚上8点自动下班, 下午6点发送设备运行报表');
+    this.logger.log('Cron 任务已注册: 早上8点自动下班, 晚上8点自动下班');
   }
 
   private async initTransporter() {
@@ -408,141 +406,34 @@ ${tableRows || '| - | - | - | - | - |'}
       });
   }
 
-  // 生成设备运行报表Markdown内容
-  private async generateEquipmentReportMarkdown(date: string): Promise<string> {
-    const client = getSupabaseClient();
-    
-    // 查询当天所有机器操作记录
-    const { data: records, error } = await client
-      .from('employee_machines')
-      .select(`
-        id,
-        machine_id,
-        employee_id,
-        status,
-        start_time,
-        end_time,
-        part_number,
-        process_name,
-        cavity_count,
-        setup_time,
-        output_quantity,
-        production_time,
-        note,
-        machine_status,
-        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
-        employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team)
-      `)
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`)
-      .order('machine_id', { ascending: true });
-
-    if (error) {
-      this.logger.error(`查询设备记录失败: ${error.message}`);
-    }
-
-    const recordsList = records || [];
-    
-    // 统计数据
-    const totalEquipment = 40;
-    const runningCount = recordsList.filter((r: any) => r.status === 'active').length;
-    const totalOutput = recordsList.reduce((sum: number, r: any) => sum + (Number(r.output_quantity) || 0), 0);
-    const totalSetupTime = recordsList.reduce((sum: number, r: any) => sum + (Number(r.setup_time) || 0), 0);
-    const totalProductionTime = recordsList.reduce((sum: number, r: any) => sum + (Number(r.production_time) || 0), 0);
-    
-    // 计算总工时
-    let totalWorkHours = 0;
-    recordsList.forEach((r: any) => {
-      if (r.start_time) {
-        const start = new Date(r.start_time);
-        const end = r.end_time ? new Date(r.end_time) : new Date();
-        totalWorkHours += (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-      }
-    });
-    
-    // 员工统计
-    const employeeStats: Record<string, { name: string; output: number; machines: Set<string> }> = {};
-    recordsList.forEach((r: any) => {
-      const emp = (r.employees || {}) as { name?: string; employee_no?: string };
-      const key = emp.employee_no || 'unknown';
-      const machine = (r.cnc_machines || {}) as { machine_no?: string };
-      
-      if (!employeeStats[key]) {
-        employeeStats[key] = { name: emp.name || '', output: 0, machines: new Set() };
-      }
-      employeeStats[key].output += Number(r.output_quantity) || 0;
-      if (machine.machine_no) {
-        employeeStats[key].machines.add(machine.machine_no);
-      }
-    });
-    
-    let markdown = `## 🏭 侯门卡诺工厂设备运行报表\n\n`;
-    markdown += `**📅 日期：${date}**\n\n`;
-    
-    // 设备汇总
-    markdown += `### 📊 设备汇总\n\n`;
-    markdown += `| 指标 | 数值 |\n|------|------|\n`;
-    markdown += `| 🔧 设备总数 | ${totalEquipment} 台 |\n`;
-    markdown += `| ⚡ 运行记录 | ${recordsList.length} 条 |\n`;
-    markdown += `| 📦 总产量 | ${totalOutput} 件 |\n`;
-    markdown += `| ⏱️ 总工时 | ${totalWorkHours.toFixed(1)} 小时 |\n`;
-    markdown += `| 🔧 总装夹时间 | ${totalSetupTime} 秒 |\n`;
-    markdown += `| 🏭 总生产时间 | ${totalProductionTime} 秒 |\n\n`;
-    
-    // 员工汇总（最多显示10人）
-    markdown += `### 👥 员工汇总\n\n`;
-    const empEntries = Object.entries(employeeStats).slice(0, 10);
-    if (empEntries.length > 0) {
-      markdown += `| 姓名 | 机台数 | 产量 |\n|------|--------|------|\n`;
-      empEntries.forEach(([_, data]) => {
-        markdown += `| ${data.name} | ${data.machines.size} | ${data.output} |\n`;
-      });
-      if (Object.keys(employeeStats).length > 10) {
-        markdown += `\n_...共 ${Object.keys(employeeStats).length} 名员工_\n`;
-      }
-    } else {
-      markdown += `_今日暂无员工上机记录_\n`;
-    }
-    markdown += `\n`;
-    
-    // 设备明细（最多显示15条）
-    markdown += `### 📋 设备明细（前15条）\n\n`;
-    if (recordsList.length > 0) {
-      markdown += `| 机台 | 员工 | 料号 | 产量 | 状态 |\n|------|------|------|------|------|\n`;
-      recordsList.slice(0, 15).forEach((r: any) => {
-        const machine = (r.cnc_machines || {}) as { machine_no?: string };
-        const emp = (r.employees || {}) as { name?: string };
-        const status = r.machine_status || '开机';
-        markdown += `| ${machine.machine_no || '-'} | ${emp.name || '-'} | ${r.part_number || '-'} | ${r.output_quantity || 0} | ${status} |\n`;
-      });
-      if (recordsList.length > 15) {
-        markdown += `\n_...共 ${recordsList.length} 条记录_\n`;
-      }
-    } else {
-      markdown += `_今日暂无设备运行记录_\n`;
-    }
-    
-    markdown += `\n---\n⏰ 发送时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`;
-    return markdown;
-  }
-
-  // 每天下午6点发送设备运行报表
+  // 每天下午6点发送日报
   @Cron('0 18 * * *', {
     timeZone: 'Asia/Shanghai',
   })
   async sendDailyReport() {
-    this.logger.log('开始发送设备运行报表...');
+    this.logger.log('开始发送每日综合日报...');
     
     try {
       const config = await this.getEmailConfig();
       const today = new Date().toISOString().split('T')[0];
+      
+      // 根据配置选择发送日报或周报
+      const reportType = config?.report_type || 'daily';
+      const contentOptions = reportType === 'daily'
+        ? (config?.daily_content || ['production', 'material', 'equipment', 'attendance'])
+        : (config?.weekly_content || ['production_summary', 'material_stock', 'equipment_oee', 'personnel_perf']);
 
       // 发送企业微信消息
       if (config?.webhook_url) {
-        const markdown = await this.generateEquipmentReportMarkdown(today);
+        let markdown: string;
+        if (reportType === 'weekly') {
+          markdown = await this.generateWeeklyReportMarkdown(today, contentOptions);
+        } else {
+          markdown = await this.generateDailyReportMarkdownEnhanced(today, contentOptions);
+        }
         const success = await this.sendWechatWebhook(config.webhook_url, markdown);
         if (success) {
-          this.logger.log('设备运行报表已通过企业微信发送');
+          this.logger.log(`${reportType === 'weekly' ? '周报' : '日报'}已通过企业微信发送`);
         } else {
           this.logger.error('企业微信发送失败');
         }
@@ -550,19 +441,29 @@ ${tableRows || '| - | - | - | - | - |'}
         this.logger.warn('未配置企业微信webhook，跳过发送');
       }
     } catch (error) {
-      this.logger.error(`发送设备运行报表失败: ${error.message}`);
+      this.logger.error(`发送日报失败: ${error.message}`);
     }
   }
 
-  // 手动触发发送设备运行报表
-  async sendReportManually(date?: string) {
+  // 手动触发发送日报
+  async sendReportManually(date?: string, reportType?: 'daily' | 'weekly') {
     const targetDate = date || new Date().toISOString().split('T')[0];
     const config = await this.getEmailConfig();
+    
+    const type = reportType || config?.report_type || 'daily';
+    const contentOptions = type === 'daily'
+      ? (config?.daily_content || ['production', 'material', 'equipment', 'attendance'])
+      : (config?.weekly_content || ['production_summary', 'material_stock', 'equipment_oee', 'personnel_perf']);
 
     if (config?.webhook_url) {
-      const markdown = await this.generateEquipmentReportMarkdown(targetDate);
+      let markdown: string;
+      if (type === 'weekly') {
+        markdown = await this.generateWeeklyReportMarkdown(targetDate, contentOptions);
+      } else {
+        markdown = await this.generateDailyReportMarkdownEnhanced(targetDate, contentOptions);
+      }
       await this.sendWechatWebhook(config.webhook_url, markdown);
-      return { success: true, message: `设备运行报表已发送，日期: ${targetDate}` };
+      return { success: true, message: `${type === 'weekly' ? '周报' : '日报'}已发送，日期: ${targetDate}` };
     } else {
       return { success: false, message: '未配置企业微信webhook' };
     }

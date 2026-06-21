@@ -301,9 +301,9 @@ export default function ProductionReportPage() {
                           <View className="flex items-center justify-center mb-2">
                             <Clock size={24} color="#16A37B" />
                           </View>
-                          <Text className="block text-3xl font-bold text-success">{stats.totalHours}</Text>
+                          <Text className="block text-3xl font-bold text-success">{stats.totalHours?.toFixed(1)}</Text>
                           <Text className="block text-sm text-muted-foreground mt-1">生产时间(h)</Text>
-                          <Text className="block text-xs text-muted-foreground">有效 {stats.effectiveHours}h</Text>
+                          <Text className="block text-xs text-muted-foreground">有效 {stats.effectiveHours?.toFixed(1)}h</Text>
                         </View>
                       </View>
                       
@@ -324,7 +324,7 @@ export default function ProductionReportPage() {
                             <Zap size={16} color="#DC2626" />
                           </View>
                           <View>
-                            <Text className="block text-lg font-bold text-destructive">{stats.downtimeHours}h</Text>
+                            <Text className="block text-lg font-bold text-destructive">{stats.downtimeHours?.toFixed(1)}h</Text>
                             <Text className="block text-xs text-muted-foreground">停机时间</Text>
                           </View>
                         </View>
@@ -343,7 +343,7 @@ export default function ProductionReportPage() {
                             <Text className="block text-xs text-muted-foreground">平均开机率</Text>
                           </View>
                           <View className="text-center">
-                            <Text className="block text-xl font-bold text-foreground">{summary.totalHours}</Text>
+                            <Text className="block text-xl font-bold text-foreground">{summary.totalHours?.toFixed(1)}</Text>
                             <Text className="block text-xs text-muted-foreground">总工时(h)</Text>
                           </View>
                           <View className="text-center">
@@ -461,8 +461,8 @@ export default function ProductionReportPage() {
                     <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
                   <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
-                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-success font-semibold">{Math.max(...trendData.map(t => t.productionHours))}h</Text></Text>
-                    <Text className="block text-sm text-muted-foreground">总计: <Text className="text-foreground font-semibold">{summary?.totalHours}h</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-success font-semibold">{Math.max(...trendData.map(t => t.productionHours)).toFixed(1)}h</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">总计: <Text className="text-foreground font-semibold">{summary?.totalHours?.toFixed(1)}h</Text></Text>
                   </View>
                 </CardContent>
               </Card>
@@ -534,7 +534,7 @@ export default function ProductionReportPage() {
                     </View>
                     <View className="text-right">
                       <Text className="block text-lg font-bold text-foreground">{e.totalOutput} 件</Text>
-                      <Text className="block text-xs text-muted-foreground">{e.totalHours}h</Text>
+                      <Text className="block text-xs text-muted-foreground">{e.totalHours?.toFixed(1)}h</Text>
                     </View>
                   </View>
                 ))}
@@ -561,7 +561,7 @@ export default function ProductionReportPage() {
                       </View>
                       <View>
                         <Text className="block text-sm text-foreground font-medium">{p.partNumber}</Text>
-                        <Text className="block text-xs text-muted-foreground">{p.totalHours}h</Text>
+                        <Text className="block text-xs text-muted-foreground">{p.totalHours?.toFixed(1)}h</Text>
                       </View>
                     </View>
                     <View className="text-right">

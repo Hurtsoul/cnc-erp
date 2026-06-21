@@ -132,39 +132,7 @@ export class ReportsController {
     @Query('endDate') endDate: string,
     @Res() res: Response
   ) {
-    const data = await this.reportsService.getAttendanceReport(team, startDate, endDate)
-    const workbook = XLSX.utils.book_new()
-    
-    // 汇总数据sheet
-    const summaryData = [
-      ['人员考勤报表', '', '', ''],
-      ['日期范围:', `${startDate} 至 ${endDate}`, '班组:', team || '全部'],
-      ['', '', '', ''],
-      ['应出勤人数', data.summary?.expectedAttendance || 0, '人', ''],
-      ['实出勤人数', data.summary?.actualAttendance || 0, '人', ''],
-      ['出勤率', data.summary?.attendanceRate || 0, '%', ''],
-    ]
-    const summarySheet = XLSX.utils.aoa_to_sheet(summaryData)
-    XLSX.utils.book_append_sheet(workbook, summarySheet, '汇总')
-
-    // 员工考勤明细sheet
-    if (data.employees?.length > 0) {
-      const empData = [
-        ['姓名', '工号', '班组', '班次', '出勤天数', '总工时'],
-        ...data.employees.map((e: any) => [
-          e.name,
-          e.employeeNo,
-          e.team || 'A',
-          e.shift || 'day',
-          e.actualDays || 0,
-          e.totalHours || 0
-        ])
-      ]
-      const empSheet = XLSX.utils.aoa_to_sheet(empData)
-      XLSX.utils.book_append_sheet(workbook, empSheet, '员工考勤明细')
-    }
-
-    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
+    const buffer = await this.reportsService.exportAttendanceReport(startDate, endDate, team)
     const filename = encodeURIComponent(`人员考勤报表_${startDate}_${endDate}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)

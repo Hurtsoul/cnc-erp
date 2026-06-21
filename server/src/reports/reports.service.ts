@@ -287,11 +287,19 @@ export class ReportsService {
     // 管理员工号列表（只排除HM前缀的管理员）
     const adminEmployeeNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
 
-    // 获取员工数据 - 过滤管理员
-    const { data: employees } = await client
+    // 获取员工数据 - 过滤管理员，并根据班组筛选
+    let employeesQuery = client
       .from('employees')
       .select('*')
       .not('employee_no', 'in', `("${adminEmployeeNos.join('","')}")`);
+    
+    // 如果指定了班组，进行过滤
+    if (team && team !== '全部班组') {
+      const teamValue = team.replace('班组', '');
+      employeesQuery = employeesQuery.eq('team', teamValue);
+    }
+    
+    const { data: employees } = await employeesQuery;
 
     // 获取考勤数据 - 使用正确的表名
     const { data: attendances } = await client
@@ -776,9 +784,109 @@ export class ReportsService {
 
   // 导出人员考勤Excel
   async exportAttendanceReport(startDate: string, endDate: string, team: string) {
-    const data = await this.getAttendanceReport(team, startDate, endDate);
-    const XLSX = require('xlsx');
+    const client = getSupabaseClient();
     
+    // 计算最近60天的日期范围
+    const today = new Date();
+    const day60Ago = new Date(today);
+    day60Ago.setDate(day60Ago.getDate() - 59);
+    const dateRangeStart = day60Ago.toISOString().split('T')[0];
+    const dateRangeEnd = today.toISOString().split('T')[0];
+    
+    // 获取员工数据
+    const adminEmployeeNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+    let employeesQuery = client
+      .from('employees')
+      .select('*')
+      .not('employee_no', 'in', `("${adminEmployeeNos.join('","')}")`);
+    
+    if (team && team !== '全部班组') {
+      const teamValue = team.replace('班组', '');
+      employeesQuery = employeesQuery.eq('team', teamValue);
+    }
+    
+    const { data: employees } = await employeesQuery;
+    
+    // 获取60天内的考勤数据
+    const { data: attendances } = await client
+      .from('attendance_records')
+      .select('*')
+      .gte('clock_in_time', `${dateRangeStart} 00:00:00`)
+      .lte('clock_in_time', `${dateRangeEnd} 23:59:59`);
+    
+    // 生成60天日期列表
+    const dateList: string[] = [];
+    for (let i = 59; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      dateList.push(d.toISOString().split('T')[0]);
+    }
+    
+    // 计算真实工时的函数 - 剔除休息时间
+    const calculateRealHours = (clockIn: Date, clockOut: Date): number => {
+      let totalMs = clockOut.getTime() - clockIn.getTime();
+      
+      // 遍历每一小时，检查是否需要扣除休息时间
+      const tempStart = new Date(clockIn);
+      while (tempStart < clockOut) {
+        const hour = tempStart.getHours();
+        const tempEnd = new Date(tempStart);
+        tempEnd.setHours(tempStart.getHours() + 1, 0, 0, 0);
+        
+        if (tempEnd > clockOut) {
+          break;
+        }
+        
+        // 检查这一小时是否包含休息时段
+        // 12点休息半小时 (12:00-12:30)
+        if (hour === 12) {
+          const restStart = new Date(tempStart);
+          restStart.setHours(12, 0, 0, 0);
+          const restEnd = new Date(tempStart);
+          restEnd.setHours(12, 30, 0, 0);
+          
+          if (clockIn < restEnd && clockOut > restStart) {
+            const overlapStart = restStart > clockIn ? restStart : clockIn;
+            const overlapEnd = restEnd < clockOut ? restEnd : clockOut;
+            totalMs -= overlapEnd.getTime() - overlapStart.getTime();
+          }
+        }
+        
+        // 6点休息半小时 (06:00-06:30)
+        if (hour === 6) {
+          const restStart = new Date(tempStart);
+          restStart.setHours(6, 0, 0, 0);
+          const restEnd = new Date(tempStart);
+          restEnd.setHours(6, 30, 0, 0);
+          
+          if (clockIn < restEnd && clockOut > restStart) {
+            const overlapStart = restStart > clockIn ? restStart : clockIn;
+            const overlapEnd = restEnd < clockOut ? restEnd : clockOut;
+            totalMs -= overlapEnd.getTime() - overlapStart.getTime();
+          }
+        }
+        
+        // 0点休息1小时 (00:00-01:00)
+        if (hour === 0) {
+          const restStart = new Date(tempStart);
+          restStart.setHours(0, 0, 0, 0);
+          const restEnd = new Date(tempStart);
+          restEnd.setHours(1, 0, 0, 0);
+          
+          if (clockIn < restEnd && clockOut > restStart) {
+            const overlapStart = restStart > clockIn ? restStart : clockIn;
+            const overlapEnd = restEnd < clockOut ? restEnd : clockOut;
+            totalMs -= overlapEnd.getTime() - overlapStart.getTime();
+          }
+        }
+        
+        tempStart.setTime(tempEnd.getTime());
+      }
+      
+      return totalMs / 3600000; // 转换为小时
+    };
+    
+    const XLSX = require('xlsx');
     const wb = XLSX.utils.book_new();
     
     // 考勤汇总
@@ -788,31 +896,75 @@ export class ReportsService {
       ['班组', team || '全部'],
       [],
       ['汇总项目', '数值'],
-      ['应出勤人数', data.summary?.expectedAttendance || 0],
-      ['实出勤人数', data.summary?.actualAttendance || 0],
-      ['出勤率(%)', data.summary?.attendanceRate || 0],
+      ['应出勤人数', employees?.length || 0],
+      ['实出勤人数', attendances?.filter(a => a.clock_in_time).length || 0],
     ];
     const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
     XLSX.utils.book_append_sheet(wb, ws1, '考勤汇总');
     
-    // 人员明细
-    if (data.employees && data.employees.length > 0) {
-      const empData = [
-        ['姓名', '工号', '班组', '班次', '出勤天数', '工时(小时)', '迟到次数', '早退次数']
-      ];
-      data.employees.forEach((emp: any) => {
-        empData.push([
-          emp.name,
-          emp.employeeNo,
-          emp.team,
-          emp.shift,
-          emp.actualDays || 0,
-          emp.totalHours || 0,
-          emp.lateCount || 0,
-          emp.earlyLeaveCount || 0
-        ]);
+    // 人员明细（含60天每日工时）
+    if (employees && employees.length > 0) {
+      // 表头：基本信息 + 每日工时 + 汇总
+      const headers = ['姓名', '工号', '班组', '班次', ...dateList.map(d => d.slice(5)), '总工时(小时)', '真实工时(小时)', '迟到次数', '早退次数'];
+      const empData = [headers];
+      
+      employees.forEach((e: any) => {
+        const empAttendances = attendances?.filter(a => a.employee_id === e.id) || [];
+        
+        // 计算每日工时
+        const dailyHours: { [date: string]: number } = {};
+        const dailyRealHours: { [date: string]: number } = {};
+        
+        empAttendances.forEach((a: any) => {
+          if (a.clock_in_time && a.clock_out_time) {
+            const recordDate = new Date(a.clock_in_time).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+            const start = new Date(a.clock_in_time);
+            const end = new Date(a.clock_out_time);
+            
+            const hours = (end.getTime() - start.getTime()) / 3600000;
+            const realHours = calculateRealHours(start, end);
+            
+            dailyHours[recordDate] = (dailyHours[recordDate] || 0) + hours;
+            dailyRealHours[recordDate] = (dailyRealHours[recordDate] || 0) + realHours;
+          }
+        });
+        
+        // 计算汇总
+        const totalHours = Object.values(dailyHours).reduce((a, b) => a + b, 0);
+        const realTotalHours = Object.values(dailyRealHours).reduce((a, b) => a + b, 0);
+        const lateCount = empAttendances.filter(a => a.is_late).length;
+        const earlyLeaveCount = empAttendances.filter(a => a.is_early_leave).length;
+        
+        const row = [
+          e.name || '员工',
+          e.employee_no || `EMP${e.id}`,
+          e.team || 'A',
+          e.shift === 'day' ? '白班' : e.shift === 'night' ? '夜班' : '轮班',
+          ...dateList.map(d => (dailyHours[d] || 0).toFixed(1)),
+          totalHours.toFixed(1),
+          realTotalHours.toFixed(1),
+          lateCount,
+          earlyLeaveCount
+        ];
+        
+        empData.push(row);
       });
+      
       const ws2 = XLSX.utils.aoa_to_sheet(empData);
+      
+      // 设置列宽
+      ws2['!cols'] = [
+        { wch: 10 }, // 姓名
+        { wch: 10 }, // 工号
+        { wch: 6 },  // 班组
+        { wch: 6 },  // 班次
+        ...dateList.map(() => ({ wch: 5 })), // 每日工时
+        { wch: 12 }, // 总工时
+        { wch: 12 }, // 真实工时
+        { wch: 8 },  // 迟到次数
+        { wch: 8 },  // 早退次数
+      ];
+      
       XLSX.utils.book_append_sheet(wb, ws2, '人员明细');
     }
     

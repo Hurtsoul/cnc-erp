@@ -285,15 +285,15 @@ export default function AttendanceReportPage() {
         </View>
 
         {/* 批量设置班组按钮 */}
-        <View className="flex gap-2 mb-4">
-          <Text className="block text-xs text-muted-foreground self-center">批量设置班组:</Text>
+        <View className="flex flex-row gap-2 mb-4 items-center">
+          <Text className="block text-xs text-muted-foreground">批量设置班组:</Text>
           {['A', 'B', 'C', 'D'].map(t => (
             <View 
               key={t}
-              className="px-3 py-1 rounded-full bg-primary bg-opacity-10"
+              style={{ backgroundColor: '#E6F0FF', paddingTop: 4, paddingBottom: 4, paddingLeft: 12, paddingRight: 12, borderRadius: 16 }}
               onClick={() => handleBatchSetTeam(t)}
             >
-              <Text className="block text-xs text-primary">班组{t}</Text>
+              <Text style={{ fontSize: 12, color: '#2F6BFF' }}>班组{t}</Text>
             </View>
           ))}
         </View>

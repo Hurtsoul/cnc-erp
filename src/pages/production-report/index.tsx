@@ -70,7 +70,7 @@ export default function ProductionReportPage() {
   }
   
   const [selectedDate, setSelectedDate] = useState(date || getDefaultDate())
-  const [selectedShift, setSelectedShift] = useState(shift || '白班')
+  const [selectedShift, setSelectedShift] = useState(shift || '全天')
   const [dimension, setDimension] = useState('day')
   const [stats, setStats] = useState<ProductionStats | null>(null)
   const [trendData, setTrendData] = useState<TrendData[]>([])
@@ -96,10 +96,11 @@ export default function ProductionReportPage() {
   const fetchProductionData = async () => {
     setLoading(true)
     try {
+      const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
       const res = await Network.request({
         url: '/api/reports/production',
         method: 'POST',
-        data: { date: selectedDate, shift: selectedShift, dimension }
+        data: { date: selectedDate, shift: shiftParam, dimension }
       })
       console.log('生产日报响应:', res.data)
       if (res.data) {

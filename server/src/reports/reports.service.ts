@@ -234,6 +234,12 @@ export class ReportsService {
       machineOperations: machineOps?.map(m => {
         const machine = machines?.find(mac => mac.id === m.machine_id);
         const employee = employees?.find(emp => emp.id === m.employee_id);
+        const start = m.start_time ? new Date(m.start_time) : null;
+        const end = m.end_time ? new Date(m.end_time) : new Date();
+        let hours = 0;
+        if (start) {
+          hours = Math.round((end.getTime() - start.getTime()) / 3600000 * 10) / 10;
+        }
         return {
           id: m.id.toString(),
           machineNo: machine?.machine_no || `CNC-${m.machine_id}`,
@@ -242,6 +248,7 @@ export class ReportsService {
           startTime: formatDateTime(m.start_time),
           endTime: formatDateTime(m.end_time),
           status: m.status,
+          hours,
         };
       }) || [],
       // 甘特图数据
@@ -309,14 +316,36 @@ export class ReportsService {
       .lte('clock_in_time', `${endDate} 23:59:59`);
 
     // 计算汇总（使用过滤后的员工数量）
-    const expectedAttendance = employees?.length || 0;
-    const actualAttendance = attendances?.filter(a => a.clock_in_time).length || 0;
-    const attendanceRate = expectedAttendance > 0 ? Math.round((actualAttendance / expectedAttendance) * 100) : 0;
+    const expectedDays = employees?.length || 0;
+    // 实际出勤人数：有打卡记录的员工数
+    const employeeIdsWithAttendance = new Set(attendances?.filter(a => a.clock_in_time).map(a => a.employee_id) || []);
+    const actualDays = employeeIdsWithAttendance.size;
+    const attendanceRate = expectedDays > 0 ? Math.round((actualDays / expectedDays) * 100) : 0;
+
+    // 统计迟到和早退次数
+    const lateCount = attendances?.filter(a => a.is_late).length || 0;
+    const earlyLeaveCount = attendances?.filter(a => a.is_early_leave).length || 0;
+
+    // 计算加班工时（超过8小时的部分）
+    let overtimeHours = 0;
+    attendances?.forEach(a => {
+      if (a.clock_in_time && a.clock_out_time) {
+        const start = new Date(a.clock_in_time);
+        const end = new Date(a.clock_out_time);
+        const workHours = (end.getTime() - start.getTime()) / 3600000;
+        if (workHours > 8) {
+          overtimeHours += workHours - 8;
+        }
+      }
+    });
 
     const summary = {
-      expectedAttendance,
-      actualAttendance,
+      expectedDays,
+      actualDays,
       attendanceRate,
+      lateCount,
+      earlyLeaveCount,
+      overtimeHours: Math.round(overtimeHours * 10) / 10,
     };
 
     // 员工考勤列表
@@ -493,7 +522,7 @@ export class ReportsService {
     }));
 
     return {
-      materialList,
+      records: materialList,
       summary,
     };
   }
@@ -995,8 +1024,8 @@ export class ReportsService {
     const detailHeaders = ['订单号', '客户名称', '产品名称', '料号', '计划数量', '已生产数量', '完成率(%)', '机器', '操作员', '生产时间'];
     const detailData = [detailHeaders];
     
-    if (data.materialList && data.materialList.length > 0) {
-      data.materialList.forEach((m: any) => {
+    if (data.records && data.records.length > 0) {
+      data.records.forEach((m: any) => {
         detailData.push([
           m.orderNo || '-',
           m.customerName || '-',

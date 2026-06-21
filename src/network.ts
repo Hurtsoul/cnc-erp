@@ -13,7 +13,9 @@ export namespace Network {
         if (url.startsWith('http://') || url.startsWith('https://')) {
             return url
         }
-        return `${PROJECT_DOMAIN}${url}`
+        // 如果 PROJECT_DOMAIN 为空，使用当前页面域名（H5端）或默认值
+        const domain = PROJECT_DOMAIN || (typeof window !== 'undefined' ? window.location.origin : '')
+        return `${domain}${url}`
     }
 
     export const request: typeof Taro.request = option => {

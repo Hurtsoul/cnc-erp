@@ -3,7 +3,7 @@ import { View, Text, Picker, ScrollView } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Download, TrendingUp, Clock, Cpu, Package, Activity, Users, ChartBarBig, Zap } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Download, Clock, Cpu, Package, Activity, Users, ChartBarBig } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -299,11 +299,11 @@ export default function ProductionReportPage() {
                         
                         <View className="text-center p-4 bg-success bg-opacity-5 rounded-2xl">
                           <View className="flex items-center justify-center mb-2">
-                            <Clock size={24} color="#16A37B" />
+                            <Package size={24} color="#16A37B" />
                           </View>
-                          <Text className="block text-3xl font-bold text-success">{stats.totalHours?.toFixed(1)}</Text>
-                          <Text className="block text-sm text-muted-foreground mt-1">生产时间(h)</Text>
-                          <Text className="block text-xs text-muted-foreground">有效 {stats.effectiveHours?.toFixed(1)}h</Text>
+                          <Text className="block text-3xl font-bold text-success">{stats.actualOutput || 0}</Text>
+                          <Text className="block text-sm text-muted-foreground mt-1">实际产量(件)</Text>
+                          <Text className="block text-xs text-muted-foreground">{partNumberStats.length} 种料号</Text>
                         </View>
                       </View>
                       
@@ -311,21 +311,21 @@ export default function ProductionReportPage() {
                       <View className="grid grid-cols-2 gap-3">
                         <View className="flex items-center gap-3 p-3 bg-warning bg-opacity-5 rounded-xl">
                           <View className="p-2 bg-warning bg-opacity-20 rounded-lg">
-                            <TrendingUp size={16} color="#F59E0B" />
+                            <Clock size={16} color="#F59E0B" />
                           </View>
                           <View>
-                            <Text className="block text-lg font-bold text-warning">{stats.completionRate}%</Text>
-                            <Text className="block text-xs text-muted-foreground">完成率</Text>
+                            <Text className="block text-lg font-bold text-warning">{stats.totalHours?.toFixed(1)}h</Text>
+                            <Text className="block text-xs text-muted-foreground">生产时间</Text>
                           </View>
                         </View>
                         
-                        <View className="flex items-center gap-3 p-3 bg-destructive bg-opacity-5 rounded-xl">
-                          <View className="p-2 bg-destructive bg-opacity-20 rounded-lg">
-                            <Zap size={16} color="#DC2626" />
+                        <View className="flex items-center gap-3 p-3 bg-success bg-opacity-5 rounded-xl">
+                          <View className="p-2 bg-success bg-opacity-20 rounded-lg">
+                            <Cpu size={16} color="#16A37B" />
                           </View>
                           <View>
-                            <Text className="block text-lg font-bold text-destructive">{stats.downtimeHours?.toFixed(1)}h</Text>
-                            <Text className="block text-xs text-muted-foreground">停机时间</Text>
+                            <Text className="block text-lg font-bold text-success">{stats.effectiveHours?.toFixed(1)}h</Text>
+                            <Text className="block text-xs text-muted-foreground">有效工时</Text>
                           </View>
                         </View>
                       </View>

@@ -1813,6 +1813,14 @@ export class ReportsService {
         { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 14 }
       ];
       XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
+    } else {
+      // 无数据时创建空表格
+      const emptyData = [
+        ['提示'],
+        ['当日无操作记录']
+      ];
+      const wsEmpty = XLSX.utils.aoa_to_sheet(emptyData);
+      XLSX.utils.book_append_sheet(wb, wsEmpty, '设备明细');
     }
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });

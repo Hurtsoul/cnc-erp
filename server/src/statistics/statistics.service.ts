@@ -110,17 +110,17 @@ export class StatisticsService {
 
     if (machineError) throw machineError;
 
-    // 获取当天的排程
+    // 获取当天的排程（schedules表没有外键关联cnc_machines，需要单独查询）
     const { data: schedules, error: scheduleError } = await supabase
       .from('schedules')
-      .select(`
-        *,
-        machine:cnc_machines(name, machine_no)
-      `)
+      .select('*')
       .gte('start_time', `${date}T00:00:00+08:00`)
       .lte('start_time', `${date}T23:59:59+08:00`);
 
     if (scheduleError) throw scheduleError;
+
+    // 创建machine_id到machine的映射
+    const machineMap = new Map(machines?.map(m => [m.id, m]) || []);
 
     // 获取当天的生产记录（包含员工和生产信息）
     // 使用日期范围查询，兼容时区问题

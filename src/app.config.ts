@@ -6,7 +6,6 @@ export default defineAppConfig({
     'pages/orders/index',
     'pages/profile/index',
     'pages/qrcode/index',
-    'pages/statistics/index',
     'pages/machine-management/index',
     'pages/reports/index',
     'pages/production-report/index',

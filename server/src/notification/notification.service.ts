@@ -967,4 +967,313 @@ CNC工厂每日综合日报 - ${date}
       this.logger.error(`数据清理失败: ${error.message}`);
     }
   }
+
+  // 每天下午6点发送设备运行报表邮件
+  @Cron('0 18 * * *', {
+    timeZone: 'Asia/Shanghai',
+  })
+  async sendEquipmentReportEmail() {
+    this.logger.log('开始发送设备运行报表邮件...');
+    
+    try {
+      const config = await this.getEmailConfig();
+      
+      // 检查是否配置了接收邮箱
+      if (!config?.equipment_report_email) {
+        this.logger.log('未配置设备报表接收邮箱，跳过发送');
+        return;
+      }
+
+      const today = new Date().toISOString().split('T')[0];
+      
+      // 生成设备运行报表Excel
+      const excelBuffer = await this.generateEquipmentReportExcel(today);
+      
+      if (!excelBuffer) {
+        this.logger.warn('设备运行报表数据为空，跳过发送');
+        return;
+      }
+
+      // 发送邮件
+      await this.sendEquipmentEmailWithOptions({
+        to: config.equipment_report_email,
+        date: today,
+        buffer: excelBuffer,
+      });
+
+      this.logger.log(`设备运行报表已发送至: ${config.equipment_report_email}`);
+    } catch (error) {
+      this.logger.error(`发送设备运行报表失败: ${error.message}`);
+    }
+  }
+
+  // 生成设备运行报表Excel
+  private async generateEquipmentReportExcel(date: string): Promise<Buffer | null> {
+    const client = getSupabaseClient();
+    
+    // 获取当日设备运行数据
+    const { data: machineOps, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        start_time,
+        end_time,
+        status,
+        part_number,
+        output_quantity,
+        production_time,
+        machine_status,
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name),
+        employees!employee_machines_employee_id_employees_id_fk(employee_no, name)
+      `)
+      .gte('start_time', `${date}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`)
+      .order('start_time', { ascending: false });
+
+    if (error) {
+      this.logger.error(`获取设备运行数据失败: ${error.message}`);
+      return null;
+    }
+
+    if (!machineOps || machineOps.length === 0) {
+      return null;
+    }
+
+    // 使用 ExportService 生成Excel
+    const excelData = machineOps.map(op => {
+      const machine = Array.isArray(op.cnc_machines) ? op.cnc_machines[0] : op.cnc_machines;
+      const employee = Array.isArray(op.employees) ? op.employees[0] : op.employees;
+      
+      // 计算工时
+      let hours = 0;
+      if (op.start_time) {
+        const start = new Date(op.start_time);
+        const end = op.end_time ? new Date(op.end_time) : new Date();
+        hours = (end.getTime() - start.getTime()) / 3600000;
+      }
+
+      return {
+        machine_no: machine?.machine_no || '-',
+        machine_name: machine?.name || '-',
+        employee_no: employee?.employee_no || '-',
+        employee_name: employee?.name || '-',
+        start_time: op.start_time ? new Date(op.start_time).toLocaleString('zh-CN') : '-',
+        end_time: op.end_time ? new Date(op.end_time).toLocaleString('zh-CN') : '运行中',
+        status: this.getStatusText(op.machine_status || op.status),
+        part_number: op.part_number || '-',
+        output_quantity: op.output_quantity || 0,
+        hours: Math.round(hours * 10) / 10,
+      };
+    });
+
+    // 创建Excel工作簿
+    const XLSX = await import('xlsx');
+    const workbook = XLSX.utils.book_new();
+    
+    // 设备详细Sheet
+    const detailSheet = XLSX.utils.json_to_sheet(excelData.map(d => ({
+      '机台编号': d.machine_no,
+      '机台名称': d.machine_name,
+      '员工工号': d.employee_no,
+      '员工姓名': d.employee_name,
+      '开始时间': d.start_time,
+      '结束时间': d.end_time,
+      '状态': d.status,
+      '料号': d.part_number,
+      '产量': d.output_quantity,
+      '工时(h)': d.hours,
+    })));
+    
+    // 设置列宽
+    detailSheet['!cols'] = [
+      { wch: 12 }, { wch: 15 }, { wch: 12 }, { wch: 12 },
+      { wch: 20 }, { wch: 20 }, { wch: 10 }, { wch: 15 },
+      { wch: 10 }, { wch: 10 },
+    ];
+    
+    XLSX.utils.book_append_sheet(workbook, detailSheet, '设备运行详情');
+
+    // 汇总Sheet
+    const summaryData = this.generateEquipmentSummary(machineOps, date);
+    const summarySheet = XLSX.utils.json_to_sheet(summaryData);
+    summarySheet['!cols'] = [{ wch: 20 }, { wch: 15 }];
+    XLSX.utils.book_append_sheet(workbook, summarySheet, '汇总统计');
+
+    // 生成Buffer
+    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+    return Buffer.from(buffer);
+  }
+
+  // 获取状态文本
+  private getStatusText(status: string): string {
+    const statusMap = {
+      'active': '运行中',
+      'idle': '空闲',
+      'setup': '调机',
+      'maintenance': '修机',
+      'completed': '已完成',
+      'stopped': '已停止',
+    };
+    return statusMap[status] || status;
+  }
+
+  // 生成设备汇总数据
+  private generateEquipmentSummary(machineOps: any[], date: string): any[] {
+    const machines = new Map<string, { count: number; hours: number; output: number }>();
+    const employees = new Map<string, { count: number; hours: number }>();
+    
+    let totalHours = 0;
+    let totalOutput = 0;
+
+    machineOps.forEach(op => {
+      const machine = Array.isArray(op.cnc_machines) ? op.cnc_machines[0] : op.cnc_machines;
+      const employee = Array.isArray(op.employees) ? op.employees[0] : op.employees;
+      
+      // 计算工时
+      let hours = 0;
+      if (op.start_time) {
+        const start = new Date(op.start_time);
+        const end = op.end_time ? new Date(op.end_time) : new Date();
+        hours = (end.getTime() - start.getTime()) / 3600000;
+      }
+
+      const machineNo = machine?.machine_no || '未知';
+      const employeeNo = employee?.employee_no || '未知';
+
+      if (!machines.has(machineNo)) {
+        machines.set(machineNo, { count: 0, hours: 0, output: 0 });
+      }
+      machines.get(machineNo)!.count++;
+      machines.get(machineNo)!.hours += hours;
+      machines.get(machineNo)!.output += op.output_quantity || 0;
+
+      if (!employees.has(employeeNo)) {
+        employees.set(employeeNo, { count: 0, hours: 0 });
+      }
+      employees.get(employeeNo)!.count++;
+      employees.get(employeeNo)!.hours += hours;
+
+      totalHours += hours;
+      totalOutput += op.output_quantity || 0;
+    });
+
+    const summary = [
+      { '指标': '日期', '数值': date },
+      { '指标': '运行记录数', '数值': machineOps.length },
+      { '指标': '运行机台数', '数值': machines.size },
+      { '指标': '参与员工数', '数值': employees.size },
+      { '指标': '总工时(h)', '数值': Math.round(totalHours * 10) / 10 },
+      { '指标': '总产量', '数值': totalOutput },
+    ];
+
+    return summary;
+  }
+
+  // 发送设备报表邮件
+  private async sendEquipmentEmailWithOptions(options: {
+    to: string;
+    date: string;
+    buffer: Buffer;
+  }) {
+    const config = await this.getEmailConfig();
+    
+    const subject = `设备运行日报 - ${options.date}`;
+    const text = `
+CNC工厂设备运行日报
+
+日期: ${options.date}
+
+请查看附件中的设备运行报表Excel文件，包含：
+- 设备运行详情（机台编号、员工、时间、状态、产量等）
+- 汇总统计（运行机台数、参与员工数、总工时、总产量）
+
+此邮件由CNC工厂管理系统自动发送。
+    `.trim();
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+    .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+    h1 { color: #1890ff; border-bottom: 2px solid #1890ff; padding-bottom: 10px; }
+    .content { margin: 20px 0; }
+    .footer { margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee; color: #999; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔧 CNC工厂设备运行日报</h1>
+    <p>日期: <strong>${options.date}</strong></p>
+    
+    <div class="content">
+      <p>请查看附件中的设备运行报表Excel文件，包含：</p>
+      <ul>
+        <li>设备运行详情（机台编号、员工、时间、状态、产量等）</li>
+        <li>汇总统计（运行机台数、参与员工数、总工时、总产量）</li>
+      </ul>
+    </div>
+
+    <div class="footer">
+      <p>此邮件由CNC工厂管理系统自动发送</p>
+      <p>发送时间: ${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</p>
+    </div>
+  </div>
+</body>
+</html>
+    `.trim();
+
+    if (this.transporter) {
+      const info = await this.transporter.sendMail({
+        from: config?.smtp_user || 'noreply@example.com',
+        to: options.to,
+        subject: subject,
+        text: text,
+        html: html,
+        attachments: [
+          {
+            filename: `设备运行报表_${options.date}.xlsx`,
+            content: options.buffer,
+            contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          },
+        ],
+      });
+      this.logger.log(`设备报表邮件发送成功: ${info.messageId}`);
+    } else {
+      this.logger.log('===== 模拟发送设备报表邮件 =====');
+      this.logger.log(`收件人: ${options.to}`);
+      this.logger.log(`主题: ${subject}`);
+      this.logger.log(`附件: 设备运行报表_${options.date}.xlsx`);
+      this.logger.log('=================================');
+    }
+  }
+
+  // 手动发送设备报表
+  async sendEquipmentReportManually(date?: string, email?: string) {
+    const targetDate = date || new Date().toISOString().split('T')[0];
+    const config = await this.getEmailConfig();
+    const targetEmail = email || config?.equipment_report_email;
+    
+    if (!targetEmail) {
+      return { success: false, message: '未配置设备报表接收邮箱' };
+    }
+
+    const excelBuffer = await this.generateEquipmentReportExcel(targetDate);
+    
+    if (!excelBuffer) {
+      return { success: false, message: `${targetDate} 没有设备运行数据` };
+    }
+
+    await this.sendEquipmentEmailWithOptions({
+      to: targetEmail,
+      date: targetDate,
+      buffer: excelBuffer,
+    });
+
+    return { success: true, message: `设备运行报表已发送至 ${targetEmail}` };
+  }
 }

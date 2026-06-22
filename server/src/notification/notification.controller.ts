@@ -27,6 +27,9 @@ export class NotificationController {
     report_type?: 'daily' | 'weekly';
     daily_content?: string[];
     weekly_content?: string[];
+    equipment_report_email?: string;
+    equipment_report_time?: string;
+    equipment_report_active?: boolean;
   }) {
     return this.notificationService.updateSettings(settings);
   }
@@ -35,6 +38,12 @@ export class NotificationController {
   @Post('send-report')
   async sendReport(@Body() body?: { date?: string; report_type?: 'daily' | 'weekly' }) {
     return this.notificationService.sendReportManually(body?.date, body?.report_type);
+  }
+
+  // 手动发送设备运行报表
+  @Post('send-equipment-report')
+  async sendEquipmentReport(@Body() body?: { date?: string; email?: string }) {
+    return this.notificationService.sendEquipmentReportManually(body?.date, body?.email);
   }
 
   // 手动触发自动下班

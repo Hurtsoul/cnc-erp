@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Card, CardContent } from '@/components/ui/card';
-import { Calendar, Download, ChevronLeft, ChevronRight, Activity, Users, Cpu, Package, ChevronDown, ChevronUp, Clock, Wrench, FileText } from 'lucide-react-taro';
+import { Calendar, Download, ChevronLeft, ChevronRight, Activity, Users, Cpu, ChevronDown, ChevronUp, Clock, Wrench, FileText } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, formatDate } from '@/utils/time';
 
@@ -456,64 +456,6 @@ export default function StatisticsPage() {
             </ScrollView>
           </View>
         )}
-      </View>
-
-      {/* 概览仪表盘 */}
-      <View className="px-4 py-3">
-        <View className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-4">
-          <Text className="text-white text-lg font-bold mb-3">今日概览</Text>
-          <View className="grid grid-cols-2 gap-3">
-            {/* 开机率 */}
-            <View className="bg-white bg-opacity-10 backdrop-blur rounded-xl p-3">
-              <View className="flex items-center mb-1">
-                <Activity size={14} color="#10b981" />
-                <Text className="text-slate-300 text-xs ml-1">开机率</Text>
-              </View>
-              <Text className="text-white text-2xl font-bold">
-                {ganttData?.totalMachines ? 
-                  ((ganttData.activeMachines / ganttData.totalMachines) * 100).toFixed(0) : 0}%
-              </Text>
-              <Text className="text-slate-400 text-xs mt-1">
-                {ganttData?.activeMachines || 0}/{ganttData?.totalMachines || 0}台
-              </Text>
-            </View>
-            {/* 出勤率 */}
-            <View className="bg-white bg-opacity-10 backdrop-blur rounded-xl p-3">
-              <View className="flex items-center mb-1">
-                <Users size={14} color="#3b82f6" />
-                <Text className="text-slate-300 text-xs ml-1">出勤率</Text>
-              </View>
-              <Text className="text-white text-2xl font-bold">
-                {attendanceStats?.attendanceRate || 0}%
-              </Text>
-              <Text className="text-slate-400 text-xs mt-1">
-                {attendanceStats?.attendedEmployees || 0}/{attendanceStats?.totalEmployees || 0}人
-              </Text>
-            </View>
-            {/* 生产记录 */}
-            <View className="bg-white bg-opacity-10 backdrop-blur rounded-xl p-3">
-              <View className="flex items-center mb-1">
-                <Cpu size={14} color="#f59e0b" />
-                <Text className="text-slate-300 text-xs ml-1">生产记录</Text>
-              </View>
-              <Text className="text-white text-2xl font-bold">
-                {machineStats?.productionRecords?.length || 0}
-              </Text>
-              <Text className="text-slate-400 text-xs mt-1">条操作记录</Text>
-            </View>
-            {/* 总产量 */}
-            <View className="bg-white bg-opacity-10 backdrop-blur rounded-xl p-3">
-              <View className="flex items-center mb-1">
-                <Package size={14} color="#10b981" />
-                <Text className="text-slate-300 text-xs ml-1">总产量</Text>
-              </View>
-              <Text className="text-white text-2xl font-bold">
-                {machineStats?.productionRecords?.reduce((sum, r) => sum + (r.outputQuantity || 0), 0) || 0}
-              </Text>
-              <Text className="text-slate-400 text-xs mt-1">件</Text>
-            </View>
-          </View>
-        </View>
       </View>
 
       {/* 导出按钮 */}

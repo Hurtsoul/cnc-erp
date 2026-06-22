@@ -815,6 +815,74 @@ const ProfilePage = () => {
               </View>
             )}
 
+            {/* SMTP邮件服务器配置 */}
+            <View className="bg-purple-50 rounded-lg p-3 border border-purple-200">
+              <View className="flex flex-row items-center mb-2">
+                <Text className="text-sm font-bold text-purple-700">SMTP邮件服务器</Text>
+                <Text className="text-xs text-purple-500 ml-2">必填</Text>
+              </View>
+              <Text className="text-xs text-gray-500 mb-2">
+                配置SMTP服务才能发送邮件（QQ邮箱用smtp.qq.com，163用smtp.163.com）
+              </Text>
+              <View className="space-y-2">
+                <View>
+                  <Label className="text-xs mb-1">服务器地址</Label>
+                  <Input
+                    placeholder="smtp.qq.com"
+                    value={notifySettings.smtp_host || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_host: e.detail.value })}
+                  />
+                </View>
+                <View className="flex flex-row gap-2">
+                  <View className="flex-1">
+                    <Label className="text-xs mb-1">端口</Label>
+                    <Input
+                      type="number"
+                      placeholder="465"
+                      value={notifySettings.smtp_port?.toString() || '465'}
+                      onInput={(e) => setNotifySettings({ ...notifySettings, smtp_port: parseInt(e.detail.value) || 465 })}
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Label className="text-xs mb-1">加密</Label>
+                    <View className="flex flex-row gap-1 mt-1">
+                      <Button
+                        size="sm"
+                        variant={notifySettings.smtp_secure ? 'default' : 'outline'}
+                        onClick={() => setNotifySettings({ ...notifySettings, smtp_secure: true })}
+                      >
+                        <Text className="text-xs">SSL</Text>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={!notifySettings.smtp_secure ? 'default' : 'outline'}
+                        onClick={() => setNotifySettings({ ...notifySettings, smtp_secure: false })}
+                      >
+                        <Text className="text-xs">TLS</Text>
+                      </Button>
+                    </View>
+                  </View>
+                </View>
+                <View>
+                  <Label className="text-xs mb-1">发件邮箱</Label>
+                  <Input
+                    placeholder="your@qq.com"
+                    value={notifySettings.smtp_user || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_user: e.detail.value })}
+                  />
+                </View>
+                <View>
+                  <Label className="text-xs mb-1">授权码/密码</Label>
+                  <Input
+                    placeholder="授权码"
+                    value={notifySettings.smtp_pass || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, smtp_pass: e.detail.value })}
+                  />
+                  <Text className="text-xs text-gray-400 mt-1">QQ/163邮箱需使用授权码而非密码</Text>
+                </View>
+              </View>
+            </View>
+
             {/* 企业微信机器人配置 */}
             <View className="bg-green-50 rounded-lg p-3 border border-green-200">
               <View className="flex flex-row items-center mb-2">

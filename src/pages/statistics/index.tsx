@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Card, CardContent } from '@/components/ui/card';
-import { Calendar, Download, ChevronLeft, ChevronRight, Activity, Users, Cpu, ChevronDown, ChevronUp, Clock, Wrench, FileText } from 'lucide-react-taro';
+import { Calendar, Download, ChevronLeft, ChevronRight, Activity, Users, Cpu, ChevronDown, ChevronUp, Wrench, FileText } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, formatDate } from '@/utils/time';
 
@@ -114,14 +114,6 @@ interface OrderStats {
   activeOrders: Order[];
 }
 
-interface DailyReportRecord {
-  date: string;
-  hasAttendance: boolean;
-  hasMachine: boolean;
-  hasSchedule: boolean;
-  totalRecords: number;
-}
-
 interface UsageRecord {
   id: number;
   employeeId: number;
@@ -171,8 +163,6 @@ export default function StatisticsPage() {
   const [scheduleStats, setScheduleStats] = useState<ScheduleStats | null>(null);
   const [ganttData, setGanttData] = useState<GanttData | null>(null);
   
-  // 日报历史记录
-  const [reportHistory, setReportHistory] = useState<DailyReportRecord[]>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   
   // 展开状态
@@ -182,12 +172,10 @@ export default function StatisticsPage() {
     machines: false,
     orders: false,
     schedules: false,
-    history: false
   });
 
   useEffect(() => {
     loadStatistics();
-    loadReportHistory();
   }, [selectedDate]);
 
   // 格式化本地日期为YYYY-MM-DD格式
@@ -198,11 +186,11 @@ export default function StatisticsPage() {
     return `${year}-${month}-${day}`;
   };
 
-  // 生成过去60天的日期列表
+  // 生成过去30天的日期列表
   const generateDateList = () => {
     const dates: string[] = [];
     const today = new Date();
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 30; i++) {
       const date = new Date(today);
       date.setDate(today.getDate() - i);
       dates.push(formatLocalDate(date));
@@ -252,19 +240,6 @@ export default function StatisticsPage() {
     } catch (error) {
       console.error('Failed to load statistics:', error);
       Taro.showToast({ title: '加载失败', icon: 'error' });
-    }
-  };
-
-  // 加载日报历史记录
-  const loadReportHistory = async () => {
-    try {
-      const res = await Network.request({
-        url: '/api/statistics/report-history',
-        method: 'GET',
-      });
-      setReportHistory(res.data as DailyReportRecord[]);
-    } catch (error) {
-      console.error('Failed to load report history:', error);
     }
   };
 
@@ -401,7 +376,7 @@ export default function StatisticsPage() {
       {/* 顶部标题 */}
       <View className="bg-slate-800 px-4 py-4">
         <Text className="text-white text-lg font-bold">统计报表</Text>
-        <Text className="text-slate-400 text-xs">保留60天历史记录</Text>
+        <Text className="text-slate-400 text-xs">查看设备、人员、排程、订单数据</Text>
       </View>
 
       {/* 日期选择器 */}
@@ -702,7 +677,7 @@ export default function StatisticsPage() {
       </View>
 
       {/* 订单统计 */}
-      <View className="px-4 py-2">
+      <View className="px-4 py-2 pb-8">
         <Card>
           <View 
             className="flex items-center justify-between px-4 py-3 border-b border-slate-100"
@@ -741,63 +716,6 @@ export default function StatisticsPage() {
                     </View>
                   </View>
                 ))}
-              </ScrollView>
-            </CardContent>
-          )}
-        </Card>
-      </View>
-
-      {/* 历史日报 */}
-      <View className="px-4 py-2 pb-8">
-        <Card>
-          <View 
-            className="flex items-center justify-between px-4 py-3 border-b border-slate-100"
-            onClick={() => toggleSection('history')}
-          >
-            <View className="flex items-center">
-              <Clock size={18} color="#64748b" />
-              <Text className="text-slate-800 font-bold ml-2">历史日报</Text>
-              <Text className="text-slate-400 text-xs ml-2">(最近60天)</Text>
-            </View>
-            {expandedSections.history ? <ChevronUp size={20} color="#64748b" /> : <ChevronDown size={20} color="#64748b" />}
-          </View>
-          
-          {expandedSections.history && (
-            <CardContent className="p-0">
-              <ScrollView scrollY className="max-h-60">
-                {reportHistory.length > 0 ? (
-                  reportHistory.map((report) => (
-                    <View
-                      key={report.date}
-                      className="flex items-center justify-between px-4 py-3 border-b border-slate-50"
-                    >
-                      <View>
-                        <Text className="text-sm text-slate-700">{formatDate(report.date)}</Text>
-                        <Text className="text-xs text-slate-400">
-                          打卡{report.hasAttendance ? '✓' : '✗'} 
-                          设备{report.hasMachine ? '✓' : '✗'} 
-                          排程{report.hasSchedule ? '✓' : '✗'}
-                        </Text>
-                      </View>
-                      <View
-                        className="bg-emerald-100 px-3 py-1 rounded-lg"
-                        onClick={() => {
-                          if (Taro.getEnv() === 'WEB') {
-                            handleExportH5('daily-report', report.date);
-                          } else {
-                            handleExport('daily-report', report.date);
-                          }
-                        }}
-                      >
-                        <Text className="text-emerald-600 text-xs font-medium">下载</Text>
-                      </View>
-                    </View>
-                  ))
-                ) : (
-                  <View className="py-8 text-center">
-                    <Text className="text-slate-400 text-sm">暂无历史记录</Text>
-                  </View>
-                )}
               </ScrollView>
             </CardContent>
           )}

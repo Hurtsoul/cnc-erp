@@ -156,8 +156,11 @@ export default function ProductionReportPage() {
     const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
     
     if (isH5) {
+      // 检查 PROJECT_DOMAIN 是否是有效的 URL
+      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+      const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
       const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
-      window.open(`${PROJECT_DOMAIN}/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`, '_blank')
+      window.open(`${baseUrl}/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`, '_blank')
       return
     }
     

@@ -139,8 +139,11 @@ export default function AttendanceReportPage() {
     
     if (isH5) {
       // H5端直接使用window.open下载
+      // 检查 PROJECT_DOMAIN 是否是有效的 URL
+      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+      const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
       const teamParam = selectedTeam || ''
-      window.open(`${PROJECT_DOMAIN}/api/reports/export/attendance?team=${teamParam}&startDate=${selectedStartDate}&endDate=${selectedEndDate}`, '_blank')
+      window.open(`${baseUrl}/api/reports/export/attendance?team=${teamParam}&startDate=${selectedStartDate}&endDate=${selectedEndDate}`, '_blank')
       return
     }
     

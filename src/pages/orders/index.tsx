@@ -208,7 +208,10 @@ const OrdersPage = () => {
     
     if (isH5) {
       // H5端直接使用window.open下载
-      window.open(`${PROJECT_DOMAIN}/api/orders/export`, '_blank');
+      // 检查 PROJECT_DOMAIN 是否是有效的 URL
+      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+      const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
+      window.open(`${baseUrl}/api/orders/export`, '_blank');
       return;
     }
     
@@ -546,7 +549,10 @@ const OrdersPage = () => {
           const uploadFormData = new FormData();
           uploadFormData.append('file', file);
           
-          const response = await fetch(`${PROJECT_DOMAIN}/api/orders/import`, {
+          // 检查 PROJECT_DOMAIN 是否是有效的 URL
+          const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+          const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
+          const response = await fetch(`${baseUrl}/api/orders/import`, {
             method: 'POST',
             body: uploadFormData,
           });
@@ -624,7 +630,10 @@ const OrdersPage = () => {
     
     if (isH5) {
       // H5端直接使用window.open下载
-      window.open(`${PROJECT_DOMAIN}/api/orders/template`, '_blank');
+      // 检查 PROJECT_DOMAIN 是否是有效的 URL
+      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+      const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
+      window.open(`${baseUrl}/api/orders/template`, '_blank');
       return;
     }
     

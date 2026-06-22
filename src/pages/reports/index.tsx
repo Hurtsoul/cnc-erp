@@ -106,8 +106,10 @@ export default function ReportsPage() {
   const handleExport = async () => {
     Taro.showLoading({ title: '导出中...' })
     try {
-      // 使用综合统计报表导出
-      const downloadUrl = `${PROJECT_DOMAIN}/api/reports/export/daily-summary?date=${selectedDate}`
+      // 检查 PROJECT_DOMAIN 是否是有效的 URL
+      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+      const baseUrl = isValidUrl ? PROJECT_DOMAIN : (typeof window !== 'undefined' ? window.location.origin : '')
+      const downloadUrl = `${baseUrl}/api/reports/export/daily-summary?date=${selectedDate}`
       
       // H5端直接打开链接下载
       if (typeof window !== 'undefined') {

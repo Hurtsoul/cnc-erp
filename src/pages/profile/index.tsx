@@ -73,6 +73,10 @@ interface NotificationSettings {
   report_type?: 'daily' | 'weekly';
   daily_content?: string[];
   weekly_content?: string[];
+  // 设备运行报表邮件配置
+  equipment_report_email?: string;
+  equipment_report_time?: string;
+  equipment_report_active?: boolean;
 }
 
 const ProfilePage = () => {
@@ -210,6 +214,26 @@ const ProfilePage = () => {
       }
     } catch (error) {
       console.error('发送日报失败:', error);
+      Taro.showToast({ title: '发送失败', icon: 'error' });
+    }
+  };
+
+  // 手动发送设备运行报表
+  const sendEquipmentReport = async () => {
+    try {
+      Taro.showToast({ title: '正在发送...', icon: 'loading' });
+      const res = await Network.request({
+        url: '/api/notification/send-equipment-report',
+        method: 'POST',
+        data: { date: getTodayBeijing().split(' ')[0] }
+      });
+      if (res.data?.success) {
+        Taro.showToast({ title: '设备报表发送成功', icon: 'success' });
+      } else {
+        Taro.showToast({ title: res.data?.msg || '发送失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('发送设备报表失败:', error);
       Taro.showToast({ title: '发送失败', icon: 'error' });
     }
   };
@@ -809,6 +833,42 @@ const ProfilePage = () => {
               </View>
             </View>
 
+            {/* 设备运行报表邮件配置 */}
+            <View className="bg-orange-50 rounded-lg p-3 border border-orange-200">
+              <View className="flex flex-row items-center mb-2">
+                <Text className="text-sm font-bold text-orange-700">设备运行报表邮件</Text>
+              </View>
+              <Text className="text-xs text-gray-500 mb-2">
+                每天自动发送设备运行报表Excel到指定邮箱
+              </Text>
+              <View className="space-y-2">
+                <View>
+                  <Label className="text-xs mb-1">接收邮箱</Label>
+                  <Input
+                    placeholder="example@email.com"
+                    value={notifySettings.equipment_report_email || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, equipment_report_email: e.detail.value })}
+                  />
+                </View>
+                <View>
+                  <Label className="text-xs mb-1">发送时间</Label>
+                  <Input
+                    placeholder="18:00"
+                    value={notifySettings.equipment_report_time || ''}
+                    onInput={(e) => setNotifySettings({ ...notifySettings, equipment_report_time: e.detail.value })}
+                  />
+                  <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，默认18:00</Text>
+                </View>
+                <View className="flex items-center pt-2">
+                  <Switch
+                    checked={notifySettings.equipment_report_active ?? false}
+                    onCheckedChange={(checked) => setNotifySettings({ ...notifySettings, equipment_report_active: checked })}
+                  />
+                  <Text className="ml-2 text-xs">启用设备报表邮件发送</Text>
+                </View>
+              </View>
+            </View>
+
             {/* 发送设置 */}
             <View className="bg-blue-50 rounded-lg p-3 border border-blue-200">
               <Label className="text-sm mb-1">发送时间</Label>
@@ -835,7 +895,10 @@ const ProfilePage = () => {
           )}
           <DialogFooter className="flex flex-row gap-2 mt-2">
             <Button variant="outline" size="sm" onClick={sendDailyReport}>
-              <Text className="text-xs">立即发送</Text>
+              <Text className="text-xs">发送日报</Text>
+            </Button>
+            <Button variant="outline" size="sm" className="bg-orange-100 border-orange-300" onClick={sendEquipmentReport}>
+              <Text className="text-xs text-orange-700">发送设备报表</Text>
             </Button>
             <Button variant="outline" size="sm" onClick={() => setShowNotifyDialog(false)}>
               <Text className="text-xs">取消</Text>

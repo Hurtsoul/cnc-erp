@@ -2,379 +2,740 @@ import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { Factory, Users, Package, CalendarDays, ChevronDown, ChevronRight, Target, BadgeCheck, TrendingUp, UserCheck, PackageOpen, TriangleAlert, Download } from 'lucide-react-taro'
+import { Badge } from '@/components/ui/badge'
+import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User, Factory, Users, Package, Activity, Target, TrendingUp } from 'lucide-react-taro'
 import { Network } from '@/network'
-import './index.scss'
 
-interface ReportSummary {
-  date: string
-  shift: string
-  plannedOutput: number
-  actualOutput: number
-  qualityRate: number
-  completionRate: number
-  attendanceCount: number
-  totalEmployees: number
-  attendanceRate: number
-  materialRemaining: number
-  materialConsumption: number
-  materialLossRate: number
-  equipmentRunning: number
-  equipmentTotal: number
-  equipmentRunningRate: number
+interface EquipmentSummary {
+  totalEquipment: number
+  runningEquipment: number
+  setupEquipment: number
+  stoppedEquipment: number
+  runningRate: number
+  totalRecords: number
 }
 
+interface OperationRecord {
+  id: number
+  machineNo: string
+  machineName: string
+  machineStatus: string
+  status: string
+  operatorName: string
+  employeeNo: string
+  partNumber: string | null
+  processName: string | null
+  cavityCount: number | null
+  outputQuantity: number | null
+  startTime: string
+  endTime: string | null
+  workHours: number
+}
+
+interface ProductionStats {
+  startupRate: number
+  activeMachines: number
+  totalMachines: number
+  totalOutput: number
+  totalHours: number
+  effectiveHours: number
+  employeeCount: number
+  partNumberCount: number
+  recordCount: number
+}
+
+interface AttendanceSummary {
+  expectedDays: number
+  actualDays: number
+  attendanceRate: number
+  lateCount: number
+  earlyLeaveCount: number
+  overtimeHours: number
+}
+
+interface MaterialSummary {
+  totalRecords: number
+  totalOutput: number
+  uniqueOrders: number
+  uniqueParts: number
+}
+
+// 生成过去60天的日期列表
+function generateDateList(): string[] {
+  const dates: string[] = []
+  const today = new Date()
+  for (let i = 0; i < 60; i++) {
+    const date = new Date(today)
+    date.setDate(today.getDate() - i)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    dates.push(`${year}-${month}-${day}`)
+  }
+  return dates
+}
+
+// 生成日期显示列表
+function generateDateDisplayList(): string[] {
+  const displays: string[] = []
+  const today = new Date()
+  for (let i = 0; i < 60; i++) {
+    const date = new Date(today)
+    date.setDate(today.getDate() - i)
+    displays.push(`${date.getMonth() + 1}月${date.getDate()}日`)
+  }
+  return displays
+}
+
+const dateList = generateDateList()
+const dateDisplayList = generateDateDisplayList()
+
 export default function ReportsPage() {
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
-  const [selectedShift, setSelectedShift] = useState('白班')
-  const [activeTab, setActiveTab] = useState('production')
-  const [summary, setSummary] = useState<ReportSummary | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [selectedTeam, setSelectedTeam] = useState('A班组')
+  const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
+  const [activeTab, setActiveTab] = useState('equipment')
+  const [selectedStatus, setSelectedStatus] = useState('all')
+  const [selectedTeam, setSelectedTeam] = useState('全部班组')
+  
+  // 设备报表数据
+  const [equipmentSummary, setEquipmentSummary] = useState<EquipmentSummary | null>(null)
+  const [equipmentRecords, setEquipmentRecords] = useState<OperationRecord[]>([])
+  const [equipmentList, setEquipmentList] = useState<any[]>([])
+  
+  // 生产日报数据
+  const [productionStats, setProductionStats] = useState<ProductionStats | null>(null)
+  
+  // 人员考勤数据
+  const [attendanceSummary, setAttendanceSummary] = useState<AttendanceSummary | null>(null)
+  
+  // 物料台账数据
+  const [materialSummary, setMaterialSummary] = useState<MaterialSummary | null>(null)
+  
+  const [loading, setLoading] = useState(false)
 
-  const shiftOptions = ['白班', '夜班', '全天']
-  const teamOptions = ['A班组', 'B班组', 'C班组', '全部']
-
-  useEffect(() => {
-    fetchReportSummary()
-  }, [selectedDate, selectedShift])
-
-  const fetchReportSummary = async () => {
-    setLoading(true)
-    try {
-      const res = await Network.request({
-        url: '/api/reports/summary',
-        method: 'POST',
-        data: { date: selectedDate, shift: selectedShift }
-      })
-      console.log('报表汇总响应:', res.data)
-      if (res.data) {
-        setSummary(res.data as ReportSummary)
-      }
-    } catch (error) {
-      console.error('获取报表汇总失败:', error)
-      setSummary({
-        date: selectedDate,
-        shift: selectedShift,
-        plannedOutput: 0,
-        actualOutput: 0,
-        qualityRate: 98.5,
-        completionRate: 0,
-        attendanceCount: 0,
-        totalEmployees: 0,
-        attendanceRate: 0,
-        materialRemaining: 500,
-        materialConsumption: 0,
-        materialLossRate: 0,
-        equipmentRunning: 0,
-        equipmentTotal: 40,
-        equipmentRunningRate: 0
-      })
-    }
-    setLoading(false)
+  function formatDate(date: Date): string {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
   }
 
-  const formatDateDisplay = (dateStr: string) => {
+  function formatDateDisplay(dateStr: string): string {
     const date = new Date(dateStr)
     return `${date.getMonth() + 1}月${date.getDate()}日`
   }
 
-  // 选择日期
-  const handleDateChange = (e) => {
-    const idx = e.detail.value
-    // 生成最近30天的日期列表
-    const dates: string[] = []
-    for (let i = 0; i < 30; i++) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      dates.push(d.toISOString().split('T')[0])
+  // 加载设备报表数据
+  const loadEquipmentData = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/reports/equipment',
+        method: 'POST',
+        data: { date: selectedDate, machine: '' }
+      })
+      console.log('设备报表数据:', res.data)
+      const data = res.data || {}
+      setEquipmentSummary(data.summary || null)
+      setEquipmentRecords(data.records || [])
+      setEquipmentList(data.equipment || [])
+      
+      // 如果当天没有数据，且后端返回了建议日期，自动切换
+      if ((!data.records || data.records.length === 0) && data.suggestedDate) {
+        console.log('当天无数据，自动切换到:', data.suggestedDate)
+        setSelectedDate(data.suggestedDate)
+      }
+    } catch (error) {
+      console.error('加载设备报表失败:', error)
     }
-    setSelectedDate(dates[idx])
   }
 
-  // 选择班次
-  const handleShiftChange = (e) => {
-    setSelectedShift(shiftOptions[e.detail.value])
+  // 加载生产日报数据
+  const loadProductionData = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/reports/production',
+        method: 'POST',
+        data: { date: selectedDate, shift: '全天', dimension: 'all' }
+      })
+      console.log('生产日报数据:', res.data)
+      const data = res.data || {}
+      setProductionStats(data.stats || null)
+    } catch (error) {
+      console.error('加载生产日报失败:', error)
+    }
   }
 
-  // 选择班组
+  // 加载人员考勤数据
+  const loadAttendanceData = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/reports/attendance',
+        method: 'POST',
+        data: { team: selectedTeam, startDate: selectedDate, endDate: selectedDate }
+      })
+      console.log('人员考勤数据:', res.data)
+      const data = res.data || {}
+      setAttendanceSummary(data.summary || null)
+    } catch (error) {
+      console.error('加载人员考勤失败:', error)
+    }
+  }
+
+  // 加载物料台账数据
+  const loadMaterialData = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/reports/material',
+        method: 'POST',
+        data: { date: selectedDate }
+      })
+      console.log('物料台账数据:', res.data)
+      const data = res.data || {}
+      setMaterialSummary(data.summary || null)
+    } catch (error) {
+      console.error('加载物料台账失败:', error)
+    }
+  }
+
+  // 根据当前Tab加载对应数据
+  const loadData = async () => {
+    setLoading(true)
+    switch (activeTab) {
+      case 'equipment':
+        await loadEquipmentData()
+        break
+      case 'production':
+        await loadProductionData()
+        break
+      case 'attendance':
+        await loadAttendanceData()
+        break
+      case 'material':
+        await loadMaterialData()
+        break
+    }
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [selectedDate, activeTab, selectedTeam])
+
+  const handleDateChange = (e) => {
+    const idx = parseInt(e.detail.value, 10)
+    setSelectedDate(dateList[idx])
+  }
+
+  const handleStatusChange = (e) => {
+    const idx = e.detail.value
+    const statuses = ['all', 'running', 'setup', 'stopped']
+    setSelectedStatus(statuses[idx])
+  }
+
   const handleTeamChange = (e) => {
-    setSelectedTeam(teamOptions[e.detail.value])
+    const idx = e.detail.value
+    const teams = ['全部班组', 'A班组', 'B班组', 'C班组']
+    setSelectedTeam(teams[idx])
   }
 
   // 导出报表
   const handleExport = async () => {
+    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    let exportUrl = ''
+    switch (activeTab) {
+      case 'equipment':
+        exportUrl = `/api/reports/export/equipment?date=${selectedDate}&status=${selectedStatus}`
+        break
+      case 'production':
+        exportUrl = `/api/reports/export/daily-summary?date=${selectedDate}`
+        break
+      case 'attendance':
+        exportUrl = `/api/reports/export/attendance?startDate=${selectedDate}&endDate=${selectedDate}&team=${selectedTeam}`
+        break
+      case 'material':
+        exportUrl = `/api/reports/export/material?date=${selectedDate}`
+        break
+    }
+    
+    if (isH5) {
+      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
+      const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
+      window.open(`${baseUrl}${exportUrl}`, '_blank')
+      return
+    }
+    
     Taro.showLoading({ title: '导出中...' })
     try {
-      // 检查 PROJECT_DOMAIN 是否是有效的 URL
-      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
-      const baseUrl = isValidUrl ? PROJECT_DOMAIN : (typeof window !== 'undefined' ? window.location.origin : '')
-      const downloadUrl = `${baseUrl}/api/reports/export/daily-summary?date=${selectedDate}`
+      const result = await Network.downloadFile({ url: exportUrl })
       
-      // H5端直接打开链接下载
-      if (typeof window !== 'undefined') {
-        window.open(downloadUrl, '_blank')
-        Taro.hideLoading()
-        Taro.showToast({ title: '开始下载', icon: 'success' })
-      } else {
-        // 小程序端使用下载API
-        const res = await Network.downloadFile({
-          url: `/api/reports/export/daily-summary?date=${selectedDate}`
+      if (result.statusCode === 200) {
+        await Taro.openDocument({
+          filePath: result.filePath,
+          fileType: 'xlsx',
+          showMenu: true
         })
-        Taro.hideLoading()
-        if (res.filePath) {
-          Taro.openDocument({
-            filePath: res.filePath,
-            fileType: 'xlsx',
-            success: () => {
-              Taro.showToast({ title: '打开成功', icon: 'success' })
-            },
-            fail: () => {
-              Taro.showToast({ title: '打开失败', icon: 'error' })
-            }
-          })
-        }
+        Taro.showToast({ title: '导出成功', icon: 'success' })
+      } else {
+        throw new Error('下载失败')
       }
-      console.log('导出综合统计报表:', selectedDate)
+      Taro.hideLoading()
     } catch (error) {
       Taro.hideLoading()
       Taro.showToast({ title: '导出失败', icon: 'error' })
     }
   }
 
-  const navigateToDetail = (type: string) => {
-    Taro.navigateTo({ url: `/pages/${type}-report/index?date=${selectedDate}&shift=${selectedShift}&team=${selectedTeam}` })
-  }
-
-  // 生成最近30天的日期列表
-  const getDateList = () => {
-    const dates: string[] = []
-    for (let i = 0; i < 30; i++) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      dates.push(d.toISOString().split('T')[0])
+  // 发送邮件
+  const handleSendEmail = async () => {
+    Taro.showLoading({ title: '发送邮件...' })
+    try {
+      const res = await Network.request({
+        url: `/api/notification/send-equipment-report`,
+        method: 'POST',
+        data: { date: selectedDate }
+      })
+      
+      console.log('发送设备报表响应:', res.data)
+      
+      if (res.data && res.data.success) {
+        Taro.hideLoading()
+        Taro.showToast({ title: '邮件发送成功', icon: 'success', duration: 2000 })
+      } else {
+        throw new Error(res.data?.message || '发送失败')
+      }
+    } catch (error: any) {
+      Taro.hideLoading()
+      Taro.showToast({ title: error.message || '发送失败', icon: 'error', duration: 2000 })
     }
-    return dates
   }
 
-  const dateList = getDateList()
+  // 按状态筛选设备记录
+  const filteredRecords = equipmentRecords.filter(r => {
+    if (selectedStatus === 'all') return true
+    if (selectedStatus === 'running') return r.status === '运行中'
+    if (selectedStatus === 'setup') return r.status === '调机中'
+    if (selectedStatus === 'stopped') return r.status === '修机' || r.status === '停机' || r.status === '维修' || r.status === '已结束'
+    return true
+  })
+
+  // 按状态分组统计
+  const runningEquipment = equipmentList.filter(e => e.status === 'running')
+  const setupEquipment = equipmentList.filter(e => e.status === 'setup')
+  const stoppedEquipment = equipmentList.filter(e => e.status === 'stopped')
+
+  const tabOptions = [
+    { key: 'equipment', label: '设备运行', icon: Cpu },
+    { key: 'production', label: '生产日报', icon: Factory },
+    { key: 'attendance', label: '人员考勤', icon: Users },
+    { key: 'material', label: '物料台账', icon: Package },
+  ]
 
   return (
-    <View className="min-h-screen bg-background">
+    <View style={{ minHeight: '100vh', backgroundColor: '#F6F8FB' }}>
       {/* 顶部导航 */}
-      <View className="sticky top-0 z-50 bg-card border-b border-border px-4 py-3">
-        <View className="flex items-center justify-between">
-          <Text className="block text-lg font-semibold text-foreground">统计报表</Text>
-          <View className="flex items-center gap-2">
-            <View className="p-2 rounded-lg bg-muted" onClick={handleExport}>
-              <Download size={18} color="#637089" />
+      <View style={{ position: 'sticky', top: 0, zIndex: 50, backgroundColor: '#FFFFFF', borderBottom: '1px solid #E6EAF2', padding: '12px 16px' }}>
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={{ display: 'block', fontSize: '18px', fontWeight: '600', color: '#152033' }}>统计报表</Text>
+          <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(47,107,255,0.1)' }} onClick={handleExport}>
+              <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>导出报表</Text>
             </View>
+            {activeTab === 'equipment' && (
+              <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(255,107,47,0.1)' }} onClick={handleSendEmail}>
+                <Text style={{ fontSize: '12px', color: '#FF6B2F', display: 'block' }}>发送邮件</Text>
+              </View>
+            )}
           </View>
         </View>
       </View>
 
-      {/* 主内容 */}
-      <View className="px-4 py-4">
-        {/* 日期和班次选择器 */}
-        <View className="flex gap-3 mb-4">
-          {/* 日期选择器 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">选择日期</Text>
-            <Picker mode="selector" range={dateList.map(d => formatDateDisplay(d))} onChange={handleDateChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
-                <Text className="block text-sm text-foreground">{formatDateDisplay(selectedDate)}</Text>
-                <CalendarDays size={16} color="#637089" />
+      {/* 筛选器 */}
+      <View style={{ padding: '16px' }}>
+        <View style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
+          {/* 日期选择 */}
+          <View style={{ flex: 1 }}>
+            <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>选择日期</Text>
+            <Picker mode="selector" range={dateDisplayList} value={dateList.indexOf(selectedDate) >= 0 ? dateList.indexOf(selectedDate) : 0} onChange={handleDateChange}>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
+                <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>{formatDateDisplay(selectedDate)}</Text>
+                <CalendarDays size={14} color="#637089" />
               </View>
             </Picker>
           </View>
           
-          {/* 班次选择器 */}
-          <View className="flex-1">
-            <Text className="block text-xs text-muted-foreground mb-2">选择班次</Text>
-            <Picker mode="selector" range={shiftOptions} onChange={handleShiftChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
-                <Text className="block text-sm text-foreground">{selectedShift}</Text>
-                <ChevronDown size={16} color="#637089" />
-              </View>
-            </Picker>
-          </View>
+          {/* 设备状态筛选（仅设备运行Tab显示） */}
+          {activeTab === 'equipment' && (
+            <View style={{ flex: 1 }}>
+              <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>设备状态</Text>
+              <Picker mode="selector" range={['全部状态', '运行中', '调机中', '修机']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
+                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
+                  <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>
+                    {selectedStatus === 'all' ? '全部状态' : 
+                     selectedStatus === 'running' ? '运行中' :
+                     selectedStatus === 'setup' ? '调机中' : '修机'}
+                  </Text>
+                  <ChevronDown size={14} color="#637089" />
+                </View>
+              </Picker>
+            </View>
+          )}
+          
+          {/* 班组筛选（仅人员考勤Tab显示） */}
+          {activeTab === 'attendance' && (
+            <View style={{ flex: 1 }}>
+              <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>选择班组</Text>
+              <Picker mode="selector" range={['全部班组', 'A班组', 'B班组', 'C班组']} value={['全部班组', 'A班组', 'B班组', 'C班组'].indexOf(selectedTeam)} onChange={handleTeamChange}>
+                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
+                  <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>{selectedTeam}</Text>
+                  <ChevronDown size={14} color="#637089" />
+                </View>
+              </Picker>
+            </View>
+          )}
         </View>
 
         {/* 报表类型Tab */}
-        <View className="mb-6">
-          <View className="flex gap-2 overflow-x-auto pb-2">
-            <View 
-              className={`flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium ${activeTab === 'production' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-              onClick={() => setActiveTab('production')}
-            >
-              <Factory size={16} color={activeTab === 'production' ? '#ffffff' : '#637089'} />
-              <Text className="block">生产日报</Text>
-            </View>
-            <View 
-              className={`flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium ${activeTab === 'attendance' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-              onClick={() => setActiveTab('attendance')}
-            >
-              <Users size={16} color={activeTab === 'attendance' ? '#ffffff' : '#637089'} />
-              <Text className="block">人员考勤</Text>
-            </View>
-            <View 
-              className={`flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium ${activeTab === 'material' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-              onClick={() => setActiveTab('material')}
-            >
-              <Package size={16} color={activeTab === 'material' ? '#ffffff' : '#637089'} />
-              <Text className="block">物料台账</Text>
-            </View>
+        <View style={{ marginBottom: '16px' }}>
+          <View style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px' }}>
+            {tabOptions.map(tab => {
+              const isActive = activeTab === tab.key
+              return (
+                <View 
+                  key={tab.key}
+                  style={{ 
+                    flexShrink: 0,
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    padding: '8px 14px', 
+                    borderRadius: '12px',
+                    backgroundColor: isActive ? '#2F6BFF' : '#F0F3F7'
+                  }}
+                  onClick={() => setActiveTab(tab.key)}
+                >
+                  <tab.icon size={14} color={isActive ? '#FFFFFF' : '#637089'} />
+                  <Text 
+                    style={{ 
+                      display: 'block', 
+                      fontSize: '13px', 
+                      fontWeight: isActive ? '600' : '400',
+                      color: isActive ? '#FFFFFF' : '#637089'
+                    }}
+                  >
+                    {tab.label}
+                  </Text>
+                </View>
+              )
+            })}
           </View>
         </View>
 
-        {/* 班组选择器（人员考勤专用） */}
-        {activeTab === 'attendance' && (
-          <View className="mb-4">
-            <Text className="block text-xs text-muted-foreground mb-2">选择班组</Text>
-            <Picker mode="selector" range={teamOptions} onChange={handleTeamChange}>
-              <View className="flex items-center justify-between bg-muted rounded-xl px-4 py-3">
-                <Text className="block text-sm text-foreground">{selectedTeam}</Text>
-                <ChevronDown size={16} color="#637089" />
-              </View>
-            </Picker>
-          </View>
-        )}
-
         {/* 加载状态 */}
         {loading && (
-          <View className="flex items-center justify-center py-8">
-            <Text className="block text-muted-foreground">加载中...</Text>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+            <Text style={{ display: 'block', color: '#637089' }}>加载中...</Text>
           </View>
         )}
 
-        {/* 当前报表预览 */}
-        {!loading && summary && (
-          <Card className="mb-6">
+        {/* 设备运行报表 */}
+        {!loading && activeTab === 'equipment' && equipmentSummary && (
+          <>
+            {/* 设备统计汇总 */}
+            <Card className="mb-4">
+              <CardContent className="p-4">
+                <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>设备统计汇总</Text>
+                <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
+                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                      <Cpu size={20} color="#637089" />
+                    </View>
+                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#152033', display: 'block' }}>{equipmentSummary.totalEquipment}</Text>
+                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>总设备</Text>
+                  </View>
+                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                      <CircleCheck size={20} color="#16A37B" />
+                    </View>
+                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{runningEquipment.length}</Text>
+                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>运行中</Text>
+                  </View>
+                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                      <Wrench size={20} color="#F59E0B" />
+                    </View>
+                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{setupEquipment.length}</Text>
+                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>调机中</Text>
+                  </View>
+                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(239,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                      <TriangleAlert size={20} color="#EF4444" />
+                    </View>
+                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedEquipment.length}</Text>
+                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>修机</Text>
+                  </View>
+                </View>
+                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block', marginRight: '8px' }}>运行率</Text>
+                  <Text style={{ fontSize: '18px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{equipmentSummary.runningRate}%</Text>
+                </View>
+              </CardContent>
+            </Card>
+
+            {/* 操作记录列表 */}
+            {filteredRecords.length > 0 && (
+              <Card className="mb-4">
+                <CardContent className="p-4">
+                  <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                    <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block' }}>操作记录</Text>
+                    <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
+                  </View>
+                  {filteredRecords.slice(0, 10).map((record, idx) => {
+                    const statusColor = record.status === '运行中' ? '#16A37B' :
+                      record.status === '调机中' ? '#F59E0B' : '#637089'
+                    const machineStatusColor = record.machineStatus === '开机' ? '#16A37B' :
+                      record.machineStatus === '调机' ? '#F59E0B' :
+                      record.machineStatus === '修机' ? '#EF4444' : '#637089'
+                    
+                    return (
+                      <View key={idx} style={{ padding: '12px 0', borderBottom: '1px solid #E6EAF2' }}>
+                        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                          <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <View style={{ backgroundColor: `${statusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
+                              <Text style={{ fontSize: '12px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
+                            </View>
+                            <Text style={{ fontSize: '14px', color: '#152033', display: 'block' }}>{record.machineName}</Text>
+                          </View>
+                          <View style={{ backgroundColor: `${machineStatusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
+                            <Text style={{ fontSize: '12px', color: machineStatusColor, display: 'block' }}>{record.machineStatus || '-'}</Text>
+                          </View>
+                        </View>
+                        <View style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                          <User size={12} color="#637089" />
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                            {record.operatorName} ({record.employeeNo || '-'})
+                          </Text>
+                        </View>
+                        {record.partNumber && (
+                          <View style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '4px' }}>
+                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>
+                            {record.processName && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>工序: {record.processName}</Text>}
+                          </View>
+                        )}
+                        {record.outputQuantity && record.outputQuantity > 0 && (
+                          <View style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '4px' }}>
+                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>产量: {record.outputQuantity}</Text>
+                            {record.cavityCount && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
+                          </View>
+                        )}
+                        <View style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                          <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <Clock size={12} color="#637089" />
+                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>{record.workHours.toFixed(1)}h</Text>
+                          </View>
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                            {record.startTime} ~ {record.endTime || '进行中'}
+                          </Text>
+                        </View>
+                      </View>
+                    )
+                  })}
+                  {filteredRecords.length > 10 && (
+                    <View 
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '12px' }}
+                      onClick={() => Taro.navigateTo({ url: `/pages/equipment-report/index?date=${selectedDate}` })}
+                    >
+                      <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看全部 {filteredRecords.length} 条记录</Text>
+                    </View>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* 无数据提示 */}
+            {!loading && filteredRecords.length === 0 && equipmentRecords.length > 0 && (
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+                <Text style={{ color: '#637089', display: 'block' }}>当前筛选条件下无记录</Text>
+              </View>
+            )}
+
+            {!loading && equipmentRecords.length === 0 && (
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
+                <Text style={{ color: '#637089', display: 'block' }}>暂无操作记录</Text>
+              </View>
+            )}
+          </>
+        )}
+
+        {/* 生产日报概览 */}
+        {!loading && activeTab === 'production' && productionStats && (
+          <Card className="mb-4">
             <CardContent className="p-4">
-              <View className="flex items-center justify-between mb-3">
-                <Text className="block text-base font-semibold text-foreground">
-                  {activeTab === 'production' ? '生产日报概览' : 
-                   activeTab === 'attendance' ? '人员考勤概览' : 
-                   activeTab === 'material' ? '物料台账概览' : '设备运行概览'}
-                </Text>
-                <Text className="block text-xs text-muted-foreground">{summary.date} {summary.shift}</Text>
+              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>生产日报概览</Text>
+              <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(47,107,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Activity size={20} color="#2F6BFF" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{productionStats.startupRate}%</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>开机率</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Factory size={20} color="#16A37B" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{productionStats.activeMachines}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>活动机台</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Clock size={20} color="#F59E0B" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{productionStats.totalHours}h</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>生产时间</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(239,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Target size={20} color="#EF4444" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{productionStats.totalOutput}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>总产量</Text>
+                </View>
+              </View>
+              
+              {/* 补充统计 */}
+              <View style={{ paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
+                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <User size={14} color="#637089" />
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>参与员工</Text>
+                  </View>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{productionStats.employeeCount} 人</Text>
+                </View>
+                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Package size={14} color="#637089" />
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>生产料号</Text>
+                  </View>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{productionStats.partNumberCount} 种</Text>
+                </View>
+                <View style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <TrendingUp size={14} color="#637089" />
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>记录数</Text>
+                  </View>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{productionStats.recordCount} 条</Text>
+                </View>
               </View>
 
-              {/* 生产日报数据 */}
-              {activeTab === 'production' && (
-                <>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-primary bg-opacity-10 flex items-center justify-center">
-                        <Target size={16} color="#2F6BFF" />
-                      </View>
-                      <Text className="block text-sm text-foreground">计划产量</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-foreground">{summary.plannedOutput.toLocaleString()} 件</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-success bg-opacity-10 flex items-center justify-center">
-                        <BadgeCheck size={16} color="#16A37B" />
-                      </View>
-                      <Text className="block text-sm text-foreground">实际产量</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-success">{summary.actualOutput.toLocaleString()} 件</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-primary bg-opacity-10 flex items-center justify-center">
-                        <BadgeCheck size={16} color="#2F6BFF" />
-                      </View>
-                      <Text className="block text-sm text-foreground">合格率</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-foreground">{summary.qualityRate}%</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-warning bg-opacity-10 flex items-center justify-center">
-                        <TrendingUp size={16} color="#F59E0B" />
-                      </View>
-                      <Text className="block text-sm text-foreground">完成率</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-warning">{summary.completionRate}%</Text>
-                  </View>
-                </>
-              )}
-
-              {/* 人员考勤数据 */}
-              {activeTab === 'attendance' && (
-                <>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-primary bg-opacity-10 flex items-center justify-center">
-                        <UserCheck size={16} color="#2F6BFF" />
-                      </View>
-                      <Text className="block text-sm text-foreground">实出勤人数</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-foreground">{summary.attendanceCount} 人</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center">
-                        <Users size={16} color="#637089" />
-                      </View>
-                      <Text className="block text-sm text-foreground">应出勤人数</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-foreground">{summary.totalEmployees} 人</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-success bg-opacity-10 flex items-center justify-center">
-                        <BadgeCheck size={16} color="#16A37B" />
-                      </View>
-                      <Text className="block text-sm text-foreground">出勤率</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-success">{summary.attendanceRate}%</Text>
-                  </View>
-                </>
-              )}
-
-              {/* 物料台账数据 */}
-              {activeTab === 'material' && (
-                <>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-primary bg-opacity-10 flex items-center justify-center">
-                        <PackageOpen size={16} color="#2F6BFF" />
-                      </View>
-                      <Text className="block text-sm text-foreground">剩余库存</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-foreground">{summary.materialRemaining} kg</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3 border-b border-border">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-destructive bg-opacity-10 flex items-center justify-center">
-                        <Package size={16} color="#DC2626" />
-                      </View>
-                      <Text className="block text-sm text-foreground">消耗量</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-destructive">{summary.materialConsumption} kg</Text>
-                  </View>
-                  <View className="flex items-center justify-between py-3">
-                    <View className="flex items-center gap-2">
-                      <View className="w-8 h-8 rounded-lg bg-warning bg-opacity-10 flex items-center justify-center">
-                        <TriangleAlert size={16} color="#F59E0B" />
-                      </View>
-                      <Text className="block text-sm text-foreground">损耗率</Text>
-                    </View>
-                    <Text className="block text-base font-semibold text-warning">{summary.materialLossRate}%</Text>
-                  </View>
-                </>
-              )}
-
-              {/* 查看详情按钮 */}
+              {/* 查看详情 */}
               <View 
-                className="flex items-center justify-center gap-2 mt-4 pt-4 border-t border-border"
-                onClick={() => navigateToDetail(activeTab)}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}
+                onClick={() => Taro.navigateTo({ url: `/pages/production-report/index?date=${selectedDate}` })}
               >
-                <Text className="block text-sm text-primary">查看详细报表</Text>
-                <ChevronRight size={16} color="#2F6BFF" />
+                <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看详细报表</Text>
+              </View>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 人员考勤概览 */}
+        {!loading && activeTab === 'attendance' && attendanceSummary && (
+          <Card className="mb-4">
+            <CardContent className="p-4">
+              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>人员考勤概览</Text>
+              <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(47,107,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Users size={20} color="#2F6BFF" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{attendanceSummary.actualDays}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>实出勤</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Users size={20} color="#637089" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#152033', display: 'block' }}>{attendanceSummary.expectedDays}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>应出勤</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <CircleCheck size={20} color="#16A37B" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{attendanceSummary.attendanceRate}%</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>出勤率</Text>
+                </View>
+              </View>
+              
+              {/* 补充统计 */}
+              <View style={{ paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
+                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>迟到次数</Text>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#EF4444', display: 'block' }}>{attendanceSummary.lateCount} 次</Text>
+                </View>
+                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>早退次数</Text>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#F59E0B', display: 'block' }}>{attendanceSummary.earlyLeaveCount} 次</Text>
+                </View>
+                <View style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>加班工时</Text>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{attendanceSummary.overtimeHours} h</Text>
+                </View>
+              </View>
+
+              {/* 查看详情 */}
+              <View 
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}
+                onClick={() => Taro.navigateTo({ url: `/pages/attendance-report/index?team=${selectedTeam}&startDate=${selectedDate}&endDate=${selectedDate}` })}
+              >
+                <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看详细报表</Text>
+              </View>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 物料台账概览 */}
+        {!loading && activeTab === 'material' && materialSummary && (
+          <Card className="mb-4">
+            <CardContent className="p-4">
+              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>物料台账概览</Text>
+              <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(47,107,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Package size={20} color="#2F6BFF" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{materialSummary.totalRecords}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>记录数</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Target size={20} color="#16A37B" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{materialSummary.totalOutput}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>总产量</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Activity size={20} color="#F59E0B" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{materialSummary.uniqueOrders}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>关联订单</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Package size={20} color="#637089" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#152033', display: 'block' }}>{materialSummary.uniqueParts}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号种类</Text>
+                </View>
+              </View>
+
+              {/* 查看详情 */}
+              <View 
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}
+                onClick={() => Taro.navigateTo({ url: `/pages/material-report/index?date=${selectedDate}` })}
+              >
+                <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看详细报表</Text>
               </View>
             </CardContent>
           </Card>

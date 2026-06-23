@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText, Timer, CalendarClock } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatDate } from '@/utils/time';
 
@@ -60,6 +60,34 @@ interface TrendData {
   completed: number;
 }
 
+interface DeadlineOrder {
+  id: number;
+  order_no: string;
+  customer_name: string;
+  product_name: string;
+  quantity: number;
+  completed_quantity: number;
+  priority: number;
+  status: string;
+  deadline: string;
+  created_at: string;
+}
+
+interface DeadlineOverview {
+  overdue: {
+    count: number;
+    orders: DeadlineOrder[];
+  };
+  todayDue: {
+    count: number;
+    orders: DeadlineOrder[];
+  };
+  upcoming7Days: {
+    count: number;
+    orders: DeadlineOrder[];
+  };
+}
+
 interface Process {
   id: number;
   order_id: number;
@@ -111,6 +139,7 @@ const OrdersPage = () => {
   const [pendingTasks, setPendingTasks] = useState<PendingTasks | null>(null);
   const [trendData, setTrendData] = useState<TrendData[]>([]);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
+  const [deadlineOverview, setDeadlineOverview] = useState<DeadlineOverview | null>(null);
   const [showOverview, setShowOverview] = useState(true);
   
   // 搜索筛选状态
@@ -196,6 +225,7 @@ const OrdersPage = () => {
         setPendingTasks(res.data.data.pendingTasks);
         setTrendData(res.data.data.trend);
         setRecentOrders(res.data.data.recentOrders);
+        setDeadlineOverview(res.data.data.deadlineOverview);
       }
     } catch (error) {
       console.error('获取概览数据失败:', error);
@@ -840,6 +870,131 @@ const OrdersPage = () => {
                     <Text className="font-semibold text-green-600">{pendingTasks.completed}</Text>
                   </View>
                 </View>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 交期概览 */}
+          {deadlineOverview && (deadlineOverview.overdue.count > 0 || deadlineOverview.todayDue.count > 0 || deadlineOverview.upcoming7Days.count > 0) && (
+            <Card>
+              <CardContent className="p-3">
+                <View className="flex items-center justify-between mb-2">
+                  <View className="flex items-center gap-2">
+                    <CalendarClock size={16} color="#EF4444" />
+                    <Text className="text-sm font-semibold text-gray-700">交期提醒</Text>
+                  </View>
+                </View>
+                
+                {/* 交期状态统计 */}
+                <View className="flex gap-3 mb-3">
+                  {deadlineOverview.overdue.count > 0 && (
+                    <View className="flex items-center gap-1">
+                      <Badge variant="secondary" className="bg-red-100 text-red-700">已过期</Badge>
+                      <Text className="font-semibold text-red-600">{deadlineOverview.overdue.count}</Text>
+                    </View>
+                  )}
+                  {deadlineOverview.todayDue.count > 0 && (
+                    <View className="flex items-center gap-1">
+                      <Badge variant="secondary" className="bg-orange-100 text-orange-700">今日到期</Badge>
+                      <Text className="font-semibold text-orange-600">{deadlineOverview.todayDue.count}</Text>
+                    </View>
+                  )}
+                  {deadlineOverview.upcoming7Days.count > 0 && (
+                    <View className="flex items-center gap-1">
+                      <Badge variant="secondary" className="bg-yellow-100 text-yellow-700">7天内到期</Badge>
+                      <Text className="font-semibold text-yellow-600">{deadlineOverview.upcoming7Days.count}</Text>
+                    </View>
+                  )}
+                </View>
+                
+                {/* 已过期订单列表（优先展示） */}
+                {deadlineOverview.overdue.count > 0 && (
+                  <View className="space-y-2">
+                    <Text className="text-xs text-red-600 font-semibold flex items-center gap-1">
+                      <CircleAlert size={12} color="#EF4444" />
+                      已过期订单（需紧急处理）
+                    </Text>
+                    {deadlineOverview.overdue.orders.slice(0, 5).map(order => {
+                      const statusBadge = getStatusBadge(order.status);
+                      return (
+                        <View key={order.id} className="bg-red-50 rounded p-2 border border-red-200">
+                          <View className="flex justify-between items-start">
+                            <View className="flex-1">
+                              <Text className="text-sm font-medium text-gray-800">{order.order_no}</Text>
+                              <Text className="text-xs text-gray-500">{order.customer_name} - {order.product_name?.substring(0, 20)}</Text>
+                            </View>
+                            <View className="flex items-center gap-2">
+                              <Text className="text-xs text-gray-500">{order.quantity}件</Text>
+                              <Badge variant={statusBadge.variant} className="text-xs">{statusBadge.text}</Badge>
+                            </View>
+                          </View>
+                          <View className="flex items-center gap-1 mt-1">
+                            <Clock size={12} color="#EF4444" />
+                            <Text className="text-xs text-red-600">交期: {formatDate(order.deadline)}</Text>
+                            <Text className="text-xs text-red-500 font-semibold">
+                              (逾期{Math.ceil((new Date().getTime() - new Date(order.deadline).getTime()) / (24 * 60 * 60 * 1000))}天)
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+                
+                {/* 今日到期订单 */}
+                {deadlineOverview.todayDue.count > 0 && (
+                  <View className="space-y-2 mt-2">
+                    <Text className="text-xs text-orange-600 font-semibold flex items-center gap-1">
+                      <Timer size={12} color="#F59E0B" />
+                      今日到期订单
+                    </Text>
+                    {deadlineOverview.todayDue.orders.slice(0, 3).map(order => {
+                      const statusBadge = getStatusBadge(order.status);
+                      return (
+                        <View key={order.id} className="bg-orange-50 rounded p-2 border border-orange-200">
+                          <View className="flex justify-between items-start">
+                            <View className="flex-1">
+                              <Text className="text-sm font-medium text-gray-800">{order.order_no}</Text>
+                              <Text className="text-xs text-gray-500">{order.customer_name}</Text>
+                            </View>
+                            <View className="flex items-center gap-2">
+                              <Text className="text-xs text-gray-500">{order.quantity}件</Text>
+                              <Badge variant={statusBadge.variant} className="text-xs">{statusBadge.text}</Badge>
+                            </View>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+                
+                {/* 7天内到期订单 */}
+                {deadlineOverview.upcoming7Days.count > 0 && (
+                  <View className="space-y-2 mt-2">
+                    <Text className="text-xs text-yellow-600 font-semibold flex items-center gap-1">
+                      <Calendar size={12} color="#EAB308" />
+                      近7天到期订单
+                    </Text>
+                    {deadlineOverview.upcoming7Days.orders.slice(0, 3).map(order => {
+                      const statusBadge = getStatusBadge(order.status);
+                      return (
+                        <View key={order.id} className="bg-yellow-50 rounded p-2 border border-yellow-200">
+                          <View className="flex justify-between items-start">
+                            <View className="flex-1">
+                              <Text className="text-sm font-medium text-gray-800">{order.order_no}</Text>
+                              <Text className="text-xs text-gray-500">{order.customer_name}</Text>
+                            </View>
+                            <View className="flex items-center gap-2">
+                              <Text className="text-xs text-gray-500">{order.quantity}件</Text>
+                              <Badge variant={statusBadge.variant} className="text-xs">{statusBadge.text}</Badge>
+                            </View>
+                          </View>
+                          <Text className="text-xs text-yellow-600 mt-1">交期: {formatDate(order.deadline)}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
               </CardContent>
             </Card>
           )}

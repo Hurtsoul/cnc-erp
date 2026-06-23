@@ -650,6 +650,36 @@ export class OrderService {
       .order('created_at', { ascending: false })
       .limit(10);
     
+    // 交期概览统计
+    const todayStr = new Date().toISOString().split('T')[0];
+    const next7DaysStr = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    
+    // 已过期订单（deadline < 今天且未完成）
+    const { data: overdueOrders } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, quantity, completed_quantity, priority, status, deadline, created_at')
+      .lt('deadline', todayStr)
+      .in('status', ['pending', 'approved', 'producing'])
+      .order('deadline', { ascending: true });
+    
+    // 今天到期订单
+    const { data: todayDueOrders } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, quantity, completed_quantity, priority, status, deadline, created_at')
+      .gte('deadline', todayStr)
+      .lt('deadline', new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0])
+      .in('status', ['pending', 'approved', 'producing'])
+      .order('priority', { ascending: false });
+    
+    // 近7天到期订单（不含今天）
+    const { data: upcoming7DaysOrders } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, quantity, completed_quantity, priority, status, deadline, created_at')
+      .gte('deadline', new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0])
+      .lte('deadline', next7DaysStr)
+      .in('status', ['pending', 'approved', 'producing'])
+      .order('deadline', { ascending: true });
+    
     return {
       code: 200,
       msg: 'success',
@@ -684,7 +714,22 @@ export class OrderService {
         // 7天趋势
         trend: trendData,
         // 最近订单
-        recentOrders: recentOrders || []
+        recentOrders: recentOrders || [],
+        // 交期概览
+        deadlineOverview: {
+          overdue: {
+            count: overdueOrders?.length || 0,
+            orders: overdueOrders || []
+          },
+          todayDue: {
+            count: todayDueOrders?.length || 0,
+            orders: todayDueOrders || []
+          },
+          upcoming7Days: {
+            count: upcoming7DaysOrders?.length || 0,
+            orders: upcoming7DaysOrders || []
+          }
+        }
       }
     };
   }

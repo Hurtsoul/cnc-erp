@@ -211,6 +211,30 @@ export default function EquipmentReportPage() {
     }
   }
 
+  // 发送设备运行报表邮件
+  const handleSendEmail = async () => {
+    Taro.showLoading({ title: '发送邮件...' })
+    try {
+      const res = await Network.request({
+        url: `/api/notification/send-equipment-report`,
+        method: 'POST',
+        data: { date: selectedDate }
+      })
+      
+      console.log('发送设备报表响应:', res.data)
+      
+      if (res.data && res.data.code === 0) {
+        Taro.hideLoading()
+        Taro.showToast({ title: '邮件发送成功', icon: 'success', duration: 2000 })
+      } else {
+        throw new Error(res.data?.msg || '发送失败')
+      }
+    } catch (error: any) {
+      Taro.hideLoading()
+      Taro.showToast({ title: error.message || '发送失败', icon: 'error', duration: 2000 })
+    }
+  }
+
   // 按状态筛选（后端返回中文状态）
   const filteredRecords = records.filter(r => {
     if (selectedStatus === 'all') return true
@@ -237,6 +261,9 @@ export default function EquipmentReportPage() {
             </View>
             <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(47,107,255,0.1)' }} onClick={handleExport}>
               <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>导出报表</Text>
+            </View>
+            <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(255,107,47,0.1)' }} onClick={handleSendEmail}>
+              <Text style={{ fontSize: '12px', color: '#FF6B2F', display: 'block' }}>发送邮件</Text>
             </View>
           </View>
         </View>

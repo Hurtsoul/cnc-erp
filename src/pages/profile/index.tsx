@@ -200,9 +200,21 @@ const ProfilePage = () => {
     }
   };
 
-  // 手动发送日报
+  // 手动发送日报（发送前自动保存配置）
   const sendDailyReport = async () => {
     try {
+      // 先保存配置
+      if (notifySettings?.smtp_host || notifySettings?.smtp_user) {
+        Taro.showToast({ title: '先保存配置...', icon: 'loading' });
+        setSavingNotify(true);
+        await Network.request({
+          url: '/api/notification/settings',
+          method: 'POST',
+          data: notifySettings
+        });
+        setSavingNotify(false);
+      }
+      
       const res = await Network.request({
         url: '/api/notification/send-report',
         method: 'POST'
@@ -218,9 +230,21 @@ const ProfilePage = () => {
     }
   };
 
-  // 手动发送设备运行报表
+  // 手动发送设备运行报表（发送前自动保存配置）
   const sendEquipmentReport = async () => {
     try {
+      // 先保存配置
+      if (notifySettings?.smtp_host || notifySettings?.smtp_user) {
+        Taro.showToast({ title: '先保存配置...', icon: 'loading' });
+        setSavingNotify(true);
+        await Network.request({
+          url: '/api/notification/settings',
+          method: 'POST',
+          data: notifySettings
+        });
+        setSavingNotify(false);
+      }
+      
       Taro.showToast({ title: '正在发送...', icon: 'loading' });
       const res = await Network.request({
         url: '/api/notification/send-equipment-report',

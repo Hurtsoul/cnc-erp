@@ -223,11 +223,11 @@ export default function EquipmentReportPage() {
       
       console.log('发送设备报表响应:', res.data)
       
-      if (res.data && res.data.code === 0) {
+      if (res.data && res.data.success) {
         Taro.hideLoading()
         Taro.showToast({ title: '邮件发送成功', icon: 'success', duration: 2000 })
       } else {
-        throw new Error(res.data?.msg || '发送失败')
+        throw new Error(res.data?.message || '发送失败')
       }
     } catch (error: any) {
       Taro.hideLoading()

@@ -146,9 +146,9 @@ export default function MaterialReportPage() {
     const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
     
     if (isH5) {
-      // 检查 PROJECT_DOMAIN 是否是有效的 URL
-      const isValidUrl = PROJECT_DOMAIN && (PROJECT_DOMAIN.startsWith('http://') || PROJECT_DOMAIN.startsWith('https://'))
-      const baseUrl = isValidUrl ? PROJECT_DOMAIN : window.location.origin
+      // 域名有效性检查：必须是真正的域名格式，不能是 AppID
+      const isValidDomain = PROJECT_DOMAIN && /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}|localhost/.test(PROJECT_DOMAIN)
+      const baseUrl = isValidDomain ? PROJECT_DOMAIN : window.location.origin
       window.open(`${baseUrl}/api/reports/export/material?date=${selectedDate}&orderId=${selectedOrderId}`, '_blank')
       return
     }

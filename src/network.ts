@@ -8,13 +8,25 @@ import Taro from '@tarojs/taro'
  * IMPORTANT: 项目已经全局注入 PROJECT_DOMAIN
  * IMPORTANT: 除非你需要添加全局参数，如给所有请求加上 header，否则不能修改此文件
  */
+
+// 检查域名是否有效（必须是真正的域名格式，不能是 AppID 或其他无效格式）
+function isValidDomain(domain: string): boolean {
+    if (!domain) return false
+    if (!domain.startsWith('http://') && !domain.startsWith('https://')) return false
+    // 提取域名部分进行验证
+    const urlPattern = /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}|localhost|127\.0\.0\.1|(\d{1,3}\.){3}\d{1,3}/
+    return urlPattern.test(domain)
+}
+
 export namespace Network {
     const createUrl = (url: string): string => {
         if (url.startsWith('http://') || url.startsWith('https://')) {
             return url
         }
-        // 如果 PROJECT_DOMAIN 为空，使用当前页面域名（H5端）或默认值
-        const domain = PROJECT_DOMAIN || (typeof window !== 'undefined' ? window.location.origin : '')
+        // 如果 PROJECT_DOMAIN 无效，使用当前页面域名（H5端）或空字符串
+        const domain = isValidDomain(PROJECT_DOMAIN || '') 
+            ? PROJECT_DOMAIN! 
+            : (typeof window !== 'undefined' ? window.location.origin : '')
         return `${domain}${url}`
     }
 

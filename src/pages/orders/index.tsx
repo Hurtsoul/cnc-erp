@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, Search, Pencil, FileDown } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatDate } from '@/utils/time';
 
@@ -24,6 +24,40 @@ interface Order {
   status: string;
   created_at: string;
   description?: string;
+}
+
+interface OrderOverview {
+  today: {
+    orderCount: number;
+    quantity: number;
+    completed: number;
+    completionRate: number;
+  };
+  yesterday: {
+    orderCount: number;
+    quantity: number;
+    completed: number;
+    completionRate: number;
+  };
+  total: {
+    orderCount: number;
+    quantity: number;
+    completed: number;
+    completionRate: number;
+  };
+}
+
+interface PendingTasks {
+  pending: number;
+  inProgress: number;
+  completed: number;
+}
+
+interface TrendData {
+  date: string;
+  orderCount: number;
+  quantity: number;
+  completed: number;
 }
 
 interface Process {
@@ -71,6 +105,13 @@ const OrdersPage = () => {
   const [processes, setProcesses] = useState<Process[]>([]);
   const [canManage, setCanManage] = useState(false); // 管理员或已授权用户
   const [newProcessName, setNewProcessName] = useState('');
+  
+  // 概览数据
+  const [overview, setOverview] = useState<OrderOverview | null>(null);
+  const [pendingTasks, setPendingTasks] = useState<PendingTasks | null>(null);
+  const [trendData, setTrendData] = useState<TrendData[]>([]);
+  const [recentOrders, setRecentOrders] = useState<Order[]>([]);
+  const [showOverview, setShowOverview] = useState(true);
   
   // 搜索筛选状态
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -135,11 +176,31 @@ const OrdersPage = () => {
       const hasManagePermission = userInfo?.role === 'admin' || userInfo?.can_manage === true;
       console.log('[订单页面] 最终权限判断:', { role: userInfo?.role, can_manage: userInfo?.can_manage, hasManagePermission });
       setCanManage(hasManagePermission);
+      fetchOverview();
       fetchOrders();
     };
     
     initAuth();
   }, []);
+
+  // 获取订单概览数据
+  const fetchOverview = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/orders/overview',
+        method: 'GET',
+      });
+      console.log('订单概览数据:', res.data);
+      if (res.data?.data) {
+        setOverview(res.data.data.overview);
+        setPendingTasks(res.data.data.pendingTasks);
+        setTrendData(res.data.data.trend);
+        setRecentOrders(res.data.data.recentOrders);
+      }
+    } catch (error) {
+      console.error('获取概览数据失败:', error);
+    }
+  };
 
   const fetchOrders = async () => {
     try {
@@ -689,6 +750,185 @@ const OrdersPage = () => {
             </Button>
           </View>
         )}
+      </View>
+
+      {/* 概览模块 */}
+      {showOverview && overview && (
+        <View className="mb-4 space-y-4">
+          {/* 核心数据总览卡片 */}
+          <View className="flex gap-2">
+            {/* 今日 */}
+            <Card className="flex-1">
+              <CardContent className="p-3">
+                <View className="flex items-center gap-2 mb-2">
+                  <Calendar size={16} color="#3B82F6" />
+                  <Text className="text-xs text-gray-500">今日</Text>
+                </View>
+                <Text className="block text-lg font-bold text-blue-600">{overview.today.orderCount}</Text>
+                <Text className="block text-xs text-gray-400">订单数</Text>
+                <View className="flex items-center gap-1 mt-1">
+                  <ShoppingCart size={12} color="#6B7280" />
+                  <Text className="text-xs text-gray-600">{overview.today.quantity}件</Text>
+                </View>
+                <View className="mt-2 flex items-center justify-between">
+                  <Text className="text-xs text-gray-500">完成率</Text>
+                  <Text className="text-xs font-semibold text-green-600">{overview.today.completionRate}%</Text>
+                </View>
+              </CardContent>
+            </Card>
+            {/* 昨日 */}
+            <Card className="flex-1">
+              <CardContent className="p-3">
+                <View className="flex items-center gap-2 mb-2">
+                  <Clock size={16} color="#6B7280" />
+                  <Text className="text-xs text-gray-500">昨日</Text>
+                </View>
+                <Text className="block text-lg font-bold text-gray-700">{overview.yesterday.orderCount}</Text>
+                <Text className="block text-xs text-gray-400">订单数</Text>
+                <View className="flex items-center gap-1 mt-1">
+                  <ShoppingCart size={12} color="#6B7280" />
+                  <Text className="text-xs text-gray-600">{overview.yesterday.quantity}件</Text>
+                </View>
+                <View className="mt-2 flex items-center justify-between">
+                  <Text className="text-xs text-gray-500">完成率</Text>
+                  <Text className="text-xs font-semibold text-gray-600">{overview.yesterday.completionRate}%</Text>
+                </View>
+              </CardContent>
+            </Card>
+            {/* 总计 */}
+            <Card className="flex-1">
+              <CardContent className="p-3">
+                <View className="flex items-center gap-2 mb-2">
+                  <TrendingUp size={16} color="#10B981" />
+                  <Text className="text-xs text-gray-500">总计</Text>
+                </View>
+                <Text className="block text-lg font-bold text-green-600">{overview.total.orderCount}</Text>
+                <Text className="block text-xs text-gray-400">订单数</Text>
+                <View className="flex items-center gap-1 mt-1">
+                  <ShoppingCart size={12} color="#6B7280" />
+                  <Text className="text-xs text-gray-600">{overview.total.quantity}件</Text>
+                </View>
+                <View className="mt-2 flex items-center justify-between">
+                  <Text className="text-xs text-gray-500">完成率</Text>
+                  <Text className="text-xs font-semibold text-green-600">{overview.total.completionRate}%</Text>
+                </View>
+              </CardContent>
+            </Card>
+          </View>
+
+          {/* 待处理任务 */}
+          {pendingTasks && (
+            <Card>
+              <CardContent className="p-3">
+                <View className="flex items-center justify-between mb-2">
+                  <View className="flex items-center gap-2">
+                    <CircleAlert size={16} color="#F59E0B" />
+                    <Text className="text-sm font-semibold text-gray-700">待处理任务</Text>
+                  </View>
+                </View>
+                <View className="flex gap-4">
+                  <View className="flex items-center gap-2">
+                    <Badge variant="secondary" className="bg-orange-100 text-orange-700">待处理</Badge>
+                    <Text className="font-semibold text-orange-600">{pendingTasks.pending}</Text>
+                  </View>
+                  <View className="flex items-center gap-2">
+                    <Badge variant="default">进行中</Badge>
+                    <Text className="font-semibold text-blue-600">{pendingTasks.inProgress}</Text>
+                  </View>
+                  <View className="flex items-center gap-2">
+                    <Badge variant="secondary" className="bg-green-100 text-green-700">已完成</Badge>
+                    <Text className="font-semibold text-green-600">{pendingTasks.completed}</Text>
+                  </View>
+                </View>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 7天趋势图 */}
+          {trendData.length > 0 && (
+            <Card>
+              <CardContent className="p-3">
+                <View className="flex items-center justify-between mb-2">
+                  <View className="flex items-center gap-2">
+                    <TrendingUp size={16} color="#3B82F6" />
+                    <Text className="text-sm font-semibold text-gray-700">近7天订单趋势</Text>
+                  </View>
+                </View>
+                {/* 简化的趋势图 - 用柱状图展示 */}
+                <View className="flex items-end gap-1 h-24 mt-2">
+                  {trendData.map((item, index) => {
+                    const maxQuantity = Math.max(...trendData.map(d => d.quantity), 1);
+                    const height = Math.max((item.quantity / maxQuantity) * 100, 5);
+                    const dayLabel = new Date(item.date).getDate().toString();
+                    const isToday = index === trendData.length - 1;
+                    return (
+                      <View key={item.date} className="flex-1 flex flex-col items-center">
+                        <View
+                          className={`w-full rounded-t ${isToday ? 'bg-blue-500' : 'bg-blue-200'}`}
+                          style={{ height: `${height}%` }}
+                        />
+                        <Text className="text-xs text-gray-400 mt-1">{dayLabel}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <View className="flex justify-between mt-1">
+                  <Text className="text-xs text-gray-400">订单量</Text>
+                  <Text className="text-xs text-blue-600">今日: {trendData[trendData.length - 1]?.quantity || 0}件</Text>
+                </View>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 最近订单 */}
+          {recentOrders.length > 0 && (
+            <Card>
+              <CardContent className="p-3">
+                <View className="flex items-center justify-between mb-2">
+                  <View className="flex items-center gap-2">
+                    <FileText size={16} color="#6B7280" />
+                    <Text className="text-sm font-semibold text-gray-700">最近订单</Text>
+                  </View>
+                  <Text className="text-xs text-gray-400">最新10条</Text>
+                </View>
+                <View className="space-y-2">
+                  {recentOrders.slice(0, 5).map((order) => {
+                    const statusBadge = getStatusBadge(order.status);
+                    return (
+                      <View key={order.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
+                        <View className="flex-1">
+                          <Text className="text-sm font-medium text-gray-700">{order.order_no}</Text>
+                          <Text className="text-xs text-gray-400">{order.customer_name}</Text>
+                        </View>
+                        <View className="flex items-center gap-2">
+                          <Text className="text-xs text-gray-500">{order.quantity}件</Text>
+                          <Badge variant={statusBadge.variant} className="text-xs">{statusBadge.text}</Badge>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </CardContent>
+            </Card>
+          )}
+        </View>
+      )}
+
+      {/* 展开/收起概览按钮 */}
+      <View className="mb-4">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="w-full"
+          onClick={() => setShowOverview(!showOverview)}
+        >
+          {showOverview ? (
+            <ChevronUp size={16} color="#6B7280" />
+          ) : (
+            <ChevronDown size={16} color="#6B7280" />
+          )}
+          <Text className="text-gray-500 ml-1">{showOverview ? '收起概览' : '展开概览'}</Text>
+        </Button>
       </View>
 
       {/* 搜索筛选区域 */}

@@ -16,6 +16,12 @@ export class OrderController {
     return await this.orderService.getOrders(status);
   }
 
+  // 获取订单概览统计数据
+  @Get('overview')
+  async getOrderOverview() {
+    return await this.orderService.getOrderOverview();
+  }
+
   // 搜索订单 - 支持多条件筛选
   @Get('search')
   async searchOrders(

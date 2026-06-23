@@ -569,6 +569,127 @@ export class OrderService {
   }
 
   /**
+   * 获取订单概览统计数据
+   */
+  async getOrderOverview() {
+    const client = getSupabaseClient();
+    
+    const today = new Date().toISOString().split('T')[0];
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    
+    // 获取今日订单
+    const { data: todayOrders } = await client
+      .from('orders')
+      .select('id, quantity, completed_quantity')
+      .gte('created_at', today);
+    
+    // 获取昨日订单
+    const { data: yesterdayOrders } = await client
+      .from('orders')
+      .select('id, quantity, completed_quantity')
+      .gte('created_at', yesterday)
+      .lt('created_at', today);
+    
+    // 获取总订单
+    const { data: totalOrders } = await client
+      .from('orders')
+      .select('id, quantity, completed_quantity');
+    
+    // 计算统计数据
+    const todayOrderCount = todayOrders?.length || 0;
+    const todayQuantity = todayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
+    const todayCompleted = todayOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
+    
+    const yesterdayOrderCount = yesterdayOrders?.length || 0;
+    const yesterdayQuantity = yesterdayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
+    const yesterdayCompleted = yesterdayOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
+    
+    const totalOrderCount = totalOrders?.length || 0;
+    const totalQuantity = totalOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
+    const totalCompleted = totalOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
+    
+    // 获取待处理任务数量
+    const { data: pendingOrders } = await client
+      .from('orders')
+      .select('id')
+      .eq('status', 'pending');
+    
+    const { data: inProgressOrders } = await client
+      .from('orders')
+      .select('id')
+      .eq('status', 'in_progress');
+    
+    const { data: completedOrders } = await client
+      .from('orders')
+      .select('id')
+      .eq('status', 'completed');
+    
+    // 获取近7天趋势数据
+    const trendData: { date: string; orderCount: number; quantity: number; completed: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      const nextDate = new Date(Date.now() - (i - 1) * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      
+      const { data: dayOrders } = await client
+        .from('orders')
+        .select('quantity, completed_quantity')
+        .gte('created_at', date)
+        .lt('created_at', i === 0 ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0] : nextDate);
+      
+      const orderCount = dayOrders?.length || 0;
+      const quantity = dayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
+      const completed = dayOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
+      
+      trendData.push({ date, orderCount, quantity, completed });
+    }
+    
+    // 获取最近订单（最近10条）
+    const { data: recentOrders } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, quantity, completed_quantity, priority, status, deadline, created_at')
+      .order('created_at', { ascending: false })
+      .limit(10);
+    
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        // 核心数据总览
+        overview: {
+          today: {
+            orderCount: todayOrderCount,
+            quantity: todayQuantity,
+            completed: todayCompleted,
+            completionRate: todayQuantity > 0 ? Math.round((todayCompleted / todayQuantity) * 100) : 0
+          },
+          yesterday: {
+            orderCount: yesterdayOrderCount,
+            quantity: yesterdayQuantity,
+            completed: yesterdayCompleted,
+            completionRate: yesterdayQuantity > 0 ? Math.round((yesterdayCompleted / yesterdayQuantity) * 100) : 0
+          },
+          total: {
+            orderCount: totalOrderCount,
+            quantity: totalQuantity,
+            completed: totalCompleted,
+            completionRate: totalQuantity > 0 ? Math.round((totalCompleted / totalQuantity) * 100) : 0
+          }
+        },
+        // 待处理任务
+        pendingTasks: {
+          pending: pendingOrders?.length || 0,
+          inProgress: inProgressOrders?.length || 0,
+          completed: completedOrders?.length || 0
+        },
+        // 7天趋势
+        trend: trendData,
+        // 最近订单
+        recentOrders: recentOrders || []
+      }
+    };
+  }
+
+  /**
    * 导出所有订单
    */
   async exportOrders(status?: string): Promise<Buffer> {

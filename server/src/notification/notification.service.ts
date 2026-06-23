@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import * as nodemailer from 'nodemailer';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { ExportService } from '../export/export.service';
+import { ReportsService } from '../reports/reports.service';
 
 @Injectable()
 export class NotificationService implements OnModuleInit {
@@ -11,6 +12,7 @@ export class NotificationService implements OnModuleInit {
 
   constructor(
     private readonly exportService: ExportService,
+    private readonly reportsService: ReportsService,
   ) {
     this.initTransporter();
   }
@@ -986,10 +988,10 @@ CNC工厂每日综合日报 - ${date}
 
       const today = new Date().toISOString().split('T')[0];
       
-      // 生成设备运行报表Excel
-      const excelBuffer = await this.generateEquipmentReportExcel(today);
+      // 调用导出报表方法获取完整的Excel内容（与手动导出一致）
+      const buffer = await this.reportsService.exportEquipmentReport(today);
       
-      if (!excelBuffer) {
+      if (!buffer) {
         this.logger.warn('设备运行报表数据为空，跳过发送');
         return;
       }
@@ -998,7 +1000,7 @@ CNC工厂每日综合日报 - ${date}
       await this.sendEquipmentEmailWithOptions({
         to: config.equipment_report_email,
         date: today,
-        buffer: excelBuffer,
+        buffer: buffer,
       });
 
       this.logger.log(`设备运行报表已发送至: ${config.equipment_report_email}`);
@@ -1252,7 +1254,7 @@ CNC工厂设备运行日报
     }
   }
 
-  // 手动发送设备报表
+  // 手动发送设备报表（使用与导出报表相同的内容）
   async sendEquipmentReportManually(date?: string, email?: string) {
     const targetDate = date || new Date().toISOString().split('T')[0];
     const config = await this.getEmailConfig();
@@ -1262,16 +1264,17 @@ CNC工厂设备运行日报
       return { success: false, message: '未配置设备报表接收邮箱' };
     }
 
-    const excelBuffer = await this.generateEquipmentReportExcel(targetDate);
+    // 调用导出报表方法获取完整的Excel内容（与手动导出一致）
+    const buffer = await this.reportsService.exportEquipmentReport(targetDate);
     
-    if (!excelBuffer) {
+    if (!buffer) {
       return { success: false, message: `${targetDate} 没有设备运行数据` };
     }
 
     await this.sendEquipmentEmailWithOptions({
       to: targetEmail,
       date: targetDate,
-      buffer: excelBuffer,
+      buffer: buffer,
     });
 
     return { success: true, message: `设备运行报表已发送至 ${targetEmail}` };

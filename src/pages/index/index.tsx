@@ -220,10 +220,15 @@ export default function Index() {
       const res = await Network.request({
         url: `/api/attendance/today?employee_id=${employeeId}&date=${today}`
       })
-      console.log('今日打卡数据:', res.data)
-      setTodayData(res.data.data)
+      console.log('今日打卡数据:', res?.data)
+      if (res?.data?.data) {
+        setTodayData(res.data.data)
+      } else {
+        setTodayData(null)
+      }
     } catch (error) {
       console.error('获取打卡数据失败:', error)
+      setTodayData(null)
     }
   }
 

@@ -1270,7 +1270,7 @@ export class ReportsService {
     if (records && records.length > 0) {
       const detailData = [
         ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '', '=== 其他信息 ===', '', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(小时)', '装夹时间总和(小时)', '生产时间(小时)', '生产时间总和(小时)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
       ];
       
       for (const record of records) {
@@ -1302,12 +1302,12 @@ export class ReportsService {
           return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
         };
         
-        // 计算时间总和
+        // 计算时间总和（转换为小时）
         const outputQty = Number(record.output_quantity) || 0;
-        const setupTime = Number(record.setup_time) || 0;
-        const productionTime = Number(record.production_time) || 0;
-        const setupTimeTotal = outputQty * setupTime;
-        const productionTimeTotal = outputQty * productionTime;
+        const setupTimeHours = (Number(record.setup_time) || 0) / 3600; // 装夹时间转小时
+        const productionTimeHours = (Number(record.production_time) || 0) / 3600; // 生产时间转小时
+        const setupTimeTotalHours = outputQty * setupTimeHours; // 装夹时间总和(小时)
+        const productionTimeTotalHours = outputQty * productionTimeHours; // 生产时间总和(小时)
         const cavityCount = Number(record.cavity_count) || 0; // 一模出
         const realQuantity = cavityCount * outputQty; // 真实个数 = 一模出 × 当班产量
         
@@ -1322,11 +1322,11 @@ export class ReportsService {
           record.part_number || '',
           record.process_name || '',
           cavityCount,
-          // 时间数据
-          setupTime || '',
-          setupTimeTotal || '',
-          productionTime || '',
-          productionTimeTotal || '',
+          // 时间数据（小时）
+          setupTimeHours ? Math.round(setupTimeHours * 1000) / 1000 : '', // 保留3位小数
+          setupTimeTotalHours ? Math.round(setupTimeTotalHours * 1000) / 1000 : '',
+          productionTimeHours ? Math.round(productionTimeHours * 1000) / 1000 : '',
+          productionTimeTotalHours ? Math.round(productionTimeTotalHours * 1000) / 1000 : '',
           // 产量数据
           outputQty,
           realQuantity,

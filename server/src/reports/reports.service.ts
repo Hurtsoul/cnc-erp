@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import { calculateWorkingHours } from '../utils/time';
 
 // 格式化时间为 YYYY-MM-DD HH:mm:ss
 function formatDateTime(date: Date | string | null): string {
@@ -241,14 +242,14 @@ export class ReportsService {
       
       existing.totalOutput += m.output_quantity || 0;
       
-      // 计算工时
+      // 计算工时（扣除休息时段）
       if (m.start_time) {
         const start = new Date(m.start_time);
         const end = m.end_time ? new Date(m.end_time) : nowBeijing;
         const effectiveStart = start < dayStart ? dayStart : start;
         const effectiveEnd = end > dayEnd ? dayEnd : end;
         if (effectiveStart < effectiveEnd) {
-          existing.totalHours += (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+          existing.totalHours += calculateWorkingHours(effectiveStart, effectiveEnd);
         }
       }
       
@@ -281,14 +282,14 @@ export class ReportsService {
       }
       existing.totalOutput += m.output_quantity || 0;
       
-      // 计算工时
+      // 计算工时（扣除休息时段）
       if (m.start_time) {
         const start = new Date(m.start_time);
         const end = m.end_time ? new Date(m.end_time) : nowBeijing;
         const effectiveStart = start < dayStart ? dayStart : start;
         const effectiveEnd = end > dayEnd ? dayEnd : end;
         if (effectiveStart < effectiveEnd) {
-          existing.totalHours += (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
+          existing.totalHours += calculateWorkingHours(effectiveStart, effectiveEnd);
         }
       }
       
@@ -698,12 +699,12 @@ export class ReportsService {
       const emp = employees?.find(e => e.id === op.employee_id);
       const machineData = machines?.find(m => m.id === op.machine_id);
       
-      // 计算工时
+      // 计算工时（扣除休息时段）
       let workHours = 0;
       if (op.start_time) {
         const start = new Date(op.start_time);
         const end = op.end_time ? new Date(op.end_time) : nowBeijing;
-        workHours = (end.getTime() - start.getTime()) / 3600000;
+        workHours = calculateWorkingHours(start, end);
         workHours = Math.min(workHours, 24); // 限制最大24小时
       }
 
@@ -1004,12 +1005,12 @@ export class ReportsService {
           }
         }
         
-        // 6点休息半小时 (06:00-06:30)
-        if (hour === 6) {
+        // 17:30休息半小时 (17:30-18:00) - 下午五点半
+        if (hour === 17) {
           const restStart = new Date(tempStart);
-          restStart.setHours(6, 0, 0, 0);
+          restStart.setHours(17, 30, 0, 0);
           const restEnd = new Date(tempStart);
-          restEnd.setHours(6, 30, 0, 0);
+          restEnd.setHours(18, 0, 0, 0);
           
           if (clockIn < restEnd && clockOut > restStart) {
             const overlapStart = restStart > clockIn ? restStart : clockIn;
@@ -1282,12 +1283,12 @@ export class ReportsService {
           updaterName = productionUpdaters[record.machine_id].updater_name;
         }
         
-        // 计算工时
+        // 计算工时（扣除休息时段）
         let workHours = 0;
         if (record.start_time) {
           const startTime = new Date(record.start_time);
           const endTime = record.end_time ? new Date(record.end_time) : new Date();
-          workHours = Math.min((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60), 24);
+          workHours = Math.min(calculateWorkingHours(startTime, endTime), 24);
         }
         
         // 机器状态：优先使用保存的历史状态，否则使用当前机器状态
@@ -1753,11 +1754,11 @@ export class ReportsService {
             dailyStats[recordDate].production_time_sum += outputQty * prodTime;
             dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
             
-            // 计算工时
+            // 计算工时（扣除休息时段）
             if (record.start_time) {
               const startTime = new Date(record.start_time);
               const endTime = record.end_time ? new Date(record.end_time) : new Date();
-              const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+              const hours = calculateWorkingHours(startTime, endTime);
               dailyStats[recordDate].work_hours += hours;
             }
             
@@ -2048,7 +2049,7 @@ export class ReportsService {
       }
     }
 
-    // 计算工时
+    // 计算工时（扣除休息时段）
     return records?.map((r: any) => {
       const startTime = new Date(r.start_time);
       const endTime = r.end_time ? new Date(r.end_time) : new Date();
@@ -2061,7 +2062,7 @@ export class ReportsService {
       const effectiveEnd = endTime > dayEnd ? dayEnd : endTime;
       
       const hours = effectiveEnd > effectiveStart 
-        ? Math.round((effectiveEnd.getTime() - effectiveStart.getTime()) / (1000 * 60 * 60) * 10) / 10 
+        ? Math.round(calculateWorkingHours(effectiveStart, effectiveEnd) * 10) / 10 
         : 0;
 
       // 优先使用 employee_machines.updated_by，否则从 machine_production_info 获取
@@ -2188,13 +2189,13 @@ export class ReportsService {
       if (machine.machine_status === '开机') status = 'running';
       else if (machine.machine_status === '调机') status = 'setup';
 
-      // 计算运行工时
+      // 计算运行工时（扣除休息时段）
       let runningHours = 0;
       operations.forEach((op: any) => {
         if (op.start_time) {
           const start = new Date(op.start_time);
           const end = op.end_time ? new Date(op.end_time) : new Date();
-          runningHours += (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+          runningHours += calculateWorkingHours(start, end);
         }
       });
       runningHours = Math.round(runningHours * 10) / 10;

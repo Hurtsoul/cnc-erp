@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { getSupabaseClient } from '../storage/database/supabase-client';
-import { formatBeijingTime, formatBeijingDate, formatBeijingDateTime } from '../utils/time';
+import { formatBeijingTime, formatBeijingDate, formatBeijingDateTime, calculateWorkingHours } from '../utils/time';
 
 @Injectable()
 export class ExportService {
@@ -180,7 +180,8 @@ export class ExportService {
         for (const record of records) {
           const startTime = new Date(record.start_time);
           const endTime = record.end_time ? new Date(record.end_time) : new Date();
-          const hours = ((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60)).toFixed(1);
+          // 使用 calculateWorkingHours 扣除休息时段
+          const hours = calculateWorkingHours(startTime, endTime).toFixed(1);
           totalWorkHours += parseFloat(hours);
 
           const employee = record.employees as any;

@@ -39,7 +39,9 @@ interface EmployeeOutput {
 interface PartNumberStats {
   partNumber: string
   machineCount: number
-  totalOutput: number
+  totalOutput: number          // 当班产量(模)
+  cavityCount?: number         // 一模出(个)
+  totalRealOutput?: number     // 真实个数(个)
   totalHours: number
 }
 
@@ -589,12 +591,12 @@ export default function ProductionReportPage() {
                       </View>
                       <View>
                         <Text className="block text-sm text-foreground font-medium">{p.partNumber}</Text>
-                        <Text className="block text-xs text-muted-foreground">{p.machineCount} 台机台</Text>
+                        <Text className="block text-xs text-muted-foreground">{p.machineCount} 台机台 · 一模出{p.cavityCount || 1}个</Text>
                       </View>
                     </View>
                     <View className="text-right">
-                      <Text className="block text-lg font-bold text-foreground">{p.totalOutput} 件</Text>
-                      <Text className="block text-xs text-muted-foreground">{p.totalHours?.toFixed(1)}h</Text>
+                      <Text className="block text-lg font-bold text-foreground">{p.totalRealOutput || p.totalOutput} 个</Text>
+                      <Text className="block text-xs text-muted-foreground">{p.totalOutput}模 · {p.totalHours?.toFixed(1)}h</Text>
                     </View>
                   </View>
                 ))}

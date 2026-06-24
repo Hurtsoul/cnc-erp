@@ -258,15 +258,25 @@ export class ReportsService {
     })).sort((a, b) => b.totalOutput - a.totalOutput);
 
     // ========== 4. 每个料号所用机台数量 ==========
-    const partNumberMachineMap = new Map<string, { partNumber: string; machines: Set<number>; totalOutput: number; totalHours: number }>();
+    const partNumberMachineMap = new Map<string, { 
+      partNumber: string; 
+      machines: Set<number>; 
+      totalOutput: number;          // 当班产量(模)
+      totalRealOutput: number;      // 真实个数(一模出 × 当班产量)
+      cavityCount: number;          // 一模出(用于显示)
+      totalHours: number 
+    }>();
     machineOps?.forEach(m => {
       const partNumber = m.part_number || '未指定';
       const machineId = m.machine_id;
+      const cavityCount = m.cavity_count || 1;
       
       const existing = partNumberMachineMap.get(partNumber) || { 
         partNumber, 
         machines: new Set<number>(), 
         totalOutput: 0,
+        totalRealOutput: 0,
+        cavityCount: cavityCount,
         totalHours: 0
       };
       
@@ -274,6 +284,10 @@ export class ReportsService {
         existing.machines.add(machineId);
       }
       existing.totalOutput += m.output_quantity || 0;
+      // 计算真实个数 = 当班产量 × 一模出
+      existing.totalRealOutput += (m.output_quantity || 0) * cavityCount;
+      // 更新一模出（取最新值）
+      existing.cavityCount = cavityCount;
       
       // 计算工时（扣除休息时段）
       if (m.start_time) {
@@ -292,7 +306,9 @@ export class ReportsService {
     const partNumberStats = Array.from(partNumberMachineMap.values()).map(data => ({
       partNumber: data.partNumber,
       machineCount: data.machines.size,
-      totalOutput: data.totalOutput,
+      totalOutput: data.totalOutput,          // 当班产量(模)
+      cavityCount: data.cavityCount,          // 一模出(个)
+      totalRealOutput: data.totalRealOutput,  // 真实个数(个)
       totalHours: Math.round(data.totalHours * 10) / 10
     })).sort((a, b) => b.machineCount - a.machineCount);
 

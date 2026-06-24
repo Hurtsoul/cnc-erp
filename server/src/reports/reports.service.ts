@@ -1230,8 +1230,21 @@ export class ReportsService {
       console.error('查询设备记录失败:', error);
     }
 
-    // 获取所有需要查询填写人员的机器ID
-    const machineIds = (records || []).map((r: any) => r.machine_id);
+    // 去重处理：同一员工同一机器只保留最后一次修改的记录
+    // 按 employee_id + machine_id 分组，取每组中 id 最大（最新）的记录
+    const uniqueRecords = new Map<string, any>();
+    for (const record of (records || [])) {
+      const key = `${record.employee_id}-${record.machine_id}`;
+      const existing = uniqueRecords.get(key);
+      // 如果没有现有记录，或者当前记录的 id 更大（更新），则替换
+      if (!existing || record.id > existing.id) {
+        uniqueRecords.set(key, record);
+      }
+    }
+    const dedupedRecords = Array.from(uniqueRecords.values());
+
+    // 使用去重后的记录进行后续处理
+    const machineIds = dedupedRecords.map((r: any) => r.machine_id);
     
     // 批量查询 machine_production_info 表中的 updated_by
     let productionUpdaters: Record<number, { updater_id: number; updater_name: string }> = {};
@@ -1256,7 +1269,7 @@ export class ReportsService {
 
     // 设备汇总数据（将合并到设备效率统计表中）
     const totalEquipment = 40;
-    const recordsList = records || [];
+    const recordsList = dedupedRecords;
     const runningCount = recordsList.filter((r: any) => r.status === 'active' && (r.cnc_machines as any)?.machine_status === '开机')?.length || 0;
     const setupCount = recordsList.filter((r: any) => (r.cnc_machines as any)?.machine_status === '调机')?.length || 0;
     const stoppedCount = totalEquipment - runningCount - setupCount;
@@ -1267,13 +1280,14 @@ export class ReportsService {
     // 时间数据：装夹时间(秒)、装夹时间总和(秒)、生产时间(秒)、生产时间总和(秒)
     // 产量数据：当班产量
     // 其他：开始时间、结束时间、工时(小时)、填写人员、备注
-    if (records && records.length > 0) {
+    // 使用去重后的数据，避免同一员工同一机器重复统计
+    if (recordsList && recordsList.length > 0) {
       const detailData = [
         ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '', '=== 其他信息 ===', '', '', '', ''],
         ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(小时)', '装夹时间总和(小时)', '生产时间(小时)', '生产时间总和(小时)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
       ];
       
-      for (const record of records) {
+      for (const record of recordsList) {
         const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string; machine_status?: string };
         const employee = (record.employees || {}) as { name?: string; employee_no?: string; team?: string };
         const updater = (record.updater || {}) as { name?: string };
@@ -1295,11 +1309,24 @@ export class ReportsService {
         // 机器状态：优先使用保存的历史状态，否则使用当前机器状态
         const machineStatus = record.machine_status || machine.machine_status || '开机';
         
-        // 格式化时间
+        // 格式化时间（北京时间）
         const formatTime = (time: string | null) => {
           if (!time) return '';
-          const d = new Date(time);
-          return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+          try {
+            const d = new Date(time);
+            return d.toLocaleString('zh-CN', {
+              timeZone: 'Asia/Shanghai',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: false
+            }).replace(/\//g, '-');
+          } catch {
+            return '';
+          }
         };
         
         // 计算时间总和（转换为小时）
@@ -1375,7 +1402,7 @@ export class ReportsService {
         perMachineSetup: Record<string, { total_setup_time: number; setup_count: number }>;
       }> = {};
       
-      for (const record of records) {
+      for (const record of dedupedRecords) {
         const employee = (record.employees || {}) as { name?: string; employee_no?: string; team?: string };
         const machine = (record.cnc_machines || {}) as { machine_no?: string };
         const key = employee.employee_no || 'unknown';
@@ -1459,7 +1486,7 @@ export class ReportsService {
         efficiency: number;
       }> = {};
       
-      for (const record of records) {
+      for (const record of dedupedRecords) {
         const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
         const machineNo = machine.machine_no || '';
         

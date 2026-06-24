@@ -41,7 +41,7 @@ export default function AttendanceReportPage() {
   const [showShiftPanel, setShowShiftPanel] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null)
 
-  const teamOptions = ['全部班组', '班组A', '班组B', '班组C', '班组D']
+  const teamOptions = ['全部班组', '管理', '班组B', '班组C', '班组D']
   const shiftOptions = ['白班', '夜班', '轮班']
   
   // 班次转换函数
@@ -66,7 +66,7 @@ export default function AttendanceReportPage() {
         url: '/api/reports/attendance',
         method: 'POST',
         data: { 
-          team: selectedTeam === '全部班组' ? '' : selectedTeam.replace('班组', ''), 
+          team: selectedTeam === '全部班组' ? '' : (selectedTeam === '管理' ? '管理' : selectedTeam.replace('班组', '')),  
           startDate: selectedStartDate, 
           endDate: selectedEndDate 
         }
@@ -296,7 +296,7 @@ export default function AttendanceReportPage() {
               style={{ backgroundColor: '#E6F0FF', paddingTop: 4, paddingBottom: 4, paddingLeft: 12, paddingRight: 12, borderRadius: 16 }}
               onClick={() => handleBatchSetTeam(t)}
             >
-              <Text style={{ fontSize: 12, color: '#2F6BFF' }}>班组{t}</Text>
+              <Text style={{ fontSize: 12, color: '#2F6BFF' }}>{t === 'A' ? '管理' : `班组${t}`}</Text>
             </View>
           ))}
         </View>
@@ -435,7 +435,7 @@ export default function AttendanceReportPage() {
                     className={`flex-1 py-2 rounded-lg text-center ${editingEmployee.team === t ? 'bg-primary' : 'bg-muted'}`}
                     onClick={() => setEditingEmployee({ ...editingEmployee, team: t })}
                   >
-                    <Text className={`block text-sm ${editingEmployee.team === t ? 'text-white' : 'text-foreground'}`}>班组{t}</Text>
+                    <Text className={`block text-sm ${editingEmployee.team === t ? 'text-white' : 'text-foreground'}`}>{t === 'A' ? '管理' : `班组${t}`}</Text>
                   </View>
                 ))}
               </View>

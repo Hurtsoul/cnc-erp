@@ -60,7 +60,7 @@ export class ExportService {
       ['考勤统计报表'],
       ['日期', date],
       [],
-      ['工号', '姓名', '职位', '上班时间', '下班时间', '操作机台', '料号', '工序', '当班产量', '生产时间(秒)', '备注'],
+      ['工号', '姓名', '职位', '上班时间', '下班时间', '操作机台', '料号', '工序', '一模出(个)', '当班产量(模)', '真实个数(个)', '生产时间(秒)', '备注'],
     ];
 
     for (const record of records || []) {
@@ -78,7 +78,9 @@ export class ExportService {
       const firstMachineRecord = empMachineRecords[0];
       const partNumber = firstMachineRecord?.part_number || '';
       const processName = firstMachineRecord?.process_name || '';
-      const outputQuantity = firstMachineRecord?.output_quantity || '';
+      const cavityCount = firstMachineRecord?.cavity_count || 0; // 一模出
+      const outputQuantity = firstMachineRecord?.output_quantity || 0; // 当班产量(模)
+      const realQuantity = cavityCount * outputQuantity; // 真实个数 = 一模出 × 当班产量
       const productionTime = firstMachineRecord?.production_time || '';
 
       worksheetData.push([
@@ -90,7 +92,9 @@ export class ExportService {
         machines,
         partNumber,
         processName,
+        cavityCount,
         outputQuantity,
+        realQuantity,
         productionTime,
         record.note || '',
       ]);
@@ -160,7 +164,7 @@ export class ExportService {
       ['设备生产统计报表'],
       ['日期', date],
       [],
-      ['设备编号', '设备名称', '状态', '扫码人', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量', '生产时间(秒)', '提交人', '开始时间', '结束时间', '工时(小时)'],
+      ['设备编号', '设备名称', '状态', '扫码人', '料号', '工序', '一模出(个)', '装夹时间(秒)', '当班产量(模)', '真实个数(个)', '生产时间(秒)', '提交人', '开始时间', '结束时间', '工时(小时)'],
     ];
 
     let totalWorkHours = 0;
@@ -181,6 +185,9 @@ export class ExportService {
 
           const employee = record.employees as any;
           const updater = (record as any).updater as any;
+          const cavityCount = record.cavity_count || 0; // 一模出
+          const outputQuantity = record.output_quantity || 0; // 当班产量(模)
+          const realQuantity = cavityCount * outputQuantity; // 真实个数 = 一模出 × 当班产量
           worksheetData.push([
             machine.machine_no,
             machine.name,
@@ -188,9 +195,10 @@ export class ExportService {
             employee?.name || '',
             record.part_number || '',
             record.process_name || '',
-            record.cavity_count || '',
+            cavityCount,
             record.setup_time || '',
-            record.output_quantity || '',
+            outputQuantity,
+            realQuantity,
             record.production_time || '',
             updater?.name || '',
             formatBeijingTime(record.start_time),
@@ -203,6 +211,8 @@ export class ExportService {
           machine.machine_no,
           machine.name,
           '空闲',
+          '',
+          '',
           '',
           '',
           '',

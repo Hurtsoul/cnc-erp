@@ -1131,22 +1131,26 @@ export class ReportsService {
     const wb = XLSX.utils.book_new();
     
     // 物料明细表
-    const detailHeaders = ['订单号', '客户名称', '产品名称', '料号', '计划数量', '已生产数量', '完成率(%)', '机器', '操作员', '生产时间'];
+    const detailHeaders = ['订单号', '客户名称', '产品名称', '料号', '工序', '一模出(个)', '当班产量(模)', '真实个数(个)', '机器', '操作员', '生产时间'];
     const detailData = [detailHeaders];
     
     if (data.records && data.records.length > 0) {
       data.records.forEach((m: any) => {
+        const cavityCount = m.cavityCount || 0; // 一模出
+        const outputQuantity = m.outputQuantity || 0; // 当班产量(模)
+        const realQuantity = cavityCount * outputQuantity; // 真实个数 = 一模出 × 当班产量
         detailData.push([
           m.orderNo || '-',
           m.customerName || '-',
           m.productName || '-',
           m.partNumber || '-',
-          m.plannedQty || 0,
-          m.actualQty || 0,
-          m.completionRate || 0,
-          m.machineNos || '-',
-          m.operators || '-',
-          m.productionTime || '-',
+          m.processName || '-',
+          cavityCount,
+          outputQuantity,
+          realQuantity,
+          m.machineNo || '-',
+          m.operatorName || '-',
+          m.startTime || '-',
         ]);
       });
     }
@@ -1158,9 +1162,10 @@ export class ReportsService {
       { wch: 15 }, // 客户名称
       { wch: 20 }, // 产品名称
       { wch: 15 }, // 料号
-      { wch: 10 }, // 计划数量
-      { wch: 12 }, // 已生产数量
-      { wch: 10 }, // 完成率
+      { wch: 10 }, // 工序
+      { wch: 10 }, // 一模出(个)
+      { wch: 12 }, // 当班产量(模)
+      { wch: 12 }, // 真实个数(个)
       { wch: 15 }, // 机器
       { wch: 10 }, // 操作员
       { wch: 20 }, // 生产时间
@@ -1174,7 +1179,8 @@ export class ReportsService {
       [],
       ['汇总统计', '数量'],
       ['总记录数', data.summary?.totalRecords || 0],
-      ['总生产数量', data.summary?.totalOutput || 0],
+      ['总生产数量(模)', data.summary?.totalOutput || 0],
+      ['总真实个数(个)', data.records?.reduce((sum: number, m: any) => sum + (m.cavityCount || 0) * (m.outputQuantity || 0), 0) || 0],
       ['涉及订单数', data.summary?.uniqueOrders || 0],
       ['涉及料号数', data.summary?.uniqueParts || 0],
     ];
@@ -1261,8 +1267,8 @@ export class ReportsService {
     // 其他：开始时间、结束时间、工时(小时)、填写人员、备注
     if (records && records.length > 0) {
       const detailData = [
-        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
+        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '', '=== 其他信息 ===', '', '', '', ''],
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
       ];
       
       for (const record of records) {
@@ -1300,6 +1306,8 @@ export class ReportsService {
         const productionTime = Number(record.production_time) || 0;
         const setupTimeTotal = outputQty * setupTime;
         const productionTimeTotal = outputQty * productionTime;
+        const cavityCount = Number(record.cavity_count) || 0; // 一模出
+        const realQuantity = cavityCount * outputQty; // 真实个数 = 一模出 × 当班产量
         
         detailData.push([
           // 基础信息
@@ -1311,14 +1319,15 @@ export class ReportsService {
           // 生产核心
           record.part_number || '',
           record.process_name || '',
-          record.cavity_count || '',
+          cavityCount,
           // 时间数据
           setupTime || '',
           setupTimeTotal || '',
           productionTime || '',
           productionTimeTotal || '',
           // 产量数据
-          outputQty || '',
+          outputQty,
+          realQuantity,
           // 其他信息
           formatTime(record.start_time),
           formatTime(record.end_time),
@@ -1334,15 +1343,15 @@ export class ReportsService {
         { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },  // 基础信息
         { s: { r: 0, c: 5 }, e: { r: 0, c: 7 } },  // 生产核心
         { s: { r: 0, c: 8 }, e: { r: 0, c: 11 } },  // 时间数据
-        { s: { r: 0, c: 12 }, e: { r: 0, c: 12 } },  // 产量数据
-        { s: { r: 0, c: 13 }, e: { r: 0, c: 17 } }, // 其他信息
+        { s: { r: 0, c: 12 }, e: { r: 0, c: 13 } },  // 产量数据（当班产量+真实个数）
+        { s: { r: 0, c: 14 }, e: { r: 0, c: 18 } }, // 其他信息
       ];
       // 设置列宽
       ws2['!cols'] = [
         { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
         { wch: 14 }, { wch: 12 }, { wch: 10 },
         { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 },
-        { wch: 10 },
+        { wch: 10 }, { wch: 12 },
         { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 20 }
       ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');

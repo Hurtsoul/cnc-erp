@@ -157,20 +157,15 @@ export class ReportsService {
       const activeMachineCount = activeMachineIds.size;
       const startupRate = totalMachines > 0 ? Math.round((activeMachineCount / totalMachines) * 100) : 0;
 
-      // 计算当天的生产时间总和
-      const dayStart = new Date(`${dateStr}T00:00:00+08:00`);
-      const dayEnd = new Date(`${dateStr}T23:59:59+08:00`);
-      
+      // 计算当天的生产时间总和（扣除休息时段）
       let totalMinutes = 0;
       dayMachineOps?.forEach(m => {
         if (m.start_time) {
           const start = new Date(m.start_time);
           const end = m.end_time ? new Date(m.end_time) : nowBeijing;
-          const effectiveStart = start < dayStart ? dayStart : start;
-          const effectiveEnd = end > dayEnd ? dayEnd : end;
-          if (effectiveStart < effectiveEnd) {
-            totalMinutes += (effectiveEnd.getTime() - effectiveStart.getTime()) / 60000;
-          }
+          // 使用 calculateWorkingHours 计算实际工时（扣除休息时段）
+          const workHours = calculateWorkingHours(start, end);
+          totalMinutes += workHours * 60;
         }
       });
       const productionHours = Math.round(totalMinutes / 60 * 10) / 10;
@@ -211,17 +206,15 @@ export class ReportsService {
     const todayActiveMachines = todayActiveMachineIds.size;
     const startupRate = totalMachines > 0 ? Math.round((todayActiveMachines / totalMachines) * 100) : 0;
 
-    // 计算生产时间总和
+    // 计算生产时间总和（扣除休息时段）
     let todayTotalMinutes = 0;
     machineOps?.forEach(m => {
       if (m.start_time) {
         const start = new Date(m.start_time);
         const end = m.end_time ? new Date(m.end_time) : nowBeijing;
-        const effectiveStart = start < dayStart ? dayStart : start;
-        const effectiveEnd = end > dayEnd ? dayEnd : end;
-        if (effectiveStart < effectiveEnd) {
-          todayTotalMinutes += (effectiveEnd.getTime() - effectiveStart.getTime()) / 60000;
-        }
+        // 使用 calculateWorkingHours 计算实际工时（扣除休息时段）
+        const workHours = calculateWorkingHours(start, end);
+        todayTotalMinutes += workHours * 60;
       }
     });
     const totalProductionHours = Math.round(todayTotalMinutes / 60 * 10) / 10;
@@ -435,13 +428,14 @@ export class ReportsService {
     const lateCount = attendances?.filter(a => a.is_late).length || 0;
     const earlyLeaveCount = attendances?.filter(a => a.is_early_leave).length || 0;
 
-    // 计算加班工时（超过8小时的部分）
+    // 计算加班工时（超过8小时的部分，扣除休息时段）
     let overtimeHours = 0;
     attendances?.forEach(a => {
       if (a.clock_in_time && a.clock_out_time) {
         const start = new Date(a.clock_in_time);
         const end = new Date(a.clock_out_time);
-        const workHours = (end.getTime() - start.getTime()) / 3600000;
+        // 使用扣除休息时段后的实际工时
+        const workHours = calculateWorkingHours(start, end);
         if (workHours > 8) {
           overtimeHours += workHours - 8;
         }
@@ -464,24 +458,15 @@ export class ReportsService {
       const lateCount = empAttendances.filter(a => a.is_late).length;
       const earlyLeaveCount = empAttendances.filter(a => a.is_early_leave).length;
 
-      // 计算总工作时长 - 每天独立计算
+      // 计算总工作时长 - 每天独立计算，扣除休息时段
       const totalHours = empAttendances.reduce((sum, a) => {
         if (a.clock_in_time && a.clock_out_time) {
           const start = new Date(a.clock_in_time);
           const end = new Date(a.clock_out_time);
           
-          // 获取该条记录的日期（北京时间）
-          const recordDate = new Date(a.clock_in_time).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
-          const dayStart = new Date(`${recordDate}T00:00:00+08:00`);
-          const dayEnd = new Date(`${recordDate}T23:59:59+08:00`);
-          
-          // 限制计算范围在当天
-          const effectiveStart = start < dayStart ? dayStart : start;
-          const effectiveEnd = end > dayEnd ? dayEnd : end;
-          
-          if (effectiveStart < effectiveEnd) {
-            return sum + (effectiveEnd.getTime() - effectiveStart.getTime()) / 3600000;
-          }
+          // 使用扣除休息时段后的实际工时
+          const workHours = calculateWorkingHours(start, end);
+          return sum + workHours;
         }
         return sum;
       }, 0);

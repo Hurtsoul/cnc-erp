@@ -432,20 +432,24 @@ export default function ProductionReportPage() {
                     <Activity size={16} color="#2F6BFF" />
                     <Text className="block text-base font-semibold text-foreground">开机率趋势</Text>
                   </View>
-                  <View className="flex items-end gap-1 h-32 mb-2">
+                  <View className="flex items-end h-32 mb-2 px-1">
                     {trendData.map((t, idx) => (
-                      <View key={idx} className="flex-1 flex flex-col items-center">
-                        <View 
-                          className="w-full bg-primary rounded-t transition-all" 
-                          style={{ height: `${(t.startupRate / getMaxStartupRate()) * 100}%`, minHeight: '2px' }}
-                        />
+                      <View 
+                        key={idx} 
+                        className="flex-1 flex flex-col items-center justify-end"
+                        style={{ maxWidth: '10px', marginRight: idx % 5 === 4 ? '4px' : '1px' }}
+                      >
+                        {t.startupRate > 0 && (
+                          <View 
+                            className="w-full bg-primary rounded-t transition-all" 
+                            style={{ height: `${(t.startupRate / getMaxStartupRate()) * 100}%`, minHeight: '4px' }}
+                          />
+                        )}
+                        {idx % 5 === 0 && (
+                          <Text className="block text-xs text-muted-foreground mt-1">{t.dateDisplay}</Text>
+                        )}
                       </View>
                     ))}
-                  </View>
-                  <View className="flex justify-between">
-                    <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
-                    <Text className="block text-xs text-muted-foreground">30天</Text>
-                    <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
                   <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
                     <Text className="block text-sm text-muted-foreground">最高: <Text className="text-primary font-semibold">{Math.max(...trendData.map(t => t.startupRate))}%</Text></Text>
@@ -461,20 +465,24 @@ export default function ProductionReportPage() {
                     <Clock size={16} color="#16A37B" />
                     <Text className="block text-base font-semibold text-foreground">生产时间趋势</Text>
                   </View>
-                  <View className="flex items-end gap-1 h-32 mb-2">
+                  <View className="flex items-end h-32 mb-2 px-1">
                     {trendData.map((t, idx) => (
-                      <View key={idx} className="flex-1 flex flex-col items-center">
-                        <View 
-                          className="w-full bg-success rounded-t transition-all" 
-                          style={{ height: `${(t.productionHours / getMaxProductionHours()) * 100}%`, minHeight: '2px' }}
-                        />
+                      <View 
+                        key={idx} 
+                        className="flex-1 flex flex-col items-center justify-end"
+                        style={{ maxWidth: '10px', marginRight: idx % 5 === 4 ? '4px' : '1px' }}
+                      >
+                        {t.productionHours > 0 && (
+                          <View 
+                            className="w-full bg-success rounded-t transition-all" 
+                            style={{ height: `${(t.productionHours / getMaxProductionHours()) * 100}%`, minHeight: '4px' }}
+                          />
+                        )}
+                        {idx % 5 === 0 && (
+                          <Text className="block text-xs text-muted-foreground mt-1">{t.dateDisplay}</Text>
+                        )}
                       </View>
                     ))}
-                  </View>
-                  <View className="flex justify-between">
-                    <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
-                    <Text className="block text-xs text-muted-foreground">30天</Text>
-                    <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
                   <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
                     <Text className="block text-sm text-muted-foreground">最高: <Text className="text-success font-semibold">{Math.max(...trendData.map(t => t.productionHours)).toFixed(1)}h</Text></Text>
@@ -490,20 +498,24 @@ export default function ProductionReportPage() {
                     <ChartBarBig size={16} color="#F59E0B" />
                     <Text className="block text-base font-semibold text-foreground">产量趋势</Text>
                   </View>
-                  <View className="flex items-end gap-1 h-32 mb-2">
+                  <View className="flex items-end h-32 mb-2 px-1">
                     {trendData.map((t, idx) => (
-                      <View key={idx} className="flex-1 flex flex-col items-center">
-                        <View 
-                          className="w-full bg-warning rounded-t transition-all" 
-                          style={{ height: `${(t.totalOutput / getMaxOutput()) * 100}%`, minHeight: '2px' }}
-                        />
+                      <View 
+                        key={idx} 
+                        className="flex-1 flex flex-col items-center justify-end"
+                        style={{ maxWidth: '10px', marginRight: idx % 5 === 4 ? '4px' : '1px' }}
+                      >
+                        {t.totalOutput > 0 && (
+                          <View 
+                            className="w-full bg-warning rounded-t transition-all" 
+                            style={{ height: `${(t.totalOutput / getMaxOutput()) * 100}%`, minHeight: '4px' }}
+                          />
+                        )}
+                        {idx % 5 === 0 && (
+                          <Text className="block text-xs text-muted-foreground mt-1">{t.dateDisplay}</Text>
+                        )}
                       </View>
                     ))}
-                  </View>
-                  <View className="flex justify-between">
-                    <Text className="block text-xs text-muted-foreground">{trendData[0]?.dateDisplay}</Text>
-                    <Text className="block text-xs text-muted-foreground">30天</Text>
-                    <Text className="block text-xs text-muted-foreground">{trendData[trendData.length - 1]?.dateDisplay}</Text>
                   </View>
                   <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
                     <Text className="block text-sm text-muted-foreground">最高: <Text className="text-warning font-semibold">{Math.max(...trendData.map(t => t.totalOutput))}件</Text></Text>

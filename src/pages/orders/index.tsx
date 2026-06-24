@@ -1,5 +1,5 @@
 import { View, Text, Picker } from '@tarojs/components';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Taro from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -148,6 +148,96 @@ const OrdersPage = () => {
   const [filterCustomerName, setFilterCustomerName] = useState('');
   const [filterPriority, setFilterPriority] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  
+  // ===== 防抖输入 ref - 解决快速打字吞字丢字问题 =====
+  // 搜索输入
+  const searchKeywordRef = useRef('');
+  const filterPartNumberRef = useRef('');
+  const filterCustomerNameRef = useRef('');
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  // 新增订单表单 ref
+  const formDataRef = useRef({
+    order_no: '',
+    customer_name: '',
+    product_name: '',
+    part_number: '',
+    quantity: 100,
+    priority: 3,
+    deadline: '',
+  });
+  const formDataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  // 编辑订单表单 ref
+  const editFormDataRef = useRef({
+    order_no: '',
+    customer_name: '',
+    product_name: '',
+    part_number: '',
+    quantity: 100,
+    priority: 3,
+    deadline: '',
+    description: '',
+  });
+  const editFormDataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  // 新增工序名称 ref
+  const newProcessNameRef = useRef('');
+  const newProcessNameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  // 防抖更新搜索关键词
+  const updateSearchKeywordDebounced = useCallback((value: string) => {
+    searchKeywordRef.current = value;
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      setSearchKeyword(searchKeywordRef.current);
+    }, 100);
+  }, []);
+  
+  // 防抖更新筛选料号
+  const updateFilterPartNumberDebounced = useCallback((value: string) => {
+    filterPartNumberRef.current = value;
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      setFilterPartNumber(filterPartNumberRef.current);
+    }, 100);
+  }, []);
+  
+  // 防抖更新筛选客户名
+  const updateFilterCustomerNameDebounced = useCallback((value: string) => {
+    filterCustomerNameRef.current = value;
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      setFilterCustomerName(filterCustomerNameRef.current);
+    }, 100);
+  }, []);
+  
+  // 防抖更新新增表单字段
+  const updateFormFieldDebounced = useCallback((key: string, value: string | number) => {
+    formDataRef.current[key] = value;
+    if (formDataTimerRef.current) clearTimeout(formDataTimerRef.current);
+    formDataTimerRef.current = setTimeout(() => {
+      setFormData({ ...formDataRef.current });
+    }, 100);
+  }, []);
+  
+  // 防抖更新编辑表单字段
+  const updateEditFormFieldDebounced = useCallback((key: string, value: string | number) => {
+    editFormDataRef.current[key] = value;
+    if (editFormDataTimerRef.current) clearTimeout(editFormDataTimerRef.current);
+    editFormDataTimerRef.current = setTimeout(() => {
+      setEditFormData({ ...editFormDataRef.current });
+    }, 100);
+  }, []);
+  
+  // 防抖更新新增工序名称
+  const updateNewProcessNameDebounced = useCallback((value: string) => {
+    newProcessNameRef.current = value;
+    if (newProcessNameTimerRef.current) clearTimeout(newProcessNameTimerRef.current);
+    newProcessNameTimerRef.current = setTimeout(() => {
+      setNewProcessName(newProcessNameRef.current);
+    }, 100);
+  }, []);
   
   const [formData, setFormData] = useState({
     order_no: '',
@@ -492,9 +582,10 @@ const OrdersPage = () => {
       await Network.request({
         url: `/api/processes/order/${currentOrder.id}`,
         method: 'POST',
-        data: { process_name: newProcessName.trim() },
+        data: { process_name: newProcessNameRef.current.trim() },
       });
       Taro.showToast({ title: '添加成功', icon: 'success' });
+      newProcessNameRef.current = '';
       setNewProcessName('');
       fetchProcesses(currentOrder.id);
     } catch (error) {
@@ -1095,8 +1186,8 @@ const OrdersPage = () => {
               <Input
                 className="w-full bg-transparent"
                 placeholder="搜索订单号/料号/客户/产品..."
-                value={searchKeyword}
-                onInput={(e) => setSearchKeyword(e.detail.value)}
+                value={searchKeywordRef.current}
+                onInput={(e) => updateSearchKeywordDebounced(e.detail.value)}
               />
             </View>
             <Button size="sm" onClick={handleSearch}>
@@ -1117,8 +1208,8 @@ const OrdersPage = () => {
                     <Input
                       className="w-full bg-transparent text-sm"
                       placeholder="输入料号..."
-                      value={filterPartNumber}
-                      onInput={(e) => setFilterPartNumber(e.detail.value)}
+                      value={filterPartNumberRef.current}
+                      onInput={(e) => updateFilterPartNumberDebounced(e.detail.value)}
                     />
                   </View>
                 </View>
@@ -1128,8 +1219,8 @@ const OrdersPage = () => {
                     <Input
                       className="w-full bg-transparent text-sm"
                       placeholder="输入客户..."
-                      value={filterCustomerName}
-                      onInput={(e) => setFilterCustomerName(e.detail.value)}
+                      value={filterCustomerNameRef.current}
+                      onInput={(e) => updateFilterCustomerNameDebounced(e.detail.value)}
                     />
                   </View>
                 </View>
@@ -1269,32 +1360,32 @@ const OrdersPage = () => {
               <Text className="text-sm text-gray-600 mb-1">订单号 *</Text>
               <Input
                 placeholder="如: ORD-2026001"
-                value={formData.order_no}
-                onInput={(e) => setFormData({ ...formData, order_no: e.detail.value })}
+                value={formDataRef.current.order_no}
+                onInput={(e) => updateFormFieldDebounced('order_no', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">客户名称 *</Text>
               <Input
                 placeholder="客户名称"
-                value={formData.customer_name}
-                onInput={(e) => setFormData({ ...formData, customer_name: e.detail.value })}
+                value={formDataRef.current.customer_name}
+                onInput={(e) => updateFormFieldDebounced('customer_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">产品名称</Text>
               <Input
                 placeholder="产品名称（选填）"
-                value={formData.product_name}
-                onInput={(e) => setFormData({ ...formData, product_name: e.detail.value })}
+                value={formDataRef.current.product_name}
+                onInput={(e) => updateFormFieldDebounced('product_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
               <Input
                 placeholder="如: M2026-001"
-                value={formData.part_number}
-                onInput={(e) => setFormData({ ...formData, part_number: e.detail.value })}
+                value={formDataRef.current.part_number}
+                onInput={(e) => updateFormFieldDebounced('part_number', e.detail.value)}
               />
             </View>
             <View>
@@ -1302,13 +1393,13 @@ const OrdersPage = () => {
               <Input
                 type="number"
                 placeholder="数量"
-                value={String(formData.quantity)}
-                onInput={(e) => setFormData({ ...formData, quantity: parseInt(e.detail.value) || 0 })}
+                value={String(formDataRef.current.quantity)}
+                onInput={(e) => updateFormFieldDebounced('quantity', parseInt(e.detail.value) || 0)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">优先级</Text>
-              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={formData.priority - 1} onChange={(e) => setFormData({ ...formData, priority: Number(e.detail.value) + 1 })}>
+              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={formData.priority - 1} onChange={(e) => { formDataRef.current.priority = Number(e.detail.value) + 1; setFormData({ ...formDataRef.current }); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className="text-gray-800">
                     {['1-最低', '2-较低', '3-普通', '4-较高', '5-最高'][formData.priority - 1]}
@@ -1319,7 +1410,7 @@ const OrdersPage = () => {
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
-              <Picker mode="date" value={formData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => setFormData({ ...formData, deadline: e.detail.value })}>
+              <Picker mode="date" value={formData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => { formDataRef.current.deadline = e.detail.value; setFormData({ ...formDataRef.current }); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className={formData.deadline ? 'text-gray-800' : 'text-gray-400'}>
                     {formData.deadline || '选择交货日期'}
@@ -1347,32 +1438,32 @@ const OrdersPage = () => {
               <Text className="text-sm text-gray-600 mb-1">订单号 *</Text>
               <Input
                 placeholder="如: ORD-2026001"
-                value={editFormData.order_no}
-                onInput={(e) => setEditFormData({ ...editFormData, order_no: e.detail.value })}
+                value={editFormDataRef.current.order_no}
+                onInput={(e) => updateEditFormFieldDebounced('order_no', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">客户名称 *</Text>
               <Input
                 placeholder="客户名称"
-                value={editFormData.customer_name}
-                onInput={(e) => setEditFormData({ ...editFormData, customer_name: e.detail.value })}
+                value={editFormDataRef.current.customer_name}
+                onInput={(e) => updateEditFormFieldDebounced('customer_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">产品名称</Text>
               <Input
                 placeholder="产品名称（选填）"
-                value={editFormData.product_name}
-                onInput={(e) => setEditFormData({ ...editFormData, product_name: e.detail.value })}
+                value={editFormDataRef.current.product_name}
+                onInput={(e) => updateEditFormFieldDebounced('product_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
               <Input
                 placeholder="如: M2026-001"
-                value={editFormData.part_number}
-                onInput={(e) => setEditFormData({ ...editFormData, part_number: e.detail.value })}
+                value={editFormDataRef.current.part_number}
+                onInput={(e) => updateEditFormFieldDebounced('part_number', e.detail.value)}
               />
             </View>
             <View>
@@ -1380,13 +1471,13 @@ const OrdersPage = () => {
               <Input
                 type="number"
                 placeholder="数量"
-                value={String(editFormData.quantity)}
-                onInput={(e) => setEditFormData({ ...editFormData, quantity: parseInt(e.detail.value) || 0 })}
+                value={String(editFormDataRef.current.quantity)}
+                onInput={(e) => updateEditFormFieldDebounced('quantity', parseInt(e.detail.value) || 0)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">优先级</Text>
-              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={editFormData.priority - 1} onChange={(e) => setEditFormData({ ...editFormData, priority: Number(e.detail.value) + 1 })}>
+              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={editFormData.priority - 1} onChange={(e) => { editFormDataRef.current.priority = Number(e.detail.value) + 1; setEditFormData({ ...editFormDataRef.current }); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className="text-gray-800">
                     {['1-最低', '2-较低', '3-普通', '4-较高', '5-最高'][editFormData.priority - 1]}
@@ -1397,7 +1488,7 @@ const OrdersPage = () => {
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
-              <Picker mode="date" value={editFormData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => setEditFormData({ ...editFormData, deadline: e.detail.value })}>
+              <Picker mode="date" value={editFormData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => { editFormDataRef.current.deadline = e.detail.value; setEditFormData({ ...editFormDataRef.current }); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className={editFormData.deadline ? 'text-gray-800' : 'text-gray-400'}>
                     {editFormData.deadline || '选择交货日期'}
@@ -1486,8 +1577,8 @@ const OrdersPage = () => {
                 <View className="flex-1">
                   <Input
                     placeholder="输入工序名称，如：车削、铣削、钻孔..."
-                    value={newProcessName}
-                    onInput={(e) => setNewProcessName(e.detail.value)}
+                    value={newProcessNameRef.current}
+                    onInput={(e) => updateNewProcessNameDebounced(e.detail.value)}
                   />
                 </View>
                 <Button size="sm" onClick={handleAddProcess}>

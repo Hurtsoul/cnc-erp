@@ -233,7 +233,7 @@ export default function ReportsPage() {
 
   const handleTeamChange = (e) => {
     const idx = e.detail.value
-    const teams = ['全部班组', 'A班组', 'B班组', 'C班组']
+    const teams = ['全部班组', '管理', 'B班组', 'C班组']
     setSelectedTeam(teams[idx])
   }
 
@@ -385,7 +385,7 @@ export default function ReportsPage() {
           {activeTab === 'attendance' && (
             <View style={{ flex: 1 }}>
               <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>选择班组</Text>
-              <Picker mode="selector" range={['全部班组', 'A班组', 'B班组', 'C班组']} value={['全部班组', 'A班组', 'B班组', 'C班组'].indexOf(selectedTeam)} onChange={handleTeamChange}>
+              <Picker mode="selector" range={['全部班组', '管理', 'B班组', 'C班组']} value={['全部班组', '管理', 'B班组', 'C班组'].indexOf(selectedTeam)} onChange={handleTeamChange}>
                 <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
                   <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>{selectedTeam}</Text>
                   <ChevronDown size={14} color="#637089" />

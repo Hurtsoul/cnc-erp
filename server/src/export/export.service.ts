@@ -181,7 +181,7 @@ export class ExportService {
           const startTime = new Date(record.start_time);
           const endTime = record.end_time ? new Date(record.end_time) : new Date();
           // 使用 calculateWorkingHours 扣除休息时段
-          const hours = calculateWorkingHours(startTime, endTime).toFixed(1);
+          const hours = calculateWorkingHours(startTime, endTime).toFixed(3);
           totalWorkHours += parseFloat(hours);
 
           const employee = record.employees as any;
@@ -234,7 +234,7 @@ export class ExportService {
     worksheetData.push(['设备总数', String(machines?.length || 0)]);
     worksheetData.push(['运行设备数', String(activeMachines)]);
     worksheetData.push(['空闲设备数', String((machines?.length || 0) - activeMachines)]);
-    worksheetData.push(['总工时', `${totalWorkHours.toFixed(1)}小时`]);
+    worksheetData.push(['总工时', `${totalWorkHours.toFixed(3)}小时`]);
     worksheetData.push(['平均利用率', machines?.length ? `${((activeMachines / machines.length) * 100).toFixed(1)}%` : '0%']);
 
     return this.createExcelBuffer(worksheetData, '设备统计');

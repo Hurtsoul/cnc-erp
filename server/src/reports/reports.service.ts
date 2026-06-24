@@ -744,7 +744,7 @@ export class ReportsService {
         submitter: op.updated_by || '',
         startTime: formatDateTime(op.start_time),
         endTime: formatDateTime(op.end_time),
-        workHours: Math.round(workHours * 100) / 100
+        workHours: Math.round(workHours * 1000) / 1000
       };
     }) || [];
 
@@ -1333,7 +1333,7 @@ export class ReportsService {
           // 其他信息
           formatTime(record.start_time),
           formatTime(record.end_time),
-          workHours.toFixed(2),
+          Math.round(workHours * 1000) / 1000,
           updaterName,
           record.note || ''
         ]);
@@ -1916,10 +1916,10 @@ export class ReportsService {
       
       for (const d of sortedDates) {
         const stat = dailyStats[d];
-        const prodTimeHours = Math.round((stat.production_time / 3600) * 100) / 100;
-        const prodTimeSumHours = Math.round((stat.production_time_sum / 3600) * 100) / 100;
-        const setupTimeSumHours = Math.round((stat.setup_time_sum / 3600) * 100) / 100;
-        const workHoursRounded = Math.round(stat.work_hours * 100) / 100;
+        const prodTimeHours = Math.round((stat.production_time / 3600) * 1000) / 1000;
+        const prodTimeSumHours = Math.round((stat.production_time_sum / 3600) * 1000) / 1000;
+        const setupTimeSumHours = Math.round((stat.setup_time_sum / 3600) * 1000) / 1000;
+        const workHoursRounded = Math.round(stat.work_hours * 1000) / 1000;
         const idleTimeHours = Math.round((stat.idle_time / 3600) * 100) / 100;
         
         trendData.push([
@@ -1961,12 +1961,12 @@ export class ReportsService {
       trendData.push([
         '汇总',
         String(trendTotalOutput),
-        String(Math.round((trendTotalProdTime / 3600) * 100) / 100),
-        String(Math.round((trendTotalProdTimeSum / 3600) * 100) / 100),
-        String(Math.round((trendTotalSetupTimeSum / 3600) * 100) / 100),
-        String(Math.round(trendTotalWorkHours * 100) / 100),
+        String(Math.round((trendTotalProdTime / 3600) * 1000) / 1000),
+        String(Math.round((trendTotalProdTimeSum / 3600) * 1000) / 1000),
+        String(Math.round((trendTotalSetupTimeSum / 3600) * 1000) / 1000),
+        String(Math.round(trendTotalWorkHours * 1000) / 1000),
         String(trendTotalPartNumbers.size),
-        String(Math.round(trendTotalIdleTimeHours * 100) / 100),
+        String(Math.round(trendTotalIdleTimeHours * 1000) / 1000),
         String(trendOverallUtilization)
       ]);
       

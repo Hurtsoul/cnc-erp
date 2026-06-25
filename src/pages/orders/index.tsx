@@ -1,5 +1,5 @@
 import { View, Text, Picker } from '@tarojs/components';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Taro from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -132,7 +132,6 @@ const OrdersPage = () => {
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>([]);
   const [processes, setProcesses] = useState<Process[]>([]);
   const [canManage, setCanManage] = useState(false); // 管理员或已授权用户
-  const [newProcessName, setNewProcessName] = useState('');
   
   // 概览数据
   const [overview, setOverview] = useState<OrderOverview | null>(null);
@@ -142,103 +141,14 @@ const OrdersPage = () => {
   const [deadlineOverview, setDeadlineOverview] = useState<DeadlineOverview | null>(null);
   const [showOverview, setShowOverview] = useState(true);
   
-  // 搜索筛选状态
+  // ===== 搜索筛选状态 - 正确方式：state 立即更新，不防抖本地显示 =====
   const [searchKeyword, setSearchKeyword] = useState('');
   const [filterPartNumber, setFilterPartNumber] = useState('');
   const [filterCustomerName, setFilterCustomerName] = useState('');
   const [filterPriority, setFilterPriority] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   
-  // ===== 防抖输入 ref - 解决快速打字吞字丢字问题 =====
-  // 搜索输入
-  const searchKeywordRef = useRef('');
-  const filterPartNumberRef = useRef('');
-  const filterCustomerNameRef = useRef('');
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  
-  // 新增订单表单 ref
-  const formDataRef = useRef({
-    order_no: '',
-    customer_name: '',
-    product_name: '',
-    part_number: '',
-    quantity: 100,
-    priority: 3,
-    deadline: '',
-  });
-  const formDataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  
-  // 编辑订单表单 ref
-  const editFormDataRef = useRef({
-    order_no: '',
-    customer_name: '',
-    product_name: '',
-    part_number: '',
-    quantity: 100,
-    priority: 3,
-    deadline: '',
-    description: '',
-  });
-  const editFormDataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  
-  // 新增工序名称 ref
-  const newProcessNameRef = useRef('');
-  const newProcessNameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  
-  // 防抖更新搜索关键词
-  const updateSearchKeywordDebounced = useCallback((value: string) => {
-    searchKeywordRef.current = value;
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    searchTimerRef.current = setTimeout(() => {
-      setSearchKeyword(searchKeywordRef.current);
-    }, 100);
-  }, []);
-  
-  // 防抖更新筛选料号
-  const updateFilterPartNumberDebounced = useCallback((value: string) => {
-    filterPartNumberRef.current = value;
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    searchTimerRef.current = setTimeout(() => {
-      setFilterPartNumber(filterPartNumberRef.current);
-    }, 100);
-  }, []);
-  
-  // 防抖更新筛选客户名
-  const updateFilterCustomerNameDebounced = useCallback((value: string) => {
-    filterCustomerNameRef.current = value;
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    searchTimerRef.current = setTimeout(() => {
-      setFilterCustomerName(filterCustomerNameRef.current);
-    }, 100);
-  }, []);
-  
-  // 防抖更新新增表单字段
-  const updateFormFieldDebounced = useCallback((key: string, value: string | number) => {
-    formDataRef.current[key] = value;
-    if (formDataTimerRef.current) clearTimeout(formDataTimerRef.current);
-    formDataTimerRef.current = setTimeout(() => {
-      setFormData({ ...formDataRef.current });
-    }, 100);
-  }, []);
-  
-  // 防抖更新编辑表单字段
-  const updateEditFormFieldDebounced = useCallback((key: string, value: string | number) => {
-    editFormDataRef.current[key] = value;
-    if (editFormDataTimerRef.current) clearTimeout(editFormDataTimerRef.current);
-    editFormDataTimerRef.current = setTimeout(() => {
-      setEditFormData({ ...editFormDataRef.current });
-    }, 100);
-  }, []);
-  
-  // 防抖更新新增工序名称
-  const updateNewProcessNameDebounced = useCallback((value: string) => {
-    newProcessNameRef.current = value;
-    if (newProcessNameTimerRef.current) clearTimeout(newProcessNameTimerRef.current);
-    newProcessNameTimerRef.current = setTimeout(() => {
-      setNewProcessName(newProcessNameRef.current);
-    }, 100);
-  }, []);
-  
+  // ===== 表单状态 - 直接 state，立即更新 =====
   const [formData, setFormData] = useState({
     order_no: '',
     customer_name: '',
@@ -259,6 +169,18 @@ const OrdersPage = () => {
     deadline: '',
     description: '',
   });
+  
+  // 新增工序名称 - 直接 state
+  const [newProcessName, setNewProcessName] = useState('');
+  
+  // ===== 表单字段更新函数 - 立即更新，不防抖 =====
+  const updateFormField = useCallback((key: string, value: string | number) => {
+    setFormData(prev => ({ ...prev, [key]: value }));
+  }, []);
+  
+  const updateEditFormField = useCallback((key: string, value: string | number) => {
+    setEditFormData(prev => ({ ...prev, [key]: value }));
+  }, []);
 
   // 初始化权限
   useEffect(() => {
@@ -582,10 +504,9 @@ const OrdersPage = () => {
       await Network.request({
         url: `/api/processes/order/${currentOrder.id}`,
         method: 'POST',
-        data: { process_name: newProcessNameRef.current.trim() },
+        data: { process_name: newProcessName.trim() },
       });
       Taro.showToast({ title: '添加成功', icon: 'success' });
-      newProcessNameRef.current = '';
       setNewProcessName('');
       fetchProcesses(currentOrder.id);
     } catch (error) {
@@ -1186,8 +1107,8 @@ const OrdersPage = () => {
               <Input
                 className="w-full bg-transparent"
                 placeholder="搜索订单号/料号/客户/产品..."
-                value={searchKeywordRef.current}
-                onInput={(e) => updateSearchKeywordDebounced(e.detail.value)}
+                value={searchKeyword}
+                onInput={(e) => setSearchKeyword(e.detail.value)}
               />
             </View>
             <Button size="sm" onClick={handleSearch}>
@@ -1208,8 +1129,8 @@ const OrdersPage = () => {
                     <Input
                       className="w-full bg-transparent text-sm"
                       placeholder="输入料号..."
-                      value={filterPartNumberRef.current}
-                      onInput={(e) => updateFilterPartNumberDebounced(e.detail.value)}
+                      value={filterPartNumber}
+                      onInput={(e) => setFilterPartNumber(e.detail.value)}
                     />
                   </View>
                 </View>
@@ -1219,8 +1140,8 @@ const OrdersPage = () => {
                     <Input
                       className="w-full bg-transparent text-sm"
                       placeholder="输入客户..."
-                      value={filterCustomerNameRef.current}
-                      onInput={(e) => updateFilterCustomerNameDebounced(e.detail.value)}
+                      value={filterCustomerName}
+                      onInput={(e) => setFilterCustomerName(e.detail.value)}
                     />
                   </View>
                 </View>
@@ -1360,32 +1281,32 @@ const OrdersPage = () => {
               <Text className="text-sm text-gray-600 mb-1">订单号 *</Text>
               <Input
                 placeholder="如: ORD-2026001"
-                value={formDataRef.current.order_no}
-                onInput={(e) => updateFormFieldDebounced('order_no', e.detail.value)}
+                value={formData.order_no}
+                onInput={(e) => updateFormField('order_no', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">客户名称 *</Text>
               <Input
                 placeholder="客户名称"
-                value={formDataRef.current.customer_name}
-                onInput={(e) => updateFormFieldDebounced('customer_name', e.detail.value)}
+                value={formData.customer_name}
+                onInput={(e) => updateFormField('customer_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">产品名称</Text>
               <Input
                 placeholder="产品名称（选填）"
-                value={formDataRef.current.product_name}
-                onInput={(e) => updateFormFieldDebounced('product_name', e.detail.value)}
+                value={formData.product_name}
+                onInput={(e) => updateFormField('product_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
               <Input
                 placeholder="如: M2026-001"
-                value={formDataRef.current.part_number}
-                onInput={(e) => updateFormFieldDebounced('part_number', e.detail.value)}
+                value={formData.part_number}
+                onInput={(e) => updateFormField('part_number', e.detail.value)}
               />
             </View>
             <View>
@@ -1393,13 +1314,13 @@ const OrdersPage = () => {
               <Input
                 type="number"
                 placeholder="数量"
-                value={String(formDataRef.current.quantity)}
-                onInput={(e) => updateFormFieldDebounced('quantity', parseInt(e.detail.value) || 0)}
+                value={String(formData.quantity)}
+                onInput={(e) => updateFormField('quantity', parseInt(e.detail.value) || 0)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">优先级</Text>
-              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={formData.priority - 1} onChange={(e) => { formDataRef.current.priority = Number(e.detail.value) + 1; setFormData({ ...formDataRef.current }); }}>
+              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={formData.priority - 1} onChange={(e) => { updateFormField('priority', Number(e.detail.value) + 1); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className="text-gray-800">
                     {['1-最低', '2-较低', '3-普通', '4-较高', '5-最高'][formData.priority - 1]}
@@ -1410,7 +1331,7 @@ const OrdersPage = () => {
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
-              <Picker mode="date" value={formData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => { formDataRef.current.deadline = e.detail.value; setFormData({ ...formDataRef.current }); }}>
+              <Picker mode="date" value={formData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => { updateFormField('deadline', e.detail.value); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className={formData.deadline ? 'text-gray-800' : 'text-gray-400'}>
                     {formData.deadline || '选择交货日期'}
@@ -1438,32 +1359,32 @@ const OrdersPage = () => {
               <Text className="text-sm text-gray-600 mb-1">订单号 *</Text>
               <Input
                 placeholder="如: ORD-2026001"
-                value={editFormDataRef.current.order_no}
-                onInput={(e) => updateEditFormFieldDebounced('order_no', e.detail.value)}
+                value={editFormData.order_no}
+                onInput={(e) => updateEditFormField('order_no', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">客户名称 *</Text>
               <Input
                 placeholder="客户名称"
-                value={editFormDataRef.current.customer_name}
-                onInput={(e) => updateEditFormFieldDebounced('customer_name', e.detail.value)}
+                value={editFormData.customer_name}
+                onInput={(e) => updateEditFormField('customer_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">产品名称</Text>
               <Input
                 placeholder="产品名称（选填）"
-                value={editFormDataRef.current.product_name}
-                onInput={(e) => updateEditFormFieldDebounced('product_name', e.detail.value)}
+                value={editFormData.product_name}
+                onInput={(e) => updateEditFormField('product_name', e.detail.value)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">料号 *</Text>
               <Input
                 placeholder="如: M2026-001"
-                value={editFormDataRef.current.part_number}
-                onInput={(e) => updateEditFormFieldDebounced('part_number', e.detail.value)}
+                value={editFormData.part_number}
+                onInput={(e) => updateEditFormField('part_number', e.detail.value)}
               />
             </View>
             <View>
@@ -1471,13 +1392,13 @@ const OrdersPage = () => {
               <Input
                 type="number"
                 placeholder="数量"
-                value={String(editFormDataRef.current.quantity)}
-                onInput={(e) => updateEditFormFieldDebounced('quantity', parseInt(e.detail.value) || 0)}
+                value={String(editFormData.quantity)}
+                onInput={(e) => updateEditFormField('quantity', parseInt(e.detail.value) || 0)}
               />
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">优先级</Text>
-              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={editFormData.priority - 1} onChange={(e) => { editFormDataRef.current.priority = Number(e.detail.value) + 1; setEditFormData({ ...editFormDataRef.current }); }}>
+              <Picker mode="selector" range={['1-最低', '2-较低', '3-普通', '4-较高', '5-最高']} value={editFormData.priority - 1} onChange={(e) => { updateEditFormField('priority', Number(e.detail.value) + 1); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className="text-gray-800">
                     {['1-最低', '2-较低', '3-普通', '4-较高', '5-最高'][editFormData.priority - 1]}
@@ -1488,7 +1409,7 @@ const OrdersPage = () => {
             </View>
             <View>
               <Text className="text-sm text-gray-600 mb-1">交货日期</Text>
-              <Picker mode="date" value={editFormData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => { editFormDataRef.current.deadline = e.detail.value; setEditFormData({ ...editFormDataRef.current }); }}>
+              <Picker mode="date" value={editFormData.deadline || new Date().toISOString().split('T')[0]} onChange={(e) => { updateEditFormField('deadline', e.detail.value); }}>
                 <View className="flex flex-row items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
                   <Text className={editFormData.deadline ? 'text-gray-800' : 'text-gray-400'}>
                     {editFormData.deadline || '选择交货日期'}
@@ -1577,8 +1498,8 @@ const OrdersPage = () => {
                 <View className="flex-1">
                   <Input
                     placeholder="输入工序名称，如：车削、铣削、钻孔..."
-                    value={newProcessNameRef.current}
-                    onInput={(e) => updateNewProcessNameDebounced(e.detail.value)}
+                    value={newProcessName}
+                    onInput={(e) => setNewProcessName(e.detail.value)}
                   />
                 </View>
                 <Button size="sm" onClick={handleAddProcess}>

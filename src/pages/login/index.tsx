@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
@@ -6,22 +6,14 @@ import { Input } from '@/components/ui/input'
 import { LogIn, User, Lock, Phone, Briefcase } from 'lucide-react-taro'
 import { Network } from '@/network'
 
-// 简单防抖函数
-function debounce<T extends (...args: any[]) => void>(fn: T, delay: number): T {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  return ((...args: any[]) => {
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => fn(...args), delay)
-  }) as T
-}
-
 export default function LoginPage() {
+  // 登录表单 - 直接使用 state，即时显示，不防抖
   const [employeeNo, setEmployeeNo] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [showRegister, setShowRegister] = useState(false)
   
-  // 注册表单（简化版，只需要姓名）
+  // 注册表单 - 直接使用 state，即时显示，不防抖
   const [regName, setRegName] = useState('')
   const [regPhone, setRegPhone] = useState('')
   const [regPosition, setRegPosition] = useState('')
@@ -29,25 +21,8 @@ export default function LoginPage() {
   // 注册成功后显示的信息
   const [registerResult, setRegisterResult] = useState<{employee_no: string, password: string} | null>(null)
 
-  // 使用 ref 存储输入值，避免快速输入时丢字
-  const loginRef = useRef({ employeeNo: '', password: '' })
-  const regRef = useRef({ name: '', phone: '', position: '' })
-
-  // 防抖更新 state（登录表单）
-  const updateLoginFieldDebounced = debounce((field: 'employeeNo' | 'password', value: string) => {
-    if (field === 'employeeNo') setEmployeeNo(value)
-    else setPassword(value)
-  }, 50)
-
-  // 防抖更新 state（注册表单）
-  const updateRegFieldDebounced = debounce((field: 'name' | 'phone' | 'position', value: string) => {
-    if (field === 'name') setRegName(value)
-    else if (field === 'phone') setRegPhone(value)
-    else setRegPosition(value)
-  }, 50)
-
   // 检查是否已登录
-  useState(() => {
+  useEffect(() => {
     const checkLogin = async () => {
       const userInfo = Taro.getStorageSync('userInfo')
       if (userInfo && userInfo.id) {
@@ -55,7 +30,7 @@ export default function LoginPage() {
       }
     }
     checkLogin()
-  })
+  }, [])
 
   const handleLogin = async () => {
     if (!employeeNo.trim()) {
@@ -175,8 +150,8 @@ export default function LoginPage() {
               <Input
                 className="flex-1 ml-3 bg-transparent text-base"
                 placeholder="请输入工号"
-                value={loginRef.current.employeeNo}
-                onInput={(e) => { loginRef.current.employeeNo = e.detail.value; updateLoginFieldDebounced('employeeNo', e.detail.value); }}
+                value={employeeNo}
+                onInput={(e) => setEmployeeNo(e.detail.value)}
               />
             </View>
           </View>
@@ -189,8 +164,8 @@ export default function LoginPage() {
                 className="flex-1 ml-3 bg-transparent text-base"
                 placeholder="请输入密码"
                 password
-                value={loginRef.current.password}
-                onInput={(e) => { loginRef.current.password = e.detail.value; updateLoginFieldDebounced('password', e.detail.value); }}
+                value={password}
+                onInput={(e) => setPassword(e.detail.value)}
               />
             </View>
           </View>
@@ -248,8 +223,8 @@ export default function LoginPage() {
                   <Input
                     className="flex-1 ml-3 bg-transparent text-base"
                     placeholder="请输入姓名 *"
-                    value={regRef.current.name}
-                    onInput={(e) => { regRef.current.name = e.detail.value; updateRegFieldDebounced('name', e.detail.value); }}
+                    value={regName}
+                    onInput={(e) => setRegName(e.detail.value)}
                   />
                 </View>
               </View>
@@ -261,8 +236,8 @@ export default function LoginPage() {
                   <Input
                     className="flex-1 ml-3 bg-transparent text-base"
                     placeholder="手机号（选填）"
-                    value={regRef.current.phone}
-                    onInput={(e) => { regRef.current.phone = e.detail.value; updateRegFieldDebounced('phone', e.detail.value); }}
+                    value={regPhone}
+                    onInput={(e) => setRegPhone(e.detail.value)}
                   />
                 </View>
               </View>
@@ -274,8 +249,8 @@ export default function LoginPage() {
                   <Input
                     className="flex-1 ml-3 bg-transparent text-base"
                     placeholder="职位（选填，默认操作员）"
-                    value={regRef.current.position}
-                    onInput={(e) => { regRef.current.position = e.detail.value; updateRegFieldDebounced('position', e.detail.value); }}
+                    value={regPosition}
+                    onInput={(e) => setRegPosition(e.detail.value)}
                   />
                 </View>
               </View>

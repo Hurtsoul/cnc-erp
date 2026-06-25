@@ -1,5 +1,5 @@
 import { View, Text, ScrollView } from '@tarojs/components';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Taro from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -89,29 +89,11 @@ const ProfilePage = () => {
   const [notifySettings, setNotifySettings] = useState<NotificationSettings | null>(null);
   const [savingNotify, setSavingNotify] = useState(false);
   
-  // ===== 防抖输入 ref - 解决快速打字吞字丢字问题 =====
-  const notifySettingsRef = useRef<NotificationSettings>({
-    smtp_host: '',
-    smtp_port: 465,
-    smtp_user: '',
-    smtp_pass: '',
-    smtp_secure: true,
-    webhook_url: '',
-    equipment_report_email: '',
-    equipment_report_time: '',
-    send_time: '',
-  });
-  const notifyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  
-  // 防抖更新 notifySettings 字段
-  const updateNotifyFieldDebounced = useCallback((key: string, value: string | number | boolean) => {
-    if (!notifySettingsRef.current) return;
-    notifySettingsRef.current[key] = value;
-    if (notifyTimerRef.current) clearTimeout(notifyTimerRef.current);
-    notifyTimerRef.current = setTimeout(() => {
-      setNotifySettings({ ...notifySettingsRef.current });
-    }, 100);
-  }, []);
+  // ===== 表单字段更新函数 - 立即更新，不防抖 =====
+  const updateNotifyField = useCallback((key: string, value: string | number | boolean) => {
+    if (!notifySettings) return;
+    setNotifySettings(prev => prev ? { ...prev, [key]: value } : prev);
+  }, [notifySettings]);
   
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
@@ -878,8 +860,8 @@ const ProfilePage = () => {
                   <Label className="text-xs mb-1">服务器地址</Label>
                   <Input
                     placeholder="smtp.qq.com"
-                    value={notifySettingsRef.current.smtp_host || ''}
-                    onInput={(e) => updateNotifyFieldDebounced('smtp_host', e.detail.value)}
+                    value={notifySettings?.smtp_host || ''}
+                    onInput={(e) => updateNotifyField('smtp_host', e.detail.value)}
                   />
                 </View>
                 <View className="flex flex-row gap-2">
@@ -888,8 +870,8 @@ const ProfilePage = () => {
                     <Input
                       type="number"
                       placeholder="465"
-                      value={notifySettingsRef.current.smtp_port?.toString() || '465'}
-                      onInput={(e) => updateNotifyFieldDebounced('smtp_port', parseInt(e.detail.value) || 465)}
+                      value={notifySettings?.smtp_port?.toString() || '465'}
+                      onInput={(e) => updateNotifyField('smtp_port', parseInt(e.detail.value) || 465)}
                     />
                   </View>
                   <View className="flex-1">
@@ -897,15 +879,15 @@ const ProfilePage = () => {
                     <View className="flex flex-row gap-1 mt-1">
                       <Button
                         size="sm"
-                        variant={notifySettings.smtp_secure ? 'default' : 'outline'}
-                        onClick={() => { notifySettingsRef.current.smtp_secure = true; setNotifySettings({ ...notifySettingsRef.current }); }}
+                        variant={notifySettings?.smtp_secure ? 'default' : 'outline'}
+                        onClick={() => updateNotifyField('smtp_secure', true)}
                       >
                         <Text className="text-xs">SSL</Text>
                       </Button>
                       <Button
                         size="sm"
-                        variant={!notifySettings.smtp_secure ? 'default' : 'outline'}
-                        onClick={() => { notifySettingsRef.current.smtp_secure = false; setNotifySettings({ ...notifySettingsRef.current }); }}
+                        variant={!notifySettings?.smtp_secure ? 'default' : 'outline'}
+                        onClick={() => updateNotifyField('smtp_secure', false)}
                       >
                         <Text className="text-xs">TLS</Text>
                       </Button>
@@ -916,16 +898,16 @@ const ProfilePage = () => {
                   <Label className="text-xs mb-1">发件邮箱</Label>
                   <Input
                     placeholder="your@qq.com"
-                    value={notifySettingsRef.current.smtp_user || ''}
-                    onInput={(e) => updateNotifyFieldDebounced('smtp_user', e.detail.value)}
+                    value={notifySettings?.smtp_user || ''}
+                    onInput={(e) => updateNotifyField('smtp_user', e.detail.value)}
                   />
                 </View>
                 <View>
                   <Label className="text-xs mb-1">授权码/密码</Label>
                   <Input
                     placeholder="授权码"
-                    value={notifySettingsRef.current.smtp_pass || ''}
-                    onInput={(e) => updateNotifyFieldDebounced('smtp_pass', e.detail.value)}
+                    value={notifySettings?.smtp_pass || ''}
+                    onInput={(e) => updateNotifyField('smtp_pass', e.detail.value)}
                   />
                   <Text className="text-xs text-gray-400 mt-1">QQ/163邮箱需使用授权码而非密码</Text>
                 </View>
@@ -944,8 +926,8 @@ const ProfilePage = () => {
                 <Label className="text-xs mb-1">Webhook地址</Label>
                 <Input
                   placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx"
-                  value={notifySettingsRef.current.webhook_url || ''}
-                  onInput={(e) => updateNotifyFieldDebounced('webhook_url', e.detail.value)}
+                  value={notifySettings?.webhook_url || ''}
+                  onInput={(e) => updateNotifyField('webhook_url', e.detail.value)}
                 />
               </View>
             </View>
@@ -963,23 +945,23 @@ const ProfilePage = () => {
                   <Label className="text-xs mb-1">接收邮箱</Label>
                   <Input
                     placeholder="example@email.com"
-                    value={notifySettingsRef.current.equipment_report_email || ''}
-                    onInput={(e) => updateNotifyFieldDebounced('equipment_report_email', e.detail.value)}
+                    value={notifySettings?.equipment_report_email || ''}
+                    onInput={(e) => updateNotifyField('equipment_report_email', e.detail.value)}
                   />
                 </View>
                 <View>
                   <Label className="text-xs mb-1">发送时间</Label>
                   <Input
                     placeholder="18:00"
-                    value={notifySettingsRef.current.equipment_report_time || ''}
-                    onInput={(e) => updateNotifyFieldDebounced('equipment_report_time', e.detail.value)}
+                    value={notifySettings?.equipment_report_time || ''}
+                    onInput={(e) => updateNotifyField('equipment_report_time', e.detail.value)}
                   />
                   <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，默认18:00</Text>
                 </View>
                 <View className="flex items-center pt-2">
                   <Switch
-                    checked={notifySettings.equipment_report_active ?? false}
-                    onCheckedChange={(checked) => { notifySettingsRef.current.equipment_report_active = checked; setNotifySettings({ ...notifySettingsRef.current }); }}
+                    checked={notifySettings?.equipment_report_active ?? false}
+                    onCheckedChange={(checked) => updateNotifyField('equipment_report_active', checked)}
                   />
                   <Text className="ml-2 text-xs">启用设备报表邮件发送</Text>
                 </View>
@@ -990,9 +972,9 @@ const ProfilePage = () => {
             <View className="bg-blue-50 rounded-lg p-3 border border-blue-200">
               <Label className="text-sm mb-1">发送时间</Label>
               <Input
-                placeholder={notifySettings.report_type === 'daily' ? '18:00' : '周一 09:00'}
-                value={notifySettingsRef.current.send_time || ''}
-                onInput={(e) => updateNotifyFieldDebounced('send_time', e.detail.value)}
+                placeholder={notifySettings?.report_type === 'daily' ? '18:00' : '周一 09:00'}
+                value={notifySettings?.send_time || ''}
+                onInput={(e) => updateNotifyField('send_time', e.detail.value)}
               />
               <Text className="text-xs text-gray-400 mt-1">
                 {notifySettings.report_type === 'daily' ? '格式：HH:MM，默认18:00' : '格式：周X HH:MM，默认周一09:00'}

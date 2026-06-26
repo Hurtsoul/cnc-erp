@@ -201,17 +201,11 @@ export default function ProductionReportPage() {
   const getMinProductionHours = () => Math.min(...trendData.filter(t => t.productionHours > 0).map(t => t.productionHours), 0)
   const getMinOutput = () => Math.min(...trendData.filter(t => t.totalOutput > 0).map(t => t.totalOutput), 0)
 
-  // 生成Y轴刻度（返回5个刻度值）
-  const generateYAxisTicks = (min: number, max: number) => {
-    const range = max - min
-    const step = range / 4
-    return [max, max - step, max - 2 * step, max - 3 * step, min]
-  }
-
-  // 计算折线点位置（返回百分比位置数组）
-  const calculateLinePoints = (data: number[], min: number, max: number) => {
+  // 计算柱状图高度百分比（基于最小值和最大值范围）
+  const calculateBarHeight = (value: number, min: number, max: number) => {
     const range = max - min || 1
-    return data.map(value => ((value - min) / range) * 100)
+    const percent = ((value - min) / range) * 100
+    return Math.max(0, Math.min(100, percent)) // 确保在 0-100 范围内
   }
 
   // 计算汇总数据
@@ -445,270 +439,158 @@ export default function ProductionReportPage() {
           {/* 30天趋势 Tab */}
           {!loading && activeTab === 'trend' && trendData.length > 0 && (
             <View>
-              {/* 开机率趋势 - 折线图 */}
+              {/* 开机率趋势 - 柱状图 */}
               <Card className="mb-4">
                 <CardContent className="p-4">
-                  <View className="flex items-center gap-2 mb-3">
-                    <Activity size={16} color="#2F6BFF" />
-                    <Text className="block text-base font-semibold text-foreground">开机率趋势</Text>
-                  </View>
-                  {/* 折线图区域 */}
-                  <View className="flex h-36">
-                    {/* Y轴刻度 */}
-                    <View className="w-12 flex flex-col items-end justify-between pr-2">
-                      {generateYAxisTicks(getMinStartupRate(), getMaxStartupRate()).map((tick, idx) => (
-                        <Text key={idx} className="block text-xs text-muted-foreground">{Math.round(tick)}%</Text>
-                      ))}
+                  <View className="flex items-center justify-between mb-3">
+                    <View className="flex items-center gap-2">
+                      <Activity size={16} color="#3B82F6" />
+                      <Text className="block text-base font-semibold text-foreground">开机率趋势</Text>
                     </View>
-                    {/* 折线图主体 */}
-                    <View className="flex-1 flex flex-col">
-                      {/* 数据点和折线区域 */}
-                      <View className="flex-1 relative border-l border-b border-border">
-                        {/* 绘制折线 */}
-                        {(() => {
-                          const points = calculateLinePoints(trendData.map(t => t.startupRate), getMinStartupRate(), getMaxStartupRate())
-                          return points.map((percent, idx) => {
-                            if (idx === 0) return null
-                            const prevPercent = points[idx - 1]
-                            const x1 = ((idx - 1) / (points.length - 1)) * 100
-                            const x2 = (idx / (points.length - 1)) * 100
-                            const y1 = 100 - prevPercent
-                            const y2 = 100 - percent
-                            // 计算线段长度和角度
-                            const dx = x2 - x1
-                            const dy = y2 - y1
-                            const length = Math.sqrt(dx * dx + dy * dy)
-                            const angle = Math.atan2(dy, dx) * 180 / Math.PI
-                            return (
-                              <View
-                                key={idx}
-                                style={{
-                                  position: 'absolute',
-                                  left: `${x1}%`,
-                                  bottom: `${y1}%`,
-                                  width: `${length}%`,
-                                  height: '2px',
-                                  backgroundColor: '#2F6BFF',
-                                  transformOrigin: 'left center',
-                                  transform: `rotate(${angle}deg)`,
-                                }}
-                              />
-                            )
-                          })
-                        })()}
-                        {/* 数据点 */}
-                        {calculateLinePoints(trendData.map(t => t.startupRate), getMinStartupRate(), getMaxStartupRate()).map((percent, idx) => (
-                          <View
-                            key={idx}
-                            style={{
-                              position: 'absolute',
-                              left: `${(idx / (trendData.length - 1)) * 100}%`,
-                              bottom: `${percent}%`,
-                              width: '6px',
-                              height: '6px',
-                              borderRadius: '3px',
-                              backgroundColor: '#2F6BFF',
-                              transform: 'translate(-50%, 50%)',
+                    <Text className="block text-xs text-muted-foreground">近30天</Text>
+                  </View>
+                  {/* 图表区域 */}
+                  <View className="flex h-28 mb-2">
+                    {/* Y轴刻度 */}
+                    <View className="w-10 flex flex-col items-end justify-between pr-2 py-1">
+                      <Text className="block text-xs text-muted-foreground">{getMaxStartupRate()}%</Text>
+                      <Text className="block text-xs text-muted-foreground">{Math.round((getMaxStartupRate() + getMinStartupRate()) / 2)}%</Text>
+                      <Text className="block text-xs text-muted-foreground">{getMinStartupRate()}%</Text>
+                    </View>
+                    {/* 柱状图主体 */}
+                    <View className="flex-1 flex items-end gap-1 border-l border-b border-border pl-1 pb-1">
+                      {trendData.map((t, idx) => (
+                        <View key={idx} className="flex-1 flex flex-col items-center justify-end h-full">
+                          <View 
+                            className="w-full max-w-3 rounded-t transition-all"
+                            style={{ 
+                              height: `${calculateBarHeight(t.startupRate, getMinStartupRate(), getMaxStartupRate())}%`,
+                              backgroundColor: t.startupRate > 80 ? '#22C55E' : t.startupRate > 50 ? '#3B82F6' : '#EF4444',
+                              minHeight: t.startupRate > 0 ? '4px' : '0px'
                             }}
                           />
-                        ))}
-                      </View>
-                      {/* X轴日期标签 */}
-                      <View className="h-6 flex justify-between px-1">
-                        {trendData.filter((_, idx) => idx % 5 === 0 || idx === trendData.length - 1).map((t, idx, arr) => (
-                          <Text 
-                            key={idx} 
-                            className="block text-xs text-muted-foreground"
-                            style={{ width: `${100 / arr.length}%`, textAlign: 'center' }}
-                          >
-                            {t.dateDisplay}
-                          </Text>
-                        ))}
-                      </View>
+                        </View>
+                      ))}
                     </View>
                   </View>
-                  <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
-                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-primary font-semibold">{Math.max(...trendData.map(t => t.startupRate))}%</Text></Text>
-                    <Text className="block text-sm text-muted-foreground">平均: <Text className="text-foreground font-semibold">{summary?.avgStartupRate}%</Text></Text>
-                    <Text className="block text-sm text-muted-foreground">最低: <Text className="text-muted-foreground font-semibold">{getMinStartupRate()}%</Text></Text>
+                  {/* X轴日期 */}
+                  <View className="flex justify-between pl-10">
+                    {trendData.filter((_, idx) => idx % 7 === 0).map((t, idx) => (
+                      <Text key={idx} className="block text-xs text-muted-foreground">{t.dateDisplay}</Text>
+                    ))}
+                  </View>
+                  {/* 统计汇总 */}
+                  <View className="flex items-center justify-center gap-6 mt-3 pt-3 border-t border-border">
+                    <View className="flex items-center gap-1">
+                      <View className="w-2 h-2 rounded-full bg-green-500" />
+                      <Text className="block text-sm text-muted-foreground">最高: <Text className="text-foreground font-semibold">{Math.max(...trendData.map(t => t.startupRate))}%</Text></Text>
+                    </View>
+                    <View className="flex items-center gap-1">
+                      <View className="w-2 h-2 rounded-full bg-blue-500" />
+                      <Text className="block text-sm text-muted-foreground">平均: <Text className="text-foreground font-semibold">{summary?.avgStartupRate}%</Text></Text>
+                    </View>
+                    <View className="flex items-center gap-1">
+                      <View className="w-2 h-2 rounded-full bg-red-500" />
+                      <Text className="block text-sm text-muted-foreground">最低: <Text className="text-foreground font-semibold">{getMinStartupRate()}%</Text></Text>
+                    </View>
                   </View>
                 </CardContent>
               </Card>
 
-              {/* 生产时间趋势 - 折线图 */}
+              {/* 生产时间趋势 - 柱状图 */}
               <Card className="mb-4">
                 <CardContent className="p-4">
-                  <View className="flex items-center gap-2 mb-3">
-                    <Clock size={16} color="#16A37B" />
-                    <Text className="block text-base font-semibold text-foreground">生产时间趋势</Text>
-                  </View>
-                  {/* 折线图区域 */}
-                  <View className="flex h-36">
-                    {/* Y轴刻度 */}
-                    <View className="w-12 flex flex-col items-end justify-between pr-2">
-                      {generateYAxisTicks(getMinProductionHours(), getMaxProductionHours()).map((tick, idx) => (
-                        <Text key={idx} className="block text-xs text-muted-foreground">{tick.toFixed(1)}h</Text>
-                      ))}
+                  <View className="flex items-center justify-between mb-3">
+                    <View className="flex items-center gap-2">
+                      <Clock size={16} color="#10B981" />
+                      <Text className="block text-base font-semibold text-foreground">生产时间趋势</Text>
                     </View>
-                    {/* 折线图主体 */}
-                    <View className="flex-1 flex flex-col">
-                      {/* 数据点和折线区域 */}
-                      <View className="flex-1 relative border-l border-b border-border">
-                        {/* 绘制折线 */}
-                        {(() => {
-                          const points = calculateLinePoints(trendData.map(t => t.productionHours), getMinProductionHours(), getMaxProductionHours())
-                          return points.map((percent, idx) => {
-                            if (idx === 0) return null
-                            const prevPercent = points[idx - 1]
-                            const x1 = ((idx - 1) / (points.length - 1)) * 100
-                            const x2 = (idx / (points.length - 1)) * 100
-                            const y1 = 100 - prevPercent
-                            const y2 = 100 - percent
-                            const dx = x2 - x1
-                            const dy = y2 - y1
-                            const length = Math.sqrt(dx * dx + dy * dy)
-                            const angle = Math.atan2(dy, dx) * 180 / Math.PI
-                            return (
-                              <View
-                                key={idx}
-                                style={{
-                                  position: 'absolute',
-                                  left: `${x1}%`,
-                                  bottom: `${y1}%`,
-                                  width: `${length}%`,
-                                  height: '2px',
-                                  backgroundColor: '#16A37B',
-                                  transformOrigin: 'left center',
-                                  transform: `rotate(${angle}deg)`,
-                                }}
-                              />
-                            )
-                          })
-                        })()}
-                        {/* 数据点 */}
-                        {calculateLinePoints(trendData.map(t => t.productionHours), getMinProductionHours(), getMaxProductionHours()).map((percent, idx) => (
-                          <View
-                            key={idx}
-                            style={{
-                              position: 'absolute',
-                              left: `${(idx / (trendData.length - 1)) * 100}%`,
-                              bottom: `${percent}%`,
-                              width: '6px',
-                              height: '6px',
-                              borderRadius: '3px',
-                              backgroundColor: '#16A37B',
-                              transform: 'translate(-50%, 50%)',
+                    <Text className="block text-xs text-muted-foreground">近30天</Text>
+                  </View>
+                  {/* 图表区域 */}
+                  <View className="flex h-28 mb-2">
+                    {/* Y轴刻度 */}
+                    <View className="w-10 flex flex-col items-end justify-between pr-2 py-1">
+                      <Text className="block text-xs text-muted-foreground">{getMaxProductionHours().toFixed(1)}h</Text>
+                      <Text className="block text-xs text-muted-foreground">{((getMaxProductionHours() + getMinProductionHours()) / 2).toFixed(1)}h</Text>
+                      <Text className="block text-xs text-muted-foreground">{getMinProductionHours().toFixed(1)}h</Text>
+                    </View>
+                    {/* 柱状图主体 */}
+                    <View className="flex-1 flex items-end gap-1 border-l border-b border-border pl-1 pb-1">
+                      {trendData.map((t, idx) => (
+                        <View key={idx} className="flex-1 flex flex-col items-center justify-end h-full">
+                          <View 
+                            className="w-full max-w-3 rounded-t transition-all"
+                            style={{ 
+                              height: `${calculateBarHeight(t.productionHours, getMinProductionHours(), getMaxProductionHours())}%`,
+                              backgroundColor: '#10B981',
+                              minHeight: t.productionHours > 0 ? '4px' : '0px'
                             }}
                           />
-                        ))}
-                      </View>
-                      {/* X轴日期标签 */}
-                      <View className="h-6 flex justify-between px-1">
-                        {trendData.filter((_, idx) => idx % 5 === 0 || idx === trendData.length - 1).map((t, idx, arr) => (
-                          <Text 
-                            key={idx} 
-                            className="block text-xs text-muted-foreground"
-                            style={{ width: `${100 / arr.length}%`, textAlign: 'center' }}
-                          >
-                            {t.dateDisplay}
-                          </Text>
-                        ))}
-                      </View>
+                        </View>
+                      ))}
                     </View>
                   </View>
-                  <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
-                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-success font-semibold">{Math.max(...trendData.map(t => t.productionHours)).toFixed(1)}h</Text></Text>
+                  {/* X轴日期 */}
+                  <View className="flex justify-between pl-10">
+                    {trendData.filter((_, idx) => idx % 7 === 0).map((t, idx) => (
+                      <Text key={idx} className="block text-xs text-muted-foreground">{t.dateDisplay}</Text>
+                    ))}
+                  </View>
+                  {/* 统计汇总 */}
+                  <View className="flex items-center justify-center gap-6 mt-3 pt-3 border-t border-border">
+                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-foreground font-semibold">{Math.max(...trendData.map(t => t.productionHours)).toFixed(1)}h</Text></Text>
                     <Text className="block text-sm text-muted-foreground">总计: <Text className="text-foreground font-semibold">{summary?.totalHours?.toFixed(1)}h</Text></Text>
-                    <Text className="block text-sm text-muted-foreground">最低: <Text className="text-muted-foreground font-semibold">{getMinProductionHours().toFixed(1)}h</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">最低: <Text className="text-foreground font-semibold">{getMinProductionHours().toFixed(1)}h</Text></Text>
                   </View>
                 </CardContent>
               </Card>
 
-              {/* 产量趋势 - 折线图 */}
+              {/* 产量趋势 - 柱状图 */}
               <Card className="mb-4">
                 <CardContent className="p-4">
-                  <View className="flex items-center gap-2 mb-3">
-                    <ChartBarBig size={16} color="#F59E0B" />
-                    <Text className="block text-base font-semibold text-foreground">产量趋势</Text>
-                  </View>
-                  {/* 折线图区域 */}
-                  <View className="flex h-36">
-                    {/* Y轴刻度 */}
-                    <View className="w-12 flex flex-col items-end justify-between pr-2">
-                      {generateYAxisTicks(getMinOutput(), getMaxOutput()).map((tick, idx) => (
-                        <Text key={idx} className="block text-xs text-muted-foreground">{Math.round(tick)}件</Text>
-                      ))}
+                  <View className="flex items-center justify-between mb-3">
+                    <View className="flex items-center gap-2">
+                      <ChartBarBig size={16} color="#F59E0B" />
+                      <Text className="block text-base font-semibold text-foreground">产量趋势</Text>
                     </View>
-                    {/* 折线图主体 */}
-                    <View className="flex-1 flex flex-col">
-                      {/* 数据点和折线区域 */}
-                      <View className="flex-1 relative border-l border-b border-border">
-                        {/* 绘制折线 */}
-                        {(() => {
-                          const points = calculateLinePoints(trendData.map(t => t.totalOutput), getMinOutput(), getMaxOutput())
-                          return points.map((percent, idx) => {
-                            if (idx === 0) return null
-                            const prevPercent = points[idx - 1]
-                            const x1 = ((idx - 1) / (points.length - 1)) * 100
-                            const x2 = (idx / (points.length - 1)) * 100
-                            const y1 = 100 - prevPercent
-                            const y2 = 100 - percent
-                            const dx = x2 - x1
-                            const dy = y2 - y1
-                            const length = Math.sqrt(dx * dx + dy * dy)
-                            const angle = Math.atan2(dy, dx) * 180 / Math.PI
-                            return (
-                              <View
-                                key={idx}
-                                style={{
-                                  position: 'absolute',
-                                  left: `${x1}%`,
-                                  bottom: `${y1}%`,
-                                  width: `${length}%`,
-                                  height: '2px',
-                                  backgroundColor: '#F59E0B',
-                                  transformOrigin: 'left center',
-                                  transform: `rotate(${angle}deg)`,
-                                }}
-                              />
-                            )
-                          })
-                        })()}
-                        {/* 数据点 */}
-                        {calculateLinePoints(trendData.map(t => t.totalOutput), getMinOutput(), getMaxOutput()).map((percent, idx) => (
-                          <View
-                            key={idx}
-                            style={{
-                              position: 'absolute',
-                              left: `${(idx / (trendData.length - 1)) * 100}%`,
-                              bottom: `${percent}%`,
-                              width: '6px',
-                              height: '6px',
-                              borderRadius: '3px',
+                    <Text className="block text-xs text-muted-foreground">近30天</Text>
+                  </View>
+                  {/* 图表区域 */}
+                  <View className="flex h-28 mb-2">
+                    {/* Y轴刻度 */}
+                    <View className="w-10 flex flex-col items-end justify-between pr-2 py-1">
+                      <Text className="block text-xs text-muted-foreground">{Math.round(getMaxOutput())}件</Text>
+                      <Text className="block text-xs text-muted-foreground">{Math.round((getMaxOutput() + getMinOutput()) / 2)}件</Text>
+                      <Text className="block text-xs text-muted-foreground">{Math.round(getMinOutput())}件</Text>
+                    </View>
+                    {/* 柱状图主体 */}
+                    <View className="flex-1 flex items-end gap-1 border-l border-b border-border pl-1 pb-1">
+                      {trendData.map((t, idx) => (
+                        <View key={idx} className="flex-1 flex flex-col items-center justify-end h-full">
+                          <View 
+                            className="w-full max-w-3 rounded-t transition-all"
+                            style={{ 
+                              height: `${calculateBarHeight(t.totalOutput, getMinOutput(), getMaxOutput())}%`,
                               backgroundColor: '#F59E0B',
-                              transform: 'translate(-50%, 50%)',
+                              minHeight: t.totalOutput > 0 ? '4px' : '0px'
                             }}
                           />
-                        ))}
-                      </View>
-                      {/* X轴日期标签 */}
-                      <View className="h-6 flex justify-between px-1">
-                        {trendData.filter((_, idx) => idx % 5 === 0 || idx === trendData.length - 1).map((t, idx, arr) => (
-                          <Text 
-                            key={idx} 
-                            className="block text-xs text-muted-foreground"
-                            style={{ width: `${100 / arr.length}%`, textAlign: 'center' }}
-                          >
-                            {t.dateDisplay}
-                          </Text>
-                        ))}
-                      </View>
+                        </View>
+                      ))}
                     </View>
                   </View>
-                  <View className="flex items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
-                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-warning font-semibold">{Math.max(...trendData.map(t => t.totalOutput))}件</Text></Text>
+                  {/* X轴日期 */}
+                  <View className="flex justify-between pl-10">
+                    {trendData.filter((_, idx) => idx % 7 === 0).map((t, idx) => (
+                      <Text key={idx} className="block text-xs text-muted-foreground">{t.dateDisplay}</Text>
+                    ))}
+                  </View>
+                  {/* 统计汇总 */}
+                  <View className="flex items-center justify-center gap-6 mt-3 pt-3 border-t border-border">
+                    <Text className="block text-sm text-muted-foreground">最高: <Text className="text-foreground font-semibold">{Math.max(...trendData.map(t => t.totalOutput))}件</Text></Text>
                     <Text className="block text-sm text-muted-foreground">总计: <Text className="text-foreground font-semibold">{summary?.totalOutput}件</Text></Text>
-                    <Text className="block text-sm text-muted-foreground">最低: <Text className="text-muted-foreground font-semibold">{getMinOutput()}件</Text></Text>
+                    <Text className="block text-sm text-muted-foreground">最低: <Text className="text-foreground font-semibold">{getMinOutput()}件</Text></Text>
                   </View>
                 </CardContent>
               </Card>

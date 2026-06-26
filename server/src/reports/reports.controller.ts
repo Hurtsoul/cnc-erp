@@ -308,8 +308,19 @@ export class ReportsController {
 
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
     const filename = encodeURIComponent(`综合统计报表_${date}.xlsx`)
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-offencedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
     res.send(buffer)
+  }
+
+  // 获取装夹时间统计报表
+  @Get('setup-time')
+  async getSetupTimeReport(
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('employeeId') employeeId?: string
+  ) {
+    const employeeIdNum = employeeId ? parseInt(employeeId, 10) : undefined;
+    return this.reportsService.getSetupTimeReport(startDate, endDate, employeeIdNum);
   }
 }

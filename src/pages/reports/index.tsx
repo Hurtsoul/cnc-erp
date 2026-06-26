@@ -60,6 +60,26 @@ interface MaterialSummary {
   uniqueParts: number
 }
 
+// 装夹时间报表数据
+interface SetupTimeRecord {
+  date: string
+  employeeId: number
+  employeeCode: string
+  employeeName: string
+  totalSetupTime: number          // 总装夹时间（秒）
+  totalSetupTimeHours: string     // 总装夹时间（小时，格式化）
+  machineCount: number            // 操作机台数
+  detailCount: number             // 明细记录数
+}
+
+interface SetupTimeSummary {
+  totalSetupTime: number          // 所有员工总装夹时间（秒）
+  totalSetupTimeHours: string     // 所有员工总装夹时间（小时）
+  employeeCount: number           // 有装夹时间的员工数
+  machineCount: number            // 涉及机台数
+  dateCount: number               // 统计天数
+}
+
 // 生成过去60天的日期列表
 function generateDateList(): string[] {
   const dates: string[] = []
@@ -109,6 +129,10 @@ export default function ReportsPage() {
   
   // 物料台账数据
   const [materialSummary, setMaterialSummary] = useState<MaterialSummary | null>(null)
+  
+  // 装夹时间数据
+  const [setupTimeRecords, setSetupTimeRecords] = useState<SetupTimeRecord[]>([])
+  const [setupTimeSummary, setSetupTimeSummary] = useState<SetupTimeSummary | null>(null)
   
   const [loading, setLoading] = useState(false)
 
@@ -196,6 +220,22 @@ export default function ReportsPage() {
     }
   }
 
+  // 加载装夹时间数据
+  const loadSetupTimeData = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/reports/setup-time',
+        method: 'GET'
+      })
+      console.log('装夹时间数据:', res.data)
+      const data = res.data || {}
+      setSetupTimeRecords(data.records || [])
+      setSetupTimeSummary(data.summary || null)
+    } catch (error) {
+      console.error('加载装夹时间失败:', error)
+    }
+  }
+
   // 根据当前Tab加载对应数据
   const loadData = async () => {
     setLoading(true)
@@ -211,6 +251,9 @@ export default function ReportsPage() {
         break
       case 'material':
         await loadMaterialData()
+        break
+      case 'setupTime':
+        await loadSetupTimeData()
         break
     }
     setLoading(false)
@@ -329,6 +372,7 @@ export default function ReportsPage() {
     { key: 'production', label: '生产日报', icon: Factory },
     { key: 'attendance', label: '人员考勤', icon: Users },
     { key: 'material', label: '物料台账', icon: Package },
+    { key: 'setupTime', label: '装夹时间', icon: Clock },
   ]
 
   return (
@@ -738,6 +782,111 @@ export default function ReportsPage() {
               >
                 <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看详细报表</Text>
               </View>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 装夹时间概览 */}
+        {!loading && activeTab === 'setupTime' && (
+          <Card className="mb-4">
+            <CardContent className="p-4">
+              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>装夹时间统计</Text>
+              <Text style={{ fontSize: '12px', color: '#637089', display: 'block', marginBottom: '16px' }}>
+                计算公式：当班产量 × 装夹时间（秒）的总和
+              </Text>
+
+              {/* 日期显示 */}
+              <View style={{ display: 'flex', alignItems: 'center', marginBottom: '16px' }}>
+                <Text style={{ fontSize: '14px', color: '#637089', display: 'block', marginRight: '8px' }}>统计日期：</Text>
+                <View style={{ display: 'flex', alignItems: 'center', backgroundColor: '#F5F7FA', borderRadius: '8px', padding: '8px 12px' }}>
+                  <CalendarDays size={16} color="#2F6BFF" />
+                  <Text style={{ fontSize: '14px', color: '#152033', display: 'block', marginLeft: '4px' }}>{formatDateDisplay(selectedDate)}</Text>
+                </View>
+              </View>
+
+              {/* 总装夹时间统计 */}
+              {setupTimeSummary && (
+                <View style={{ backgroundColor: '#F5F7FA', borderRadius: '12px', padding: '16px', marginBottom: '16px' }}>
+                  <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>当日总装夹时间</Text>
+                    <Text style={{ fontSize: '18px', fontWeight: '600', color: '#8B5CF6', display: 'block' }}>
+                      {setupTimeSummary.totalSetupTime > 0
+                        ? `${setupTimeSummary.totalSetupTimeHours} 小时`
+                        : '暂无数据'}
+                    </Text>
+                  </View>
+                  <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>参与员工数</Text>
+                    <Text style={{ fontSize: '18px', fontWeight: '600', color: '#152033', display: 'block' }}>{setupTimeSummary.employeeCount} 人</Text>
+                  </View>
+                  <View style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>涉及机台数</Text>
+                    <Text style={{ fontSize: '18px', fontWeight: '600', color: '#152033', display: 'block' }}>{setupTimeSummary.machineCount} 台</Text>
+                  </View>
+                </View>
+              )}
+
+              {/* 员工装夹时间列表 */}
+              {setupTimeRecords && setupTimeRecords.length > 0 && (
+                <View>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>员工装夹时间明细</Text>
+                  {setupTimeRecords.map((item: SetupTimeRecord, index: number) => (
+                    <View
+                      key={index}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: '8px',
+                        padding: '12px 16px',
+                        marginBottom: '8px',
+                        border: '1px solid #E6EAF2',
+                      }}
+                    >
+                      <View style={{ display: 'flex', alignItems: 'center' }}>
+                        <View
+                          style={{
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '18px',
+                            backgroundColor: 'rgba(139,92,246,0.1)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: '12px',
+                          }}
+                        >
+                          <User size={18} color="#8B5CF6" />
+                        </View>
+                        <View>
+                          <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{item.employeeName || '未知员工'}</Text>
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>工号：{item.employeeCode || '-'}</Text>
+                        </View>
+                      </View>
+                      <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: '16px', fontWeight: '600', color: '#8B5CF6', display: 'block' }}>
+                          {item.totalSetupTime > 0
+                            ? `${(item.totalSetupTime / 3600).toFixed(3)} h`
+                            : '0 h'}
+                        </Text>
+                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                          {item.machineCount} 台机台
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* 空数据提示 */}
+              {(!setupTimeRecords || setupTimeRecords.length === 0) && !loading && (
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px' }}>
+                  <Clock size={48} color="#E6EAF2" />
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block', marginTop: '12px' }}>当日暂无装夹时间数据</Text>
+                  <Text style={{ fontSize: '12px', color: '#9CA3AF', display: 'block', marginTop: '4px' }}>请选择其他日期查看</Text>
+                </View>
+              )}
             </CardContent>
           </Card>
         )}

@@ -2293,4 +2293,187 @@ export class ReportsService {
       summary
     };
   }
+
+  // 获取装夹时间统计报表
+  // 计算公式：员工每天装夹时间总和 = Σ(output_quantity × setup_time) 秒
+  async getSetupTimeReport(startDate: string, endDate: string, employeeId?: number) {
+    const client = getSupabaseClient();
+    console.log('获取装夹时间统计:', startDate, endDate, employeeId);
+
+    // 查询员工机台操作记录
+    let query = client
+      .from('employee_machines')
+      .select(`
+        id,
+        employee_id,
+        date,
+        output_quantity,
+        setup_time,
+        part_number,
+        machine_id,
+        employees!employee_machines_employee_id_employees_id_fk(id, name, employee_no),
+        cnc_machines!employee_machines_machine_id_fkey(id, name)
+      `)
+      .gte('date', startDate)
+      .lte('date', endDate)
+      .not('output_quantity', 'is', null);
+
+    // 如果指定了员工ID，只查询该员工
+    if (employeeId) {
+      query = query.eq('employee_id', employeeId);
+    }
+
+    const { data: records, error } = await query;
+
+    if (error) {
+      console.error('查询装夹时间记录失败:', error);
+      return { dailyData: [], summary: {}, trendData: [] };
+    }
+
+    if (!records || records.length === 0) {
+      return { dailyData: [], summary: {}, trendData: [] };
+    }
+
+    // 数据去重：同一员工+机器+日期只保留最新记录（按updated_at排序）
+    // 注意：employee_machines 表可能没有 updated_at 字段，使用 id 作为排序依据（假设 id 越大越新）
+    const dedupedRecords = Array.from(
+      records.reduce((map, record) => {
+        const key = `${record.employee_id}-${record.machine_id}-${record.date}`;
+        const existing = map.get(key);
+        // 如果已存在，比较 id 大小，保留更大的（更新的）
+        if (!existing || record.id > existing.id) {
+          map.set(key, record);
+        }
+        return map;
+      }, new Map()).values()
+    );
+
+    // 计算每条记录的装夹时间（秒）= output_quantity × setup_time
+    const recordsWithSetupTime = dedupedRecords.map((record: any) => {
+      const outputQty = record.output_quantity || 0;
+      const setupTimePerUnit = record.setup_time || 0; // 单位：秒
+      const totalSetupTime = outputQty * setupTimePerUnit; // 总装夹时间（秒）
+      
+      return {
+        id: record.id,
+        employeeId: record.employee_id,
+        employeeName: record.employees?.name || '-',
+        employeeNo: record.employees?.employee_no || '-',
+        date: record.date,
+        machineId: record.machine_id,
+        machineName: record.cnc_machines?.name || '-',
+        partNumber: record.part_number || '-',
+        outputQuantity: outputQty,
+        setupTimePerUnit: setupTimePerUnit,
+        totalSetupTimeSeconds: totalSetupTime,
+        totalSetupTimeHours: Math.round((totalSetupTime / 3600) * 1000) / 1000 // 转换为小时，保留3位小数
+      };
+    });
+
+    // 按员工+日期分组，汇总装夹时间
+    const employeeDailyMap = new Map();
+    recordsWithSetupTime.forEach((record) => {
+      const key = `${record.employeeId}-${record.date}`;
+      const existing = employeeDailyMap.get(key);
+      if (existing) {
+        existing.totalSetupTimeSeconds += record.totalSetupTimeSeconds;
+        existing.totalSetupTimeHours += record.totalSetupTimeHours;
+        existing.recordCount += 1;
+        existing.machines.push(record.machineName);
+      } else {
+        employeeDailyMap.set(key, {
+          employeeId: record.employeeId,
+          employeeName: record.employeeName,
+          employeeNo: record.employeeNo,
+          date: record.date,
+          totalSetupTimeSeconds: record.totalSetupTimeSeconds,
+          totalSetupTimeHours: record.totalSetupTimeHours,
+          recordCount: 1,
+          machines: [record.machineName]
+        });
+      }
+    });
+
+    // 转换为数组并格式化
+    const dailyData = Array.from(employeeDailyMap.values())
+      .map(item => ({
+        ...item,
+        totalSetupTimeHours: Math.round(item.totalSetupTimeHours * 1000) / 1000,
+        machinesDisplay: item.machines.join(', ')
+      }))
+      .sort((a, b) => {
+        // 按日期降序，再按员工姓名排序
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return a.employeeName.localeCompare(b.employeeName);
+      });
+
+    // 汇总统计
+    const totalSetupTimeSeconds = dailyData.reduce((sum, item) => sum + item.totalSetupTimeSeconds, 0);
+    const totalSetupTimeHours = Math.round((totalSetupTimeSeconds / 3600) * 1000) / 1000;
+    const uniqueEmployees = new Set(dailyData.map(item => item.employeeId)).size;
+    const uniqueDays = new Set(dailyData.map(item => item.date)).size;
+    const avgSetupTimePerEmployee = uniqueEmployees > 0 ? Math.round((totalSetupTimeHours / uniqueEmployees) * 1000) / 1000 : 0;
+    const avgSetupTimePerDay = uniqueDays > 0 ? Math.round((totalSetupTimeHours / uniqueDays) * 1000) / 1000 : 0;
+
+    // 按员工汇总
+    const employeeSummary = new Map();
+    dailyData.forEach(item => {
+      const existing = employeeSummary.get(item.employeeId);
+      if (existing) {
+        existing.totalSetupTimeHours += item.totalSetupTimeHours;
+        existing.dayCount += 1;
+      } else {
+        employeeSummary.set(item.employeeId, {
+          employeeId: item.employeeId,
+          employeeName: item.employeeName,
+          employeeNo: item.employeeNo,
+          totalSetupTimeHours: item.totalSetupTimeHours,
+          dayCount: 1
+        });
+      }
+    });
+    const employeeSummaryList = Array.from(employeeSummary.values())
+      .map(item => ({
+        ...item,
+        totalSetupTimeHours: Math.round(item.totalSetupTimeHours * 1000) / 1000,
+        avgSetupTimePerDay: Math.round((item.totalSetupTimeHours / item.dayCount) * 1000) / 1000
+      }))
+      .sort((a, b) => b.totalSetupTimeHours - a.totalSetupTimeHours);
+
+    // 生成趋势数据（按日期汇总）
+    const dateMap = new Map();
+    dailyData.forEach(item => {
+      const existing = dateMap.get(item.date);
+      if (existing) {
+        existing.totalSetupTimeHours += item.totalSetupTimeHours;
+        existing.employeeCount += 1;
+      } else {
+        dateMap.set(item.date, {
+          date: item.date,
+          totalSetupTimeHours: item.totalSetupTimeHours,
+          employeeCount: 1
+        });
+      }
+    });
+    const trendData = Array.from(dateMap.values())
+      .map(item => ({
+        ...item,
+        totalSetupTimeHours: Math.round(item.totalSetupTimeHours * 1000) / 1000
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    return {
+      dailyData,       // 每位员工每天的装夹时间明细
+      employeeSummary: employeeSummaryList, // 按员工汇总
+      trendData,       // 按日期汇总趋势
+      summary: {
+        totalSetupTimeHours,
+        totalSetupTimeSeconds,
+        uniqueEmployees,
+        uniqueDays,
+        avgSetupTimePerEmployee,
+        avgSetupTimePerDay
+      }
+    };
+  }
 }

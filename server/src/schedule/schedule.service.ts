@@ -12,7 +12,7 @@ export class ScheduleService {
         *,
         orders(order_no, customer_name, product_name),
         cnc_machines(name, machine_no),
-        employees(name, employee_no),
+        assigned_employee:assigned_employee_id(name, employee_no),
         updater:updated_by(name, employee_no)
       `)
       .order('start_time', { ascending: true });
@@ -48,7 +48,7 @@ export class ScheduleService {
         *,
         orders(order_no, customer_name, product_name),
         cnc_machines(name, machine_no),
-        employees(name, employee_no)
+        assigned_employee:assigned_employee_id(name, employee_no)
       `)
       .eq('id', id)
       .single();

@@ -18,9 +18,67 @@ interface MachineQrcode {
 const QrcodePage = () => {
   const [qrcodes, setQrcodes] = useState<MachineQrcode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
-  // 检测是否在小程序环境
-  const isMiniApp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP || Taro.getEnv() === Taro.ENV_TYPE.TT;
+
+  // 保存二维码到相册
+  const handleSaveToAlbum = async (qrcode: MachineQrcode) => {
+    const downloadUrl = qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl;
+    
+    try {
+      if (qrcode.weappQrcodeUrl) {
+        const res = await Network.downloadFile({ url: downloadUrl });
+        await Taro.saveImageToPhotosAlbum({ filePath: res.tempFilePath });
+        Taro.showToast({ title: '已保存到相册', icon: 'success' });
+      } else {
+        const base64Data = qrcode.qrcodeDataUrl.split(',')[1];
+        const filePath = `${Taro.env.USER_DATA_PATH}/${qrcode.machineNo}.png`;
+        await Taro.getFileSystemManager().writeFile({
+          filePath,
+          data: base64Data,
+          encoding: 'base64'
+        });
+        await Taro.saveImageToPhotosAlbum({ filePath });
+        Taro.showToast({ title: '已保存到相册', icon: 'success' });
+      }
+    } catch (err) {
+      console.error('保存失败:', err);
+      // 检查是否是用户拒绝授权
+      if (err && typeof err === 'object' && 'errMsg' in err) {
+        const errMsg = err.errMsg as string;
+        if (errMsg.includes('auth deny') || errMsg.includes('auth denied')) {
+          Taro.showModal({
+            title: '需要授权',
+            content: '保存图片到相册需要您的授权，请在设置中开启"保存到相册"权限。',
+            confirmText: '去设置',
+            success: (res) => {
+              if (res.confirm) {
+                Taro.openSetting();
+              }
+            }
+          });
+          return;
+        }
+      }
+      Taro.showToast({ title: '保存失败', icon: 'none' });
+    }
+  };
+
+  // 复制到剪贴板
+  const handleCopyToClipboard = async (text: string, machineNo: string) => {
+    try {
+      await Taro.setClipboardData({ data: text });
+      // 延迟显示提示（等待复制完成）
+      setTimeout(() => {
+        Taro.showModal({
+          title: '路径已复制',
+          content: `机台: ${machineNo}\n页面路径: ${text}\n\n已配置好微信小程序码，可直接下载打印使用。`,
+          showCancel: false
+        });
+      }, 300);
+    } catch (err) {
+      console.error('复制失败:', err);
+      Taro.showToast({ title: '复制失败', icon: 'none' });
+    }
+  };
 
   useEffect(() => {
     loadAllQrcodes();
@@ -50,93 +108,6 @@ const QrcodePage = () => {
     }
   };
 
-  // 下载单个二维码
-  const handleDownloadQrcode = (qrcode: MachineQrcode) => {
-    // 使用微信小程序码URL或备用二维码
-    const downloadUrl = qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl;
-    
-    // 在小程序中，保存到相册
-    if (isMiniApp) {
-      // 如果是外部URL，需要先下载
-      if (qrcode.weappQrcodeUrl) {
-        Network.downloadFile({
-          url: downloadUrl
-        }).then((res) => {
-          Taro.saveImageToPhotosAlbum({
-            filePath: res.tempFilePath,
-            success: () => {
-              Taro.showToast({
-                title: '已保存到相册',
-                icon: 'success'
-              });
-            },
-            fail: (err) => {
-              console.error('保存到相册失败:', err);
-              Taro.showToast({
-                title: '保存失败',
-                icon: 'none'
-              });
-            }
-          });
-        }).catch((err) => {
-          console.error('下载失败:', err);
-          Taro.showToast({
-            title: '下载失败',
-            icon: 'none'
-          });
-        });
-      } else {
-        // 从 Data URL 提取 base64 数据
-        const base64Data = qrcode.qrcodeDataUrl.split(',')[1];
-        const filePath = `${Taro.env.USER_DATA_PATH}/${qrcode.machineNo}.png`;
-        
-        Taro.getFileSystemManager().writeFile({
-          filePath,
-          data: base64Data,
-          encoding: 'base64',
-          success: () => {
-            Taro.saveImageToPhotosAlbum({
-              filePath,
-              success: () => {
-                Taro.showToast({
-                  title: '已保存到相册',
-                  icon: 'success'
-                });
-              },
-              fail: (err) => {
-                console.error('保存到相册失败:', err);
-                Taro.showToast({
-                  title: '保存失败',
-                  icon: 'none'
-                });
-              }
-            });
-          },
-          fail: (err) => {
-            console.error('写入文件失败:', err);
-            Taro.showToast({
-              title: '保存失败',
-              icon: 'none'
-            });
-          }
-        });
-      }
-    } else {
-      // H5 环境：创建下载链接
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = `${qrcode.machineNo}-${qrcode.machineName}.png`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      
-      Taro.showToast({
-        title: '下载成功',
-        icon: 'success'
-      });
-    }
-  };
-
   // 打印提示
   const handlePrintTip = () => {
     Taro.showModal({
@@ -149,19 +120,8 @@ const QrcodePage = () => {
 
   // 复制小程序码路径
   const handleCopyPath = (sceneParam: string, machineNo: string) => {
-    // 页面路径固定为 pages/index/index
-    // scene参数使用简化ID（如 machine_id=1 代表 CNC-01）
     const path = `pages/index/index?${sceneParam}`;
-    Taro.setClipboardData({
-      data: path,
-      success: () => {
-        Taro.showModal({
-          title: '路径已复制',
-          content: `机台: ${machineNo}\n页面路径: ${path}\n\n已配置好微信小程序码，可直接下载打印使用。`,
-          showCancel: false
-        });
-      }
-    });
+    handleCopyToClipboard(path, machineNo);
   };
 
   if (isLoading) {
@@ -228,10 +188,10 @@ const QrcodePage = () => {
                 <Button 
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleDownloadQrcode(qrcode)}
+                  onClick={() => handleSaveToAlbum(qrcode)}
                 >
                   <Download size={14} color="#FFFFFF" />
-                  <Text className="ml-1 text-white">下载</Text>
+                  <Text className="ml-1">下载</Text>
                 </Button>
                 <Button 
                   size="sm" 
@@ -240,29 +200,24 @@ const QrcodePage = () => {
                   onClick={() => handleCopyPath(qrcode.sceneParam, qrcode.machineNo)}
                 >
                   <Copy size={14} color="#6B7280" />
-                  <Text className="ml-1">复制路径</Text>
+                  <Text className="ml-1">复制</Text>
                 </Button>
               </View>
             </CardContent>
           </Card>
         ))}
       </View>
-      
-      {/* 底部提示 */}
-      <View className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <Text className="text-xs text-blue-800 block mb-2">
-          📱 使用方式：
-        </Text>
-        <Text className="text-xs text-blue-700 block">
-          1. 下载二维码图片并打印贴在对应机台上
-        </Text>
-        <Text className="text-xs text-blue-700 block">
-          2. 用微信直接扫描二维码即可进入小程序
-        </Text>
-        <Text className="text-xs text-blue-700 block">
-          3. 自动弹出上机确认框，确认后自动上班并上机
-        </Text>
-      </View>
+
+      {/* 空状态 */}
+      {qrcodes.length === 0 && !isLoading && (
+        <Card>
+          <CardContent className="p-8 text-center">
+            <QrCode size={48} color="#9CA3AF" />
+            <Text className="text-gray-400 block mt-4">暂无二维码数据</Text>
+            <Text className="text-gray-300 text-xs block mt-2">请先在机台管理中添加机台</Text>
+          </CardContent>
+        </Card>
+      )}
     </View>
   );
 };

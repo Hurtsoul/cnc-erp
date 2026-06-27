@@ -124,8 +124,30 @@ const CodeBlock: FC<CodeBlockProps> = ({
   const tokens = useMemo(() => tokenize(code), [code])
 
   const copyCode = async () => {
-    await Taro.setClipboardData({ data: code })
-    Taro.showToast({ title: '已复制', icon: 'success' })
+    try {
+      await Taro.setClipboardData({ data: code })
+      Taro.showToast({ title: '已复制', icon: 'success' })
+    } catch (error) {
+      console.error('复制失败:', error)
+      // 检查是否是用户拒绝授权
+      if (error && typeof error === 'object' && 'errMsg' in error) {
+        const errMsg = error.errMsg as string
+        if (errMsg.includes('auth deny') || errMsg.includes('auth denied')) {
+          Taro.showModal({
+            title: '需要授权',
+            content: '复制到剪贴板需要您的授权，请在设置中开启相关权限。',
+            confirmText: '去设置',
+            success: (res) => {
+              if (res.confirm) {
+                Taro.openSetting()
+              }
+            }
+          })
+          return
+        }
+      }
+      Taro.showToast({ title: '复制失败', icon: 'error' })
+    }
   }
 
   return (

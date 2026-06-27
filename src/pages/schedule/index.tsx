@@ -705,6 +705,22 @@ export default function SchedulePage() {
                       {/* 生产信息展示/编辑 */}
                       {editingMachine === machine.id ? (
                         <View className="space-y-3">
+                          {/* 操作员提示：显示产量记录给谁 */}
+                          {machine.currentOperator && (
+                            <View className="bg-emerald-50 rounded-lg p-3 border border-emerald-200 flex flex-row items-center">
+                              <View className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center mr-2">
+                                <User size={16} color="#10b981" />
+                              </View>
+                              <View className="flex-1">
+                                <Text className="text-emerald-700 font-medium text-sm">
+                                  产量将记录给：{machine.currentOperator.employeeName}
+                                </Text>
+                                <Text className="text-emerald-500 text-xs">
+                                  员工编号：{machine.currentOperator.employeeNo}
+                                </Text>
+                              </View>
+                            </View>
+                          )}
                           <View className="bg-white rounded-lg p-3 border border-slate-200">
                             <Text className="text-slate-500 text-xs mb-2">生产信息</Text>
                             <View className="space-y-2">

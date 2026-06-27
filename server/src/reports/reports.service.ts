@@ -2275,11 +2275,11 @@ export class ReportsService {
         part_number,
         machine_id,
         employees!employee_machines_employee_id_employees_id_fk(id, name, employee_no),
-        cnc_machines!employee_machines_machine_id_fkey(id, name)
+        cnc_machines(id, machine_no, name)
       `)
       .gte('date', startDate)
       .lte('date', endDate)
-      .not('output_quantity', 'is', null);
+      .not('setup_time', 'is', null); // 查询有装夹时间的记录
 
     // 如果指定了员工ID，只查询该员工
     if (employeeId) {
@@ -2311,11 +2311,11 @@ export class ReportsService {
       }, new Map()).values()
     );
 
-    // 计算每条记录的装夹时间（秒）= output_quantity × setup_time
+    // 计算每条记录的装夹时间（秒）= setup_time（每次装夹的固定时间，不按产量计算）
     const recordsWithSetupTime = dedupedRecords.map((record: any) => {
       const outputQty = record.output_quantity || 0;
-      const setupTimePerUnit = record.setup_time || 0; // 单位：秒
-      const totalSetupTime = outputQty * setupTimePerUnit; // 总装夹时间（秒）
+      const setupTimePerUnit = record.setup_time || 0; // 单位：秒（每次装夹的固定时间）
+      const totalSetupTime = setupTimePerUnit; // 总装夹时间（秒）- 直接使用装夹时间，不按产量计算
       
       return {
         id: record.id,

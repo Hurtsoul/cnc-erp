@@ -1199,7 +1199,179 @@ export class ReportsService {
     
     const wb = XLSX.utils.book_new();
     
-    // 查询当天所有机器操作记录（包含详细信息）
+    // ===== 先创建30天趋势表（即使当天无数据也应显示） =====
+    const totalEquipment = 40;
+    const thirtyDaysAgo = new Date(date);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+    const startDate = thirtyDaysAgo.toISOString().split('T')[0];
+    
+    const { data: monthlyRecords } = await client
+      .from('employee_machines')
+      .select(`
+        machine_id,
+        output_quantity,
+        production_time,
+        setup_time,
+        start_time,
+        end_time,
+        part_number,
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name)
+      `)
+      .gte('start_time', `${startDate}T00:00:00`)
+      .lte('start_time', `${date}T23:59:59`);
+
+    // 按日期统计趋势
+    const dailyStats: Record<string, {
+      date: string;
+      output: number;
+      production_time: number;
+      production_time_sum: number;
+      setup_time_sum: number;
+      work_hours: number;
+      part_number_count: number;
+      idle_time: number;
+      utilization_rate: number;
+      record_count: number;
+    }> = {};
+    const dailyPartNumbers: Record<string, Set<string>> = {};
+
+    // 初始化30天日期
+    for (let i = 0; i < 30; i++) {
+      const d = new Date(date);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+      dailyStats[dateStr] = {
+        date: dateStr,
+        output: 0,
+        production_time: 0,
+        production_time_sum: 0,
+        setup_time_sum: 0,
+        work_hours: 0,
+        part_number_count: 0,
+        idle_time: 86400,
+        utilization_rate: 0,
+        record_count: 0
+      };
+      dailyPartNumbers[dateStr] = new Set();
+    }
+
+    // 处理月度数据
+    for (const record of monthlyRecords || []) {
+      if (record.start_time) {
+        const recordDate = new Date(record.start_time).toISOString().split('T')[0];
+        const outputQty = Number(record.output_quantity) || 0;
+        const prodTime = Number(record.production_time) || 0;
+        const setupTime = Number(record.setup_time) || 0;
+
+        if (dailyStats[recordDate]) {
+          dailyStats[recordDate].output += outputQty;
+          dailyStats[recordDate].production_time += prodTime;
+          dailyStats[recordDate].production_time_sum += outputQty * prodTime;
+          dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
+          dailyStats[recordDate].record_count += 1;
+
+          if (record.start_time) {
+            const startTime = new Date(record.start_time);
+            const endTime = record.end_time ? new Date(record.end_time) : new Date();
+            const hours = calculateWorkingHours(startTime, endTime);
+            dailyStats[recordDate].work_hours += hours;
+          }
+
+          if (record.part_number && dailyPartNumbers[recordDate]) {
+            dailyPartNumbers[recordDate].add(record.part_number);
+          }
+        }
+      }
+    }
+
+    // 计算每天的料号数量和利用率
+    for (const d of Object.keys(dailyStats)) {
+      dailyStats[d].part_number_count = dailyPartNumbers[d]?.size || 0;
+      const maxWorkHoursPerDay = totalEquipment * 24;
+      const workTimeHours = dailyStats[d].work_hours;
+      dailyStats[d].utilization_rate = maxWorkHoursPerDay > 0 
+        ? Math.round((workTimeHours / maxWorkHoursPerDay) * 100 * 100) / 100 
+        : 0;
+      dailyStats[d].idle_time = Math.max(0, maxWorkHoursPerDay - workTimeHours) * 3600;
+    }
+
+    const trendData = [
+      ['30天趋势统计'],
+      [],
+      ['日期', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)', '工时总和(小时)', '料号数量', '空置时间(小时)', '综合利用率(%)', '记录数']
+    ];
+
+    const sortedDates = Object.keys(dailyStats).sort();
+    let trendTotalOutput = 0;
+    let trendTotalProdTime = 0;
+    let trendTotalProdTimeSum = 0;
+    let trendTotalSetupTimeSum = 0;
+    let trendTotalWorkHours = 0;
+    let trendTotalPartNumbers = new Set<string>();
+    let trendTotalRecords = 0;
+
+    for (const d of sortedDates) {
+      const stat = dailyStats[d];
+      const prodTimeHours = Math.round((stat.production_time / 3600) * 1000) / 1000;
+      const prodTimeSumHours = Math.round((stat.production_time_sum / 3600) * 1000) / 1000;
+      const setupTimeSumHours = Math.round((stat.setup_time_sum / 3600) * 1000) / 1000;
+      const workHoursRounded = Math.round(stat.work_hours * 1000) / 1000;
+      const idleTimeHours = Math.round((stat.idle_time / 3600) * 100) / 100;
+
+      trendData.push([
+        d,
+        String(stat.output),
+        String(prodTimeHours),
+        String(prodTimeSumHours),
+        String(setupTimeSumHours),
+        String(workHoursRounded),
+        String(stat.part_number_count),
+        String(idleTimeHours),
+        String(stat.utilization_rate),
+        String(stat.record_count)
+      ]);
+
+      trendTotalOutput += stat.output;
+      trendTotalProdTime += stat.production_time;
+      trendTotalProdTimeSum += stat.production_time_sum;
+      trendTotalSetupTimeSum += stat.setup_time_sum;
+      trendTotalWorkHours += stat.work_hours;
+      trendTotalRecords += stat.record_count;
+
+      if (dailyPartNumbers[d]) {
+        dailyPartNumbers[d].forEach(pn => trendTotalPartNumbers.add(pn));
+      }
+    }
+
+    const totalDays = sortedDates.length;
+    const maxTotalWorkHours = totalEquipment * 24 * totalDays;
+    const trendTotalIdleTimeHours = Math.max(0, maxTotalWorkHours - trendTotalWorkHours);
+    const trendOverallUtilization = maxTotalWorkHours > 0 
+      ? Math.round((trendTotalWorkHours / maxTotalWorkHours) * 100 * 100) / 100 
+      : 0;
+
+    trendData.push([]);
+    trendData.push([
+      '汇总',
+      String(trendTotalOutput),
+      String(Math.round((trendTotalProdTime / 3600) * 1000) / 1000),
+      String(Math.round((trendTotalProdTimeSum / 3600) * 1000) / 1000),
+      String(Math.round((trendTotalSetupTimeSum / 3600) * 1000) / 1000),
+      String(Math.round(trendTotalWorkHours * 1000) / 1000),
+      String(trendTotalPartNumbers.size),
+      String(Math.round(trendTotalIdleTimeHours * 1000) / 1000),
+      String(trendOverallUtilization),
+      String(trendTotalRecords)
+    ]);
+
+    const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
+    wsTrend['!cols'] = [
+      { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
+      { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 10 }
+    ];
+    XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
+    
+    // ===== 然后查询当天记录 =====
     const { data: records, error } = await client
       .from('employee_machines')
       .select(`
@@ -1268,7 +1440,7 @@ export class ReportsService {
     }
 
     // 设备汇总数据（将合并到设备效率统计表中）
-    const totalEquipment = 40;
+    // totalEquipment 已在前面定义
     const recordsList = dedupedRecords;
     const runningCount = recordsList.filter((r: any) => r.status === 'active' && (r.cnc_machines as any)?.machine_status === '开机')?.length || 0;
     const setupCount = recordsList.filter((r: any) => (r.cnc_machines as any)?.machine_status === '调机')?.length || 0;
@@ -1683,175 +1855,6 @@ export class ReportsService {
       ];
       XLSX.utils.book_append_sheet(wb, ws4, '料号工序统计');
       
-      // 设备汇总表（包含空置时间、效率、趋势）
-      // 查询30天数据用于趋势分析
-      const thirtyDaysAgo = new Date(date);
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
-      const startDate = thirtyDaysAgo.toISOString().split('T')[0];
-      
-      const { data: monthlyRecords } = await client
-        .from('employee_machines')
-        .select(`
-          machine_id,
-          output_quantity,
-          production_time,
-          setup_time,
-          start_time,
-          end_time,
-          part_number,
-          cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name)
-        `)
-        .gte('start_time', `${startDate}T00:00:00`)
-        .lte('start_time', `${date}T23:59:59`);
-      
-      // 按机器汇总（当天）
-      const deviceSummary: Record<string, {
-        machine_no: string;
-        machine_name: string;
-        total_output: number;
-        total_production_time: number;
-        total_setup_time: number;
-        idle_time: number;
-        efficiency: number;
-        utilization_rate: number;
-      }> = {};
-      
-      // 设备效率统计（包含生产时间总和、装夹时间总和）
-      const deviceSummaryFull: Record<string, {
-        machine_no: string;
-        machine_name: string;
-        total_output: number;
-        total_production_time: number;
-        total_production_time_sum: number;  // 生产时间总和 = 产量 × 生产时间
-        total_setup_time: number;
-        total_setup_time_sum: number;  // 装夹时间总和 = 产量 × 装夹时间
-        idle_time: number;
-        efficiency: number;
-        utilization_rate: number;
-      }> = {};
-      
-      // 按日期统计趋势
-      const dailyStats: Record<string, {
-        date: string;
-        output: number;
-        production_time: number;
-        production_time_sum: number;
-        setup_time_sum: number;
-        work_hours: number;
-        part_number_count: number;
-        idle_time: number;
-        utilization_rate: number;
-      }> = {};
-      const dailyMachineStats: Record<string, Record<string, { output: number; production_time: number }>> = {};
-      const dailyPartNumbers: Record<string, Set<string>> = {};  // 每天的料号集合
-      
-      // 初始化30天日期
-      for (let i = 0; i < 30; i++) {
-        const d = new Date(date);
-        d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
-        dailyStats[dateStr] = {
-          date: dateStr,
-          output: 0,
-          production_time: 0,
-          production_time_sum: 0,
-          setup_time_sum: 0,
-          work_hours: 0,
-          part_number_count: 0,
-          idle_time: 86400,  // 默认24小时（秒）
-          utilization_rate: 0
-        };
-        dailyPartNumbers[dateStr] = new Set();
-      }
-      
-      // 处理月度数据
-      for (const record of monthlyRecords || []) {
-        const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
-        const machineNo = machine.machine_no || '';
-        
-        // 按日期统计
-        if (record.start_time) {
-          const recordDate = new Date(record.start_time).toISOString().split('T')[0];
-          const outputQty = Number(record.output_quantity) || 0;
-          const prodTime = Number(record.production_time) || 0;
-          const setupTime = Number(record.setup_time) || 0;
-          
-          if (dailyStats[recordDate]) {
-            dailyStats[recordDate].output += outputQty;
-            dailyStats[recordDate].production_time += prodTime;
-            dailyStats[recordDate].production_time_sum += outputQty * prodTime;
-            dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
-            
-            // 计算工时（扣除休息时段）
-            if (record.start_time) {
-              const startTime = new Date(record.start_time);
-              const endTime = record.end_time ? new Date(record.end_time) : new Date();
-              const hours = calculateWorkingHours(startTime, endTime);
-              dailyStats[recordDate].work_hours += hours;
-            }
-            
-            // 统计料号
-            if (record.part_number && dailyPartNumbers[recordDate]) {
-              dailyPartNumbers[recordDate].add(record.part_number);
-            }
-          }
-          
-          // 按机器和日期统计
-          if (machineNo) {
-            if (!dailyMachineStats[machineNo]) {
-              dailyMachineStats[machineNo] = {};
-            }
-            if (!dailyMachineStats[machineNo][recordDate]) {
-              dailyMachineStats[machineNo][recordDate] = { output: 0, production_time: 0 };
-            }
-            dailyMachineStats[machineNo][recordDate].output += outputQty;
-            dailyMachineStats[machineNo][recordDate].production_time += prodTime;
-          }
-        }
-        
-        // 按机器汇总当天数据
-        if (!machineNo) continue;
-        const recordDate = new Date(record.start_time).toISOString().split('T')[0];
-        if (recordDate !== date) continue;
-        
-        const outputQty = Number(record.output_quantity) || 0;
-        const prodTime = Number(record.production_time) || 0;
-        const setupTime = Number(record.setup_time) || 0;
-        
-        if (!deviceSummaryFull[machineNo]) {
-          deviceSummaryFull[machineNo] = {
-            machine_no: machineNo,
-            machine_name: machine.name || '',
-            total_output: 0,
-            total_production_time: 0,
-            total_production_time_sum: 0,
-            total_setup_time: 0,
-            total_setup_time_sum: 0,
-            idle_time: 86400, // 24小时（秒）
-            efficiency: 0,
-            utilization_rate: 0
-          };
-        }
-        
-        deviceSummaryFull[machineNo].total_output += outputQty;
-        deviceSummaryFull[machineNo].total_production_time += prodTime;
-        deviceSummaryFull[machineNo].total_production_time_sum += outputQty * prodTime;  // 生产时间总和
-        deviceSummaryFull[machineNo].total_setup_time += setupTime;
-        deviceSummaryFull[machineNo].total_setup_time_sum += outputQty * setupTime;  // 装夹时间总和
-      }
-      
-      // 计算空置时间和效率
-      for (const key of Object.keys(deviceSummaryFull)) {
-        const d = deviceSummaryFull[key];
-        // 使用时间总和计算工作时间
-        const totalWorkTime = d.total_production_time_sum + d.total_setup_time_sum;
-        d.idle_time = Math.max(0, 86400 - totalWorkTime); // 24小时 - 工作时间
-        d.utilization_rate = Math.round((totalWorkTime / 86400) * 100 * 100) / 100; // 利用率
-        if (d.total_production_time_sum > 0) {
-          d.efficiency = Math.round((d.total_output / (d.total_production_time_sum / 3600)) * 100) / 100;
-        }
-      }
-      
       // 设备效率统计表（合并设备汇总）
       const deviceSummaryData = [
         ['设备效率统计'],
@@ -1868,6 +1871,62 @@ export class ReportsService {
         ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
       ];
       
+      // 使用当天数据计算设备效率
+      const deviceSummaryFull: Record<string, {
+        machine_no: string;
+        machine_name: string;
+        total_output: number;
+        total_production_time: number;
+        total_production_time_sum: number;
+        total_setup_time: number;
+        total_setup_time_sum: number;
+        idle_time: number;
+        efficiency: number;
+        utilization_rate: number;
+      }> = {};
+      
+      for (const record of dedupedRecords) {
+        const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
+        const machineNo = machine.machine_no || '';
+        if (!machineNo) continue;
+        
+        const outputQty = Number(record.output_quantity) || 0;
+        const prodTime = Number(record.production_time) || 0;
+        const setupTime = Number(record.setup_time) || 0;
+        
+        if (!deviceSummaryFull[machineNo]) {
+          deviceSummaryFull[machineNo] = {
+            machine_no: machineNo,
+            machine_name: machine.name || '',
+            total_output: 0,
+            total_production_time: 0,
+            total_production_time_sum: 0,
+            total_setup_time: 0,
+            total_setup_time_sum: 0,
+            idle_time: 86400,
+            efficiency: 0,
+            utilization_rate: 0
+          };
+        }
+        
+        deviceSummaryFull[machineNo].total_output += outputQty;
+        deviceSummaryFull[machineNo].total_production_time += prodTime;
+        deviceSummaryFull[machineNo].total_production_time_sum += outputQty * prodTime;
+        deviceSummaryFull[machineNo].total_setup_time += setupTime;
+        deviceSummaryFull[machineNo].total_setup_time_sum += outputQty * setupTime;
+      }
+      
+      // 计算空置时间和效率
+      for (const key of Object.keys(deviceSummaryFull)) {
+        const d = deviceSummaryFull[key];
+        const totalWorkTime = d.total_production_time_sum + d.total_setup_time_sum;
+        d.idle_time = Math.max(0, 86400 - totalWorkTime);
+        d.utilization_rate = Math.round((totalWorkTime / 86400) * 100 * 100) / 100;
+        if (d.total_production_time_sum > 0) {
+          d.efficiency = Math.round((d.total_output / (d.total_production_time_sum / 3600)) * 100) / 100;
+        }
+      }
+      
       let deviceIndex = 1;
       const sortedDevices = Object.values(deviceSummaryFull).sort((a, b) => a.machine_no.localeCompare(b.machine_no, undefined, { numeric: true }));
       for (const d of sortedDevices) {
@@ -1876,11 +1935,11 @@ export class ReportsService {
           d.machine_no,
           d.machine_name,
           String(d.total_output),
-          String(Math.round(d.total_production_time / 36) / 100), // 转换为小时
-          String(Math.round(d.total_production_time_sum / 36) / 100), // 转换为小时
-          String(d.total_setup_time), // 装夹时间保持秒
-          String(d.total_setup_time_sum), // 装夹时间总和保持秒
-          String(Math.round(d.idle_time / 36) / 100), // 转换为小时
+          String(Math.round(d.total_production_time / 36) / 100),
+          String(Math.round(d.total_production_time_sum / 36) / 100),
+          String(d.total_setup_time),
+          String(d.total_setup_time_sum),
+          String(Math.round(d.idle_time / 36) / 100),
           String(d.efficiency),
           String(d.utilization_rate)
         ] as string[]);
@@ -1907,107 +1966,11 @@ export class ReportsService {
         { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
       ];
       XLSX.utils.book_append_sheet(wb, wsDeviceEfficiency, '设备效率统计');
-      
-      // 30天趋势表
-      // 先计算每天的料号数量和利用率
-      for (const d of Object.keys(dailyStats)) {
-        dailyStats[d].part_number_count = dailyPartNumbers[d]?.size || 0;
-        
-        // 每天最大工作时间 = 40台机器 × 24小时 = 960小时
-        const maxWorkHoursPerDay = totalEquipment * 24;
-        
-        // 综合利用率 = 实际工时总和 / (40台机器 × 24小时) × 100
-        const workTimeHours = dailyStats[d].work_hours;
-        dailyStats[d].utilization_rate = maxWorkHoursPerDay > 0 
-          ? Math.round((workTimeHours / maxWorkHoursPerDay) * 100 * 100) / 100 
-          : 0;
-        
-        // 空置时间 = 40台机器 × 24小时 - 实际工时总和（小时）
-        dailyStats[d].idle_time = Math.max(0, maxWorkHoursPerDay - workTimeHours) * 3600;  // 转换为秒
-      }
-      
-      const trendData = [
-        ['30天趋势统计'],
-        [],
-        ['日期', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)', '工时总和(小时)', '料号数量', '空置时间(小时)', '综合利用率(%)']
-      ];
-      
-      // 按日期排序（从早到晚）
-      const sortedDates = Object.keys(dailyStats).sort();
-      let trendTotalOutput = 0;
-      let trendTotalProdTime = 0;
-      let trendTotalProdTimeSum = 0;
-      let trendTotalSetupTimeSum = 0;
-      let trendTotalWorkHours = 0;
-      let trendTotalPartNumbers = new Set<string>();
-      
-      for (const d of sortedDates) {
-        const stat = dailyStats[d];
-        const prodTimeHours = Math.round((stat.production_time / 3600) * 1000) / 1000;
-        const prodTimeSumHours = Math.round((stat.production_time_sum / 3600) * 1000) / 1000;
-        const setupTimeSumHours = Math.round((stat.setup_time_sum / 3600) * 1000) / 1000;
-        const workHoursRounded = Math.round(stat.work_hours * 1000) / 1000;
-        const idleTimeHours = Math.round((stat.idle_time / 3600) * 100) / 100;
-        
-        trendData.push([
-          d,
-          String(stat.output),
-          String(prodTimeHours),
-          String(prodTimeSumHours),
-          String(setupTimeSumHours),
-          String(workHoursRounded),
-          String(stat.part_number_count),
-          String(idleTimeHours),
-          String(stat.utilization_rate)
-        ]);
-        
-        // 累计汇总
-        trendTotalOutput += stat.output;
-        trendTotalProdTime += stat.production_time;
-        trendTotalProdTimeSum += stat.production_time_sum;
-        trendTotalSetupTimeSum += stat.setup_time_sum;
-        trendTotalWorkHours += stat.work_hours;
-        
-        // 合并所有料号
-        if (dailyPartNumbers[d]) {
-          dailyPartNumbers[d].forEach(pn => trendTotalPartNumbers.add(pn));
-        }
-      }
-      
-      // 添加汇总行
-      // 汇总行：空置时间 = 40台 × 24小时 × 天数 - 总工时
-      // 综合利用率 = 总工时 / (40台 × 24小时 × 天数) × 100
-      const totalDays = sortedDates.length;
-      const maxTotalWorkHours = totalEquipment * 24 * totalDays;
-      const trendTotalIdleTimeHours = Math.max(0, maxTotalWorkHours - trendTotalWorkHours);
-      const trendOverallUtilization = maxTotalWorkHours > 0 
-        ? Math.round((trendTotalWorkHours / maxTotalWorkHours) * 100 * 100) / 100 
-        : 0;
-      
-      trendData.push([]);
-      trendData.push([
-        '汇总',
-        String(trendTotalOutput),
-        String(Math.round((trendTotalProdTime / 3600) * 1000) / 1000),
-        String(Math.round((trendTotalProdTimeSum / 3600) * 1000) / 1000),
-        String(Math.round((trendTotalSetupTimeSum / 3600) * 1000) / 1000),
-        String(Math.round(trendTotalWorkHours * 1000) / 1000),
-        String(trendTotalPartNumbers.size),
-        String(Math.round(trendTotalIdleTimeHours * 1000) / 1000),
-        String(trendOverallUtilization)
-      ]);
-      
-      const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
-      wsTrend['!cols'] = [
-        { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
-        { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 14 }
-      ];
-      XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
     } else {
-      // 无数据时创建空表格
+      // 无当天数据时，30天趋势表已在前面创建，此处仅创建空表格提示
       const emptyData = [
         ['提示'],
-        ['当日无操作记录']
+        ['当日无操作记录，30天趋势数据请查看"30天趋势"工作表']
       ];
       const wsEmpty = XLSX.utils.aoa_to_sheet(emptyData);
       XLSX.utils.book_append_sheet(wb, wsEmpty, '设备明细');

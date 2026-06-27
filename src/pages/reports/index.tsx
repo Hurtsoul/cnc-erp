@@ -229,8 +229,35 @@ export default function ReportsPage() {
       })
       console.log('装夹时间数据:', res.data)
       const data = res.data || {}
-      setSetupTimeRecords(data.records || [])
-      setSetupTimeSummary(data.summary || null)
+      // 后端返回的是 dailyData 和 employeeSummary，需要适配
+      const dailyData = data.dailyData || []
+      const summary = data.summary || null
+      
+      // 转换 dailyData 到 setupTimeRecords 格式
+      const records: SetupTimeRecord[] = dailyData.map((d: any) => ({
+        date: d.date,
+        employeeId: d.employeeId,
+        employeeCode: d.employeeNo,
+        employeeName: d.employeeName,
+        totalSetupTime: d.totalSetupTimeSeconds || 0,
+        totalSetupTimeHours: String(d.totalSetupTimeHours || 0),
+        machineCount: d.machines?.length || 0,
+        detailCount: d.recordCount || 0
+      }))
+      
+      setSetupTimeRecords(records)
+      // 转换 summary 格式，适配前端接口定义
+      if (summary) {
+        setSetupTimeSummary({
+          totalSetupTime: summary.totalSetupTimeSeconds || 0,
+          totalSetupTimeHours: String(summary.totalSetupTimeHours || 0),
+          employeeCount: summary.uniqueEmployees || 0,
+          machineCount: 0, // 后端没有返回这个字段
+          dateCount: summary.uniqueDays || 0
+        })
+      } else {
+        setSetupTimeSummary(null)
+      }
     } catch (error) {
       console.error('加载装夹时间失败:', error)
     }

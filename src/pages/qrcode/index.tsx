@@ -21,29 +21,29 @@ const QrcodePage = () => {
 
   // 保存二维码到相册
   const handleSaveToAlbum = async (qrcode: MachineQrcode) => {
-    const downloadUrl = qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl;
-    
     try {
-      if (qrcode.weappQrcodeUrl) {
-        const res = await Network.downloadFile({ url: downloadUrl });
-        await Taro.saveImageToPhotosAlbum({ filePath: res.tempFilePath });
-        Taro.showToast({ title: '已保存到相册', icon: 'success' });
-      } else {
-        const base64Data = qrcode.qrcodeDataUrl.split(',')[1];
-        const filePath = `${Taro.env.USER_DATA_PATH}/${qrcode.machineNo}.png`;
-        await Taro.getFileSystemManager().writeFile({
-          filePath,
-          data: base64Data,
-          encoding: 'base64'
-        });
-        await Taro.saveImageToPhotosAlbum({ filePath });
-        Taro.showToast({ title: '已保存到相册', icon: 'success' });
-      }
+      // 显示加载提示
+      Taro.showLoading({ title: '正在保存...', mask: true });
+      
+      // 使用后端代理下载图片（避免域名问题）
+      const downloadRes = await Network.downloadFile({
+        url: `/api/qrcode/download/${qrcode.machineId}`
+      });
+      
+      // 保存到相册
+      await Taro.saveImageToPhotosAlbum({ filePath: downloadRes.tempFilePath });
+      
+      Taro.hideLoading();
+      Taro.showToast({ title: '已保存到相册', icon: 'success' });
     } catch (err) {
+      Taro.hideLoading();
       console.error('保存失败:', err);
+      
       // 检查是否是用户拒绝授权
       if (err && typeof err === 'object' && 'errMsg' in err) {
-        const errMsg = err.errMsg as string;
+        const errMsg = (err.errMsg as string) || '';
+        
+        // 隐私授权拒绝
         if (errMsg.includes('auth deny') || errMsg.includes('auth denied')) {
           Taro.showModal({
             title: '需要授权',
@@ -57,8 +57,19 @@ const QrcodePage = () => {
           });
           return;
         }
+        
+        // 下载失败
+        if (errMsg.includes('downloadFile:fail')) {
+          Taro.showModal({
+            title: '下载失败',
+            content: '无法下载二维码图片，请检查网络连接或稍后再试。',
+            showCancel: false
+          });
+          return;
+        }
       }
-      Taro.showToast({ title: '保存失败', icon: 'none' });
+      
+      Taro.showToast({ title: '保存失败，请重试', icon: 'none' });
     }
   };
 
@@ -76,6 +87,23 @@ const QrcodePage = () => {
       }, 300);
     } catch (err) {
       console.error('复制失败:', err);
+      // 检查是否是用户拒绝授权
+      if (err && typeof err === 'object' && 'errMsg' in err) {
+        const errMsg = (err.errMsg as string) || '';
+        if (errMsg.includes('auth deny') || errMsg.includes('auth denied')) {
+          Taro.showModal({
+            title: '需要授权',
+            content: '复制到剪贴板需要您的授权，请在设置中开启相关权限。',
+            confirmText: '去设置',
+            success: (res) => {
+              if (res.confirm) {
+                Taro.openSetting();
+              }
+            }
+          });
+          return;
+        }
+      }
       Taro.showToast({ title: '复制失败', icon: 'none' });
     }
   };
@@ -124,6 +152,21 @@ const QrcodePage = () => {
     handleCopyToClipboard(path, machineNo);
   };
 
+  // 长按保存提示
+  const handleLongPressTip = (qrcode: MachineQrcode) => {
+    Taro.showModal({
+      title: '保存二维码',
+      content: `机台: ${qrcode.machineNo}\n\n点击"下载"按钮将二维码保存到手机相册，然后可以打印贴在机台上。`,
+      confirmText: '立即下载',
+      cancelText: '取消',
+      success: (res) => {
+        if (res.confirm) {
+          handleSaveToAlbum(qrcode);
+        }
+      }
+    });
+  };
+
   if (isLoading) {
     return (
       <View className="min-h-full bg-gray-50 p-4 flex items-center justify-center">
@@ -163,8 +206,11 @@ const QrcodePage = () => {
         {qrcodes.map((qrcode) => (
           <Card key={qrcode.machineId} className="overflow-hidden">
             <CardContent className="p-3">
-              {/* 二维码图片 - 优先显示微信小程序码 */}
-              <View className="flex justify-center mb-3">
+              {/* 二维码图片 - 长按可保存 */}
+              <View 
+                className="flex justify-center mb-3"
+                onLongPress={() => handleLongPressTip(qrcode)}
+              >
                 <Image 
                   src={qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl}
                   className="w-32 h-32"

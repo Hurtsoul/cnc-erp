@@ -225,7 +225,11 @@ export default function ReportsPage() {
     try {
       const res = await Network.request({
         url: '/api/reports/setup-time',
-        method: 'GET'
+        method: 'GET',
+        data: {
+          startDate: selectedDate,
+          endDate: selectedDate
+        }
       })
       console.log('装夹时间数据:', res.data)
       const data = res.data || {}

@@ -250,13 +250,15 @@ export default function ReportsPage() {
       }))
       
       setSetupTimeRecords(records)
+      // 从 records 计算总机台数
+      const totalMachines = records.reduce((sum, r) => sum + r.machineCount, 0)
       // 转换 summary 格式，适配前端接口定义
       if (summary) {
         setSetupTimeSummary({
           totalSetupTime: summary.totalSetupTimeSeconds || 0,
           totalSetupTimeHours: String(summary.totalSetupTimeHours || 0),
           employeeCount: summary.uniqueEmployees || 0,
-          machineCount: 0, // 后端没有返回这个字段
+          machineCount: totalMachines, // 从 records 计算总机台数
           dateCount: summary.uniqueDays || 0
         })
       } else {

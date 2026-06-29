@@ -1205,6 +1205,12 @@ export class ReportsService {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
     const startDate = thirtyDaysAgo.toISOString().split('T')[0];
     
+    // 查询范围需要包含夜班数据：夜班从前一天20:00开始
+    // 所以查询范围从前一天20:00开始
+    const dayBefore = new Date(date);
+    dayBefore.setDate(dayBefore.getDate() - 30);
+    const queryStartDate = dayBefore.toISOString().split('T')[0];
+    
     const { data: monthlyRecords } = await client
       .from('employee_machines')
       .select(`
@@ -1217,10 +1223,11 @@ export class ReportsService {
         part_number,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name)
       `)
-      .gte('start_time', `${startDate}T00:00:00`)
+      .gte('start_time', `${queryStartDate}T20:00:00`)
       .lte('start_time', `${date}T23:59:59`);
 
-    // 按日期统计趋势
+    // 按日期统计趋势（包含夜班和白班）
+    // 班次划分：夜班(00:00-08:00和20:00-24:00)，白班(08:00-20:00)
     const dailyStats: Record<string, {
       date: string;
       output: number;
@@ -1232,6 +1239,10 @@ export class ReportsService {
       idle_time: number;
       utilization_rate: number;
       record_count: number;
+      night_shift_output: number;
+      day_shift_output: number;
+      night_shift_hours: number;
+      day_shift_hours: number;
     }> = {};
     const dailyPartNumbers: Record<string, Set<string>> = {};
 
@@ -1250,18 +1261,31 @@ export class ReportsService {
         part_number_count: 0,
         idle_time: 86400,
         utilization_rate: 0,
-        record_count: 0
+        record_count: 0,
+        night_shift_output: 0,
+        day_shift_output: 0,
+        night_shift_hours: 0,
+        day_shift_hours: 0
       };
       dailyPartNumbers[dateStr] = new Set();
     }
 
-    // 处理月度数据
+    // 处理月度数据，按班次分配到日期
     for (const record of monthlyRecords || []) {
       if (record.start_time) {
-        const recordDate = new Date(record.start_time).toISOString().split('T')[0];
+        const startTime = new Date(record.start_time);
+        const startHour = startTime.getHours();
+        const recordDate = startTime.toISOString().split('T')[0];
         const outputQty = Number(record.output_quantity) || 0;
         const prodTime = Number(record.production_time) || 0;
         const setupTime = Number(record.setup_time) || 0;
+
+        // 判断班次：
+        // 00:00-08:00 -> 夜班下半段，归属到recordDate
+        // 08:00-20:00 -> 白班，归属到recordDate
+        // 20:00-24:00 -> 夜班上半段，归属到recordDate
+        const isNightShift = startHour < 8 || startHour >= 20;
+        const isDayShift = startHour >= 8 && startHour < 20;
 
         if (dailyStats[recordDate]) {
           dailyStats[recordDate].output += outputQty;
@@ -1270,11 +1294,25 @@ export class ReportsService {
           dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
           dailyStats[recordDate].record_count += 1;
 
+          if (isNightShift) {
+            dailyStats[recordDate].night_shift_output += outputQty;
+          }
+          if (isDayShift) {
+            dailyStats[recordDate].day_shift_output += outputQty;
+          }
+
           if (record.start_time) {
             const startTime = new Date(record.start_time);
             const endTime = record.end_time ? new Date(record.end_time) : new Date();
             const hours = calculateWorkingHours(startTime, endTime);
             dailyStats[recordDate].work_hours += hours;
+            
+            if (isNightShift) {
+              dailyStats[recordDate].night_shift_hours += hours;
+            }
+            if (isDayShift) {
+              dailyStats[recordDate].day_shift_hours += hours;
+            }
           }
 
           if (record.part_number && dailyPartNumbers[recordDate]) {
@@ -1298,11 +1336,13 @@ export class ReportsService {
     const trendData = [
       ['30天趋势统计'],
       [],
-      ['日期', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)', '工时总和(小时)', '料号数量', '空置时间(小时)', '综合利用率(%)', '记录数']
+      ['日期', '夜班产量(件)', '白班产量(件)', '总产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间总和(小时)', '工时总和(小时)', '料号数量', '空置时间(小时)', '综合利用率(%)', '记录数']
     ];
 
     const sortedDates = Object.keys(dailyStats).sort();
     let trendTotalOutput = 0;
+    let trendTotalNightOutput = 0;
+    let trendTotalDayOutput = 0;
     let trendTotalProdTime = 0;
     let trendTotalProdTimeSum = 0;
     let trendTotalSetupTimeSum = 0;
@@ -1320,6 +1360,8 @@ export class ReportsService {
 
       trendData.push([
         d,
+        String(stat.night_shift_output),
+        String(stat.day_shift_output),
         String(stat.output),
         String(prodTimeHours),
         String(prodTimeSumHours),
@@ -1332,6 +1374,8 @@ export class ReportsService {
       ]);
 
       trendTotalOutput += stat.output;
+      trendTotalNightOutput += stat.night_shift_output;
+      trendTotalDayOutput += stat.day_shift_output;
       trendTotalProdTime += stat.production_time;
       trendTotalProdTimeSum += stat.production_time_sum;
       trendTotalSetupTimeSum += stat.setup_time_sum;
@@ -1353,6 +1397,8 @@ export class ReportsService {
     trendData.push([]);
     trendData.push([
       '汇总',
+      String(trendTotalNightOutput),
+      String(trendTotalDayOutput),
       String(trendTotalOutput),
       String(Math.round((trendTotalProdTime / 3600) * 1000) / 1000),
       String(Math.round((trendTotalProdTimeSum / 3600) * 1000) / 1000),
@@ -1366,7 +1412,7 @@ export class ReportsService {
 
     const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
     wsTrend['!cols'] = [
-      { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
+      { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
       { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 10 }
     ];
     XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');

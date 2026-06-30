@@ -2357,11 +2357,13 @@ export class ReportsService {
       }, new Map()).values()
     );
 
-    // 计算每条记录的装夹时间（秒）= setup_time（每次装夹的固定时间，不按产量计算）
+    // 计算每条记录的装夹时间（秒）= 产量 × 单件装夹时间
+    // 公式：每台机器的装夹时间 = output_quantity × setup_time
+    // 员工总装夹时间 = Σ(每台机器的产量 × 该机器的装夹时间)
     const recordsWithSetupTime = dedupedRecords.map((record: any) => {
       const outputQty = record.output_quantity || 0;
-      const setupTimePerUnit = record.setup_time || 0; // 单位：秒（每次装夹的固定时间）
-      const totalSetupTime = setupTimePerUnit; // 总装夹时间（秒）- 直接使用装夹时间，不按产量计算
+      const setupTimePerUnit = record.setup_time || 0; // 单位：秒（每件产品的装夹时间）
+      const totalSetupTime = outputQty * setupTimePerUnit; // 总装夹时间（秒）= 产量 × 装夹时间
       
       return {
         id: record.id,

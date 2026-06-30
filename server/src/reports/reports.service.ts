@@ -1417,8 +1417,14 @@ export class ReportsService {
     ];
     XLSX.utils.book_append_sheet(wb, wsTrend, '30天趋势');
     
-    // ===== 然后查询当天记录 =====
-    const { data: records, error } = await client
+    // ===== 然后查询当天记录（分夜班和白班）=====
+    // 夜班：前一天20:00到当天08:00
+    const prevDate = new Date(date);
+    prevDate.setDate(prevDate.getDate() - 1);
+    const prevDateStr = prevDate.toISOString().split('T')[0];
+    
+    // 夜班数据查询
+    const { data: nightRecords, error: nightError } = await client
       .from('employee_machines')
       .select(`
         id,
@@ -1440,21 +1446,54 @@ export class ReportsService {
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)
       `)
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`)
+      .gte('start_time', `${prevDateStr}T20:00:00`)
+      .lt('start_time', `${date}T08:00:00`)
       .order('machine_id', { ascending: true });
 
-    if (error) {
-      console.error('查询设备记录失败:', error);
+    // 白班数据查询
+    const { data: dayRecords, error: dayError } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        employee_id,
+        status,
+        start_time,
+        end_time,
+        part_number,
+        process_name,
+        cavity_count,
+        setup_time,
+        output_quantity,
+        production_time,
+        updated_by,
+        note,
+        machine_status,
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
+        employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
+        updater:employees!employee_machines_updated_by_fkey(name)
+      `)
+      .gte('start_time', `${date}T08:00:00`)
+      .lt('start_time', `${date}T20:00:00`)
+      .order('machine_id', { ascending: true });
+
+    if (nightError) {
+      console.error('查询夜班设备记录失败:', nightError);
+    }
+    if (dayError) {
+      console.error('查询白班设备记录失败:', dayError);
     }
 
-    // 去重处理：同一员工同一机器只保留最后一次修改的记录
-    // 按 employee_id + machine_id 分组，取每组中 id 最大（最新）的记录
+    // 合并夜班和白班记录，添加班组标识
+    const nightRecordsWithShift = (nightRecords || []).map((r: any) => ({ ...r, shift: '夜班' }));
+    const dayRecordsWithShift = (dayRecords || []).map((r: any) => ({ ...r, shift: '白班' }));
+    const allRecords = [...nightRecordsWithShift, ...dayRecordsWithShift];
+
+    // 去重处理：同一员工同一机器同一班组只保留最后一次修改的记录
     const uniqueRecords = new Map<string, any>();
-    for (const record of (records || [])) {
-      const key = `${record.employee_id}-${record.machine_id}`;
+    for (const record of allRecords) {
+      const key = `${record.employee_id}-${record.machine_id}-${record.shift}`;
       const existing = uniqueRecords.get(key);
-      // 如果没有现有记录，或者当前记录的 id 更大（更新），则替换
       if (!existing || record.id > existing.id) {
         uniqueRecords.set(key, record);
       }
@@ -1562,7 +1601,7 @@ export class ReportsService {
           machine.name || '',
           machineStatus,
           employee.name || '',
-          employee.team || '',
+          record.shift || '', // 班组（夜班/白班）
           // 生产核心
           record.part_number || '',
           record.process_name || '',
@@ -1821,7 +1860,7 @@ export class ReportsService {
       }> = {};
 
       // 统计料号和工序数据
-      for (const record of (records || [])) {
+      for (const record of (recordsList || [])) {
         const output = record.output_quantity || 0;
         const prodTime = record.production_time || 0;
         const setupTime = record.setup_time || 0;

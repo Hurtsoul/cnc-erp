@@ -1442,6 +1442,7 @@ export class ReportsService {
         updated_by,
         note,
         machine_status,
+        production_info_saved_at,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)
@@ -1469,6 +1470,7 @@ export class ReportsService {
         updated_by,
         note,
         machine_status,
+        production_info_saved_at,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)

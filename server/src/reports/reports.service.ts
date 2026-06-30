@@ -1536,12 +1536,12 @@ export class ReportsService {
     // 生产核心：料号、工序、一模出(个)
     // 时间数据：装夹时间(秒)、装夹时间总和(秒)、生产时间(秒)、生产时间总和(秒)
     // 产量数据：当班产量
-    // 其他：开始时间、结束时间、工时(小时)、填写人员、备注
+    // 其他：开始时间、结束时间、工时(秒)、填写人员、保存时间、备注
     // 使用去重后的数据，避免同一员工同一机器重复统计
     if (recordsList && recordsList.length > 0) {
       const detailData = [
-        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '', '=== 其他信息 ===', '', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(小时)', '装夹时间总和(小时)', '生产时间(小时)', '生产时间总和(小时)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(小时)', '填写人员', '备注']
+        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '', '=== 其他信息 ===', '', '', '', '', ''],
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(秒)', '填写人员', '保存时间', '备注']
       ];
       
       for (const record of recordsList) {
@@ -1586,14 +1586,18 @@ export class ReportsService {
           }
         };
         
-        // 计算时间总和（转换为小时）
+        // 计算时间总和（转换为秒，取整）
         const outputQty = Number(record.output_quantity) || 0;
-        const setupTimeHours = (Number(record.setup_time) || 0) / 3600; // 装夹时间转小时
-        const productionTimeHours = (Number(record.production_time) || 0) / 3600; // 生产时间转小时
-        const setupTimeTotalHours = outputQty * setupTimeHours; // 装夹时间总和(小时)
-        const productionTimeTotalHours = outputQty * productionTimeHours; // 生产时间总和(小时)
+        const setupTimeSeconds = Math.round(Number(record.setup_time) || 0); // 装夹时间(秒)
+        const productionTimeSeconds = Math.round(Number(record.production_time) || 0); // 生产时间(秒)
+        const setupTimeTotalSeconds = outputQty * setupTimeSeconds; // 装夹时间总和(秒)
+        const productionTimeTotalSeconds = outputQty * productionTimeSeconds; // 生产时间总和(秒)
         const cavityCount = Number(record.cavity_count) || 0; // 一模出
         const realQuantity = cavityCount * outputQty; // 真实个数 = 一模出 × 当班产量
+        const workHoursSeconds = Math.round(workHours * 3600); // 工时(秒)
+        
+        // 格式化保存时间
+        const savedTime = record.production_info_saved_at ? formatTime(record.production_info_saved_at) : '';
         
         detailData.push([
           // 基础信息
@@ -1606,19 +1610,20 @@ export class ReportsService {
           record.part_number || '',
           record.process_name || '',
           cavityCount,
-          // 时间数据（小时）
-          setupTimeHours ? Math.round(setupTimeHours * 1000) / 1000 : '', // 保留3位小数
-          setupTimeTotalHours ? Math.round(setupTimeTotalHours * 1000) / 1000 : '',
-          productionTimeHours ? Math.round(productionTimeHours * 1000) / 1000 : '',
-          productionTimeTotalHours ? Math.round(productionTimeTotalHours * 1000) / 1000 : '',
+          // 时间数据（秒，整数）
+          setupTimeSeconds || '',
+          setupTimeTotalSeconds || '',
+          productionTimeSeconds || '',
+          productionTimeTotalSeconds || '',
           // 产量数据
           outputQty,
           realQuantity,
           // 其他信息
           formatTime(record.start_time),
           formatTime(record.end_time),
-          Math.round(workHours * 1000) / 1000,
+          workHoursSeconds || '',
           updaterName,
+          savedTime,
           record.note || ''
         ]);
       }

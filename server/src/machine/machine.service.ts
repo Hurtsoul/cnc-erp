@@ -314,9 +314,11 @@ export class MachineService {
     const client = getSupabaseClient();
     
     // 使用upsert直接更新或插入生产信息（每台机器只有一条记录）
+    const savedAt = new Date().toISOString();
     const updateData: any = {
       machine_id: machineId,
-      updated_at: new Date().toISOString()
+      updated_at: savedAt,
+      production_info_saved_at: savedAt  // 记录填写保存时间
     };
     
     // 只更新提供的字段
@@ -342,7 +344,9 @@ export class MachineService {
     }
 
     // 同步更新当前活跃的 employee_machines 记录
-    const employeeMachineUpdateData: any = {};
+    const employeeMachineUpdateData: any = {
+      production_info_saved_at: savedAt  // 记录填写保存时间
+    };
     if (data.part_number !== undefined) employeeMachineUpdateData.part_number = data.part_number;
     if (data.process_name !== undefined) employeeMachineUpdateData.process_name = data.process_name;
     if (data.cavity_count !== undefined) employeeMachineUpdateData.cavity_count = data.cavity_count;

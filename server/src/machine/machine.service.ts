@@ -317,8 +317,8 @@ export class MachineService {
     const savedAt = new Date().toISOString();
     const updateData: any = {
       machine_id: machineId,
-      updated_at: savedAt,
-      production_info_saved_at: savedAt  // 记录填写保存时间
+      updated_at: savedAt
+      // 注意：production_info_saved_at 字段在 employee_machines 表中，不在 machine_production_info 表
     };
     
     // 只更新提供的字段

@@ -591,7 +591,9 @@ export class AttendanceService {
       throw new Error(`查询打卡记录失败: ${recordError.message}`);
     }
 
-    // 获取当前正在操作的机器
+    // 获取当前正在操作的机器（使用start_time日期范围过滤，避免date字段不一致问题）
+    const startOfDay = `${date}T00:00:00`;
+    const endOfDay = `${date}T23:59:59`;
     const { data: machines, error: machinesError } = await client
       .from('employee_machines')
       .select(`
@@ -602,9 +604,10 @@ export class AttendanceService {
         machines:cnc_machines!machine_id (id, name, machine_no, status)
       `)
       .eq('employee_id', employeeId)
-      .eq('date', date)
       .eq('status', 'active')
       .filter('end_time', 'is', null)
+      .gte('start_time', startOfDay)
+      .lte('start_time', endOfDay)
       .order('start_time', { ascending: true });
 
     if (machinesError) {

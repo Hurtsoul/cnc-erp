@@ -367,11 +367,35 @@ export class MachineService {
         employeeMachineUpdateData.machine_status = machineData.machine_status;
       }
       
-      await client
+      // 优先更新活跃的上机记录（end_time 为 null）
+      const { data: activeRecords, count: activeCount } = await client
         .from('employee_machines')
-        .update(employeeMachineUpdateData)
+        .update(employeeMachineUpdateData, { count: 'exact' })
         .eq('machine_id', machineId)
         .is('end_time', null);
+      
+      // 如果没有活跃记录，查找并更新当天该机器的最新记录
+      if (activeCount === 0) {
+        const today = new Date().toISOString().split('T')[0];
+        const { data: todayRecords } = await client
+          .from('employee_machines')
+          .select('id')
+          .eq('machine_id', machineId)
+          .gte('start_time', `${today} 00:00:00`)
+          .lte('start_time', `${today} 23:59:59`)
+          .order('start_time', { ascending: false })
+          .limit(1);
+        
+        if (todayRecords && todayRecords.length > 0) {
+          await client
+            .from('employee_machines')
+            .update(employeeMachineUpdateData)
+            .eq('id', todayRecords[0].id);
+          console.log(`更新当天已结束的上机记录: machine_id=${machineId}, record_id=${todayRecords[0].id}`);
+        }
+      } else {
+        console.log(`更新活跃上机记录: machine_id=${machineId}, count=${activeCount}`);
+      }
     }
 
     // 同步更新订单工序信息

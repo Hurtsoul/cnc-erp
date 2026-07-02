@@ -1220,6 +1220,7 @@ export class ReportsService {
       .select(`
         machine_id,
         output_quantity,
+        cavity_count,
         production_time,
         setup_time,
         start_time,
@@ -1281,6 +1282,8 @@ export class ReportsService {
         const startHour = startTime.getHours();
         const recordDate = startTime.toISOString().split('T')[0];
         const outputQty = Number(record.output_quantity) || 0;
+        const cavityCount = Number(record.cavity_count) || 1;
+        const actualOutput = outputQty * cavityCount; // 真实产量 = 产量 × 一模出几个
         const prodTime = Number(record.production_time) || 0;
         const setupTime = Number(record.setup_time) || 0;
 
@@ -1292,17 +1295,17 @@ export class ReportsService {
         const isDayShift = startHour >= 8 && startHour < 20;
 
         if (dailyStats[recordDate]) {
-          dailyStats[recordDate].output += outputQty;
+          dailyStats[recordDate].output += actualOutput;
           dailyStats[recordDate].production_time += prodTime;
           dailyStats[recordDate].production_time_sum += outputQty * prodTime;
           dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
           dailyStats[recordDate].record_count += 1;
 
           if (isNightShift) {
-            dailyStats[recordDate].night_shift_output += outputQty;
+            dailyStats[recordDate].night_shift_output += actualOutput;
           }
           if (isDayShift) {
-            dailyStats[recordDate].day_shift_output += outputQty;
+            dailyStats[recordDate].day_shift_output += actualOutput;
           }
 
           if (record.start_time) {

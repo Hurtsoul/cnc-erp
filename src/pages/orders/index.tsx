@@ -49,7 +49,7 @@ interface OrderOverview {
 
 interface PendingTasks {
   pending: number;
-  inProgress: number;
+  producing: number;
   completed: number;
 }
 
@@ -627,8 +627,12 @@ const OrdersPage = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pending': return { variant: 'secondary' as const, text: '待开始' };
+      case 'approved': return { variant: 'default' as const, text: '已审批' };
+      case 'producing': return { variant: 'default' as const, text: '生产中' };
       case 'in_progress': return { variant: 'default' as const, text: '进行中' };
       case 'completed': return { variant: 'outline' as const, text: '已完成' };
+      case 'paused': return { variant: 'secondary' as const, text: '已暂停' };
+      case 'cancelled': return { variant: 'destructive' as const, text: '已取消' };
       default: return { variant: 'outline' as const, text: status };
     }
   };
@@ -874,8 +878,8 @@ const OrdersPage = () => {
                     <Text className="font-semibold text-orange-600">{pendingTasks.pending}</Text>
                   </View>
                   <View className="flex items-center gap-2">
-                    <Badge variant="default">进行中</Badge>
-                    <Text className="font-semibold text-blue-600">{pendingTasks.inProgress}</Text>
+                    <Badge variant="default">生产中</Badge>
+                    <Text className="font-semibold text-blue-600">{pendingTasks.producing}</Text>
                   </View>
                   <View className="flex items-center gap-2">
                     <Badge variant="secondary" className="bg-green-100 text-green-700">已完成</Badge>

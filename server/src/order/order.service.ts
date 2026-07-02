@@ -614,10 +614,10 @@ export class OrderService {
       .select('id')
       .eq('status', 'pending');
     
-    const { data: inProgressOrders } = await client
+    const { data: producingOrders } = await client
       .from('orders')
       .select('id')
-      .eq('status', 'in_progress');
+      .eq('status', 'producing');
     
     const { data: completedOrders } = await client
       .from('orders')
@@ -708,7 +708,7 @@ export class OrderService {
         // 待处理任务
         pendingTasks: {
           pending: pendingOrders?.length || 0,
-          inProgress: inProgressOrders?.length || 0,
+          producing: producingOrders?.length || 0,
           completed: completedOrders?.length || 0
         },
         // 7天趋势

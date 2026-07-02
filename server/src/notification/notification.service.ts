@@ -175,11 +175,12 @@ export class NotificationService implements OnModuleInit {
       const nightEfficiency = Math.round(nightRunningMachines / totalMachines * 100);
       markdown += `**机器运行效率：** ${nightRunningMachines}/${totalMachines} 台 (${nightEfficiency}%)\n\n`;
 
-      // 夜班物料产量（按料号汇总）
+      // 夜班物料产量（按料号汇总，产量 = output_quantity × cavity_count）
       const nightMaterialOutput: Record<string, number> = {};
       nightOps.forEach(op => {
         if (op.part_number) {
-          nightMaterialOutput[op.part_number] = (nightMaterialOutput[op.part_number] || 0) + (op.output_quantity || 0);
+          const actualOutput = (op.output_quantity || 0) * (op.cavity_count || 1);
+          nightMaterialOutput[op.part_number] = (nightMaterialOutput[op.part_number] || 0) + actualOutput;
         }
       });
 
@@ -255,11 +256,12 @@ export class NotificationService implements OnModuleInit {
       const dayEfficiency = Math.round(dayRunningMachines / totalMachines * 100);
       markdown += `**机器运行效率：** ${dayRunningMachines}/${totalMachines} 台 (${dayEfficiency}%)\n\n`;
 
-      // 白班物料产量
+      // 白班物料产量（产量 = output_quantity × cavity_count）
       const dayMaterialOutput: Record<string, number> = {};
       dayOps.forEach(op => {
         if (op.part_number) {
-          dayMaterialOutput[op.part_number] = (dayMaterialOutput[op.part_number] || 0) + (op.output_quantity || 0);
+          const actualOutput = (op.output_quantity || 0) * (op.cavity_count || 1);
+          dayMaterialOutput[op.part_number] = (dayMaterialOutput[op.part_number] || 0) + actualOutput;
         }
       });
 
@@ -448,11 +450,12 @@ export class NotificationService implements OnModuleInit {
       markdown += `| 🔧 运行机台 | ${weekRunningMachines}/${totalMachines} 台 |\n`;
       markdown += `| 📈 运行效率 | ${weekEfficiency}% |\n\n`;
 
-      // ========== 物料产量汇总 ==========
+      // ========== 物料产量汇总（产量 = output_quantity × cavity_count） ==========
       const materialOutput: Record<string, number> = {};
       weekOps.forEach(op => {
         if (op.part_number) {
-          materialOutput[op.part_number] = (materialOutput[op.part_number] || 0) + (op.output_quantity || 0);
+          const actualOutput = (op.output_quantity || 0) * (op.cavity_count || 1);
+          materialOutput[op.part_number] = (materialOutput[op.part_number] || 0) + actualOutput;
         }
       });
 

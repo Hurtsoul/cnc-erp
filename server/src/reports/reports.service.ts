@@ -233,7 +233,8 @@ export class ReportsService {
         totalHours: 0 
       };
       
-      existing.totalOutput += m.output_quantity || 0;
+      const cavityCount = m.cavity_count || 1;
+      existing.totalOutput += (m.output_quantity || 0) * cavityCount;
       
       // 计算工时（扣除休息时段）
       if (m.start_time) {
@@ -345,8 +346,11 @@ export class ReportsService {
     console.log('生产日报 - 员工产量:', employeeOutput.length);
     console.log('生产日报 - 料号统计:', partNumberStats.length);
 
-    // 实际产量
-    const actualOutput = machineOps?.reduce((sum, m) => sum + (m.output_quantity || 0), 0) || 0;
+    // 实际产量 = 当班产量 × 一模出几个
+    const actualOutput = machineOps?.reduce((sum, m) => {
+      const cavityCount = m.cavity_count || 1;
+      return sum + (m.output_quantity || 0) * cavityCount;
+    }, 0) || 0;
 
     return {
       // 概览统计
@@ -1695,9 +1699,10 @@ export class ReportsService {
           employeeStats[key].machine_count++;
         }
         
-        // 累计产量
+        // 累计产量（实际产量 = 当班产量 × 一模出几个）
+        const cavityCount = Number(record.cavity_count) || 1;
         if (record.output_quantity) {
-          employeeStats[key].total_output += Number(record.output_quantity);
+          employeeStats[key].total_output += Number(record.output_quantity) * cavityCount;
         }
         
         // 累计生产时间（原值）
@@ -1866,9 +1871,11 @@ export class ReportsService {
         record_count: number;
       }> = {};
 
-      // 统计料号和工序数据
+      // 统计料号和工序数据（实际产量 = 当班产量 × 一模出几个）
       for (const record of (recordsList || [])) {
-        const output = record.output_quantity || 0;
+        const cavityCount = Number(record.cavity_count) || 1;
+        const output = (record.output_quantity || 0) * cavityCount;
+        const rawOutput = record.output_quantity || 0; // 当班产量（用于时间计算）
         const prodTime = record.production_time || 0;
         const setupTime = record.setup_time || 0;
         const partNumber = record.part_number || '未知料号';
@@ -1887,11 +1894,11 @@ export class ReportsService {
             record_count: 0
           };
         }
-        partProcessStats[key].total_output += output;
+        partProcessStats[key].total_output += output; // 实际产量
         partProcessStats[key].total_production_time += prodTime;
-        partProcessStats[key].total_production_time_sum += output * prodTime;
+        partProcessStats[key].total_production_time_sum += rawOutput * prodTime; // 生产时间总和 = 当班产量 × 生产时间
         partProcessStats[key].total_setup_time += setupTime;
-        partProcessStats[key].total_setup_time_sum += output * setupTime;
+        partProcessStats[key].total_setup_time_sum += rawOutput * setupTime; // 装夹时间总和 = 当班产量 × 装夹时间
         partProcessStats[key].record_count += 1;
       }
 

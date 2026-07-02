@@ -82,129 +82,218 @@ export class NotificationService implements OnModuleInit {
     }
   }
 
-  // 生成日报Markdown内容（支持多种内容选项）
+  // 生成日报Markdown内容（新格式：日期、班次、人员产能、装夹时间、机器效率、物料产量）
   private async generateDailyReportMarkdownEnhanced(date: string, contentOptions: string[]): Promise<string> {
     const client = getSupabaseClient();
     let markdown = `## 🏭 侯门卡诺工厂日报\n\n**📅 日期：${date}**\n\n`;
 
-    // 1. 生产日报
-    if (contentOptions.includes('production')) {
-      // 获取订单数据
-      const { data: ordersData } = await client
-        .from('orders')
-        .select('order_no, product_model, customer, status, quantity')
-        .gte('created_at', `${date}T00:00:00`)
-        .lte('created_at', `${date}T23:59:59`);
+    // 计算夜班和白班的时间范围
+    // 夜班：前一天20:00到当天08:00
+    // 白班：当天08:00到当天20:00
+    const prevDate = new Date(date);
+    prevDate.setDate(prevDate.getDate() - 1);
+    const prevDateStr = prevDate.toISOString().split('T')[0];
+    
+    const nightShiftStart = `${prevDateStr}T20:00:00`;
+    const nightShiftEnd = `${date}T08:00:00`;
+    const dayShiftStart = `${date}T08:00:00`;
+    const dayShiftEnd = `${date}T20:00:00`;
 
-      // 获取机器操作统计
-      const { data: machineOps } = await client
-        .from('employee_machines')
-        .select('id, start_time, end_time, employee_id, machine_id')
-        .gte('start_time', `${date}T00:00:00`)
-        .lte('start_time', `${date}T23:59:59`);
+    // 获取员工信息用于显示（包括管理员，因为管理员也可能操作机器）
+    const { data: employeesData } = await client
+      .from('employees')
+      .select('id, name, employee_no');
 
-      const runningMachines = new Set(machineOps?.map(m => m.machine_id) || []);
-      const totalHours = machineOps?.reduce((sum, m) => {
-        if (m.start_time) {
-          const start = new Date(m.start_time);
-          const end = m.end_time ? new Date(m.end_time) : new Date();
-          return sum + (end.getTime() - start.getTime()) / 3600000;
+    // 获取机器信息
+    const { data: machinesData } = await client
+      .from('cnc_machines')
+      .select('id, machine_no, name');
+
+    const totalMachines = machinesData?.length || 40;
+
+    // ========== 夜班数据 ==========
+    markdown += `### 🌙 夜班（${prevDateStr} 20:00 - ${date} 08:00）\n\n`;
+
+    // 夜班人员产能数据
+    const { data: nightOps } = await client
+      .from('employee_machines')
+      .select(`
+        id, employee_id, machine_id, start_time, end_time, 
+        output_quantity, cavity_count, setup_time, production_time, part_number
+      `)
+      .gte('start_time', nightShiftStart)
+      .lt('start_time', nightShiftEnd);
+
+    if (nightOps && nightOps.length > 0) {
+      // 按员工汇总夜班数据
+      const nightByEmployee: Record<number, { 
+        employee_id: number; 
+        output_quantity: number; 
+        cavity_count: number; 
+        setup_time: number; 
+        production_time: number;
+        machines: number[];
+      }> = {};
+
+      nightOps.forEach(op => {
+        if (!nightByEmployee[op.employee_id]) {
+          nightByEmployee[op.employee_id] = {
+            employee_id: op.employee_id,
+            output_quantity: 0,
+            cavity_count: 0,
+            setup_time: 0,
+            production_time: 0,
+            machines: []
+          };
         }
-        return sum;
-      }, 0) || 0;
+        nightByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
+        // 累加装夹时间（setup_time 是分钟）
+        nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
+        nightByEmployee[op.employee_id].production_time += op.production_time || 0;
+        if (!nightByEmployee[op.employee_id].machines.includes(op.machine_id)) {
+          nightByEmployee[op.employee_id].machines.push(op.machine_id);
+        }
+        // 取最大的 cavity_count
+        if (op.cavity_count && op.cavity_count > nightByEmployee[op.employee_id].cavity_count) {
+          nightByEmployee[op.employee_id].cavity_count = op.cavity_count;
+        }
+      });
 
-      markdown += `### 📊 生产日报\n\n`;
-      markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| 🔧 运行机台 | ${runningMachines.size} 台 |\n`;
-      markdown += `| ⏱️ 有效工时 | ${Math.round(totalHours)} 小时 |\n`;
-      markdown += `| 📦 新增订单 | ${ordersData?.length || 0} 个 |\n\n`;
+      markdown += `| 人员 | 产能(件) | 装夹时间(h) | 操作机台数 |\n|------|----------|-------------|------------|\n`;
+      
+      Object.values(nightByEmployee).forEach(empData => {
+        const emp = employeesData?.find(e => e.id === empData.employee_id);
+        const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empData.employee_id}`;
+        // 装夹时间 = Σ(产量 × 装夹时间分钟) / 60 转为小时
+        const setupHours = Math.round(empData.setup_time / 60);
+        markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} |\n`;
+      });
+      markdown += `\n`;
 
-      if (ordersData && ordersData.length > 0) {
-        markdown += `**订单列表：**\n`;
-        ordersData.slice(0, 5).forEach(o => {
-          markdown += `- ${o.order_no}: ${o.product_model} (${o.customer}) - ${o.status}\n`;
+      // 夜班机器运行效率
+      const nightRunningMachines = new Set(nightOps.map(m => m.machine_id)).size;
+      const nightEfficiency = Math.round(nightRunningMachines / totalMachines * 100);
+      markdown += `**机器运行效率：** ${nightRunningMachines}/${totalMachines} 台 (${nightEfficiency}%)\n\n`;
+
+      // 夜班物料产量（按料号汇总）
+      const nightMaterialOutput: Record<string, number> = {};
+      nightOps.forEach(op => {
+        if (op.part_number) {
+          nightMaterialOutput[op.part_number] = (nightMaterialOutput[op.part_number] || 0) + (op.output_quantity || 0);
+        }
+      });
+
+      if (Object.keys(nightMaterialOutput).length > 0) {
+        markdown += `**物料产量：**\n`;
+        Object.entries(nightMaterialOutput).forEach(([part, output]) => {
+          markdown += `- ${part}: ${output} 件\n`;
         });
         markdown += `\n`;
       }
+    } else {
+      markdown += `夜班无生产记录。\n\n`;
     }
 
-    // 2. 物料日报
-    if (contentOptions.includes('material')) {
-      // 获取排程中的物料数据
-      const { data: schedulesData } = await client
-        .from('schedules')
-        .select('material_no, material_name, quantity')
-        .eq('schedule_date', date);
+    // ========== 白班数据 ==========
+    markdown += `### ☀️ 白班（${date} 08:00 - ${date} 20:00）\n\n`;
 
-      markdown += `### 📦 物料日报\n\n`;
-      if (schedulesData && schedulesData.length > 0) {
-        markdown += `| 物料编号 | 物料名称 | 计划数量 |\n|----------|----------|----------|\n`;
-        schedulesData.slice(0, 5).forEach(s => {
-          markdown += `| ${s.material_no || '-'} | ${s.material_name || '-'} | ${s.quantity || 0} |\n`;
-        });
-      } else {
-        markdown += `今日无排程物料记录。\n`;
-      }
+    // 白班人员产能数据
+    const { data: dayOps } = await client
+      .from('employee_machines')
+      .select(`
+        id, employee_id, machine_id, start_time, end_time, 
+        output_quantity, cavity_count, setup_time, production_time, part_number
+      `)
+      .gte('start_time', dayShiftStart)
+      .lt('start_time', dayShiftEnd);
+
+    if (dayOps && dayOps.length > 0) {
+      // 按员工汇总白班数据
+      const dayByEmployee: Record<number, { 
+        employee_id: number; 
+        output_quantity: number; 
+        cavity_count: number; 
+        setup_time: number; 
+        production_time: number;
+        machines: number[];
+      }> = {};
+
+      dayOps.forEach(op => {
+        if (!dayByEmployee[op.employee_id]) {
+          dayByEmployee[op.employee_id] = {
+            employee_id: op.employee_id,
+            output_quantity: 0,
+            cavity_count: 0,
+            setup_time: 0,
+            production_time: 0,
+            machines: []
+          };
+        }
+        dayByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
+        dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
+        dayByEmployee[op.employee_id].production_time += op.production_time || 0;
+        if (!dayByEmployee[op.employee_id].machines.includes(op.machine_id)) {
+          dayByEmployee[op.employee_id].machines.push(op.machine_id);
+        }
+        if (op.cavity_count && op.cavity_count > dayByEmployee[op.employee_id].cavity_count) {
+          dayByEmployee[op.employee_id].cavity_count = op.cavity_count;
+        }
+      });
+
+      markdown += `| 人员 | 产能(件) | 装夹时间(h) | 操作机台数 |\n|------|----------|-------------|------------|\n`;
+      
+      Object.values(dayByEmployee).forEach(empData => {
+        const emp = employeesData?.find(e => e.id === empData.employee_id);
+        const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empData.employee_id}`;
+        const setupHours = Math.round(empData.setup_time / 60);
+        markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} |\n`;
+      });
       markdown += `\n`;
+
+      // 白班机器运行效率
+      const dayRunningMachines = new Set(dayOps.map(m => m.machine_id)).size;
+      const dayEfficiency = Math.round(dayRunningMachines / totalMachines * 100);
+      markdown += `**机器运行效率：** ${dayRunningMachines}/${totalMachines} 台 (${dayEfficiency}%)\n\n`;
+
+      // 白班物料产量
+      const dayMaterialOutput: Record<string, number> = {};
+      dayOps.forEach(op => {
+        if (op.part_number) {
+          dayMaterialOutput[op.part_number] = (dayMaterialOutput[op.part_number] || 0) + (op.output_quantity || 0);
+        }
+      });
+
+      if (Object.keys(dayMaterialOutput).length > 0) {
+        markdown += `**物料产量：**\n`;
+        Object.entries(dayMaterialOutput).forEach(([part, output]) => {
+          markdown += `- ${part}: ${output} 件\n`;
+        });
+        markdown += `\n`;
+      }
+    } else {
+      markdown += `白班无生产记录。\n\n`;
     }
 
-    // 3. 设备日报
-    if (contentOptions.includes('equipment')) {
-      // 获取设备运行状态
-      const { data: machinesData } = await client
-        .from('cnc_machines')
-        .select('id, machine_no, name, status');
+    // ========== 当日汇总 ==========
+    markdown += `### 📊 当日汇总\n\n`;
+    
+    const allOps = [...(nightOps || []), ...(dayOps || [])];
+    const totalOutput = allOps.reduce((sum, op) => sum + (op.output_quantity || 0), 0);
+    const totalSetupTime = allOps.reduce((sum, op) => sum + (op.setup_time || 0), 0);
+    const allRunningMachines = new Set(allOps.map(m => m.machine_id)).size;
+    const overallEfficiency = Math.round(allRunningMachines / totalMachines * 100);
 
-      const { data: activeOps } = await client
-        .from('employee_machines')
-        .select('machine_id, start_time, end_time')
-        .gte('start_time', `${date}T00:00:00`)
-        .lte('start_time', `${date}T23:59:59`)
-        .is('end_time', null);
-
-      const runningIds = new Set(activeOps?.map(m => m.machine_id) || []);
-      const running = machinesData?.filter(m => runningIds.has(m.id)).length || 0;
-      const stopped = (machinesData?.length || 40) - running;
-
-      markdown += `### 🔧 设备日报\n\n`;
-      markdown += `| 状态 | 数量 |\n|------|------|\n`;
-      markdown += `| ✅ 运行中 | ${running} 台 |\n`;
-      markdown += `| ⏸️ 已停机 | ${stopped} 台 |\n`;
-      markdown += `| 📈 稼动率 | ${Math.round(running / (machinesData?.length || 40) * 100)}% |\n\n`;
-    }
-
-    // 4. 人员考勤日报
-    if (contentOptions.includes('attendance')) {
-      // 获取考勤数据
-      const { data: attendanceData } = await client
-        .from('attendance_records')
-        .select('id, employee_id, clock_in_time, clock_out_time, is_late, is_early_leave, is_overtime')
-        .gte('clock_in_time', `${date}T00:00:00`)
-        .lte('clock_in_time', `${date}T23:59:59`);
-
-      const { data: employeesData } = await client
-        .from('employees')
-        .select('id, name, employee_no')
-        .neq('role', 'admin');
-
-      const totalEmployees = employeesData?.length || 0;
-      const attended = new Set(attendanceData?.map(a => a.employee_id) || []).size;
-      const late = attendanceData?.filter(a => a.is_late).length || 0;
-      const overtime = attendanceData?.filter(a => a.is_overtime).length || 0;
-
-      markdown += `### 👥 人员考勤日报\n\n`;
-      markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| 👤 应到人数 | ${totalEmployees} 人 |\n`;
-      markdown += `| ✅ 实到人数 | ${attended} 人 |\n`;
-      markdown += `| ⏰ 迟迟人数 | ${late} 人 |\n`;
-      markdown += `| 🌙 加班人数 | ${overtime} 人 |\n\n`;
-    }
+    markdown += `| 指标 | 数值 |\n|------|------|\n`;
+    markdown += `| 📦 总产量 | ${totalOutput} 件 |\n`;
+    markdown += `| ⏱️ 总装夹时间 | ${Math.round(totalSetupTime / 60)} 小时 |\n`;
+    markdown += `| 🔧 运行机台 | ${allRunningMachines}/${totalMachines} 台 |\n`;
+    markdown += `| 📈 运行效率 | ${overallEfficiency}% |\n\n`;
 
     markdown += `---\n⏰ 发送时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`;
     return markdown;
   }
 
-  // 生成周报Markdown内容
+  // 生成周报Markdown内容（新格式：日期范围、班次汇总、人员产能、装夹时间、机器效率、物料产量）
   private async generateWeeklyReportMarkdown(date: string, contentOptions: string[]): Promise<string> {
     const client = getSupabaseClient();
     
@@ -223,108 +312,161 @@ export class NotificationService implements OnModuleInit {
     let markdown = `## 🏭 侯门卡诺工厂周报\n\n`;
     markdown += `**📅 周期：${mondayStr} ~ ${sundayStr}**\n\n`;
 
-    // 1. 生产汇总
-    if (contentOptions.includes('production_summary')) {
-      const { data: machineOps } = await client
-        .from('employee_machines')
-        .select('id, start_time, end_time, machine_id')
-        .gte('start_time', `${mondayStr}T00:00:00`)
-        .lte('start_time', `${sundayStr}T23:59:59`);
+    // 获取员工信息（包括管理员）
+    const { data: employeesData } = await client
+      .from('employees')
+      .select('id, name, employee_no');
 
-      const { data: ordersData } = await client
-        .from('orders')
-        .select('id, status')
-        .gte('created_at', `${mondayStr}T00:00:00`)
-        .lte('created_at', `${sundayStr}T23:59:59`);
+    // 获取机器总数
+    const { data: machinesData } = await client
+      .from('cnc_machines')
+      .select('id');
+    const totalMachines = machinesData?.length || 40;
 
-      const totalHours = machineOps?.reduce((sum, m) => {
-        if (m.start_time) {
-          const start = new Date(m.start_time);
-          const end = m.end_time ? new Date(m.end_time) : new Date();
-          return sum + (end.getTime() - start.getTime()) / 3600000;
+    // 获取本周所有生产数据
+    const { data: weekOps } = await client
+      .from('employee_machines')
+      .select(`
+        id, employee_id, machine_id, start_time, end_time, 
+        output_quantity, cavity_count, setup_time, production_time, part_number
+      `)
+      .gte('start_time', `${mondayStr}T00:00:00`)
+      .lte('start_time', `${sundayStr}T23:59:59`);
+
+    if (weekOps && weekOps.length > 0) {
+      // ========== 夜班汇总 ==========
+      markdown += `### 🌙 夜班汇总\n\n`;
+      
+      // 收集所有夜班数据（周一到周日，每天的夜班）
+      const nightShiftOps = weekOps.filter(op => {
+        if (!op.start_time) return false;
+        const startTime = new Date(op.start_time);
+        const hour = startTime.getHours();
+        // 夜班：20:00-08:00（即20点到次日8点）
+        return hour >= 20 || hour < 8;
+      });
+
+      // 按员工汇总夜班数据
+      const nightByEmployee: Record<number, { 
+        output_quantity: number; 
+        setup_time: number; 
+        machines: number[];
+        shifts: number;
+      }> = {};
+
+      nightShiftOps.forEach(op => {
+        if (!nightByEmployee[op.employee_id]) {
+          nightByEmployee[op.employee_id] = {
+            output_quantity: 0,
+            setup_time: 0,
+            machines: [],
+            shifts: 0
+          };
         }
-        return sum;
-      }, 0) || 0;
+        nightByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
+        nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
+        if (!nightByEmployee[op.employee_id].machines.includes(op.machine_id)) {
+          nightByEmployee[op.employee_id].machines.push(op.machine_id);
+        }
+        nightByEmployee[op.employee_id].shifts++;
+      });
 
-      const completedOrders = ordersData?.filter(o => o.status === 'completed').length || 0;
+      if (Object.keys(nightByEmployee).length > 0) {
+        markdown += `| 人员 | 总产能(件) | 装夹时间(h) | 操作机台数 | 出勤班次 |\n|------|------------|-------------|------------|----------|\n`;
+        
+        Object.entries(nightByEmployee).forEach(([empId, empData]) => {
+          const emp = employeesData?.find(e => e.id === Number(empId));
+          const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empId}`;
+          const setupHours = Math.round(empData.setup_time / 60);
+          markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
+        });
+        markdown += `\n`;
+      } else {
+        markdown += `本周夜班无生产记录。\n\n`;
+      }
 
-      markdown += `### 📊 生产汇总\n\n`;
+      // ========== 白班汇总 ==========
+      markdown += `### ☀️ 白班汇总\n\n`;
+      
+      const dayShiftOps = weekOps.filter(op => {
+        if (!op.start_time) return false;
+        const startTime = new Date(op.start_time);
+        const hour = startTime.getHours();
+        // 白班：08:00-20:00
+        return hour >= 8 && hour < 20;
+      });
+
+      const dayByEmployee: Record<number, { 
+        output_quantity: number; 
+        setup_time: number; 
+        machines: number[];
+        shifts: number;
+      }> = {};
+
+      dayShiftOps.forEach(op => {
+        if (!dayByEmployee[op.employee_id]) {
+          dayByEmployee[op.employee_id] = {
+            output_quantity: 0,
+            setup_time: 0,
+            machines: [],
+            shifts: 0
+          };
+        }
+        dayByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
+        dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
+        if (!dayByEmployee[op.employee_id].machines.includes(op.machine_id)) {
+          dayByEmployee[op.employee_id].machines.push(op.machine_id);
+        }
+        dayByEmployee[op.employee_id].shifts++;
+      });
+
+      if (Object.keys(dayByEmployee).length > 0) {
+        markdown += `| 人员 | 总产能(件) | 装夹时间(h) | 操作机台数 | 出勤班次 |\n|------|------------|-------------|------------|----------|\n`;
+        
+        Object.entries(dayByEmployee).forEach(([empId, empData]) => {
+          const emp = employeesData?.find(e => e.id === Number(empId));
+          const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empId}`;
+          const setupHours = Math.round(empData.setup_time / 60);
+          markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
+        });
+        markdown += `\n`;
+      } else {
+        markdown += `本周白班无生产记录。\n\n`;
+      }
+
+      // ========== 周汇总 ==========
+      markdown += `### 📊 周汇总\n\n`;
+
+      const totalOutput = weekOps.reduce((sum, op) => sum + (op.output_quantity || 0), 0);
+      const totalSetupTime = weekOps.reduce((sum, op) => sum + (op.setup_time || 0), 0);
+      const weekRunningMachines = new Set(weekOps.map(m => m.machine_id)).size;
+      const weekEfficiency = Math.round(weekRunningMachines / totalMachines * 100);
+
       markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| ⏱️ 周总工时 | ${Math.round(totalHours)} 小时 |\n`;
-      markdown += `| 📦 新增订单 | ${ordersData?.length || 0} 个 |\n`;
-      markdown += `| ✅ 完成订单 | ${completedOrders} 个 |\n`;
-      markdown += `| 📈 完成率 | ${ordersData?.length ? Math.round(completedOrders / ordersData.length * 100) : 0}% |\n\n`;
-    }
+      markdown += `| 📦 周总产量 | ${totalOutput} 件 |\n`;
+      markdown += `| ⏱️ 周装夹时间 | ${Math.round(totalSetupTime / 60)} 小时 |\n`;
+      markdown += `| 🔧 运行机台 | ${weekRunningMachines}/${totalMachines} 台 |\n`;
+      markdown += `| 📈 运行效率 | ${weekEfficiency}% |\n\n`;
 
-    // 2. 物料&库存
-    if (contentOptions.includes('material_stock')) {
-      const { data: schedulesData } = await client
-        .from('schedules')
-        .select('material_no, material_name, quantity')
-        .gte('schedule_date', mondayStr)
-        .lte('schedule_date', sundayStr);
-
-      markdown += `### 📦 物料&库存\n\n`;
-      markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| 📋 排程物料 | ${schedulesData?.length || 0} 种 |\n`;
-      markdown += `| 📊 总计划量 | ${schedulesData?.reduce((sum, s) => sum + (s.quantity || 0), 0) || 0} 件 |\n\n`;
-    }
-
-    // 3. 设备&稼动
-    if (contentOptions.includes('equipment_oee')) {
-      const { data: machinesData } = await client
-        .from('cnc_machines')
-        .select('id');
-
-      const { data: activeOps } = await client
-        .from('employee_machines')
-        .select('machine_id, start_time, end_time')
-        .gte('start_time', `${mondayStr}T00:00:00`)
-        .lte('start_time', `${sundayStr}T23:59:59`);
-
-      const totalMachines = machinesData?.length || 40;
-      const runningDays = new Map<number, number>();
-      activeOps?.forEach(op => {
-        if (op.machine_id && op.start_time) {
-          const day = new Date(op.start_time).toISOString().split('T')[0];
-          runningDays.set(op.machine_id, (runningDays.get(op.machine_id) || 0) + 1);
+      // ========== 物料产量汇总 ==========
+      const materialOutput: Record<string, number> = {};
+      weekOps.forEach(op => {
+        if (op.part_number) {
+          materialOutput[op.part_number] = (materialOutput[op.part_number] || 0) + (op.output_quantity || 0);
         }
       });
 
-      const avgRunningDays = Array.from(runningDays.values()).reduce((a, b) => a + b, 0) / totalMachines || 0;
-      const oee = Math.round(avgRunningDays / 7 * 100);
+      if (Object.keys(materialOutput).length > 0) {
+        markdown += `### 📦 物料产量汇总\n\n`;
+        markdown += `| 料号 | 周产量(件) |\n|------|------------|\n`;
+        Object.entries(materialOutput).forEach(([part, output]) => {
+          markdown += `| ${part} | ${output} |\n`;
+        });
+        markdown += `\n`;
+      }
 
-      markdown += `### 🔧 设备&稼动\n\n`;
-      markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| 🏭 设备总数 | ${totalMachines} 台 |\n`;
-      markdown += `| 📈 平均稼动率 | ${oee}% |\n`;
-      markdown += `| ⏱️ OEE估算 | ${oee}% |\n\n`;
-    }
-
-    // 4. 人员&绩效
-    if (contentOptions.includes('personnel_perf')) {
-      const { data: attendanceData } = await client
-        .from('attendance_records')
-        .select('employee_id, is_late, is_overtime')
-        .gte('clock_in_time', `${mondayStr}T00:00:00`)
-        .lte('clock_in_time', `${sundayStr}T23:59:59`);
-
-      const { data: employeesData } = await client
-        .from('employees')
-        .select('id')
-        .neq('role', 'admin');
-
-      const totalEmployees = employeesData?.length || 0;
-      const attendedDays = attendanceData?.length || 0;
-      const lateCount = attendanceData?.filter(a => a.is_late).length || 0;
-      const overtimeCount = attendanceData?.filter(a => a.is_overtime).length || 0;
-
-      markdown += `### 👥 人员&绩效\n\n`;
-      markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| 👤 周应出勤 | ${totalEmployees * 7} 人次 |\n`;
-      markdown += `| ✅ 实出勤 | ${attendedDays} 人次 |\n`;
-      markdown += `| ⏰ 迟迟次数 | ${lateCount} 次 |\n`;
-      markdown += `| 🌙 加班次数 | ${overtimeCount} 次 |\n\n`;
+    } else {
+      markdown += `本周无生产记录。\n\n`;
     }
 
     markdown += `---\n⏰ 发送时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`;
@@ -464,6 +606,7 @@ ${tableRows || '| - | - | - | - | - |'}
       } else {
         markdown = await this.generateDailyReportMarkdownEnhanced(targetDate, contentOptions);
       }
+      this.logger.log(`生成${type === 'weekly' ? '周报' : '日报'}内容:\n${markdown}`);
       await this.sendWechatWebhook(config.webhook_url, markdown);
       return { success: true, message: `${type === 'weekly' ? '周报' : '日报'}已发送，日期: ${targetDate}` };
     } else {

@@ -553,15 +553,28 @@ ${tableRows || '| - | - | - | - | - |'}
       });
   }
 
-  // 每天下午6点发送日报
-  @Cron('0 18 * * *', {
+  // 每小时检查是否需要发送日报（根据配置时间）
+  @Cron('0 * * * *', {
     timeZone: 'Asia/Shanghai',
   })
   async sendDailyReport() {
-    this.logger.log('开始发送每日综合日报...');
-    
     try {
       const config = await this.getEmailConfig();
+      
+      // 获取配置的发送时间（格式：HH:MM）
+      const configTime = config?.send_time || '18:00';
+      const configHour = parseInt(configTime.split(':')[0]);
+      
+      // 当前小时
+      const currentHour = new Date().getHours();
+      
+      // 只在配置的时间点触发
+      if (currentHour !== configHour) {
+        return;
+      }
+      
+      this.logger.log(`开始发送每日综合日报（配置时间：${configTime}）...`);
+      
       const today = new Date().toISOString().split('T')[0];
       
       // 根据配置选择发送日报或周报
@@ -1116,15 +1129,27 @@ CNC工厂每日综合日报 - ${date}
     }
   }
 
-  // 每天下午6点发送设备运行报表邮件
-  @Cron('0 18 * * *', {
+  // 每小时检查是否需要发送设备运行报表邮件（根据配置时间）
+  @Cron('0 * * * *', {
     timeZone: 'Asia/Shanghai',
   })
   async sendEquipmentReportEmail() {
-    this.logger.log('开始发送设备运行报表邮件...');
-    
     try {
       const config = await this.getEmailConfig();
+      
+      // 获取配置的发送时间（格式：HH:MM）
+      const configTime = config?.equipment_report_time || '18:00';
+      const configHour = parseInt(configTime.split(':')[0]);
+      
+      // 当前小时
+      const currentHour = new Date().getHours();
+      
+      // 只在配置的时间点触发
+      if (currentHour !== configHour) {
+        return;
+      }
+      
+      this.logger.log(`开始发送设备运行报表邮件（配置时间：${configTime}）...`);
       
       // 检查是否配置了接收邮箱
       if (!config?.equipment_report_email) {

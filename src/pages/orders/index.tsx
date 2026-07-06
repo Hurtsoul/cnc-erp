@@ -811,14 +811,10 @@ const OrdersPage = () => {
                   <Text className="text-xs text-gray-500">今日</Text>
                 </View>
                 <Text className="block text-lg font-bold text-blue-600">{overview.today.orderCount}</Text>
-                <Text className="block text-xs text-gray-400">订单数</Text>
+                <Text className="block text-xs text-gray-400">生产批次</Text>
                 <View className="flex items-center gap-1 mt-1">
                   <ShoppingCart size={12} color="#6B7280" />
-                  <Text className="text-xs text-gray-600">{overview.today.quantity}件</Text>
-                </View>
-                <View className="mt-2 flex items-center justify-between">
-                  <Text className="text-xs text-gray-500">完成率</Text>
-                  <Text className="text-xs font-semibold text-green-600">{overview.today.completionRate}%</Text>
+                  <Text className="text-xs text-gray-600">{overview.today.quantity}件产量</Text>
                 </View>
               </CardContent>
             </Card>
@@ -830,14 +826,10 @@ const OrdersPage = () => {
                   <Text className="text-xs text-gray-500">昨日</Text>
                 </View>
                 <Text className="block text-lg font-bold text-gray-700">{overview.yesterday.orderCount}</Text>
-                <Text className="block text-xs text-gray-400">订单数</Text>
+                <Text className="block text-xs text-gray-400">生产批次</Text>
                 <View className="flex items-center gap-1 mt-1">
                   <ShoppingCart size={12} color="#6B7280" />
-                  <Text className="text-xs text-gray-600">{overview.yesterday.quantity}件</Text>
-                </View>
-                <View className="mt-2 flex items-center justify-between">
-                  <Text className="text-xs text-gray-500">完成率</Text>
-                  <Text className="text-xs font-semibold text-gray-600">{overview.yesterday.completionRate}%</Text>
+                  <Text className="text-xs text-gray-600">{overview.yesterday.quantity}件产量</Text>
                 </View>
               </CardContent>
             </Card>
@@ -849,14 +841,10 @@ const OrdersPage = () => {
                   <Text className="text-xs text-gray-500">总计</Text>
                 </View>
                 <Text className="block text-lg font-bold text-green-600">{overview.total.orderCount}</Text>
-                <Text className="block text-xs text-gray-400">订单数</Text>
+                <Text className="block text-xs text-gray-400">生产批次</Text>
                 <View className="flex items-center gap-1 mt-1">
                   <ShoppingCart size={12} color="#6B7280" />
-                  <Text className="text-xs text-gray-600">{overview.total.quantity}件</Text>
-                </View>
-                <View className="mt-2 flex items-center justify-between">
-                  <Text className="text-xs text-gray-500">完成率</Text>
-                  <Text className="text-xs font-semibold text-green-600">{overview.total.completionRate}%</Text>
+                  <Text className="text-xs text-gray-600">{overview.total.quantity}件产量</Text>
                 </View>
               </CardContent>
             </Card>
@@ -1022,7 +1010,7 @@ const OrdersPage = () => {
                 <View className="flex items-center justify-between mb-2">
                   <View className="flex items-center gap-2">
                     <TrendingUp size={16} color="#3B82F6" />
-                    <Text className="text-sm font-semibold text-gray-700">近7天订单趋势</Text>
+                    <Text className="text-sm font-semibold text-gray-700">近7天生产趋势</Text>
                   </View>
                 </View>
                 {/* 简化的趋势图 - 用柱状图展示 */}
@@ -1044,7 +1032,7 @@ const OrdersPage = () => {
                   })}
                 </View>
                 <View className="flex justify-between mt-1">
-                  <Text className="text-xs text-gray-400">订单量</Text>
+                  <Text className="text-xs text-gray-400">生产量(件)</Text>
                   <Text className="text-xs text-blue-600">今日: {trendData[trendData.length - 1]?.quantity || 0}件</Text>
                 </View>
               </CardContent>

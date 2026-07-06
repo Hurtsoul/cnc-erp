@@ -570,6 +570,7 @@ export class OrderService {
 
   /**
    * 获取订单概览统计数据
+   * 统计实际生产数量（output_quantity * cavity_count）
    */
   async getOrderOverview() {
     const client = getSupabaseClient();
@@ -577,36 +578,48 @@ export class OrderService {
     const today = new Date().toISOString().split('T')[0];
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
     
-    // 获取今日订单
+    // 获取今日生产记录
+    const { data: todayProduction } = await client
+      .from('employee_machines')
+      .select('output_quantity, cavity_count')
+      .gte('start_time', today);
+    
+    // 获取昨日生产记录
+    const { data: yesterdayProduction } = await client
+      .from('employee_machines')
+      .select('output_quantity, cavity_count')
+      .gte('start_time', yesterday)
+      .lt('start_time', today);
+    
+    // 获取总生产记录
+    const { data: totalProduction } = await client
+      .from('employee_machines')
+      .select('output_quantity, cavity_count');
+    
+    // 计算生产数量（产量 = output_quantity * cavity_count）
+    const todayQuantity = todayProduction?.reduce((sum, r) => sum + ((r.output_quantity || 0) * (r.cavity_count || 1)), 0) || 0;
+    const yesterdayQuantity = yesterdayProduction?.reduce((sum, r) => sum + ((r.output_quantity || 0) * (r.cavity_count || 1)), 0) || 0;
+    const totalQuantity = totalProduction?.reduce((sum, r) => sum + ((r.output_quantity || 0) * (r.cavity_count || 1)), 0) || 0;
+    
+    // 获取订单数量（用于显示订单数）
     const { data: todayOrders } = await client
       .from('orders')
-      .select('id, quantity, completed_quantity')
+      .select('id')
       .gte('created_at', today);
     
-    // 获取昨日订单
     const { data: yesterdayOrders } = await client
       .from('orders')
-      .select('id, quantity, completed_quantity')
+      .select('id')
       .gte('created_at', yesterday)
       .lt('created_at', today);
     
-    // 获取总订单
     const { data: totalOrders } = await client
       .from('orders')
-      .select('id, quantity, completed_quantity');
+      .select('id');
     
-    // 计算统计数据
     const todayOrderCount = todayOrders?.length || 0;
-    const todayQuantity = todayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
-    const todayCompleted = todayOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
-    
     const yesterdayOrderCount = yesterdayOrders?.length || 0;
-    const yesterdayQuantity = yesterdayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
-    const yesterdayCompleted = yesterdayOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
-    
     const totalOrderCount = totalOrders?.length || 0;
-    const totalQuantity = totalOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
-    const totalCompleted = totalOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
     
     // 获取待处理任务数量
     const { data: pendingOrders } = await client
@@ -624,23 +637,31 @@ export class OrderService {
       .select('id')
       .eq('status', 'completed');
     
-    // 获取近7天趋势数据
+    // 获取近7天生产趋势数据
     const trendData: { date: string; orderCount: number; quantity: number; completed: number }[] = [];
     for (let i = 6; i >= 0; i--) {
       const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       const nextDate = new Date(Date.now() - (i - 1) * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       
+      // 统计当天生产数量
+      const { data: dayProduction } = await client
+        .from('employee_machines')
+        .select('output_quantity, cavity_count')
+        .gte('start_time', date)
+        .lt('start_time', i === 0 ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0] : nextDate);
+      
+      const quantity = dayProduction?.reduce((sum, r) => sum + ((r.output_quantity || 0) * (r.cavity_count || 1)), 0) || 0;
+      
+      // 统计当天订单数
       const { data: dayOrders } = await client
         .from('orders')
-        .select('quantity, completed_quantity')
+        .select('id')
         .gte('created_at', date)
         .lt('created_at', i === 0 ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0] : nextDate);
       
       const orderCount = dayOrders?.length || 0;
-      const quantity = dayOrders?.reduce((sum, o) => sum + (o.quantity || 0), 0) || 0;
-      const completed = dayOrders?.reduce((sum, o) => sum + (o.completed_quantity || 0), 0) || 0;
       
-      trendData.push({ date, orderCount, quantity, completed });
+      trendData.push({ date, orderCount, quantity, completed: quantity });
     }
     
     // 获取最近订单（最近10条）
@@ -684,25 +705,25 @@ export class OrderService {
       code: 200,
       msg: 'success',
       data: {
-        // 核心数据总览
+        // 核心数据总览（统计生产数量）
         overview: {
           today: {
             orderCount: todayOrderCount,
             quantity: todayQuantity,
-            completed: todayCompleted,
-            completionRate: todayQuantity > 0 ? Math.round((todayCompleted / todayQuantity) * 100) : 0
+            completed: todayQuantity,
+            completionRate: 100
           },
           yesterday: {
             orderCount: yesterdayOrderCount,
             quantity: yesterdayQuantity,
-            completed: yesterdayCompleted,
-            completionRate: yesterdayQuantity > 0 ? Math.round((yesterdayCompleted / yesterdayQuantity) * 100) : 0
+            completed: yesterdayQuantity,
+            completionRate: 100
           },
           total: {
             orderCount: totalOrderCount,
             quantity: totalQuantity,
-            completed: totalCompleted,
-            completionRate: totalQuantity > 0 ? Math.round((totalCompleted / totalQuantity) * 100) : 0
+            completed: totalQuantity,
+            completionRate: 100
           }
         },
         // 待处理任务

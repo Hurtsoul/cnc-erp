@@ -151,4 +151,10 @@ export class AttendanceController {
   async cleanOrphanActiveRecords() {
     return await this.attendanceService.cleanOrphanActiveRecords();
   }
+
+  // 获取个人工作统计（7天趋势）
+  @Get('personal-stats')
+  async getPersonalWorkStats(@Query('employee_id') employeeId: string) {
+    return await this.attendanceService.getPersonalWorkStats(parseInt(employeeId));
+  }
 }

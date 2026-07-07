@@ -781,4 +781,128 @@ export class AttendanceService {
       data: { cleaned: orphanRecords.length, machineIds }
     };
   }
+
+  // 获取个人工作统计（7天趋势）
+  async getPersonalWorkStats(employeeId: number) {
+    const client = getSupabaseClient();
+    
+    // 获取北京时间最近7天的日期
+    const dates: string[] = [];
+    const now = new Date();
+    // 转换为北京时间
+    const beijingTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(beijingTime);
+      d.setDate(d.getDate() - i);
+      const year = d.getUTCFullYear();
+      const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(d.getUTCDate()).padStart(2, '0');
+      dates.push(`${year}-${month}-${day}`);
+    }
+    
+    // 获取7天内所有工作记录
+    const startDate = dates[0];
+    const endDate = dates[6];
+    
+    // 查询最近30天的数据（确保能获取到数据）
+    const { data: allRecords, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        start_time,
+        end_time,
+        output_quantity,
+        cavity_count,
+        machines:cnc_machines!machine_id (id, machine_no, name)
+      `)
+      .eq('employee_id', employeeId)
+      .order('start_time', { ascending: false })
+      .limit(500);
+    
+    if (error) {
+      throw new Error(`查询个人工作统计失败: ${error.message}`);
+    }
+    
+    // 在代码中过滤日期范围
+    const records = (allRecords || []).filter(r => {
+      // 解析时间字符串，提取日期部分
+      const timeStr = r.start_time;
+      let recordDate = '';
+      if (timeStr.includes('T')) {
+        // ISO格式: 2026-07-01T10:55:51.43097+08:00
+        recordDate = timeStr.split('T')[0];
+      } else if (timeStr.includes(' ')) {
+        // 空格格式: 2026-07-01 10:55:51.43097 +0800 CST
+        recordDate = timeStr.split(' ')[0];
+      }
+      console.log('[PersonalStats] Record time:', timeStr, '-> Date:', recordDate);
+      return recordDate >= startDate && recordDate <= endDate;
+    });
+    
+    console.log('[PersonalStats] Query dates:', startDate, 'to', endDate);
+    console.log('[PersonalStats] All records count:', allRecords?.length || 0);
+    console.log('[PersonalStats] Filtered records count:', records.length);
+    if (allRecords && allRecords.length > 0) {
+      console.log('[PersonalStats] Sample record:', allRecords[0].start_time);
+    }
+    
+    // 按日期统计
+    const dailyStats = dates.map(date => {
+      const dayRecords = (records || []).filter(r => {
+        // 解析ISO格式: 2026-07-01T10:55:51.43097+08:00
+        const recordDate = r.start_time.split('T')[0];
+        return recordDate === date;
+      });
+      
+      // 工作时长（小时）
+      let workHours = 0;
+      dayRecords.forEach(r => {
+        const startTime = new Date(r.start_time);
+        const endTime = r.end_time ? new Date(r.end_time) : new Date();
+        workHours += (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+      });
+      
+      // 产能（产量 * 一模出几个）
+      let output = 0;
+      dayRecords.forEach(r => {
+        output += (r.output_quantity || 0) * (r.cavity_count || 1);
+      });
+      
+      // 装夹时间（小时）- 这里暂时用工作时长代替，实际应该从记录中获取
+      const setupHours = workHours * 0.1; // 假设装夹时间占工作时间的10%
+      
+      // 操作的机器列表
+      const machines = [...new Set(dayRecords.map(r => (r.machines as any)?.machine_no || `机器${r.machine_id}`))];
+      
+      return {
+        date,
+        workHours: Math.round(workHours * 10) / 10,
+        output,
+        setupHours: Math.round(setupHours * 10) / 10,
+        machineCount: machines.length,
+        machines
+      };
+    });
+    
+    // 汇总统计
+    const totalWorkHours = dailyStats.reduce((sum, d) => sum + d.workHours, 0);
+    const totalOutput = dailyStats.reduce((sum, d) => sum + d.output, 0);
+    const totalSetupHours = dailyStats.reduce((sum, d) => sum + d.setupHours, 0);
+    const totalMachineCount = dailyStats.reduce((sum, d) => sum + d.machineCount, 0);
+    
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        summary: {
+          totalWorkHours: Math.round(totalWorkHours * 10) / 10,
+          totalOutput,
+          totalSetupHours: Math.round(totalSetupHours * 10) / 10,
+          totalMachineCount
+        },
+        trend: dailyStats
+      }
+    };
+  }
 }

@@ -613,10 +613,17 @@ export class ReportsService {
     // 统计汇总
     const summary = {
       totalRecords: materialList.length,
-      totalOutput: materialList.reduce((sum, m) => sum + m.outputQuantity, 0),
+      totalOutput: materialList.reduce((sum, m) => sum + (m.outputQuantity || 0) * (m.cavityCount || 1), 0),
       uniqueOrders: new Set(materialList.map(m => m.orderId).filter(Boolean)).size,
       uniqueParts: new Set(materialList.map(m => m.partNumber).filter(p => p !== '-')).size,
       byOrder: [] as { orderNo: string; customerName: string; totalOutput: number; plannedQuantity: number; progress: number }[],
+      byPartNumber: [] as { 
+        partNumber: string; 
+        totalOutput: number; 
+        machines: string[];
+        operators: string[];
+        dates: string[];
+      }[],
     };
 
     // 按订单统计
@@ -625,7 +632,7 @@ export class ReportsService {
       if (m.orderId) {
         const key = m.orderId.toString();
         const existing = orderStats.get(key) || { orderNo: m.orderNo, customerName: m.customerName, totalOutput: 0, plannedQuantity: m.plannedQuantity };
-        existing.totalOutput += m.outputQuantity;
+        existing.totalOutput += (m.outputQuantity || 0) * (m.cavityCount || 1);
         orderStats.set(key, existing);
       }
     });
@@ -633,6 +640,43 @@ export class ReportsService {
     summary.byOrder = Array.from(orderStats.values()).map(stat => ({
       ...stat,
       progress: stat.plannedQuantity > 0 ? Math.round((stat.totalOutput / stat.plannedQuantity) * 100) : 0,
+    }));
+
+    // 按料号统计（显示每个料号的总产量、机器、操作员、日期）
+    const partStats = new Map<string, { 
+      partNumber: string; 
+      totalOutput: number; 
+      machines: Set<string>;
+      operators: Set<string>;
+      dates: Set<string>;
+    }>();
+    
+    materialList.forEach(m => {
+      if (m.partNumber && m.partNumber !== '-') {
+        const existing = partStats.get(m.partNumber) || { 
+          partNumber: m.partNumber, 
+          totalOutput: 0, 
+          machines: new Set(),
+          operators: new Set(),
+          dates: new Set()
+        };
+        existing.totalOutput += (m.outputQuantity || 0) * (m.cavityCount || 1);
+        if (m.machineNo && m.machineNo !== '-') existing.machines.add(m.machineNo);
+        if (m.operatorName && m.operatorName !== '-') existing.operators.add(m.operatorName);
+        if (m.startTime) {
+          const dateStr = m.startTime.split(' ')[0];
+          existing.dates.add(dateStr);
+        }
+        partStats.set(m.partNumber, existing);
+      }
+    });
+
+    summary.byPartNumber = Array.from(partStats.values()).map(stat => ({
+      partNumber: stat.partNumber,
+      totalOutput: stat.totalOutput,
+      machines: Array.from(stat.machines),
+      operators: Array.from(stat.operators),
+      dates: Array.from(stat.dates),
     }));
 
     return {

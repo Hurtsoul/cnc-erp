@@ -565,15 +565,19 @@ ${tableRows || '| - | - | - | - | - |'}
       const configTime = config?.send_time || '18:00';
       const configHour = parseInt(configTime.split(':')[0]);
       
-      // 当前小时
-      const currentHour = new Date().getHours();
+      // 获取北京时间（UTC+8）
+      const now = new Date();
+      const beijingTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+      const currentHour = beijingTime.getUTCHours();
+      
+      this.logger.log(`检查日报发送时间 - 配置时间: ${configTime}, 当前北京时间小时: ${currentHour}`);
       
       // 只在配置的时间点触发
       if (currentHour !== configHour) {
         return;
       }
       
-      this.logger.log(`开始发送每日综合日报（配置时间：${configTime}）...`);
+      this.logger.log(`开始发送每日综合日报（配置时间：${configTime}，北京时间：${beijingTime.toISOString()}）...`);
       
       const today = new Date().toISOString().split('T')[0];
       
@@ -1141,15 +1145,19 @@ CNC工厂每日综合日报 - ${date}
       const configTime = config?.equipment_report_time || '18:00';
       const configHour = parseInt(configTime.split(':')[0]);
       
-      // 当前小时
-      const currentHour = new Date().getHours();
+      // 获取北京时间（UTC+8）
+      const now = new Date();
+      const beijingTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+      const currentHour = beijingTime.getUTCHours();
+      
+      this.logger.log(`检查设备报表发送时间 - 配置时间: ${configTime}, 当前北京时间小时: ${currentHour}`);
       
       // 只在配置的时间点触发
       if (currentHour !== configHour) {
         return;
       }
       
-      this.logger.log(`开始发送设备运行报表邮件（配置时间：${configTime}）...`);
+      this.logger.log(`开始发送设备运行报表邮件（配置时间：${configTime}，北京时间：${beijingTime.toISOString()}）...`);
       
       // 检查是否配置了接收邮箱
       if (!config?.equipment_report_email) {

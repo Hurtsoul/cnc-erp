@@ -38,6 +38,13 @@ interface MaterialSummary {
   totalWorkHours: number
   uniqueOrders: number
   uniqueParts: number
+  byPartNumber?: {
+    partNumber: string
+    totalOutput: number
+    machines: string[]
+    operators: string[]
+    dates: string[]
+  }[]
 }
 
 interface OrderOption {
@@ -259,6 +266,42 @@ export default function MaterialReportPage() {
                   <Text className="block text-xs text-muted-foreground">物料种类</Text>
                   <Text className="block text-lg font-bold text-foreground">{summary.uniqueParts || 0}</Text>
                 </View>
+              </View>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 按料号汇总 */}
+        {summary?.byPartNumber && summary.byPartNumber.length > 0 && (
+          <Card className="mb-4">
+            <CardContent className="p-4">
+              <View className="flex items-center gap-2 mb-3">
+                <Package size={16} color="#10B981" />
+                <Text className="block text-base font-semibold text-foreground">料号汇总</Text>
+              </View>
+              <View className="space-y-3">
+                {summary.byPartNumber.map((part) => (
+                  <View key={part.partNumber} className="bg-muted rounded-lg p-3">
+                    <View className="flex items-center justify-between mb-2">
+                      <Text className="block text-sm font-semibold text-foreground">{part.partNumber}</Text>
+                      <Text className="block text-sm font-bold text-green-600">{part.totalOutput}件</Text>
+                    </View>
+                    <View className="space-y-1">
+                      <View className="flex items-center gap-2">
+                        <Text className="block text-xs text-muted-foreground">机器:</Text>
+                        <Text className="block text-xs text-foreground">{part.machines.join(', ') || '-'}</Text>
+                      </View>
+                      <View className="flex items-center gap-2">
+                        <Text className="block text-xs text-muted-foreground">操作员:</Text>
+                        <Text className="block text-xs text-foreground">{part.operators.join(', ') || '-'}</Text>
+                      </View>
+                      <View className="flex items-center gap-2">
+                        <Text className="block text-xs text-muted-foreground">日期:</Text>
+                        <Text className="block text-xs text-foreground">{part.dates.join(', ') || '-'}</Text>
+                      </View>
+                    </View>
+                  </View>
+                ))}
               </View>
             </CardContent>
           </Card>

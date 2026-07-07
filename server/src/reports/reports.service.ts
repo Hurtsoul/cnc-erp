@@ -1624,7 +1624,7 @@ export class ReportsService {
         perMachineSetup: Record<string, { total_setup_time: number; setup_count: number }>;
       }> = {};
       
-      for (const record of dedupedRecords) {
+      for (const record of recordsList) {
         const employee = (record.employees || {}) as { name?: string; employee_no?: string; team?: string };
         const machine = (record.cnc_machines || {}) as { machine_no?: string };
         const key = employee.employee_no || 'unknown';
@@ -1709,7 +1709,7 @@ export class ReportsService {
         efficiency: number;
       }> = {};
       
-      for (const record of dedupedRecords) {
+      for (const record of recordsList) {
         const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
         const machineNo = machine.machine_no || '';
         
@@ -1938,7 +1938,7 @@ export class ReportsService {
         utilization_rate: number;
       }> = {};
       
-      for (const record of dedupedRecords) {
+      for (const record of recordsList) {
         const machine = (record.cnc_machines || {}) as { machine_no?: string; name?: string };
         const machineNo = machine.machine_no || '';
         if (!machineNo) continue;

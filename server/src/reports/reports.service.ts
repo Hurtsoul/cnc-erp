@@ -1458,19 +1458,11 @@ export class ReportsService {
     const dayRecordsWithShift = (dayRecords || []).map((r: any) => ({ ...r, shift: '白班' }));
     const allRecords = [...nightRecordsWithShift, ...dayRecordsWithShift];
 
-    // 去重处理：同一员工同一机器同一班组只保留最后一次修改的记录
-    const uniqueRecords = new Map<string, any>();
-    for (const record of allRecords) {
-      const key = `${record.employee_id}-${record.machine_id}-${record.shift}`;
-      const existing = uniqueRecords.get(key);
-      if (!existing || record.id > existing.id) {
-        uniqueRecords.set(key, record);
-      }
-    }
-    const dedupedRecords = Array.from(uniqueRecords.values());
+    // 保留所有记录，不去重（同一员工同一机器可能有多次扫码记录）
+    const recordsList = allRecords;
 
-    // 使用去重后的记录进行后续处理
-    const machineIds = dedupedRecords.map((r: any) => r.machine_id);
+    // 使用所有记录进行后续处理
+    const machineIds = recordsList.map((r: any) => r.machine_id);
     
     // 批量查询 machine_production_info 表中的 updated_by
     let productionUpdaters: Record<number, { updater_id: number; updater_name: string }> = {};
@@ -1495,7 +1487,6 @@ export class ReportsService {
 
     // 设备汇总数据（将合并到设备效率统计表中）
     // totalEquipment 已在前面定义
-    const recordsList = dedupedRecords;
     const runningCount = recordsList.filter((r: any) => r.status === 'active' && (r.cnc_machines as any)?.machine_status === '开机')?.length || 0;
     const setupCount = recordsList.filter((r: any) => (r.cnc_machines as any)?.machine_status === '调机')?.length || 0;
     const stoppedCount = totalEquipment - runningCount - setupCount;

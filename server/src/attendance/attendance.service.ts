@@ -886,7 +886,7 @@ export class AttendanceService {
     });
     
     const trend: any[] = [];
-    for (let i = 6; i >= 0; i--) {
+    for (let i = 0; i <= 6; i++) {
       const d = new Date(beijingTime2);
       d.setDate(d.getDate() - i);
       const year = d.getUTCFullYear();

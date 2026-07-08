@@ -922,7 +922,7 @@ export class AttendanceService {
           output += r.output_quantity * r.cavity_count;
         }
         if (r.setup_time) {
-          setupMinutes += r.setup_time;
+          setupMinutes += parseFloat(r.setup_time) || 0;
         }
       });
       

@@ -91,20 +91,25 @@ const ProfilePage = () => {
   
   // 个人工作统计
   const [personalStats, setPersonalStats] = useState<{
-    summary: {
-      totalWorkHours: number;
-      totalOutput: number;
-      totalSetupHours: number;
-      totalMachineCount: number;
+    lastMonth: {
+      monthLabel: string;
+      summary: {
+        totalWorkHours: number;
+        totalOutput: number;
+        totalSetupHours: number;
+        totalMachineCount: number;
+      };
     };
-    trend: Array<{
-      date: string;
-      workHours: number;
-      output: number;
-      setupHours: number;
-      machineCount: number;
-      machines: string[];
-    }>;
+    week: {
+      trend: Array<{
+        date: string;
+        workHours: number;
+        output: number;
+        setupHours: number;
+        machineCount: number;
+        machines: number[];
+      }>;
+    };
   } | null>(null);
   const [showWorkStats, setShowWorkStats] = useState(false);
   
@@ -580,9 +585,6 @@ const ProfilePage = () => {
             <View className="flex items-center">
               <ChartBar size={18} color="#1E40AF" className="mr-2" />
               <CardTitle className="text-base">我的工作量</CardTitle>
-              <Badge variant="secondary" className="ml-2 text-xs">
-                近7天
-              </Badge>
             </View>
             {showWorkStats ? (
               <ChevronUp size={20} color="#6B7280" />
@@ -593,59 +595,44 @@ const ProfilePage = () => {
         </CardHeader>
         {showWorkStats && personalStats && (
           <CardContent className="p-4">
-            {/* 汇总统计 */}
-            <View className="grid grid-cols-2 gap-3 mb-4">
-              <View className="bg-blue-50 rounded-xl p-3">
-                <Text className="text-xs text-gray-500 block">工作时间</Text>
-                <Text className="text-xl font-bold text-blue-600">{personalStats.summary.totalWorkHours}</Text>
-                <Text className="text-xs text-gray-400">小时</Text>
-              </View>
-              <View className="bg-green-50 rounded-xl p-3">
-                <Text className="text-xs text-gray-500 block">总产能</Text>
-                <Text className="text-xl font-bold text-green-600">{personalStats.summary.totalOutput}</Text>
-                <Text className="text-xs text-gray-400">件</Text>
-              </View>
-              <View className="bg-orange-50 rounded-xl p-3">
-                <Text className="text-xs text-gray-500 block">装夹时间</Text>
-                <Text className="text-xl font-bold text-orange-600">{personalStats.summary.totalSetupHours}</Text>
-                <Text className="text-xs text-gray-400">小时</Text>
-              </View>
-              <View className="bg-purple-50 rounded-xl p-3">
-                <Text className="text-xs text-gray-500 block">操作机器</Text>
-                <Text className="text-xl font-bold text-purple-600">{personalStats.summary.totalMachineCount}</Text>
-                <Text className="text-xs text-gray-400">台次</Text>
+            {/* 上月汇总统计 */}
+            <View className="mb-4">
+              <Text className="text-sm font-semibold text-gray-700 block mb-2">
+                {personalStats.lastMonth.monthLabel}汇总
+              </Text>
+              <View className="grid grid-cols-2 gap-3">
+                <View className="bg-blue-50 rounded-xl p-3">
+                  <Text className="text-xs text-gray-500 block">工作时间</Text>
+                  <Text className="text-xl font-bold text-blue-600">{personalStats.lastMonth.summary.totalWorkHours}</Text>
+                  <Text className="text-xs text-gray-400">小时</Text>
+                </View>
+                <View className="bg-green-50 rounded-xl p-3">
+                  <Text className="text-xs text-gray-500 block">总产能</Text>
+                  <Text className="text-xl font-bold text-green-600">{personalStats.lastMonth.summary.totalOutput}</Text>
+                  <Text className="text-xs text-gray-400">件</Text>
+                </View>
+                <View className="bg-orange-50 rounded-xl p-3">
+                  <Text className="text-xs text-gray-500 block">装夹时间</Text>
+                  <Text className="text-xl font-bold text-orange-600">{personalStats.lastMonth.summary.totalSetupHours}</Text>
+                  <Text className="text-xs text-gray-400">小时</Text>
+                </View>
+                <View className="bg-purple-50 rounded-xl p-3">
+                  <Text className="text-xs text-gray-500 block">操作机器</Text>
+                  <Text className="text-xl font-bold text-purple-600">{personalStats.lastMonth.summary.totalMachineCount}</Text>
+                  <Text className="text-xs text-gray-400">台次</Text>
+                </View>
               </View>
             </View>
 
             {/* 7天趋势 */}
-            <View className="border-t border-gray-100 pt-3">
-              <Text className="text-sm font-medium text-gray-700 mb-2 block">7天趋势</Text>
-              <View className="space-y-2">
-                {personalStats.trend.map((day) => (
-                  <View key={day.date} className="bg-gray-50 rounded-lg p-3">
-                    <View className="flex items-center justify-between mb-2">
-                      <Text className="text-sm font-medium">{formatDateWithLabel(day.date)}</Text>
-                      <Badge variant="secondary" className="text-xs">{day.machineCount}台</Badge>
-                    </View>
-                    <View className="grid grid-cols-3 gap-2">
-                      <View>
-                        <Text className="text-xs text-gray-400 block">工时</Text>
-                        <Text className="text-sm font-medium">{day.workHours}h</Text>
-                      </View>
-                      <View>
-                        <Text className="text-xs text-gray-400 block">产能</Text>
-                        <Text className="text-sm font-medium">{day.output}件</Text>
-                      </View>
-                      <View>
-                        <Text className="text-xs text-gray-400 block">装夹</Text>
-                        <Text className="text-sm font-medium">{day.setupHours}h</Text>
-                      </View>
-                    </View>
-                    {day.machines.length > 0 && (
-                      <View className="mt-2">
-                        <Text className="text-xs text-gray-400">机器: {day.machines.join(', ')}</Text>
-                      </View>
-                    )}
+            <View>
+              <Text className="text-sm font-semibold text-gray-700 block mb-2">近7天趋势</Text>
+              <View className="grid grid-cols-7 gap-1">
+                {personalStats.week.trend.map((day) => (
+                  <View key={day.date} className="bg-gray-50 rounded-lg p-2 text-center">
+                    <Text className="text-xs text-gray-500 block">{day.date.slice(5)}</Text>
+                    <Text className="text-sm font-bold text-blue-600 block">{day.workHours}h</Text>
+                    <Text className="text-xs text-gray-400">{day.output}件</Text>
                   </View>
                 ))}
               </View>

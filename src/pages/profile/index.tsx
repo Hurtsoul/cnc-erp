@@ -626,13 +626,41 @@ const ProfilePage = () => {
 
             {/* 7天趋势 */}
             <View>
-              <Text className="text-sm font-semibold text-gray-700 block mb-2">近7天趋势</Text>
-              <View className="grid grid-cols-7 gap-1">
+              <Text className="text-sm font-semibold text-gray-700 block mb-3">近7天趋势</Text>
+              <View className="space-y-2">
                 {personalStats.week.trend.map((day) => (
-                  <View key={day.date} className="bg-gray-50 rounded-lg p-2 text-center">
-                    <Text className="text-xs text-gray-500 block">{day.date.slice(5)}</Text>
-                    <Text className="text-sm font-bold text-blue-600 block">{day.workHours}h</Text>
-                    <Text className="text-xs text-gray-400">{day.output}件</Text>
+                  <View key={day.date} className="bg-gray-50 rounded-xl p-3">
+                    <View className="flex items-center justify-between mb-2">
+                      <Text className="text-sm font-medium text-gray-700">{day.date.slice(5)}</Text>
+                      <View className="flex items-center gap-3">
+                        <View className="flex items-center">
+                          <View className="w-2 h-2 bg-blue-500 rounded-full mr-1" />
+                          <Text className="text-xs text-gray-500">工时</Text>
+                        </View>
+                        <View className="flex items-center">
+                          <View className="w-2 h-2 bg-green-500 rounded-full mr-1" />
+                          <Text className="text-xs text-gray-500">产量</Text>
+                        </View>
+                        <View className="flex items-center">
+                          <View className="w-2 h-2 bg-orange-500 rounded-full mr-1" />
+                          <Text className="text-xs text-gray-500">装夹</Text>
+                        </View>
+                      </View>
+                    </View>
+                    <View className="grid grid-cols-3 gap-2">
+                      <View className="bg-blue-100 rounded-lg p-2 text-center">
+                        <Text className="text-lg font-bold text-blue-600 block">{day.workHours}</Text>
+                        <Text className="text-xs text-gray-500">小时</Text>
+                      </View>
+                      <View className="bg-green-100 rounded-lg p-2 text-center">
+                        <Text className="text-lg font-bold text-green-600 block">{day.output}</Text>
+                        <Text className="text-xs text-gray-500">件</Text>
+                      </View>
+                      <View className="bg-orange-100 rounded-lg p-2 text-center">
+                        <Text className="text-lg font-bold text-orange-600 block">{day.setupHours}</Text>
+                        <Text className="text-xs text-gray-500">小时</Text>
+                      </View>
+                    </View>
                   </View>
                 ))}
               </View>

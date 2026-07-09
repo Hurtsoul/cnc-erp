@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
-import { calculateWorkingHours } from '../utils/time';
 
 @Injectable()
 export class AttendanceService {
@@ -615,63 +614,6 @@ export class AttendanceService {
       throw new Error(`查询机器列表失败: ${machinesError.message}`);
     }
 
-    // 获取今日所有机器操作记录（包括已结束的），用于计算统计
-    const { data: allMachines, error: allMachinesError } = await client
-      .from('employee_machines')
-      .select(`
-        id,
-        machine_id,
-        start_time,
-        end_time,
-        setup_time,
-        output_quantity,
-        cavity_count,
-        machines:cnc_machines!machine_id (id, name, machine_no)
-      `)
-      .eq('employee_id', employeeId)
-      .gte('start_time', startOfDay)
-      .lte('start_time', endOfDay)
-      .order('start_time', { ascending: true });
-
-    if (allMachinesError) {
-      throw new Error(`查询机器操作记录失败: ${allMachinesError.message}`);
-    }
-
-    // 计算今日统计
-    const now = new Date();
-    let totalWorkMinutes = 0;
-    let totalOutput = 0;
-    let totalSetupMinutes = 0;
-    const machineNos: string[] = [];
-
-    for (const record of allMachines || []) {
-      // 计算工时
-      const startTime = record.start_time ? new Date(record.start_time) : null;
-      const endTime = record.end_time ? new Date(record.end_time) : now;
-      
-      if (startTime) {
-        // 计算工作分钟数（扣除休息时段）
-        const workHours = calculateWorkingHours(startTime, endTime);
-        totalWorkMinutes += Math.round(workHours * 60);
-      }
-
-      // 计算产量
-      if (record.output_quantity && record.cavity_count) {
-        totalOutput += record.output_quantity * record.cavity_count;
-      }
-
-      // 计算装夹时间
-      if (record.setup_time) {
-        totalSetupMinutes += record.setup_time;
-      }
-
-      // 收集机台号（去重）
-      const machineInfo = Array.isArray(record.machines) ? record.machines[0] : record.machines;
-      if (machineInfo?.machine_no && !machineNos.includes(machineInfo.machine_no)) {
-        machineNos.push(machineInfo.machine_no);
-      }
-    }
-
     // 判断当前状态：是否有未下班的记录
     const hasActiveRecord = records?.some(r => !r.clock_out_time);
 
@@ -681,13 +623,7 @@ export class AttendanceService {
       data: {
         records: records || [],
         machines: machines || [],
-        hasActiveRecord, // 是否有待下班的记录
-        todayStats: {
-          totalWorkMinutes, // 总工时（分钟）
-          totalOutput, // 总产量
-          totalSetupMinutes, // 总装夹时间（分钟）
-          machineNos // 机台号列表
-        }
+        hasActiveRecord // 是否有待下班的记录
       }
     };
   }

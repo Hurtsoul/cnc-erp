@@ -370,24 +370,29 @@ export class MachineService {
       // 优先更新活跃的上机记录（end_time 为 null），只更新最新的一条
       const { data: activeRecords } = await client
         .from('employee_machines')
-        .select('id')
+        .select('id, employee_id')
         .eq('machine_id', machineId)
         .is('end_time', null)
         .order('start_time', { ascending: false })
         .limit(1);
       
+      let targetRecordId: number | null = null;
+      let targetEmployeeId: number | null = null;
+      
       if (activeRecords && activeRecords.length > 0) {
+        targetRecordId = activeRecords[0].id;
+        targetEmployeeId = activeRecords[0].employee_id;
         await client
           .from('employee_machines')
           .update(employeeMachineUpdateData)
-          .eq('id', activeRecords[0].id);
-        console.log(`更新活跃上机记录: machine_id=${machineId}, record_id=${activeRecords[0].id}`);
+          .eq('id', targetRecordId);
+        console.log(`更新活跃上机记录: machine_id=${machineId}, record_id=${targetRecordId}`);
       } else {
         // 如果没有活跃记录，查找并更新当天该机器的最新记录
         const today = new Date().toISOString().split('T')[0];
         const { data: todayRecords } = await client
           .from('employee_machines')
-          .select('id')
+          .select('id, employee_id')
           .eq('machine_id', machineId)
           .gte('start_time', `${today} 00:00:00`)
           .lte('start_time', `${today} 23:59:59`)
@@ -395,11 +400,36 @@ export class MachineService {
           .limit(1);
         
         if (todayRecords && todayRecords.length > 0) {
+          targetRecordId = todayRecords[0].id;
+          targetEmployeeId = todayRecords[0].employee_id;
           await client
             .from('employee_machines')
             .update(employeeMachineUpdateData)
-            .eq('id', todayRecords[0].id);
-          console.log(`更新当天已结束的上机记录: machine_id=${machineId}, record_id=${todayRecords[0].id}`);
+            .eq('id', targetRecordId);
+          console.log(`更新当天已结束的上机记录: machine_id=${machineId}, record_id=${targetRecordId}`);
+        }
+      }
+      
+      // 当更新了 output_quantity 时，清除该员工在该机器上当天其他记录的 output_quantity
+      // 确保同一个员工在同一天同一台机器上，只有一条记录有当班产量
+      if (data.output_quantity !== undefined && targetRecordId && targetEmployeeId) {
+        const today = new Date().toISOString().split('T')[0];
+        const { data: otherRecords } = await client
+          .from('employee_machines')
+          .select('id')
+          .eq('machine_id', machineId)
+          .eq('employee_id', targetEmployeeId)
+          .gte('start_time', `${today} 00:00:00`)
+          .lte('start_time', `${today} 23:59:59`)
+          .neq('id', targetRecordId);
+        
+        if (otherRecords && otherRecords.length > 0) {
+          const otherIds = otherRecords.map(r => r.id);
+          await client
+            .from('employee_machines')
+            .update({ output_quantity: 0 })
+            .in('id', otherIds);
+          console.log(`清除其他记录的当班产量: machine_id=${machineId}, employee_id=${targetEmployeeId}, cleared_count=${otherIds.length}`);
         }
       }
     }

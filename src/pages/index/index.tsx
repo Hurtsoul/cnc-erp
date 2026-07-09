@@ -49,6 +49,12 @@ interface TodayData {
   records: AttendanceRecord[]
   machines: EmployeeMachine[]
   hasActiveRecord: boolean
+  todayStats?: {
+    totalWorkMinutes: number
+    totalOutput: number
+    totalSetupMinutes: number
+    machineNos: string[]
+  }
 }
 
 export default function Index() {
@@ -345,6 +351,49 @@ export default function Index() {
           </View>
         </CardContent>
       </Card>
+
+      {/* 今日工作统计 */}
+      {todayData?.todayStats && (todayData.todayStats.totalWorkMinutes > 0 || todayData.todayStats.totalOutput > 0) && (
+        <Card className="mx-4 mb-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">今日工作统计</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <View className="grid grid-cols-4 gap-2">
+              <View className="text-center">
+                <Text className="block text-xs text-gray-500 mb-1">总工时</Text>
+                <Text className="block text-lg font-bold text-blue-600">
+                  {Math.floor(todayData.todayStats.totalWorkMinutes / 60)}h{todayData.todayStats.totalWorkMinutes % 60 > 0 ? `${todayData.todayStats.totalWorkMinutes % 60}m` : ''}
+                </Text>
+              </View>
+              <View className="text-center">
+                <Text className="block text-xs text-gray-500 mb-1">产量</Text>
+                <Text className="block text-lg font-bold text-green-600">{todayData.todayStats.totalOutput}</Text>
+              </View>
+              <View className="text-center">
+                <Text className="block text-xs text-gray-500 mb-1">装夹</Text>
+                <Text className="block text-lg font-bold text-orange-600">{todayData.todayStats.totalSetupMinutes}m</Text>
+              </View>
+              <View className="text-center">
+                <Text className="block text-xs text-gray-500 mb-1">机台</Text>
+                <Text className="block text-lg font-bold text-purple-600">{todayData.todayStats.machineNos.length}</Text>
+              </View>
+            </View>
+            {todayData.todayStats.machineNos.length > 0 && (
+              <View className="mt-3 pt-3 border-t border-gray-100">
+                <Text className="block text-xs text-gray-500 mb-1">操作机台</Text>
+                <View className="flex flex-wrap gap-1">
+                  {todayData.todayStats.machineNos.map((no, index) => (
+                    <Badge key={index} variant="secondary" className="text-xs">
+                      {no}
+                    </Badge>
+                  ))}
+                </View>
+              </View>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <ScrollView className="flex-1 px-4" scrollY>
         {/* 最新打卡记录 */}

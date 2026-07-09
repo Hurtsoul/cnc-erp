@@ -51,9 +51,18 @@ interface TodayData {
   hasActiveRecord: boolean
 }
 
+interface TodayStats {
+  totalWorkHours: number
+  totalOutput: number
+  totalSetupHours: number
+  machineCount: number
+  machines: string[]
+}
+
 export default function Index() {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [todayData, setTodayData] = useState<TodayData | null>(null)
+  const [todayStats, setTodayStats] = useState<TodayStats | null>(null)
   const [loading, setLoading] = useState(false)
 
   // 使用本地时间格式，避免UTC时区偏差
@@ -226,9 +235,30 @@ export default function Index() {
       } else {
         setTodayData(null)
       }
+      
+      // 同时获取今日统计
+      fetchTodayStats(employeeId)
     } catch (error) {
       console.error('获取打卡数据失败:', error)
       setTodayData(null)
+    }
+  }
+
+  // 获取今日工作统计
+  const fetchTodayStats = async (employeeId: number) => {
+    try {
+      const res = await Network.request({
+        url: `/api/attendance/today-stats?employee_id=${employeeId}&date=${today}`
+      })
+      console.log('今日统计数据:', res?.data)
+      if (res?.data?.data) {
+        setTodayStats(res.data.data)
+      } else {
+        setTodayStats(null)
+      }
+    } catch (error) {
+      console.error('获取今日统计失败:', error)
+      setTodayStats(null)
     }
   }
 
@@ -477,6 +507,56 @@ export default function Index() {
             支持多次上下班打卡，每次打卡都会生成新记录
           </Text>
         </View>
+
+        {/* 今日工作统计 */}
+        {todayStats && (
+          <Card className="mb-4">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">今日工作统计</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <View className="grid grid-cols-2 gap-3">
+                <View className="bg-green-50 rounded-lg p-3 text-center">
+                  <Text className="block text-xs text-gray-500 mb-1">总工时</Text>
+                  <Text className="block text-xl font-bold text-green-600">{todayStats.totalWorkHours}</Text>
+                  <Text className="block text-xs text-gray-400">小时</Text>
+                </View>
+                <View className="bg-blue-50 rounded-lg p-3 text-center">
+                  <Text className="block text-xs text-gray-500 mb-1">产量</Text>
+                  <Text className="block text-xl font-bold text-blue-600">{todayStats.totalOutput}</Text>
+                  <Text className="block text-xs text-gray-400">件</Text>
+                </View>
+                <View className="bg-orange-50 rounded-lg p-3 text-center">
+                  <Text className="block text-xs text-gray-500 mb-1">装夹时间</Text>
+                  <Text className="block text-xl font-bold text-orange-600">{todayStats.totalSetupHours}</Text>
+                  <Text className="block text-xs text-gray-400">小时</Text>
+                </View>
+                <View className="bg-purple-50 rounded-lg p-3 text-center">
+                  <Text className="block text-xs text-gray-500 mb-1">机台数</Text>
+                  <Text className="block text-xl font-bold text-purple-600">{todayStats.machineCount}</Text>
+                  <Text className="block text-xs text-gray-400">台</Text>
+                </View>
+              </View>
+              {todayStats.machines.length > 0 && (
+                <View className="mt-3 pt-3 border-t border-gray-100">
+                  <Text className="block text-xs text-gray-500 mb-2">操作的机台</Text>
+                  <View className="flex flex-wrap gap-1">
+                    {todayStats.machines.slice(0, 10).map((machine, index) => (
+                      <Badge key={index} variant="secondary" className="text-xs">
+                        {machine}
+                      </Badge>
+                    ))}
+                    {todayStats.machines.length > 10 && (
+                      <Badge variant="secondary" className="text-xs">
+                        +{todayStats.machines.length - 10}
+                      </Badge>
+                    )}
+                  </View>
+                </View>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </ScrollView>
     </View>
   )

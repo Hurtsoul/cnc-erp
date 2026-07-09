@@ -955,4 +955,81 @@ export class AttendanceService {
       }
     };
   }
+
+  // 获取今日工作统计
+  async getTodayWorkStats(employeeId: number, date: string) {
+    const client = getSupabaseClient();
+    
+    // 查询今天所有工作记录
+    const { data: records, error } = await client
+      .from('employee_machines')
+      .select(`
+        id,
+        machine_id,
+        start_time,
+        end_time,
+        output_quantity,
+        cavity_count,
+        setup_time,
+        machines:cnc_machines!machine_id (id, machine_no, name)
+      `)
+      .eq('employee_id', employeeId)
+      .eq('date', date)
+      .order('start_time', { ascending: false });
+    
+    if (error) {
+      throw new Error(`查询今日工作统计失败: ${error.message}`);
+    }
+    
+    // 计算汇总统计
+    let totalWorkMinutes = 0;
+    let totalOutput = 0;
+    let totalSetupMinutes = 0;
+    const machineSet = new Set<number>();
+    const machineNos: string[] = [];
+    
+    (records || []).forEach((r: any) => {
+      machineSet.add(r.machine_id);
+      const machineNo = Array.isArray(r.machines) ? r.machines[0]?.machine_no : r.machines?.machine_no;
+      if (machineNo && !machineNos.includes(machineNo)) {
+        machineNos.push(machineNo);
+      }
+      
+      // 工作时长
+      if (r.start_time && r.end_time) {
+        const startTime = new Date(r.start_time).getTime();
+        const endTime = new Date(r.end_time).getTime();
+        const duration = Math.max(0, (endTime - startTime) / 1000 / 60);
+        totalWorkMinutes += duration;
+      } else if (r.start_time && !r.end_time) {
+        // 如果还在进行中，计算到当前时间
+        const startTime = new Date(r.start_time).getTime();
+        const now = new Date().getTime();
+        const duration = Math.max(0, (now - startTime) / 1000 / 60);
+        totalWorkMinutes += duration;
+      }
+      
+      // 产量
+      if (r.output_quantity && r.cavity_count) {
+        totalOutput += r.output_quantity * r.cavity_count;
+      }
+      
+      // 装夹时间
+      if (r.setup_time) {
+        totalSetupMinutes += parseFloat(r.setup_time) || 0;
+      }
+    });
+    
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        totalWorkHours: Math.round(totalWorkMinutes / 60 * 10) / 10,
+        totalOutput,
+        totalSetupHours: Math.round(totalSetupMinutes / 60 * 10) / 10,
+        machineCount: machineSet.size,
+        machines: machineNos
+      }
+    };
+  }
 }

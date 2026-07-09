@@ -157,4 +157,13 @@ export class AttendanceController {
   async getPersonalWorkStats(@Query('employee_id') employeeId: string) {
     return await this.attendanceService.getPersonalWorkStats(parseInt(employeeId));
   }
+
+  // 获取今日工作统计
+  @Get('today-stats')
+  async getTodayWorkStats(
+    @Query('employee_id') employeeId: string,
+    @Query('date') date: string
+  ) {
+    return await this.attendanceService.getTodayWorkStats(parseInt(employeeId), date);
+  }
 }

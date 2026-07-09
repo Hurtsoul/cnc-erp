@@ -5,14 +5,8 @@ import { Network } from '@/network'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, Package } from 'lucide-react-taro'
+import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks, Package } from 'lucide-react-taro'
 import { formatTime } from '@/utils/time'
-
-// 工序选项：0、1、2、3、4、5、其他
-const PROCESS_OPTIONS = ['0', '1', '2', '3', '4', '5', '其他']
-// 装夹时间选项：10、20、25、30、35、40、45、50、55、60、65、70
-const SETUP_TIME_OPTIONS = ['10', '20', '25', '30', '35', '40', '45', '50', '55', '60', '65', '70']
 
 interface Order {
   id: number
@@ -317,6 +311,26 @@ export default function SchedulePage() {
       // 错误时也要保持滚动位置
       setTimeout(() => preserveScrollPosition(), 50)
       setTimeout(() => preserveScrollPosition(), 150)
+    }
+  }
+
+  // 获取订单工序
+  const fetchProcesses = async (orderId: number) => {
+    try {
+      const res = await Network.request({
+        url: `/api/processes/order/${orderId}`,
+        method: 'GET'
+      })
+      console.log('获取工序结果:', res.data)
+      const processList = res.data?.data || res.data
+      if (processList && Array.isArray(processList)) {
+        setProcesses(processList)
+      } else {
+        setProcesses([])
+      }
+    } catch (error) {
+      console.error('获取工序失败:', error)
+      setProcesses([])
     }
   }
 
@@ -790,33 +804,44 @@ export default function SchedulePage() {
                                   </View>
                                 </View>
                               )}
-                              {/* 工序：固定下拉选择框，选项为 0、1、2、3、4、5、其他 */}
+                              {/* 工序：选择订单后从工序列表选择，否则可手动输入 */}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">工序:</Text>
-                                <View className="flex-1">
-                                  <Select 
-                                    value={editingInfo.processName || ''} 
-                                    onValueChange={(value) => {
-                                      updateEditingInfoSync({
-                                        processName: value,
-                                        processId: undefined,
-                                        selectedProcessName: value,
-                                        selectedProcessIds: [],
-                                        selectedProcessNames: [value]
-                                      })
-                                    }}
-                                  >
-                                    <SelectTrigger className="bg-slate-100 rounded-lg px-3 py-2">
-                                      <SelectValue placeholder="请选择工序" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {PROCESS_OPTIONS.map((option) => (
-                                        <SelectItem key={option} value={option}>
-                                          {option}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                <View className="flex-1 flex flex-row items-center gap-2">
+                                  <View className={`flex-1 rounded-lg px-3 py-2 ${editingInfo.processId ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100'}`}>
+                                    {editingInfo.orderId && editingInfo.processId ? (
+                                      <Text className="text-emerald-700 font-medium">{editingInfo.selectedProcessName || editingInfo.processName}</Text>
+                                    ) : (
+                                      <Input
+                                        placeholder={editingInfo.orderId ? "请选择工序" : "请输入工序"}
+                                        placeholderClass="text-slate-400"
+                                        className="text-slate-800 text-sm"
+                                        value={editingInfoRef.current.processName}
+                                        onInput={(e) => {
+                                          updateEditingInfoDebounced('processName', e.detail.value)
+                                          updateEditingInfoDebounced('processId', undefined)
+                                          updateEditingInfoDebounced('selectedProcessName', undefined)
+                                          updateEditingInfoDebounced('selectedProcessIds', [])
+                                          updateEditingInfoDebounced('selectedProcessNames', [])
+                                        }}
+                                        disabled={!!editingInfo.orderId}
+                                      />
+                                    )}
+                                  </View>
+                                  {editingInfo.orderId && (
+                                    <View 
+                                      className="bg-emerald-500 rounded-lg px-3 py-2 flex flex-row items-center"
+                                      onClick={() => {
+                                        preserveScrollPosition()
+                                        if (editingInfo.orderId) {
+                                          fetchProcesses(editingInfo.orderId)
+                                        }
+                                        setShowProcessDialog(true)
+                                      }}
+                                    >
+                                      <ListChecks size={14} color="#fff" />
+                                    </View>
+                                  )}
                                 </View>
                               </View>
                               <View className="flex flex-row items-center">
@@ -835,25 +860,17 @@ export default function SchedulePage() {
                               </View>
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">装夹时间:</Text>
-                                <View className="flex-1">
-                                  <Select 
-                                    value={editingInfo.setupTime || ''} 
-                                    onValueChange={(value) => {
-                                      updateEditingInfoSync({ setupTime: value })
-                                    }}
-                                  >
-                                    <SelectTrigger className="bg-slate-100 rounded-lg px-3 py-2">
-                                      <SelectValue placeholder="请选择装夹时间" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {SETUP_TIME_OPTIONS.map((option) => (
-                                        <SelectItem key={option} value={option}>
-                                          {option} 秒
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
+                                  <Input
+                                    type="number"
+                                    placeholder="秒"
+                                    placeholderClass="text-slate-400"
+                                    className="text-slate-800 text-sm"
+                                    value={editingInfoRef.current.setupTime}
+                                    onInput={(e) => updateEditingInfoDebounced('setupTime', e.detail.value)}
+                                  />
                                 </View>
+                                <Text className="text-slate-400 text-sm ml-2">秒</Text>
                               </View>
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">当班产量:</Text>

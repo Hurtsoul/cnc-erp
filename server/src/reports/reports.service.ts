@@ -1458,24 +1458,11 @@ export class ReportsService {
     const dayRecordsWithShift = (dayRecords || []).map((r: any) => ({ ...r, shift: '白班' }));
     const allRecords = [...nightRecordsWithShift, ...dayRecordsWithShift];
 
-    // 去重：对于同一台机器、同一个员工、同一个班次，只取最后一条记录（按保存时间排序）
-    // 这样可以避免班长多次提交生产信息导致产量重复计算
-    const dedupedMap = new Map<string, any>();
-    for (const record of allRecords) {
-      const key = `${record.machine_id}-${record.employee_id}-${record.shift}`;
-      const existing = dedupedMap.get(key);
-      if (!existing) {
-        dedupedMap.set(key, record);
-      } else {
-        // 比较保存时间，取最新的
-        const existingTime = existing.production_info_saved_at ? new Date(existing.production_info_saved_at).getTime() : 0;
-        const currentTime = record.production_info_saved_at ? new Date(record.production_info_saved_at).getTime() : 0;
-        if (currentTime > existingTime) {
-          dedupedMap.set(key, record);
-        }
-      }
-    }
-    const recordsList = Array.from(dedupedMap.values());
+    // 不去重，显示所有记录
+    // 员工可以多次扫码上机/下机，每次都会创建一条记录
+    // 班长提交生产信息时，只更新当前 active 的记录（end_time 为 null）
+    // 产量只计算在班长提交的那条记录上（即 production_info_saved_at 不为空的记录）
+    const recordsList = allRecords;
 
     // 使用所有记录进行后续处理
     const machineIds = recordsList.map((r: any) => r.machine_id);

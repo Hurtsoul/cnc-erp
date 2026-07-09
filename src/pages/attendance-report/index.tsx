@@ -154,24 +154,39 @@ export default function AttendanceReportPage() {
         startDate: selectedStartDate,
         endDate: selectedEndDate
       })
+      console.log('开始下载考勤报表:', `/api/reports/export/attendance?${params.toString()}`)
       const result = await Network.downloadFile({
         url: `/api/reports/export/attendance?${params.toString()}`
       })
+      console.log('下载结果:', result)
       
-      if (result.statusCode === 200) {
+      // Taro.downloadFile 返回的是 tempFilePath
+      const filePath = result.tempFilePath || result.filePath
+      
+      if (result.statusCode === 200 && filePath) {
+        console.log('文件路径:', filePath)
         await Taro.openDocument({
-          filePath: result.filePath,
+          filePath: filePath,
           fileType: 'xlsx',
-          showMenu: true
+          showMenu: true,
+          success: () => {
+            console.log('打开文档成功')
+            Taro.showToast({ title: '导出成功', icon: 'success' })
+          },
+          fail: (err) => {
+            console.error('打开文档失败:', err)
+            Taro.showToast({ title: '打开文档失败', icon: 'error' })
+          }
         })
-        Taro.showToast({ title: '导出成功', icon: 'success' })
       } else {
-        throw new Error('下载失败')
+        console.error('下载失败:', result)
+        throw new Error(`下载失败: statusCode=${result.statusCode}`)
       }
       Taro.hideLoading()
-    } catch (error) {
+    } catch (error: any) {
+      console.error('导出异常:', error)
       Taro.hideLoading()
-      Taro.showToast({ title: '导出失败', icon: 'error' })
+      Taro.showToast({ title: error.message || '导出失败', icon: 'error' })
     }
   }
 

@@ -1688,11 +1688,11 @@ export class ReportsService {
           employeeStats[key].total_setup_time_total += Number(record.output_quantity) * Number(record.setup_time);
         }
         
-        // 累加工时总和（通过start_time和end_time计算）
+        // 累加工时总和（使用calculateWorkingHours扣除休息时段）
         if (record.start_time) {
           const startTime = new Date(record.start_time);
           const endTime = record.end_time ? new Date(record.end_time) : new Date();
-          const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+          const hours = Math.min(calculateWorkingHours(startTime, endTime), 24);
           employeeStats[key].total_work_hours += hours;
         }
       }

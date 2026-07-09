@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText, Timer, CalendarClock } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatDate } from '@/utils/time';
@@ -1486,18 +1487,48 @@ const OrdersPage = () => {
 
             {/* 添加工序 */}
             {canManage && (
-              <View className="flex gap-2 mb-4">
-                <View className="flex-1">
-                  <Input
-                    placeholder="输入工序名称，如：车削、铣削、钻孔..."
-                    value={newProcessName}
-                    onInput={(e) => setNewProcessName(e.detail.value)}
-                  />
+              <View className="space-y-3 mb-4">
+                <View className="flex gap-2">
+                  <View className="flex-1">
+                    <Select
+                      value={newProcessName === '' || ['0', '1', '2', '3', '4', '5'].includes(newProcessName) ? newProcessName : 'other'}
+                      onValueChange={(val) => {
+                        if (val === 'other') {
+                          setNewProcessName('');
+                        } else {
+                          setNewProcessName(val);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="选择工序" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">0</SelectItem>
+                        <SelectItem value="1">1</SelectItem>
+                        <SelectItem value="2">2</SelectItem>
+                        <SelectItem value="3">3</SelectItem>
+                        <SelectItem value="4">4</SelectItem>
+                        <SelectItem value="5">5</SelectItem>
+                        <SelectItem value="other">其他</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </View>
+                  <Button size="sm" onClick={handleAddProcess}>
+                    <Plus size={16} color="#fff" />
+                    <Text className="text-white ml-1">添加</Text>
+                  </Button>
                 </View>
-                <Button size="sm" onClick={handleAddProcess}>
-                  <Plus size={16} color="#fff" />
-                  <Text className="text-white ml-1">添加</Text>
-                </Button>
+                {/* 其他工序自定义输入 */}
+                {(newProcessName !== '' && !['0', '1', '2', '3', '4', '5'].includes(newProcessName)) && (
+                  <View>
+                    <Input
+                      placeholder="输入自定义工序名称..."
+                      value={newProcessName}
+                      onInput={(e) => setNewProcessName(e.detail.value)}
+                    />
+                  </View>
+                )}
               </View>
             )}
 

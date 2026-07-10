@@ -563,17 +563,20 @@ ${tableRows || '| - | - | - | - | - |'}
       
       // 获取配置的发送时间（格式：HH:MM）
       const configTime = config?.send_time || '18:00';
-      const configHour = parseInt(configTime.split(':')[0]);
+      const configParts = configTime.split(':');
+      const configHour = parseInt(configParts[0]);
+      const configMinute = parseInt(configParts[1] || '0');
       
       // 获取北京时间（UTC+8）
       const now = new Date();
       const beijingTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
       const currentHour = beijingTime.getUTCHours();
+      const currentMinute = beijingTime.getUTCMinutes();
       
-      this.logger.log(`检查日报发送时间 - 配置时间: ${configTime}, 当前北京时间小时: ${currentHour}`);
+      this.logger.log(`检查日报发送时间 - 配置时间: ${configTime}, 当前北京时间: ${currentHour}:${currentMinute.toString().padStart(2, '0')}`);
       
-      // 只在配置的时间点触发
-      if (currentHour !== configHour) {
+      // 只在配置的时间点触发（比较小时和分钟）
+      if (currentHour !== configHour || currentMinute !== configMinute) {
         return;
       }
       
@@ -1143,17 +1146,20 @@ CNC工厂每日综合日报 - ${date}
       
       // 获取配置的发送时间（格式：HH:MM）
       const configTime = config?.equipment_report_time || '18:00';
-      const configHour = parseInt(configTime.split(':')[0]);
+      const configParts = configTime.split(':');
+      const configHour = parseInt(configParts[0]);
+      const configMinute = parseInt(configParts[1] || '0');
       
       // 获取北京时间（UTC+8）
       const now = new Date();
       const beijingTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
       const currentHour = beijingTime.getUTCHours();
+      const currentMinute = beijingTime.getUTCMinutes();
       
-      this.logger.log(`检查设备报表发送时间 - 配置时间: ${configTime}, 当前北京时间小时: ${currentHour}`);
+      this.logger.log(`检查设备报表发送时间 - 配置时间: ${configTime}, 当前北京时间: ${currentHour}:${currentMinute.toString().padStart(2, '0')}`);
       
-      // 只在配置的时间点触发
-      if (currentHour !== configHour) {
+      // 只在配置的时间点触发（比较小时和分钟）
+      if (currentHour !== configHour || currentMinute !== configMinute) {
         return;
       }
       

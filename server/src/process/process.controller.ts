@@ -18,6 +18,13 @@ export class ProcessController {
     return this.processService.getActiveProcesses();
   }
 
+  // 获取所有工序（供排程选择）
+  @Get()
+  async getAllProcesses() {
+    const data = await this.processService.getAllProcesses();
+    return { code: 200, msg: 'success', data };
+  }
+
   // 创建工序
   @Post('order/:orderId')
   async createProcess(

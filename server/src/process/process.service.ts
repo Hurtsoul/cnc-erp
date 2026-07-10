@@ -241,4 +241,29 @@ export class ProcessService {
     
     return processes;
   }
+
+  // 获取所有工序（供排程选择）
+  async getAllProcesses() {
+    const { data, error } = await this.supabase
+      .from('order_processes')
+      .select('id, process_name, sequence, status, cavity_count, order_id')
+      .order('sequence', { ascending: true });
+
+    if (error) throw error;
+    
+    // 单独查询订单数据
+    const processes = (data || []) as any[];
+    for (const process of processes) {
+      if (process.order_id) {
+        const { data: order } = await this.supabase
+          .from('orders')
+          .select('id, order_no, part_number, customer_name, product_name, quantity')
+          .eq('id', process.order_id)
+          .single();
+        process.order = order;
+      }
+    }
+    
+    return processes;
+  }
 }

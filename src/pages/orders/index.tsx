@@ -804,26 +804,30 @@ const OrdersPage = () => {
       {/* 标题和操作按钮 */}
       <View className="flex items-center justify-between mb-4">
         <Text className="text-xl font-bold text-gray-800">订单管理</Text>
-        {canManage && (
-          <View className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={handleExportOrders}>
-              <FileDown size={16} color="#4B5563" />
-              <Text className="ml-1 text-gray-700">导出</Text>
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
-              <Download size={16} color="#4B5563" />
-              <Text className="ml-1 text-gray-700">模板</Text>
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleImportOrders}>
-              <Upload size={16} color="#4B5563" />
-              <Text className="ml-1 text-gray-700">导入</Text>
-            </Button>
-            <Button size="sm" onClick={() => setShowDialog(true)}>
-              <Plus size={16} color="#fff" />
-              <Text className="ml-1 text-white">新建</Text>
-            </Button>
-          </View>
-        )}
+        <View className="flex gap-2">
+          {/* 导入功能对所有员工开放 */}
+          <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
+            <Download size={16} color="#4B5563" />
+            <Text className="ml-1 text-gray-700">模板</Text>
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleImportOrders}>
+            <Upload size={16} color="#4B5563" />
+            <Text className="ml-1 text-gray-700">导入</Text>
+          </Button>
+          {/* 以下功能仅管理员可见 */}
+          {canManage && (
+            <>
+              <Button size="sm" variant="outline" onClick={handleExportOrders}>
+                <FileDown size={16} color="#4B5563" />
+                <Text className="ml-1 text-gray-700">导出</Text>
+              </Button>
+              <Button size="sm" onClick={() => setShowDialog(true)}>
+                <Plus size={16} color="#fff" />
+                <Text className="ml-1 text-white">新建</Text>
+              </Button>
+            </>
+          )}
+        </View>
       </View>
 
       {/* 概览模块 */}

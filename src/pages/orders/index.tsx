@@ -1070,17 +1070,17 @@ const OrdersPage = () => {
                   </View>
                 </View>
                 {/* 简化的趋势图 - 用柱状图展示 */}
-                <View className="flex items-end gap-1 h-24 mt-2">
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: '4px', height: '96px', marginTop: '8px' }}>
                   {trendData.map((item, index) => {
                     const maxQuantity = Math.max(...trendData.map(d => d.quantity), 1);
                     const height = Math.max((item.quantity / maxQuantity) * 100, 5);
                     const dayLabel = new Date(item.date).getDate().toString();
                     const isToday = index === trendData.length - 1;
                     return (
-                      <View key={item.date} className="flex-1 flex flex-col items-center">
+                      <View key={item.date} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                         <View
-                          className={`w-full rounded-t ${isToday ? 'bg-blue-500' : 'bg-blue-200'}`}
-                          style={{ height: `${height}%` }}
+                          className={`rounded-t ${isToday ? 'bg-blue-500' : 'bg-blue-200'}`}
+                          style={{ width: '100%', height: `${height}%` }}
                         />
                         <Text className="text-xs text-gray-400 mt-1">{dayLabel}</Text>
                       </View>

@@ -171,7 +171,6 @@ export default function SchedulePage() {
   const [loadingOrders, setLoadingOrders] = useState(false)
   // 工序选择相关
   const [processes, setProcesses] = useState<Process[]>([])
-  const [allProcesses, setAllProcesses] = useState<Process[]>([]) // 所有工序列表
   const [showProcessDialog, setShowProcessDialog] = useState(false)
 
   interface Process {
@@ -235,17 +234,6 @@ export default function SchedulePage() {
       
       if (machinesRes.data?.data) {
         setMachines(machinesRes.data.data as Machine[])
-      }
-      
-      // 获取所有工序列表
-      const processesRes = await Network.request({
-        url: '/api/processes',
-        method: 'GET'
-      })
-      console.log('Processes response:', processesRes.data)
-      const processList = processesRes.data?.data || processesRes.data
-      if (processList && Array.isArray(processList)) {
-        setAllProcesses(processList)
       }
     } catch (error) {
       console.error('加载数据失败:', error)
@@ -821,11 +809,11 @@ export default function SchedulePage() {
                                 <Text className="text-slate-600 text-sm w-20">工序:</Text>
                                 <View className="flex-1 flex flex-row items-center gap-2">
                                   <View className={`flex-1 rounded-lg px-3 py-2 ${editingInfo.processId ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100'}`}>
-                                    {editingInfo.processId ? (
+                                    {editingInfo.orderId && editingInfo.processId ? (
                                       <Text className="text-emerald-700 font-medium">{editingInfo.selectedProcessName || editingInfo.processName}</Text>
                                     ) : (
                                       <Input
-                                        placeholder="请输入或选择工序"
+                                        placeholder={editingInfo.orderId ? "请选择工序" : "请输入工序"}
                                         placeholderClass="text-slate-400"
                                         className="text-slate-800 text-sm"
                                         value={editingInfoRef.current.processName}
@@ -836,24 +824,24 @@ export default function SchedulePage() {
                                           updateEditingInfoDebounced('selectedProcessIds', [])
                                           updateEditingInfoDebounced('selectedProcessNames', [])
                                         }}
+                                        disabled={!!editingInfo.orderId}
                                       />
                                     )}
                                   </View>
-                                  <View 
-                                    className="bg-emerald-500 rounded-lg px-3 py-2 flex flex-row items-center"
-                                    onClick={() => {
-                                      preserveScrollPosition()
-                                      // 如果有关联订单，获取该订单的工序列表；否则使用所有工序列表
-                                      if (editingInfo.orderId) {
-                                        fetchProcesses(editingInfo.orderId)
-                                      } else {
-                                        setProcesses(allProcesses)
-                                      }
-                                      setShowProcessDialog(true)
-                                    }}
-                                  >
-                                    <ListChecks size={14} color="#fff" />
-                                  </View>
+                                  {editingInfo.orderId && (
+                                    <View 
+                                      className="bg-emerald-500 rounded-lg px-3 py-2 flex flex-row items-center"
+                                      onClick={() => {
+                                        preserveScrollPosition()
+                                        if (editingInfo.orderId) {
+                                          fetchProcesses(editingInfo.orderId)
+                                        }
+                                        setShowProcessDialog(true)
+                                      }}
+                                    >
+                                      <ListChecks size={14} color="#fff" />
+                                    </View>
+                                  )}
                                 </View>
                               </View>
                               <View className="flex flex-row items-center">

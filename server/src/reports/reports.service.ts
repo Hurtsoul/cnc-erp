@@ -1129,7 +1129,8 @@ export class ReportsService {
             const start = new Date(a.clock_in_time);
             const end = new Date(a.clock_out_time);
             
-            const hours = (end.getTime() - start.getTime()) / 3600000;
+            // 总工时也扣除休息时段
+            const hours = calculateWorkingHours(start, end);
             const realHours = calculateRealHours(start, end);
             
             dailyHours[recordDate] = (dailyHours[recordDate] || 0) + hours;

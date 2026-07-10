@@ -696,38 +696,66 @@ const OrdersPage = () => {
         extension: ['xlsx', 'xls'],
       });
       
-      if (res.tempFiles && res.tempFiles.length > 0) {
-        const file = res.tempFiles[0];
-        Taro.showLoading({ title: '导入中...' });
-        
-        // 上传文件
-        const uploadRes = await Network.uploadFile({
-          url: '/api/orders/import',
-          filePath: file.path,
-          name: 'file',
-        });
-        
-        Taro.hideLoading();
-        
-        console.log('导入结果:', uploadRes);
-        const data = uploadRes.data ? JSON.parse(uploadRes.data) : uploadRes;
-        
-        if (data.code === 200) {
-          const result = data.data;
-          Taro.showModal({
-            title: '导入成功',
-            content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped} 条`,
-            showCancel: false,
-          });
-          fetchOrders();
-        } else {
-          Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
+      console.log('选择文件结果:', res);
+      
+      if (!res.tempFiles || res.tempFiles.length === 0) {
+        Taro.showToast({ title: '未选择文件', icon: 'none' });
+        return;
+      }
+      
+      const file = res.tempFiles[0];
+      console.log('选择的文件:', file.name, '大小:', file.size, '路径:', file.path);
+      
+      if (!file.path) {
+        Taro.showToast({ title: '文件路径无效', icon: 'none' });
+        return;
+      }
+      
+      Taro.showLoading({ title: '导入中...' });
+      
+      // 上传文件
+      const uploadRes = await Network.uploadFile({
+        url: '/api/orders/import',
+        filePath: file.path,
+        name: 'file',
+      });
+      
+      Taro.hideLoading();
+      
+      console.log('导入结果:', uploadRes);
+      console.log('导入结果 statusCode:', uploadRes.statusCode);
+      console.log('导入结果 data:', uploadRes.data);
+      
+      // 处理响应
+      let data;
+      if (uploadRes.statusCode === 200) {
+        try {
+          data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data;
+        } catch (e) {
+          console.error('解析响应失败:', e);
+          Taro.showToast({ title: '解析响应失败', icon: 'none' });
+          return;
         }
+      } else {
+        Taro.showToast({ title: `上传失败: ${uploadRes.statusCode}`, icon: 'none' });
+        return;
+      }
+      
+      if (data.code === 200) {
+        const result = data.data;
+        Taro.showModal({
+          title: '导入成功',
+          content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped || 0} 条`,
+          showCancel: false,
+        });
+        fetchOrders();
+      } else {
+        Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
       }
     } catch (error) {
       Taro.hideLoading();
       console.error('导入订单失败:', error);
-      Taro.showToast({ title: '导入失败', icon: 'none' });
+      Taro.showToast({ title: `导入失败: ${error.errMsg || error.message || '未知错误'}`, icon: 'none', duration: 3000 });
     }
   };
 

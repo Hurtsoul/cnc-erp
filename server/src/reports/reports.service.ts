@@ -642,7 +642,7 @@ export class ReportsService {
       progress: stat.plannedQuantity > 0 ? Math.round((stat.totalOutput / stat.plannedQuantity) * 100) : 0,
     }));
 
-    // 按料号统计（显示每个料号的总产量、机器、操作员、日期）
+    // 按料号统计（显示每个料号的总产量、机器+工序、操作员、日期）
     const partStats = new Map<string, { 
       partNumber: string; 
       totalOutput: number; 
@@ -661,7 +661,13 @@ export class ReportsService {
           dates: new Set()
         };
         existing.totalOutput += (m.outputQuantity || 0) * (m.cavityCount || 1);
-        if (m.machineNo && m.machineNo !== '-') existing.machines.add(m.machineNo);
+        // 机器编号后加上工序
+        if (m.machineNo && m.machineNo !== '-') {
+          const machineWithProcess = m.processName && m.processName !== '-' 
+            ? `${m.machineNo}(${m.processName})` 
+            : m.machineNo;
+          existing.machines.add(machineWithProcess);
+        }
         if (m.operatorName && m.operatorName !== '-') existing.operators.add(m.operatorName);
         if (m.startTime) {
           const dateStr = m.startTime.split(' ')[0];

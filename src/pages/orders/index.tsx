@@ -689,24 +689,52 @@ const OrdersPage = () => {
     }
     
     try {
-      // 选择文件
-      const res = await Taro.chooseMessageFile({
-        count: 1,
-        type: 'file',
-        extension: ['xlsx', 'xls'],
-      });
+      // 选择文件 - 兼容低版本微信
+      let filePath = '';
+      let fileName = '';
       
-      console.log('选择文件结果:', res);
-      
-      if (!res.tempFiles || res.tempFiles.length === 0) {
-        Taro.showToast({ title: '未选择文件', icon: 'none' });
+      try {
+        // 优先使用 chooseMessageFile
+        const res = await Taro.chooseMessageFile({
+          count: 1,
+          type: 'file',
+          extension: ['xlsx', 'xls'],
+        });
+        
+        console.log('选择文件结果:', res);
+        
+        if (!res.tempFiles || res.tempFiles.length === 0) {
+          Taro.showToast({ title: '未选择文件', icon: 'none' });
+          return;
+        }
+        
+        const file = res.tempFiles[0];
+        filePath = file.path;
+        fileName = file.name;
+      } catch (chooseError) {
+        console.error('chooseMessageFile 失败:', chooseError);
+        
+        // 检查是否是低版本微信不支持
+        const errMsg = chooseError.errMsg || '';
+        if (errMsg.includes('not support') || errMsg.includes('不存在') || errMsg.includes('not exist')) {
+          Taro.showToast({ 
+            title: '当前微信版本不支持从聊天选择文件，请升级到最新版本或使用H5端导入', 
+            icon: 'none',
+            duration: 3000
+          });
+        } else {
+          Taro.showToast({ 
+            title: `选择文件失败: ${errMsg || '未知错误'}`, 
+            icon: 'none',
+            duration: 3000
+          });
+        }
         return;
       }
       
-      const file = res.tempFiles[0];
-      console.log('选择的文件:', file.name, '大小:', file.size, '路径:', file.path);
+      console.log('选择的文件:', fileName, '路径:', filePath);
       
-      if (!file.path) {
+      if (!filePath) {
         Taro.showToast({ title: '文件路径无效', icon: 'none' });
         return;
       }
@@ -716,7 +744,7 @@ const OrdersPage = () => {
       // 上传文件
       const uploadRes = await Network.uploadFile({
         url: '/api/orders/import',
-        filePath: file.path,
+        filePath: filePath,
         name: 'file',
       });
       

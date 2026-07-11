@@ -2069,8 +2069,8 @@ export class ReportsService {
         updater:employees!employee_machines_updated_by_fkey(name),
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status)
       `)
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`)
+      .gte('start_time', `${date} 00:00:00`)
+      .lte('start_time', `${date} 23:59:59`)
       .order('machine_id')
       .order('start_time', { ascending: false });
 
@@ -2227,8 +2227,8 @@ export class ReportsService {
         end_time,
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
       `)
-      .gte('start_time', `${date}T00:00:00+08:00`)
-      .lt('start_time', `${date}T23:59:59+08:00`);
+      .gte('start_time', `${date} 00:00:00+08:00`)
+      .lte('start_time', `${date} 23:59:59+08:00`);
 
     if (operationsError) {
       console.error('查询机器操作记录失败:', operationsError);

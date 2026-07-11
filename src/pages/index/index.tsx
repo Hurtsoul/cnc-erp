@@ -65,12 +65,15 @@ export default function Index() {
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null)
   const [loading, setLoading] = useState(false)
 
-  // 使用本地时间格式，避免UTC时区偏差
+  // 使用北京时间（UTC+8）
   const getTodayDate = () => {
     const now = new Date()
-    const year = now.getFullYear()
-    const month = String(now.getMonth() + 1).padStart(2, '0')
-    const day = String(now.getDate()).padStart(2, '0')
+    // 转换为北京时间（UTC+8）
+    const utcTime = now.getTime() + now.getTimezoneOffset() * 60000
+    const beijingTime = new Date(utcTime + 8 * 3600000)
+    const year = beijingTime.getFullYear()
+    const month = String(beijingTime.getMonth() + 1).padStart(2, '0')
+    const day = String(beijingTime.getDate()).padStart(2, '0')
     return `${year}-${month}-${day}`
   }
   const today = getTodayDate()

@@ -390,7 +390,7 @@ export default function EquipmentReportPage() {
                 <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block' }}>操作记录</Text>
                 <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
               </View>
-              <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 {filteredRecords.map((record, idx) => {
                   const statusColor = record.status === '运行中' ? '#16A37B' :
                     record.status === '调机中' ? '#F59E0B' : '#637089'
@@ -399,42 +399,42 @@ export default function EquipmentReportPage() {
                     record.machineStatus === '修机' ? '#EF4444' : '#637089'
                   
                   return (
-                    <View key={idx} style={{ padding: '6px', border: '1px solid #E6EAF2', borderRadius: '4px' }}>
-                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '3px' }}>
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <View style={{ backgroundColor: `${statusColor}20`, padding: '1px 4px', borderRadius: '2px' }}>
-                            <Text style={{ fontSize: '10px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
+                    <View key={idx} style={{ padding: '10px', border: '1px solid #E6EAF2', borderRadius: '6px' }}>
+                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                        <View style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <View style={{ backgroundColor: `${statusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
+                            <Text style={{ fontSize: '12px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
                           </View>
-                          <Text style={{ fontSize: '11px', color: '#152033', display: 'block' }}>{record.machineName}</Text>
+                          <Text style={{ fontSize: '13px', color: '#152033', display: 'block' }}>{record.machineName}</Text>
                         </View>
-                        <View style={{ backgroundColor: `${machineStatusColor}20`, padding: '1px 4px', borderRadius: '2px' }}>
-                          <Text style={{ fontSize: '10px', color: machineStatusColor, display: 'block' }}>{record.machineStatus || '-'}</Text>
+                        <View style={{ backgroundColor: `${machineStatusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
+                          <Text style={{ fontSize: '12px', color: machineStatusColor, display: 'block' }}>{record.machineStatus || '-'}</Text>
                         </View>
                       </View>
-                      <View style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
-                        <User size={9} color="#637089" />
-                        <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>
+                      <View style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                        <User size={12} color="#637089" />
+                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
                           {record.operatorName} ({record.employeeNo || '-'})
                         </Text>
                       </View>
                       {record.partNumber && (
-                        <View style={{ marginBottom: '2px' }}>
-                          <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>
-                          {record.processName && <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>工序: {record.processName}</Text>}
+                        <View style={{ marginBottom: '4px' }}>
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>
+                          {record.processName && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>工序: {record.processName}</Text>}
                         </View>
                       )}
                       {record.outputQuantity && record.outputQuantity > 0 && (
-                        <View style={{ marginBottom: '2px' }}>
-                          <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>产量: {record.outputQuantity}</Text>
-                          {record.cavityCount && <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
+                        <View style={{ marginBottom: '4px' }}>
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>产量: {record.outputQuantity}</Text>
+                          {record.cavityCount && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
                         </View>
                       )}
-                      <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                          <Clock size={9} color="#637089" />
-                          <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>{record.workHours.toFixed(1)}h</Text>
+                      <View style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <Clock size={12} color="#637089" />
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>{record.workHours.toFixed(1)}h</Text>
                         </View>
-                        <Text style={{ fontSize: '10px', color: '#637089', display: 'block' }}>
+                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
                           {record.startTime} ~ {record.endTime || '进行中'}
                         </Text>
                       </View>

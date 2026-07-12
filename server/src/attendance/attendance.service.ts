@@ -297,10 +297,10 @@ export class AttendanceService {
       throw new Error(`添加机器失败: ${error.message}`);
     }
 
-    // 更新机台状态为运行中
+    // 更新机台状态为运行中，机器状态为开机
     await client
       .from('cnc_machines')
-      .update({ status: 'running' })
+      .update({ status: 'running', machine_status: '开机' })
       .eq('id', machineId);
 
     return {

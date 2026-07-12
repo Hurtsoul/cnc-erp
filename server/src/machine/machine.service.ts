@@ -484,10 +484,10 @@ export class MachineService {
         .single();
 
       if (notificationConfig?.webhook_url) {
-        // 获取机器信息
+        // 获取机器信息（包括状态）
         const { data: machineInfo } = await client
           .from('cnc_machines')
-          .select('machine_no, name')
+          .select('machine_no, name, machine_status')
           .eq('id', machineId)
           .single();
 
@@ -544,6 +544,7 @@ export class MachineService {
           `**提交时间**: ${beijingTime}\n\n` +
           `**提交人**: ${submitterName} (${submitterNo})\n\n` +
           `**机台号**: ${machineInfo?.machine_no || '未知'}\n\n` +
+          `**机器状态**: ${machineInfo?.machine_status || '未知'}\n\n` +
           `**操作员**: ${operatorName} (${operatorNo})\n\n` +
           `**料号**: ${partNumber || '无'}\n\n` +
           `**工序**: ${processName || '无'}\n\n` +

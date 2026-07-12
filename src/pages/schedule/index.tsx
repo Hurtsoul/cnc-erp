@@ -591,22 +591,24 @@ export default function SchedulePage() {
         {/* 3D方块机台状态展示 */}
         {(runningMachines.length > 0 || idleMachines.length > 0) && (
           <View className="mt-3 bg-slate-800 rounded-xl p-3">
-            <View className="flex flex-row flex-wrap" style={{ gap: '8px' }}>
+            <View className="flex flex-row flex-wrap" style={{ gap: '4px' }}>
               {[...runningMachines, ...idleMachines].map((machine) => {
                 const isRunning = machine.isRunning
+                // 提取数字部分，例如 "CNC-01" -> "01"
+                const machineNumber = machine.machine_no.replace('CNC-', '')
                 return (
                   <View
                     key={machine.id}
                     style={{
-                      width: '60px',
-                      height: '60px',
-                      borderRadius: '8px',
+                      width: '12px',
+                      height: '12px',
+                      borderRadius: '2px',
                       background: isRunning 
                         ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
                         : 'linear-gradient(135deg, #64748b 0%, #475569 100%)',
                       boxShadow: isRunning
-                        ? '0 4px 12px rgba(16, 185, 129, 0.4), inset 0 1px 0 rgba(255,255,255,0.2)'
-                        : '0 4px 12px rgba(100, 116, 139, 0.4), inset 0 1px 0 rgba(255,255,255,0.1)',
+                        ? '0 1px 3px rgba(16, 185, 129, 0.4), inset 0 1px 0 rgba(255,255,255,0.2)'
+                        : '0 1px 3px rgba(100, 116, 139, 0.4), inset 0 1px 0 rgba(255,255,255,0.1)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -618,26 +620,26 @@ export default function SchedulePage() {
                     {/* 3D高光效果 */}
                     <View style={{
                       position: 'absolute',
-                      top: '2px',
-                      left: '2px',
-                      right: '2px',
+                      top: '1px',
+                      left: '1px',
+                      right: '1px',
                       height: '50%',
-                      borderRadius: '6px 6px 50% 50%',
+                      borderRadius: '1px 1px 50% 50%',
                       background: 'linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%)',
                       pointerEvents: 'none',
                     }}
                     />
-                    {/* 机台编号 */}
+                    {/* 机台编号（只显示数字） */}
                     <Text
                       style={{
                         color: '#ffffff',
-                        fontSize: '14px',
+                        fontSize: '8px',
                         fontWeight: 'bold',
-                        textShadow: '0 1px 2px rgba(0,0,0,0.3)',
+                        textShadow: '0 1px 1px rgba(0,0,0,0.3)',
                         zIndex: 1,
                       }}
                     >
-                      {machine.machine_no}
+                      {machineNumber}
                     </Text>
                   </View>
                 )

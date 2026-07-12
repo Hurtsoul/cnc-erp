@@ -560,7 +560,7 @@ ${tableRows || '| - | - | - | - | - |'}
   }
 
   // 每小时检查是否需要发送日报（根据配置时间）
-  @Cron('0 * * * *', {
+  @Cron('* * * * *', {
     timeZone: 'Asia/Shanghai',
   })
   async sendDailyReport() {
@@ -1143,7 +1143,7 @@ CNC工厂每日综合日报 - ${date}
   }
 
   // 每小时检查是否需要发送设备运行报表邮件（根据配置时间）
-  @Cron('0 * * * *', {
+  @Cron('* * * * *', {
     timeZone: 'Asia/Shanghai',
   })
   async sendEquipmentReportEmail() {

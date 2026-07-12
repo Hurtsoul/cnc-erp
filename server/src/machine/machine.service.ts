@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class MachineService {
+  constructor(private readonly notificationService: NotificationService) {}
   async getMachines() {
     const client = getSupabaseClient();
     
@@ -470,6 +472,92 @@ export class MachineService {
             .eq('id', data.order_id);
         }
       }
+    }
+
+    // 发送企业微信机器人通知给管理员
+    try {
+      const client = getSupabaseClient();
+      const { data: notificationConfig } = await client
+        .from('notification_settings')
+        .select('webhook_url')
+        .eq('id', 1)
+        .single();
+
+      if (notificationConfig?.webhook_url) {
+        // 获取机器信息
+        const { data: machineInfo } = await client
+          .from('cnc_machines')
+          .select('machine_no, name')
+          .eq('id', machineId)
+          .single();
+
+        // 获取提交人信息
+        const updatedBy = data.updated_by;
+        const { data: submitterData } = await client
+          .from('users')
+          .select('employee_name, employee_no')
+          .eq('id', updatedBy)
+          .single();
+
+        const submitterName = submitterData?.employee_name || `员工${updatedBy}`;
+        const submitterNo = submitterData?.employee_no || '';
+
+        // 获取操作员信息（从 employee_machines 表查询当前机器的操作员）
+        const { data: operatorRecords } = await client
+          .from('employee_machines')
+          .select('employee_id')
+          .eq('machine_id', machineId)
+          .is('end_time', null)
+          .order('start_time', { ascending: false })
+          .limit(1);
+
+        let operatorName = '未知';
+        let operatorNo = '';
+        if (operatorRecords && operatorRecords.length > 0 && operatorRecords[0].employee_id) {
+          const { data: operatorData } = await client
+            .from('employees')
+            .select('employee_name, employee_no')
+            .eq('id', operatorRecords[0].employee_id)
+            .single();
+          if (operatorData) {
+            operatorName = operatorData.employee_name || '未知';
+            operatorNo = operatorData.employee_no || '';
+          }
+        }
+
+        // 获取料号和工序
+        const partNumber = data.part_number || '';
+        const processName = data.process_name || '';
+
+        // 计算装夹时间和生产时间（小时）
+        const setupTime = data.setup_time;
+        const outputQuantity = data.output_quantity;
+        const productionTime = data.production_time;
+        const cavityCount = data.cavity_count;
+        const setupTimeHours = setupTime ? (parseFloat(setupTime as any) / 60).toFixed(2) : '0';
+        const productionTimeHours = productionTime ? (parseFloat(productionTime as any) / 60).toFixed(2) : '0';
+
+        // 获取北京时间
+        const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+
+        const messageContent = `## 📋 生产信息提交通知\n\n` +
+          `**提交时间**: ${beijingTime}\n\n` +
+          `**提交人**: ${submitterName} (${submitterNo})\n\n` +
+          `**机台号**: ${machineInfo?.machine_no || '未知'}\n\n` +
+          `**操作员**: ${operatorName} (${operatorNo})\n\n` +
+          `**料号**: ${partNumber || '无'}\n\n` +
+          `**工序**: ${processName || '无'}\n\n` +
+          `**一模出**: ${cavityCount || 0}\n\n` +
+          `**装夹时间**: ${setupTime || 0} 分钟 (${setupTimeHours} 小时)\n\n` +
+          `**当班产量**: ${outputQuantity || 0}\n\n` +
+          `**生产时间**: ${productionTime || 0} 分钟 (${productionTimeHours} 小时)\n\n` +
+          `---\n\n` +
+          `> 请及时查看生产进度`;
+
+        await this.notificationService.sendWechatNotification(notificationConfig.webhook_url, messageContent);
+      }
+    } catch (notifyError) {
+      console.error('发送通知失败:', notifyError);
     }
 
     return {

@@ -57,9 +57,15 @@ export class NotificationService implements OnModuleInit {
     return data;
   }
 
+  // 发送企业微信机器人消息（公共方法，供其他服务调用）
+  async sendWechatNotification(webhookUrl: string, content: string) {
+    return this.sendWechatWebhook(webhookUrl, content);
+  }
+
   // 发送企业微信机器人消息
   private async sendWechatWebhook(webhookUrl: string, content: string) {
     try {
+      this.logger.log(`准备发送企业微信消息: ${content.substring(0, 200)}...`);
       const response = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

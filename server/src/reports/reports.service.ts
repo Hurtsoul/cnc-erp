@@ -492,12 +492,44 @@ export class ReportsService {
         return sum;
       }, 0);
 
+      // 根据打卡时间自动判断班次
+      // 白班：8:00-20:00，夜班：20:00-8:00
+      let shift = 'day'; // 默认白班
+      if (empAttendances.length > 0) {
+        // 统计白班和夜班的打卡次数
+        let dayShiftCount = 0;
+        let nightShiftCount = 0;
+        
+        empAttendances.forEach(a => {
+          if (a.clock_in_time) {
+            const clockInDate = new Date(a.clock_in_time);
+            const hour = clockInDate.getHours();
+            
+            // 白班：8:00-20:00 打卡
+            if (hour >= 8 && hour < 20) {
+              dayShiftCount++;
+            }
+            // 夜班：20:00-8:00 打卡
+            else if (hour >= 20 || hour < 8) {
+              nightShiftCount++;
+            }
+          }
+        });
+        
+        // 根据打卡次数判断主要班次
+        if (nightShiftCount > dayShiftCount) {
+          shift = 'night';
+        } else {
+          shift = 'day';
+        }
+      }
+
       return {
         id: e.id.toString(),
         name: e.name || '员工',
         employeeNo: e.employee_no || `EMP${e.id}`,
         team: e.team || 'A班组',
-        shift: e.shift || 'day',
+        shift: shift, // 使用自动判断的班次
         expectedDays: 22,
         actualDays: actualDays || 0,
         attendanceRate: actualDays > 0 ? Math.round((actualDays / 22) * 100) : 0,

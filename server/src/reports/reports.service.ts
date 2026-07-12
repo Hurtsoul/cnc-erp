@@ -143,14 +143,15 @@ export class ReportsService {
     for (let i = 29; i >= 0; i--) {
       const trendDate = new Date(nowBeijing);
       trendDate.setDate(trendDate.getDate() - i);
-      const dateStr = trendDate.toISOString().split('T')[0];
+      // 使用北京时间生成日期字符串
+      const beijingDateStr = `${trendDate.getUTCFullYear()}-${String(trendDate.getUTCMonth() + 1).padStart(2, '0')}-${String(trendDate.getUTCDate()).padStart(2, '0')}`;
       
-      // 获取当天的机器操作数据
+      // 获取当天的机器操作数据 - 使用北京时间查询
       const { data: dayMachineOps } = await client
         .from('employee_machines')
         .select('*')
-        .gte('start_time', `${dateStr} 00:00:00`)
-        .lte('start_time', `${dateStr} 23:59:59`);
+        .gte('start_time', `${beijingDateStr} 00:00:00`)
+        .lte('start_time', `${beijingDateStr} 23:59:59`);
 
       // 计算当天活动的机器数量（开机率）
       const activeMachineIds = new Set(dayMachineOps?.map(m => m.machine_id) || []);
@@ -174,8 +175,8 @@ export class ReportsService {
       const totalOutput = dayMachineOps?.reduce((sum, m) => sum + (m.output_quantity || 0), 0) || 0;
 
       trendData.push({
-        date: dateStr,
-        dateDisplay: `${trendDate.getMonth() + 1}/${trendDate.getDate()}`,
+        date: beijingDateStr,
+        dateDisplay: `${trendDate.getUTCMonth() + 1}/${trendDate.getUTCDate()}`,
         startupRate,
         productionHours,
         totalOutput,
@@ -642,12 +643,11 @@ export class ReportsService {
       progress: stat.plannedQuantity > 0 ? Math.round((stat.totalOutput / stat.plannedQuantity) * 100) : 0,
     }));
 
-    // 按料号统计（显示每个料号的总产量、机器+工序、操作员、日期）
+    // 按料号统计（显示每个料号的总产量、机器+产量+操作员、日期）
     const partStats = new Map<string, { 
       partNumber: string; 
       totalOutput: number; 
       machines: Set<string>;
-      operators: Set<string>;
       dates: Set<string>;
     }>();
     
@@ -657,18 +657,16 @@ export class ReportsService {
           partNumber: m.partNumber, 
           totalOutput: 0, 
           machines: new Set(),
-          operators: new Set(),
           dates: new Set()
         };
         existing.totalOutput += (m.outputQuantity || 0) * (m.cavityCount || 1);
-        // 机器编号后加上工序
+        // 机器编号后加上产量和操作员
         if (m.machineNo && m.machineNo !== '-') {
-          const machineWithProcess = m.processName && m.processName !== '-' 
-            ? `${m.machineNo}(${m.processName})` 
-            : m.machineNo;
-          existing.machines.add(machineWithProcess);
+          const output = (m.outputQuantity || 0) * (m.cavityCount || 1);
+          const operator = m.operatorName && m.operatorName !== '-' ? m.operatorName : '未知';
+          const machineWithOutputAndOperator = `${m.machineNo}(${output}个, ${operator})`;
+          existing.machines.add(machineWithOutputAndOperator);
         }
-        if (m.operatorName && m.operatorName !== '-') existing.operators.add(m.operatorName);
         if (m.startTime) {
           const dateStr = m.startTime.split(' ')[0];
           existing.dates.add(dateStr);
@@ -681,7 +679,7 @@ export class ReportsService {
       partNumber: stat.partNumber,
       totalOutput: stat.totalOutput,
       machines: Array.from(stat.machines),
-      operators: Array.from(stat.operators),
+      operators: [], // 不再单独显示操作员，已合并到机器信息中
       dates: Array.from(stat.dates),
     }));
 
@@ -2430,9 +2428,8 @@ export class ReportsService {
         machinesDisplay: item.machines.join(', ')
       }))
       .sort((a, b) => {
-        // 按日期降序，再按员工姓名排序
-        if (a.date !== b.date) return b.date.localeCompare(a.date);
-        return a.employeeName.localeCompare(b.employeeName);
+        // 按装夹时间降序（从高到低）
+        return b.totalSetupTimeHours - a.totalSetupTimeHours;
       });
 
     // 汇总统计

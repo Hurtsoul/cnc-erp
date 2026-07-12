@@ -309,10 +309,6 @@ export default function MaterialReportPage() {
                         <Text className="block text-xs text-foreground">{part.machines.join(', ') || '-'}</Text>
                       </View>
                       <View className="flex items-center gap-2">
-                        <Text className="block text-xs text-muted-foreground">操作员:</Text>
-                        <Text className="block text-xs text-foreground">{part.operators.join(', ') || '-'}</Text>
-                      </View>
-                      <View className="flex items-center gap-2">
                         <Text className="block text-xs text-muted-foreground">日期:</Text>
                         <Text className="block text-xs text-foreground">{part.dates.join(', ') || '-'}</Text>
                       </View>

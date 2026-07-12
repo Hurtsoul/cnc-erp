@@ -660,11 +660,12 @@ export class ReportsService {
           dates: new Set()
         };
         existing.totalOutput += (m.outputQuantity || 0) * (m.cavityCount || 1);
-        // 机器编号后加上产量和操作员
+        // 机器编号后加上产量、操作员和工序
         if (m.machineNo && m.machineNo !== '-') {
           const output = (m.outputQuantity || 0) * (m.cavityCount || 1);
           const operator = m.operatorName && m.operatorName !== '-' ? m.operatorName : '未知';
-          const machineWithOutputAndOperator = `${m.machineNo}(${output}个, ${operator})`;
+          const process = m.processName && m.processName !== '-' ? m.processName : '未知';
+          const machineWithOutputAndOperator = `${m.machineNo}(${output}个, ${operator}, ${process})`;
           existing.machines.add(machineWithOutputAndOperator);
         }
         if (m.startTime) {

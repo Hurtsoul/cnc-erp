@@ -588,10 +588,10 @@ export default function SchedulePage() {
           </View>
         </View>
 
-        {/* 3D方块机台状态展示 */}
+        {/* 3D方块机台状态展示 - 4行显示 */}
         {(runningMachines.length > 0 || idleMachines.length > 0) && (
           <View className="mt-3 bg-slate-800 rounded-xl p-3">
-            <View className="flex flex-row flex-wrap" style={{ gap: '4px' }}>
+            <View className="flex flex-row flex-wrap" style={{ gap: '6px' }}>
               {[...runningMachines, ...idleMachines].map((machine) => {
                 const isRunning = machine.isRunning
                 // 提取数字部分，例如 "CNC-01" -> "01"
@@ -600,15 +600,15 @@ export default function SchedulePage() {
                   <View
                     key={machine.id}
                     style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '2px',
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '4px',
                       background: isRunning 
                         ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
                         : 'linear-gradient(135deg, #64748b 0%, #475569 100%)',
                       boxShadow: isRunning
-                        ? '0 1px 3px rgba(16, 185, 129, 0.4), inset 0 1px 0 rgba(255,255,255,0.2)'
-                        : '0 1px 3px rgba(100, 116, 139, 0.4), inset 0 1px 0 rgba(255,255,255,0.1)',
+                        ? '0 2px 6px rgba(16, 185, 129, 0.4), inset 0 1px 0 rgba(255,255,255,0.2)'
+                        : '0 2px 6px rgba(100, 116, 139, 0.4), inset 0 1px 0 rgba(255,255,255,0.1)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -620,11 +620,11 @@ export default function SchedulePage() {
                     {/* 3D高光效果 */}
                     <View style={{
                       position: 'absolute',
-                      top: '1px',
-                      left: '1px',
-                      right: '1px',
+                      top: '2px',
+                      left: '2px',
+                      right: '2px',
                       height: '50%',
-                      borderRadius: '1px 1px 50% 50%',
+                      borderRadius: '2px 2px 50% 50%',
                       background: 'linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%)',
                       pointerEvents: 'none',
                     }}
@@ -633,9 +633,9 @@ export default function SchedulePage() {
                     <Text
                       style={{
                         color: '#ffffff',
-                        fontSize: '8px',
+                        fontSize: '12px',
                         fontWeight: 'bold',
-                        textShadow: '0 1px 1px rgba(0,0,0,0.3)',
+                        textShadow: '0 1px 2px rgba(0,0,0,0.3)',
                         zIndex: 1,
                       }}
                     >

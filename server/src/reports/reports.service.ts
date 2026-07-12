@@ -502,14 +502,16 @@ export class ReportsService {
         
         empAttendances.forEach(a => {
           if (a.clock_in_time) {
-            const clockInDate = new Date(a.clock_in_time);
-            const hour = clockInDate.getHours();
+            // 将打卡时间转换为北京时间
+            const utcDate = new Date(a.clock_in_time);
+            const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+            const hour = beijingDate.getUTCHours();
             
-            // 白班：8:00-20:00 打卡
+            // 白班：8:00-20:00 打卡（北京时间）
             if (hour >= 8 && hour < 20) {
               dayShiftCount++;
             }
-            // 夜班：20:00-8:00 打卡
+            // 夜班：20:00-8:00 打卡（北京时间）
             else if (hour >= 20 || hour < 8) {
               nightShiftCount++;
             }

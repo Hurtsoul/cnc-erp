@@ -10,6 +10,8 @@ import './index.scss'
 interface AttendanceSummary {
   expectedDays: number
   actualDays: number
+  actualEmployees: number
+  currentWorkingEmployees: number
   attendanceRate: number
   lateCount: number
   earlyLeaveCount: number
@@ -89,6 +91,8 @@ export default function AttendanceReportPage() {
       setSummary({
         expectedDays: 1,
         actualDays: 0,
+        actualEmployees: 0,
+        currentWorkingEmployees: 0,
         attendanceRate: 0,
         lateCount: 0,
         earlyLeaveCount: 0,
@@ -225,30 +229,6 @@ export default function AttendanceReportPage() {
     }
   }
 
-  // 批量设置班组
-  const handleBatchSetTeam = async (teamValue: string) => {
-    Taro.showLoading({ title: '设置中...' })
-    try {
-      const updates = employees.map(emp => ({
-        employeeId: emp.id,
-        team: teamValue,
-        shift: emp.shift || 'day' // 使用数据库值
-      }))
-      
-      await Network.request({
-        url: '/api/reports/batch-assign-shift',
-        method: 'POST',
-        data: { updates }
-      })
-      Taro.hideLoading()
-      Taro.showToast({ title: '设置成功', icon: 'success' })
-      fetchAttendanceData()
-    } catch (error) {
-      Taro.hideLoading()
-      Taro.showToast({ title: '设置失败', icon: 'error' })
-    }
-  }
-
   return (
     <View className="min-h-screen bg-background">
       {/* 顶部导航 */}
@@ -302,20 +282,6 @@ export default function AttendanceReportPage() {
           </View>
         </View>
 
-        {/* 批量设置班组按钮 */}
-        <View className="flex flex-row gap-2 mb-4 items-center">
-          <Text className="block text-xs text-muted-foreground">批量设置班组:</Text>
-          {['A', 'B', 'C', 'D'].map(t => (
-            <View 
-              key={t}
-              style={{ backgroundColor: '#E6F0FF', paddingTop: 4, paddingBottom: 4, paddingLeft: 12, paddingRight: 12, borderRadius: 16 }}
-              onClick={() => handleBatchSetTeam(t)}
-            >
-              <Text style={{ fontSize: 12, color: '#2F6BFF' }}>{t === 'A' ? '管理' : (t === 'D' ? '后处理组' : `班组${t}`)}</Text>
-            </View>
-          ))}
-        </View>
-
         {/* 加载状态 */}
         {loading && (
           <View className="flex items-center justify-center py-8">
@@ -347,8 +313,15 @@ export default function AttendanceReportPage() {
                   <View className="w-12 h-12 rounded-full bg-primary bg-opacity-10 flex items-center justify-center mb-2">
                     <UserCheck size={20} color="#2F6BFF" />
                   </View>
-                  <Text className="block text-xl font-bold text-primary">{summary.attendanceRate}%</Text>
-                  <Text className="block text-xs text-muted-foreground">出勤率</Text>
+                  <Text className="block text-xl font-bold text-primary">{summary.actualEmployees || 0}</Text>
+                  <Text className="block text-xs text-muted-foreground">出勤人数</Text>
+                </View>
+                <View className="flex flex-col items-center">
+                  <View className="w-12 h-12 rounded-full bg-warning bg-opacity-10 flex items-center justify-center mb-2">
+                    <Users size={20} color="#F59E0B" />
+                  </View>
+                  <Text className="block text-xl font-bold text-warning">{summary.currentWorkingEmployees || 0}</Text>
+                  <Text className="block text-xs text-muted-foreground">当前开机</Text>
                 </View>
               </View>
               <View className="flex justify-around pt-4 border-t border-border">

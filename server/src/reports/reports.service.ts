@@ -431,18 +431,46 @@ export class ReportsService {
     
     const { data: employees } = await employeesQuery;
 
-    // 获取考勤数据 - 使用正确的表名
+    // 获取考勤数据 - 使用正确的表名，并转换为北京时间过滤
     const { data: attendances } = await client
       .from('attendance_records')
       .select('*')
       .gte('clock_in_time', `${startDate} 00:00:00`)
       .lte('clock_in_time', `${endDate} 23:59:59`);
 
-    // 计算汇总（使用过滤后的员工数量）
-    const expectedDays = employees?.length || 0;
+    // 计算日期范围内的天数（使用北京时间）
+    const start = new Date(startDate + 'T00:00:00+08:00');
+    const end = new Date(endDate + 'T23:59:59+08:00');
+    const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    
+    // 应出勤人天 = 员工数量 × 日期天数
+    const expectedDays = (employees?.length || 0) * daysDiff;
+    
+    // 实际出勤人天：统计每个员工每天的打卡记录
+    const attendanceDays = new Set<string>();
+    attendances?.forEach(a => {
+      if (a.clock_in_time) {
+        // 将打卡时间转换为北京时间
+        const utcDate = new Date(a.clock_in_time);
+        const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+        const dateStr = beijingDate.toISOString().split('T')[0];
+        attendanceDays.add(`${a.employee_id}_${dateStr}`);
+      }
+    });
+    const actualDays = attendanceDays.size;
+    
     // 实际出勤人数：有打卡记录的员工数
     const employeeIdsWithAttendance = new Set(attendances?.filter(a => a.clock_in_time).map(a => a.employee_id) || []);
-    const actualDays = employeeIdsWithAttendance.size;
+    const actualEmployees = employeeIdsWithAttendance.size;
+    
+    // 当前开机人员数量：查询当前活跃的 employee_machines 记录
+    const { data: activeMachines } = await client
+      .from('employee_machines')
+      .select('employee_id')
+      .is('end_time', null)
+      .eq('status', 'active');
+    const currentWorkingEmployees = new Set(activeMachines?.map(m => m.employee_id) || []).size;
+    
     const attendanceRate = expectedDays > 0 ? Math.round((actualDays / expectedDays) * 100) : 0;
 
     // 统计迟到和早退次数
@@ -466,6 +494,8 @@ export class ReportsService {
     const summary = {
       expectedDays,
       actualDays,
+      actualEmployees,
+      currentWorkingEmployees,
       attendanceRate,
       lateCount,
       earlyLeaveCount,
@@ -475,7 +505,20 @@ export class ReportsService {
     // 员工考勤列表
     const employeeList = employees?.map(e => {
       const empAttendances = attendances?.filter(a => a.employee_id === e.id) || [];
-      const actualDays = empAttendances.filter(a => a.clock_in_time).length;
+      
+      // 计算实际出勤天数（按日期去重）
+      const attendanceDateSet = new Set<string>();
+      empAttendances.forEach(a => {
+        if (a.clock_in_time) {
+          // 将打卡时间转换为北京时间
+          const utcDate = new Date(a.clock_in_time);
+          const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+          const dateStr = beijingDate.toISOString().split('T')[0];
+          attendanceDateSet.add(dateStr);
+        }
+      });
+      const actualDays = attendanceDateSet.size;
+      
       const lateCount = empAttendances.filter(a => a.is_late).length;
       const earlyLeaveCount = empAttendances.filter(a => a.is_early_leave).length;
 

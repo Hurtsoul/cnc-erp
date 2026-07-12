@@ -491,15 +491,15 @@ export class MachineService {
           .eq('id', machineId)
           .single();
 
-        // 获取提交人信息
+        // 获取提交人信息（从 employees 表查询）
         const updatedBy = data.updated_by;
         const { data: submitterData } = await client
-          .from('users')
-          .select('employee_name, employee_no')
+          .from('employees')
+          .select('name, employee_no')
           .eq('id', updatedBy)
           .single();
 
-        const submitterName = submitterData?.employee_name || `员工${updatedBy}`;
+        const submitterName = submitterData?.name || `员工${updatedBy}`;
         const submitterNo = submitterData?.employee_no || '';
 
         // 获取操作员信息（从 employee_machines 表查询当前机器的操作员）
@@ -516,11 +516,11 @@ export class MachineService {
         if (operatorRecords && operatorRecords.length > 0 && operatorRecords[0].employee_id) {
           const { data: operatorData } = await client
             .from('employees')
-            .select('employee_name, employee_no')
+            .select('name, employee_no')
             .eq('id', operatorRecords[0].employee_id)
             .single();
           if (operatorData) {
-            operatorName = operatorData.employee_name || '未知';
+            operatorName = operatorData.name || '未知';
             operatorNo = operatorData.employee_no || '';
           }
         }

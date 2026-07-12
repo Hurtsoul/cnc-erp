@@ -463,13 +463,25 @@ export class ReportsService {
     const employeeIdsWithAttendance = new Set(attendances?.filter(a => a.clock_in_time).map(a => a.employee_id) || []);
     const actualEmployees = employeeIdsWithAttendance.size;
     
-    // 当前开机人员数量：查询当前活跃的 employee_machines 记录
+    // 当前开机人员数量和当前总工时：查询当前活跃的 employee_machines 记录
     const { data: activeMachines } = await client
       .from('employee_machines')
-      .select('employee_id')
+      .select('employee_id, start_time')
       .is('end_time', null)
       .eq('status', 'active');
     const currentWorkingEmployees = new Set(activeMachines?.map(m => m.employee_id) || []).size;
+    
+    // 计算当前总工时（当前活跃的机器的工时总和）
+    let currentTotalHours = 0;
+    const now = new Date();
+    activeMachines?.forEach(m => {
+      if (m.start_time) {
+        const start = new Date(m.start_time);
+        const workHours = calculateWorkingHours(start, now);
+        currentTotalHours += workHours;
+      }
+    });
+    currentTotalHours = Math.round(currentTotalHours * 10) / 10;
     
     const attendanceRate = expectedDays > 0 ? Math.round((actualDays / expectedDays) * 100) : 0;
 
@@ -496,6 +508,7 @@ export class ReportsService {
       actualDays,
       actualEmployees,
       currentWorkingEmployees,
+      currentTotalHours,
       attendanceRate,
       lateCount,
       earlyLeaveCount,

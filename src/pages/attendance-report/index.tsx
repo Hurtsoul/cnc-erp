@@ -12,6 +12,7 @@ interface AttendanceSummary {
   actualDays: number
   actualEmployees: number
   currentWorkingEmployees: number
+  currentTotalHours: number
   attendanceRate: number
   lateCount: number
   earlyLeaveCount: number
@@ -93,6 +94,7 @@ export default function AttendanceReportPage() {
         actualDays: 0,
         actualEmployees: 0,
         currentWorkingEmployees: 0,
+        currentTotalHours: 0,
         attendanceRate: 0,
         lateCount: 0,
         earlyLeaveCount: 0,
@@ -322,6 +324,13 @@ export default function AttendanceReportPage() {
                   </View>
                   <Text className="block text-xl font-bold text-warning">{summary.currentWorkingEmployees || 0}</Text>
                   <Text className="block text-xs text-muted-foreground">当前开机</Text>
+                </View>
+                <View className="flex flex-col items-center">
+                  <View className="w-12 h-12 rounded-full bg-primary bg-opacity-10 flex items-center justify-center mb-2">
+                    <Clock size={20} color="#2F6BFF" />
+                  </View>
+                  <Text className="block text-xl font-bold text-primary">{(summary.currentTotalHours || 0).toFixed(1)}h</Text>
+                  <Text className="block text-xs text-muted-foreground">当前总工时</Text>
                 </View>
               </View>
               <View className="flex justify-around pt-4 border-t border-border">

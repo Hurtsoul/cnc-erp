@@ -823,15 +823,13 @@ export class AttendanceService {
       throw new Error(`查询个人工作统计失败: ${error.message}`);
     }
     
-    // 在代码中过滤日期范围
+    // 在代码中过滤日期范围（使用北京时间）
     const records = (allRecords || []).filter(r => {
       const timeStr = r.start_time;
-      let recordDate = '';
-      if (timeStr.includes('T')) {
-        recordDate = timeStr.split('T')[0];
-      } else if (timeStr.includes(' ')) {
-        recordDate = timeStr.split(' ')[0];
-      }
+      // 将时间转换为北京时间
+      const utcDate = new Date(timeStr);
+      const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+      const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
       return recordDate >= startDate && recordDate <= endDate;
     });
     
@@ -867,22 +865,21 @@ export class AttendanceService {
       }
     });
     
-    // 计算7天趋势
+    // 计算7天趋势（使用北京时间）
     const now2 = new Date();
     const beijingTime2 = new Date(now2.getTime() + 8 * 60 * 60 * 1000);
     const weekRecords = (allRecords || []).filter(r => {
       const timeStr = r.start_time;
-      let recordDate = '';
-      if (timeStr.includes('T')) {
-        recordDate = timeStr.split('T')[0];
-      } else if (timeStr.includes(' ')) {
-        recordDate = timeStr.split(' ')[0];
-      }
+      // 将时间转换为北京时间
+      const utcDate = new Date(timeStr);
+      const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+      const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
       // 计算7天前的日期
       const weekAgo = new Date(beijingTime2);
       weekAgo.setDate(weekAgo.getDate() - 6);
       const weekAgoStr = `${weekAgo.getUTCFullYear()}-${String(weekAgo.getUTCMonth() + 1).padStart(2, '0')}-${String(weekAgo.getUTCDate()).padStart(2, '0')}`;
-      return recordDate >= weekAgoStr && recordDate <= endDate;
+      const todayStr = `${beijingTime2.getUTCFullYear()}-${String(beijingTime2.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingTime2.getUTCDate()).padStart(2, '0')}`;
+      return recordDate >= weekAgoStr && recordDate <= todayStr;
     });
     
     const trend: any[] = [];
@@ -896,12 +893,10 @@ export class AttendanceService {
       
       const dayRecords = weekRecords.filter(r => {
         const timeStr = r.start_time;
-        let recordDate = '';
-        if (timeStr.includes('T')) {
-          recordDate = timeStr.split('T')[0];
-        } else if (timeStr.includes(' ')) {
-          recordDate = timeStr.split(' ')[0];
-        }
+        // 将时间转换为北京时间
+        const utcDate = new Date(timeStr);
+        const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+        const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
         return recordDate === dateStr;
       });
       

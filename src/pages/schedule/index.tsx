@@ -554,6 +554,8 @@ export default function SchedulePage() {
 
   const runningCount = machines.filter(m => m.isRunning).length
   const idleCount = machines.filter(m => !m.isRunning).length
+  const runningMachines = machines.filter(m => m.isRunning)
+  const idleMachines = machines.filter(m => !m.isRunning)
 
   return (
     <View className="min-h-screen bg-slate-100">
@@ -585,6 +587,36 @@ export default function SchedulePage() {
             <Text className="text-slate-300 font-bold text-lg ml-1">{idleCount}</Text>
           </View>
         </View>
+
+        {/* 运行中和空闲机台号展示 */}
+        {(runningMachines.length > 0 || idleMachines.length > 0) && (
+          <View className="mt-3 bg-slate-800 rounded-xl p-3">
+            {runningMachines.length > 0 && (
+              <View className="mb-2">
+                <Text className="block text-emerald-400 text-xs mb-1">运行中：</Text>
+                <View className="flex flex-row flex-wrap">
+                  {runningMachines.map((machine, index) => (
+                    <Text key={machine.id} className="text-emerald-300 text-xs mr-2 mb-1">
+                      {machine.machine_no}{index < runningMachines.length - 1 ? ',' : ''}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            )}
+            {idleMachines.length > 0 && (
+              <View>
+                <Text className="block text-slate-400 text-xs mb-1">空闲中：</Text>
+                <View className="flex flex-row flex-wrap">
+                  {idleMachines.map((machine, index) => (
+                    <Text key={machine.id} className="text-slate-300 text-xs mr-2 mb-1">
+                      {machine.machine_no}{index < idleMachines.length - 1 ? ',' : ''}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+        )}
       </View>
 
       {/* 设备列表 */}

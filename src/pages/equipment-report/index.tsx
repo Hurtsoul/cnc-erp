@@ -391,51 +391,7 @@ export default function EquipmentReportPage() {
                 <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
               </View>
               
-              {/* 3D方块机台状态展示 */}
-              <View style={{ backgroundColor: '#1e293b', borderRadius: '12px', padding: '12px', marginBottom: '12px' }}>
-                <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '6px' }}>
-                  {filteredRecords.map((record, idx) => {
-                    // 提取数字部分，例如 "CNC-01" -> "01"
-                    const machineNumber = record.machineNo.replace('CNC-', '')
-                    
-                    // 根据机器状态确定颜色
-                    let bgColor, shadowColor
-                    if (record.machineStatus === '调机') {
-                      bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                      shadowColor = 'rgba(245, 158, 11, 0.4)'
-                    } else if (record.machineStatus === '修机') {
-                      bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
-                      shadowColor = 'rgba(239, 68, 68, 0.4)'
-                    } else if (record.machineStatus === '开机') {
-                      bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
-                      shadowColor = 'rgba(16, 185, 129, 0.4)'
-                    } else {
-                      bgColor = 'linear-gradient(135deg, #64748b 0%, #475569 100%)'
-                      shadowColor = 'rgba(100, 116, 139, 0.4)'
-                    }
-                    
-                    return (
-                      <View
-                        key={idx}
-                        style={{
-                          width: '32px',
-                          height: '32px',
-                          borderRadius: '4px',
-                          background: bgColor,
-                          boxShadow: `0 2px 6px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.2)`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Text style={{ fontSize: '11px', fontWeight: '700', color: '#ffffff', display: 'block' }}>{machineNumber}</Text>
-                      </View>
-                    )
-                  })}
-                </View>
-              </View>
-              
-              {/* 详细记录列表 */}
+              {/* 详细记录列表 - 3D卡片风格 */}
               <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 {filteredRecords.map((record, idx) => {
                   const statusColor = record.status === '运行中' ? '#16A37B' :
@@ -444,9 +400,58 @@ export default function EquipmentReportPage() {
                     record.machineStatus === '调机' ? '#F59E0B' :
                     record.machineStatus === '修机' ? '#EF4444' : '#637089'
                   
+                  // 提取数字部分，例如 "CNC-01" -> "01"
+                  const machineNumber = record.machineNo.replace('CNC-', '')
+                  
+                  // 根据机器状态确定3D方块颜色
+                  let bgColor, shadowColor
+                  if (record.machineStatus === '调机') {
+                    bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                    shadowColor = 'rgba(245, 158, 11, 0.4)'
+                  } else if (record.machineStatus === '修机') {
+                    bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
+                    shadowColor = 'rgba(239, 68, 68, 0.4)'
+                  } else if (record.machineStatus === '开机') {
+                    bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                    shadowColor = 'rgba(16, 185, 129, 0.4)'
+                  } else {
+                    bgColor = 'linear-gradient(135deg, #64748b 0%, #475569 100%)'
+                    shadowColor = 'rgba(100, 116, 139, 0.4)'
+                  }
+                  
                   return (
-                    <View key={idx} style={{ padding: '10px', border: '1px solid #E6EAF2', borderRadius: '6px' }}>
-                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                    <View 
+                      key={idx} 
+                      style={{ 
+                        padding: '10px', 
+                        border: '1px solid #E6EAF2', 
+                        borderRadius: '8px',
+                        position: 'relative',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      {/* 3D方块装饰 - 右上角 */}
+                      <View 
+                        style={{
+                          position: 'absolute',
+                          top: '6px',
+                          right: '6px',
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '4px',
+                          background: bgColor,
+                          boxShadow: `0 2px 4px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          zIndex: 1
+                        }}
+                      >
+                        <Text style={{ fontSize: '10px', fontWeight: '700', color: '#ffffff', display: 'block' }}>{machineNumber}</Text>
+                      </View>
+                      
+                      {/* 机台号和状态 */}
+                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', paddingRight: '32px' }}>
                         <View style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <View style={{ backgroundColor: `${statusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
                             <Text style={{ fontSize: '12px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
@@ -489,15 +494,14 @@ export default function EquipmentReportPage() {
                           </View>
                         )}
                       </View>
-                      <View style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      {record.startTime && (
+                        <View style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <Clock size={12} color="#637089" />
-                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>{record.workHours.toFixed(1)}h</Text>
+                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                            {record.startTime.split(' ')[1]?.substring(0, 5) || '-'}
+                          </Text>
                         </View>
-                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
-                          {record.startTime} ~ {record.endTime || '进行中'}
-                        </Text>
-                      </View>
+                      )}
                     </View>
                   )
                 })}

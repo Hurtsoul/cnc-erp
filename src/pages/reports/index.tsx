@@ -2,35 +2,8 @@ import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User, Factory, Users, Package, Activity, Target, TrendingUp, Sun, Moon } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, User, Factory, Users, Package, Activity, Target, Clock, TrendingUp, CircleCheck, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
-
-interface EquipmentSummary {
-  totalEquipment: number
-  runningEquipment: number
-  setupEquipment: number
-  stoppedEquipment: number
-  runningRate: number
-  totalRecords: number
-}
-
-interface OperationRecord {
-  id: number
-  machineNo: string
-  machineName: string
-  machineStatus: string
-  status: string
-  operatorName: string
-  employeeNo: string
-  partNumber: string | null
-  processName: string | null
-  cavityCount: number | null
-  outputQuantity: number | null
-  startTime: string
-  endTime: string | null
-  workHours: number
-}
 
 interface ProductionStats {
   startupRate: number
@@ -116,14 +89,8 @@ const dateDisplayList = generateDateDisplayList()
 
 export default function ReportsPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
-  const [activeTab, setActiveTab] = useState('equipment')
-  const [selectedStatus, setSelectedStatus] = useState('all')
+  const [activeTab, setActiveTab] = useState('production')
   const [selectedTeam, setSelectedTeam] = useState('全部班组')
-  
-  // 设备报表数据
-  const [equipmentSummary, setEquipmentSummary] = useState<EquipmentSummary | null>(null)
-  const [equipmentRecords, setEquipmentRecords] = useState<OperationRecord[]>([])
-  const [equipmentList, setEquipmentList] = useState<any[]>([])
   
   // 生产日报数据
   const [productionStats, setProductionStats] = useState<ProductionStats | null>(null)
@@ -150,30 +117,6 @@ export default function ReportsPage() {
   function formatDateDisplay(dateStr: string): string {
     const date = new Date(dateStr)
     return `${date.getMonth() + 1}月${date.getDate()}日`
-  }
-
-  // 加载设备报表数据
-  const loadEquipmentData = async () => {
-    try {
-      const res = await Network.request({
-        url: '/api/reports/equipment',
-        method: 'POST',
-        data: { date: selectedDate, machine: '' }
-      })
-      console.log('设备报表数据:', res.data)
-      const data = res.data || {}
-      setEquipmentSummary(data.summary || null)
-      setEquipmentRecords(data.records || [])
-      setEquipmentList(data.equipment || [])
-      
-      // 如果当天没有数据，且后端返回了建议日期，自动切换
-      if ((!data.records || data.records.length === 0) && data.suggestedDate) {
-        console.log('当天无数据，自动切换到:', data.suggestedDate)
-        setSelectedDate(data.suggestedDate)
-      }
-    } catch (error) {
-      console.error('加载设备报表失败:', error)
-    }
   }
 
   // 加载生产日报数据
@@ -277,9 +220,6 @@ export default function ReportsPage() {
   const loadData = async () => {
     setLoading(true)
     switch (activeTab) {
-      case 'equipment':
-        await loadEquipmentData()
-        break
       case 'production':
         await loadProductionData()
         break
@@ -305,12 +245,6 @@ export default function ReportsPage() {
     setSelectedDate(dateList[idx])
   }
 
-  const handleStatusChange = (e) => {
-    const idx = e.detail.value
-    const statuses = ['all', 'running', 'setup', 'stopped']
-    setSelectedStatus(statuses[idx])
-  }
-
   const handleTeamChange = (e) => {
     const idx = e.detail.value
     const teams = ['全部班组', '管理', 'B班组', 'C班组', '后处理组']
@@ -323,9 +257,6 @@ export default function ReportsPage() {
     
     let exportUrl = ''
     switch (activeTab) {
-      case 'equipment':
-        exportUrl = `/api/reports/export/equipment?date=${selectedDate}&status=${selectedStatus}`
-        break
       case 'production':
         exportUrl = `/api/reports/export/daily-summary?date=${selectedDate}`
         break
@@ -381,46 +312,7 @@ export default function ReportsPage() {
     }
   }
 
-  // 发送邮件
-  const handleSendEmail = async () => {
-    Taro.showLoading({ title: '发送邮件...' })
-    try {
-      const res = await Network.request({
-        url: `/api/notification/send-equipment-report`,
-        method: 'POST',
-        data: { date: selectedDate }
-      })
-      
-      console.log('发送设备报表响应:', res.data)
-      
-      if (res.data && res.data.success) {
-        Taro.hideLoading()
-        Taro.showToast({ title: '邮件发送成功', icon: 'success', duration: 2000 })
-      } else {
-        throw new Error(res.data?.message || '发送失败')
-      }
-    } catch (error: any) {
-      Taro.hideLoading()
-      Taro.showToast({ title: error.message || '发送失败', icon: 'error', duration: 2000 })
-    }
-  }
-
-  // 按状态筛选设备记录
-  const filteredRecords = equipmentRecords.filter(r => {
-    if (selectedStatus === 'all') return true
-    if (selectedStatus === 'running') return r.status === '运行中'
-    if (selectedStatus === 'setup') return r.status === '调机中'
-    if (selectedStatus === 'stopped') return r.status === '修机' || r.status === '停机' || r.status === '维修' || r.status === '已结束'
-    return true
-  })
-
-  // 按状态分组统计
-  const runningEquipment = equipmentList.filter(e => e.status === 'running')
-  const setupEquipment = equipmentList.filter(e => e.status === 'setup')
-  const stoppedEquipment = equipmentList.filter(e => e.status === 'stopped')
-
   const tabOptions = [
-    { key: 'equipment', label: '设备运行', icon: Cpu },
     { key: 'production', label: '生产日报', icon: Factory },
     { key: 'attendance', label: '人员考勤', icon: Users },
     { key: 'material', label: '物料台账', icon: Package },
@@ -437,11 +329,6 @@ export default function ReportsPage() {
             <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(47,107,255,0.1)' }} onClick={handleExport}>
               <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>导出报表</Text>
             </View>
-            {activeTab === 'equipment' && (
-              <View style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(255,107,47,0.1)' }} onClick={handleSendEmail}>
-                <Text style={{ fontSize: '12px', color: '#FF6B2F', display: 'block' }}>发送邮件</Text>
-              </View>
-            )}
           </View>
         </View>
       </View>
@@ -459,23 +346,6 @@ export default function ReportsPage() {
               </View>
             </Picker>
           </View>
-          
-          {/* 设备状态筛选（仅设备运行Tab显示） */}
-          {activeTab === 'equipment' && (
-            <View style={{ flex: 1 }}>
-              <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>设备状态</Text>
-              <Picker mode="selector" range={['全部状态', '运行中', '调机中', '修机']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
-                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
-                  <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>
-                    {selectedStatus === 'all' ? '全部状态' : 
-                     selectedStatus === 'running' ? '运行中' :
-                     selectedStatus === 'setup' ? '调机中' : '修机'}
-                  </Text>
-                  <ChevronDown size={14} color="#637089" />
-                </View>
-              </Picker>
-            </View>
-          )}
           
           {/* 班组筛选（仅人员考勤Tab显示） */}
           {activeTab === 'attendance' && (
@@ -532,135 +402,6 @@ export default function ReportsPage() {
           <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
             <Text style={{ display: 'block', color: '#637089' }}>加载中...</Text>
           </View>
-        )}
-
-        {/* 设备运行报表 */}
-        {!loading && activeTab === 'equipment' && equipmentSummary && (
-          <>
-            {/* 设备统计汇总 */}
-            <Card className="mb-4">
-              <CardContent className="p-4">
-                <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>设备统计汇总</Text>
-                <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
-                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                      <Cpu size={20} color="#637089" />
-                    </View>
-                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#152033', display: 'block' }}>{equipmentSummary.totalEquipment}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>总设备</Text>
-                  </View>
-                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                      <CircleCheck size={20} color="#16A37B" />
-                    </View>
-                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{runningEquipment.length}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>运行中</Text>
-                  </View>
-                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                      <Wrench size={20} color="#F59E0B" />
-                    </View>
-                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{setupEquipment.length}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>调机中</Text>
-                  </View>
-                  <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(239,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                      <TriangleAlert size={20} color="#EF4444" />
-                    </View>
-                    <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedEquipment.length}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>修机</Text>
-                  </View>
-                </View>
-                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
-                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block', marginRight: '8px' }}>运行率</Text>
-                  <Text style={{ fontSize: '18px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{equipmentSummary.runningRate}%</Text>
-                </View>
-              </CardContent>
-            </Card>
-
-            {/* 操作记录列表 */}
-            {filteredRecords.length > 0 && (
-              <Card className="mb-4">
-                <CardContent className="p-4">
-                  <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                    <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block' }}>操作记录</Text>
-                    <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
-                  </View>
-                  {filteredRecords.slice(0, 10).map((record, idx) => {
-                    const statusColor = record.status === '运行中' ? '#16A37B' :
-                      record.status === '调机中' ? '#F59E0B' : '#637089'
-                    const machineStatusColor = record.machineStatus === '开机' ? '#16A37B' :
-                      record.machineStatus === '调机' ? '#F59E0B' :
-                      record.machineStatus === '修机' ? '#EF4444' : '#637089'
-                    
-                    return (
-                      <View key={idx} style={{ padding: '12px 0', borderBottom: '1px solid #E6EAF2' }}>
-                        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                          <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <View style={{ backgroundColor: `${statusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
-                              <Text style={{ fontSize: '12px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
-                            </View>
-                            <Text style={{ fontSize: '14px', color: '#152033', display: 'block' }}>{record.machineName}</Text>
-                          </View>
-                          <View style={{ backgroundColor: `${machineStatusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
-                            <Text style={{ fontSize: '12px', color: machineStatusColor, display: 'block' }}>{record.machineStatus || '-'}</Text>
-                          </View>
-                        </View>
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                          <User size={12} color="#637089" />
-                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
-                            {record.operatorName} ({record.employeeNo || '-'})
-                          </Text>
-                        </View>
-                        {record.partNumber && (
-                          <View style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '4px' }}>
-                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>
-                            {record.processName && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>工序: {record.processName}</Text>}
-                          </View>
-                        )}
-                        {record.outputQuantity && record.outputQuantity > 0 && (
-                          <View style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '4px' }}>
-                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>产量: {record.outputQuantity}</Text>
-                            {record.cavityCount && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
-                          </View>
-                        )}
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                          <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <Clock size={12} color="#637089" />
-                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>{record.workHours.toFixed(1)}h</Text>
-                          </View>
-                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
-                            {record.startTime} ~ {record.endTime || '进行中'}
-                          </Text>
-                        </View>
-                      </View>
-                    )
-                  })}
-                  {filteredRecords.length > 10 && (
-                    <View 
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '12px' }}
-                      onClick={() => Taro.navigateTo({ url: `/pages/equipment-report/index?date=${selectedDate}` })}
-                    >
-                      <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看全部 {filteredRecords.length} 条记录</Text>
-                    </View>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-
-            {/* 无数据提示 */}
-            {!loading && filteredRecords.length === 0 && equipmentRecords.length > 0 && (
-              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
-                <Text style={{ color: '#637089', display: 'block' }}>当前筛选条件下无记录</Text>
-              </View>
-            )}
-
-            {!loading && equipmentRecords.length === 0 && (
-              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
-                <Text style={{ color: '#637089', display: 'block' }}>暂无操作记录</Text>
-              </View>
-            )}
-          </>
         )}
 
         {/* 生产日报概览 */}

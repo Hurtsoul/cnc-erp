@@ -552,10 +552,18 @@ export default function SchedulePage() {
     }
   }
 
-  const runningCount = machines.filter(m => m.isRunning).length
-  const idleCount = machines.filter(m => !m.isRunning).length
-  const runningMachines = machines.filter(m => m.isRunning)
-  const idleMachines = machines.filter(m => !m.isRunning)
+  // 统计各状态的机器数量
+  const runningCount = machines.filter(m => m.machine_status === '开机' || (m.isRunning && !m.machine_status)).length
+  const idleCount = machines.filter(m => !m.isRunning && m.machine_status !== '调机' && m.machine_status !== '修机').length
+  const adjustingCount = machines.filter(m => m.machine_status === '调机').length
+  const repairingCount = machines.filter(m => m.machine_status === '修机').length
+  
+  // 按照数字顺序排序所有机器
+  const sortedMachines = [...machines].sort((a, b) => {
+    const numA = parseInt(a.machine_no.replace('CNC-', ''))
+    const numB = parseInt(b.machine_no.replace('CNC-', ''))
+    return numA - numB
+  })
 
   return (
     <View className="min-h-screen bg-slate-100">
@@ -577,76 +585,102 @@ export default function SchedulePage() {
         <View className="flex flex-row mt-4 bg-slate-800 rounded-xl p-3">
           <View className="flex-1 flex flex-row items-center justify-center">
             <View className="w-3 h-3 rounded-full bg-emerald-400 mr-2" />
-            <Text className="text-slate-200 text-sm">运行中 </Text>
-            <Text className="text-emerald-400 font-bold text-lg ml-1">{runningCount}</Text>
+            <Text className="text-slate-200 text-xs">运行</Text>
+            <Text className="text-emerald-400 font-bold text-base ml-1">{runningCount}</Text>
           </View>
-          <View className="w-px bg-slate-600 mx-2" />
+          <View className="w-px bg-slate-600 mx-1" />
           <View className="flex-1 flex flex-row items-center justify-center">
             <View className="w-3 h-3 rounded-full bg-slate-400 mr-2" />
-            <Text className="text-slate-200 text-sm">空闲 </Text>
-            <Text className="text-slate-300 font-bold text-lg ml-1">{idleCount}</Text>
+            <Text className="text-slate-200 text-xs">空闲</Text>
+            <Text className="text-slate-300 font-bold text-base ml-1">{idleCount}</Text>
+          </View>
+          <View className="w-px bg-slate-600 mx-1" />
+          <View className="flex-1 flex flex-row items-center justify-center">
+            <View className="w-3 h-3 rounded-full bg-amber-400 mr-2" />
+            <Text className="text-slate-200 text-xs">调机</Text>
+            <Text className="text-amber-400 font-bold text-base ml-1">{adjustingCount}</Text>
+          </View>
+          <View className="w-px bg-slate-600 mx-1" />
+          <View className="flex-1 flex flex-row items-center justify-center">
+            <View className="w-3 h-3 rounded-full bg-red-400 mr-2" />
+            <Text className="text-slate-200 text-xs">修机</Text>
+            <Text className="text-red-400 font-bold text-base ml-1">{repairingCount}</Text>
           </View>
         </View>
 
-        {/* 3D方块机台状态展示 - 4行显示 */}
-        {(runningMachines.length > 0 || idleMachines.length > 0) && (
-          <View className="mt-3 bg-slate-800 rounded-xl p-3">
-            <View className="flex flex-row flex-wrap" style={{ gap: '6px' }}>
-              {[...runningMachines, ...idleMachines].map((machine) => {
-                const isRunning = machine.isRunning
-                // 提取数字部分，例如 "CNC-01" -> "01"
-                const machineNumber = machine.machine_no.replace('CNC-', '')
-                return (
-                  <View
-                    key={machine.id}
+        {/* 3D方块机台状态展示 - 4行显示，按数字顺序排序 */}
+        <View className="mt-3 bg-slate-800 rounded-xl p-3">
+          <View className="flex flex-row flex-wrap" style={{ gap: '6px' }}>
+            {sortedMachines.map((machine) => {
+              // 提取数字部分，例如 "CNC-01" -> "01"
+              const machineNumber = machine.machine_no.replace('CNC-', '')
+              
+              // 根据机器状态确定颜色
+              let bgColor, shadowColor
+              if (machine.machine_status === '调机') {
+                // 调机 - 黄色
+                bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                shadowColor = 'rgba(245, 158, 11, 0.4)'
+              } else if (machine.machine_status === '修机') {
+                // 修机 - 红色
+                bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
+                shadowColor = 'rgba(239, 68, 68, 0.4)'
+              } else if (machine.isRunning || machine.machine_status === '开机') {
+                // 运行 - 绿色
+                bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                shadowColor = 'rgba(16, 185, 129, 0.4)'
+              } else {
+                // 空闲 - 灰色
+                bgColor = 'linear-gradient(135deg, #64748b 0%, #475569 100%)'
+                shadowColor = 'rgba(100, 116, 139, 0.4)'
+              }
+              
+              return (
+                <View
+                  key={machine.id}
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '4px',
+                    background: bgColor,
+                    boxShadow: `0 2px 6px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                    transform: 'translateZ(0)',
+                  }}
+                >
+                  {/* 3D高光效果 */}
+                  <View style={{
+                    position: 'absolute',
+                    top: '2px',
+                    left: '2px',
+                    right: '2px',
+                    height: '50%',
+                    borderRadius: '2px 2px 50% 50%',
+                    background: 'linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%)',
+                    pointerEvents: 'none',
+                  }}
+                  />
+                  {/* 机台编号（只显示数字） */}
+                  <Text
                     style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '4px',
-                      background: isRunning 
-                        ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
-                        : 'linear-gradient(135deg, #64748b 0%, #475569 100%)',
-                      boxShadow: isRunning
-                        ? '0 2px 6px rgba(16, 185, 129, 0.4), inset 0 1px 0 rgba(255,255,255,0.2)'
-                        : '0 2px 6px rgba(100, 116, 139, 0.4), inset 0 1px 0 rgba(255,255,255,0.1)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      position: 'relative',
-                      transform: 'translateZ(0)',
+                      color: '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      textShadow: '0 1px 2px rgba(0,0,0,0.3)',
+                      zIndex: 1,
                     }}
                   >
-                    {/* 3D高光效果 */}
-                    <View style={{
-                      position: 'absolute',
-                      top: '2px',
-                      left: '2px',
-                      right: '2px',
-                      height: '50%',
-                      borderRadius: '2px 2px 50% 50%',
-                      background: 'linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%)',
-                      pointerEvents: 'none',
-                    }}
-                    />
-                    {/* 机台编号（只显示数字） */}
-                    <Text
-                      style={{
-                        color: '#ffffff',
-                        fontSize: '12px',
-                        fontWeight: 'bold',
-                        textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-                        zIndex: 1,
-                      }}
-                    >
-                      {machineNumber}
-                    </Text>
-                  </View>
-                )
-              })}
-            </View>
+                    {machineNumber}
+                  </Text>
+                </View>
+              )
+            })}
           </View>
-        )}
+        </View>
       </View>
 
       {/* 设备列表 */}

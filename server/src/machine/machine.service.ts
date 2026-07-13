@@ -538,29 +538,8 @@ export class MachineService {
         // 装夹时间：分钟转小时
         const setupTimeHours = setupTime ? (parseFloat(setupTime as any) / 60).toFixed(2) : '0';
         
-        // 生产时间：秒转小时
+        // 生产时间（秒）
         const productionTimeSeconds = productionTime ? parseFloat(productionTime as any) : 0;
-        const productionTimeHours = productionTimeSeconds > 0 ? (productionTimeSeconds / 3600).toFixed(2) : '0';
-
-        // 查询该员工在该机器上当天的生产时间总和（从 employee_machines 表）
-        let totalProductionHours = '0';
-        if (operatorRecords && operatorRecords.length > 0 && operatorRecords[0].employee_id) {
-          const today = new Date().toISOString().split('T')[0];
-          const { data: employeeMachineRecords } = await client
-            .from('employee_machines')
-            .select('production_time')
-            .eq('machine_id', machineId)
-            .eq('employee_id', operatorRecords[0].employee_id)
-            .gte('start_time', `${today} 00:00:00`)
-            .lte('start_time', `${today} 23:59:59`);
-          
-          if (employeeMachineRecords && employeeMachineRecords.length > 0) {
-            const totalSeconds = employeeMachineRecords.reduce((sum, record) => {
-              return sum + (record.production_time ? parseFloat(record.production_time) : 0);
-            }, 0);
-            totalProductionHours = (totalSeconds / 3600).toFixed(2);
-          }
-        }
 
         // 获取北京时间
         const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
@@ -574,10 +553,9 @@ export class MachineService {
           `**料号**: ${partNumber || '无'}\n\n` +
           `**工序**: ${processName || '无'}\n\n` +
           `**一模出**: ${cavityCount || 0}\n\n` +
-          `**装夹时间**: ${setupTime || 0} 分钟 (${setupTimeHours} 小时)\n\n` +
+          `**装夹时间**: ${setupTime || 0} 秒\n\n` +
           `**当班产量**: ${outputQuantity || 0}\n\n` +
-          `**生产时间**: ${productionTimeSeconds} 秒 (${productionTimeHours} 小时)\n\n` +
-          `**生产时间和**: ${totalProductionHours} 小时\n\n` +
+          `**生产时间**: ${productionTimeSeconds} 秒\n\n` +
           `---\n\n` +
           `> 请及时查看生产进度`;
 

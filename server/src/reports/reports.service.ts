@@ -558,9 +558,8 @@ export class ReportsService {
         
         empAttendances.forEach(a => {
           if (a.clock_in_time) {
-            // 将打卡时间转换为北京时间
-            const utcDate = new Date(a.clock_in_time);
-            const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+            // clock_in_time 已经是北京时间（带时区 +0800 CST）
+            const beijingDate = new Date(a.clock_in_time);
             const hour = beijingDate.getUTCHours();
             
             // 白班：8:00-20:00 打卡（北京时间）

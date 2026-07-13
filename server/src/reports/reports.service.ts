@@ -2426,22 +2426,31 @@ export class ReportsService {
     const client = getSupabaseClient();
     console.log('获取装夹时间统计:', startDate, endDate, employeeId);
 
-    // 从 machine_production_info 表查询生产信息（包含装夹时间）
+    // 使用北京时间进行查询
+    const beijingStart = new Date(`${startDate}T00:00:00+08:00`);
+    const beijingEnd = new Date(`${endDate}T23:59:59+08:00`);
+
+    // 从 employee_machines 表查询装夹时间记录
     let query = client
-      .from('machine_production_info')
+      .from('employee_machines')
       .select(`
         id,
         machine_id,
-        operator_id,
-        updated_by,
-        output_quantity,
+        employee_id,
+        date,
         setup_time,
-        part_number,
-        updated_at,
+        output_quantity,
+        start_time,
         cnc_machines(id, machine_no, name),
-        employees!machine_production_info_operator_id_fkey(id, name, employee_no)
+        employees(id, name, employee_no)
       `)
-      .not('setup_time', 'is', null); // 查询有装夹时间的记录
+      .not('setup_time', 'is', null)
+      .gte('start_time', beijingStart.toISOString())
+      .lte('start_time', beijingEnd.toISOString());
+
+    if (employeeId) {
+      query = query.eq('employee_id', employeeId);
+    }
 
     const { data: records, error } = await query;
 
@@ -2454,41 +2463,28 @@ export class ReportsService {
       return { dailyData: [], summary: {}, trendData: [] };
     }
 
-    // 过滤日期范围（使用北京时间）
-    const filteredRecords = records.filter((record: any) => {
-      const updatedAt = record.updated_at;
-      const utcDate = new Date(updatedAt);
-      const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
-      const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
-      return recordDate >= startDate && recordDate <= endDate;
-    });
-
-    if (filteredRecords.length === 0) {
-      return { dailyData: [], summary: {}, trendData: [] };
-    }
-
     // 计算每条记录的装夹时间（秒）= 产量 × 单件装夹时间
     // 公式：每台机器的装夹时间 = output_quantity × setup_time
     // 员工总装夹时间 = Σ(每台机器的产量 × 该机器的装夹时间)
-    const recordsWithSetupTime = filteredRecords.map((record: any) => {
+    const recordsWithSetupTime = records.map((record: any) => {
       const outputQty = record.output_quantity || 0;
       const setupTimePerUnit = record.setup_time || 0; // 单位：秒（每件产品的装夹时间）
       const totalSetupTime = outputQty * setupTimePerUnit; // 总装夹时间（秒）= 产量 × 装夹时间
       
       // 使用北京时间作为日期
-      const utcDate = new Date(record.updated_at);
+      const utcDate = new Date(record.start_time);
       const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
       const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
       
       return {
         id: record.id,
-        employeeId: record.operator_id || record.updated_by,
+        employeeId: record.employee_id,
         employeeName: record.employees?.name || '-',
         employeeNo: record.employees?.employee_no || '-',
         date: recordDate,
         machineId: record.machine_id,
         machineName: record.cnc_machines?.name || '-',
-        partNumber: record.part_number || '-',
+        partNumber: '-',
         outputQuantity: outputQty,
         setupTimePerUnit: setupTimePerUnit,
         totalSetupTimeSeconds: totalSetupTime,

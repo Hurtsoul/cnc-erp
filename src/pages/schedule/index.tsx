@@ -553,8 +553,10 @@ export default function SchedulePage() {
   }
 
   // 统计各状态的机器数量
-  const runningCount = machines.filter(m => m.machine_status === '开机' || (m.isRunning && !m.machine_status)).length
-  const idleCount = machines.filter(m => !m.isRunning && m.machine_status !== '调机' && m.machine_status !== '修机').length
+  // 运行状态：machine_status 为 '开机' 的机器
+  const runningCount = machines.filter(m => m.machine_status === '开机').length
+  // 空闲状态：没有员工上机且 machine_status 不是 '调机' 或 '修机'
+  const idleCount = machines.filter(m => !m.isRunning && m.machine_status !== '调机' && m.machine_status !== '修机' && m.machine_status !== '开机').length
   const adjustingCount = machines.filter(m => m.machine_status === '调机').length
   const repairingCount = machines.filter(m => m.machine_status === '修机').length
   
@@ -616,6 +618,7 @@ export default function SchedulePage() {
               const machineNumber = machine.machine_no.replace('CNC-', '')
               
               // 根据机器状态确定颜色
+              // 优先根据 machine_status 判断，然后才根据 status 判断
               let bgColor, shadowColor
               if (machine.machine_status === '调机') {
                 // 调机 - 黄色
@@ -625,8 +628,8 @@ export default function SchedulePage() {
                 // 修机 - 红色
                 bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
                 shadowColor = 'rgba(239, 68, 68, 0.4)'
-              } else if (machine.status === 'running') {
-                // 运行 - 绿色
+              } else if (machine.machine_status === '开机') {
+                // 开机 - 绿色（运行）
                 bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
                 shadowColor = 'rgba(16, 185, 129, 0.4)'
               } else {

@@ -535,11 +535,37 @@ export class MachineService {
         const productionTime = data.production_time; // 生产时间（秒）
         const cavityCount = data.cavity_count;
         
-        // 装夹时间：分钟转小时
-        const setupTimeHours = setupTime ? (parseFloat(setupTime as any) / 60).toFixed(2) : '0';
+        // 装夹时间（秒）
+        const setupTimeSeconds = setupTime ? parseFloat(setupTime as any) : 0;
         
         // 生产时间（秒）
         const productionTimeSeconds = productionTime ? parseFloat(productionTime as any) : 0;
+
+        // 查询装夹时间总和（小时）
+        const { data: setupTimeSum } = await client
+          .from('production_info')
+          .select('setup_time')
+          .eq('machine_id', machineId)
+          .eq('operator_id', operatorId)
+          .gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
+          .lte('created_at', new Date(new Date().setHours(23, 59, 59, 999)).toISOString());
+        
+        const totalSetupHours = setupTimeSum 
+          ? (setupTimeSum.reduce((sum, item) => sum + (parseFloat(item.setup_time as any) || 0), 0) / 3600).toFixed(2)
+          : '0';
+
+        // 查询生产时间总和（小时）
+        const { data: productionTimeSum } = await client
+          .from('production_info')
+          .select('production_time')
+          .eq('machine_id', machineId)
+          .eq('operator_id', operatorId)
+          .gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
+          .lte('created_at', new Date(new Date().setHours(23, 59, 59, 999)).toISOString());
+        
+        const totalProductionHours = productionTimeSum
+          ? (productionTimeSum.reduce((sum, item) => sum + (parseFloat(item.production_time as any) || 0), 0) / 3600).toFixed(2)
+          : '0';
 
         // 获取北京时间
         const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
@@ -553,9 +579,11 @@ export class MachineService {
           `**料号**: ${partNumber || '无'}\n\n` +
           `**工序**: ${processName || '无'}\n\n` +
           `**一模出**: ${cavityCount || 0}\n\n` +
-          `**装夹时间**: ${setupTime || 0} 秒\n\n` +
+          `**装夹时间**: ${setupTimeSeconds} 秒\n\n` +
+          `**装夹时间和**: ${totalSetupHours} 小时\n\n` +
           `**当班产量**: ${outputQuantity || 0}\n\n` +
           `**生产时间**: ${productionTimeSeconds} 秒\n\n` +
+          `**生产时间和**: ${totalProductionHours} 小时\n\n` +
           `---\n\n` +
           `> 请及时查看生产进度`;
 

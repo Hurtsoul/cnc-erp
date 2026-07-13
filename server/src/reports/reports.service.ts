@@ -2426,11 +2426,8 @@ export class ReportsService {
     const client = getSupabaseClient();
     console.log('获取装夹时间统计:', startDate, endDate, employeeId);
 
-    // 使用北京时间进行查询
-    const beijingStart = new Date(`${startDate}T00:00:00+08:00`);
-    const beijingEnd = new Date(`${endDate}T23:59:59+08:00`);
-
     // 从 employee_machines 表查询装夹时间记录
+    // 使用 date 字段进行日期过滤（date 字段存储的是北京时间日期）
     let query = client
       .from('employee_machines')
       .select(`
@@ -2441,12 +2438,11 @@ export class ReportsService {
         setup_time,
         output_quantity,
         start_time,
-        cnc_machines(id, machine_no, name),
-        employees(id, name, employee_no)
+        cnc_machines(id, machine_no, name)
       `)
       .not('setup_time', 'is', null)
-      .gte('start_time', beijingStart.toISOString())
-      .lte('start_time', beijingEnd.toISOString());
+      .gte('date', startDate)
+      .lte('date', endDate);
 
     if (employeeId) {
       query = query.eq('employee_id', employeeId);
@@ -2479,8 +2475,8 @@ export class ReportsService {
       return {
         id: record.id,
         employeeId: record.employee_id,
-        employeeName: record.employees?.name || '-',
-        employeeNo: record.employees?.employee_no || '-',
+        employeeName: `员工${record.employee_id}`,
+        employeeNo: `E${record.employee_id}`,
         date: recordDate,
         machineId: record.machine_id,
         machineName: record.cnc_machines?.name || '-',

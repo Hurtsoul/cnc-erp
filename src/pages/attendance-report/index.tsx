@@ -3,7 +3,7 @@ import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Users, CalendarDays, ChevronDown, Download, UserCheck, Clock, CircleX, CircleCheck, CircleAlert, Settings2 } from 'lucide-react-taro'
+import { Users, CalendarDays, ChevronDown, Download, Clock, CircleCheck, Settings2, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
 import './index.scss'
 
@@ -13,10 +13,8 @@ interface AttendanceSummary {
   actualEmployees: number
   currentWorkingEmployees: number
   currentTotalHours: number
-  attendanceRate: number
-  lateCount: number
-  earlyLeaveCount: number
-  overtimeHours: number
+  dayShiftCount: number
+  nightShiftCount: number
 }
 
 interface Employee {
@@ -95,10 +93,8 @@ export default function AttendanceReportPage() {
         actualEmployees: 0,
         currentWorkingEmployees: 0,
         currentTotalHours: 0,
-        attendanceRate: 0,
-        lateCount: 0,
-        earlyLeaveCount: 0,
-        overtimeHours: 0
+        dayShiftCount: 0,
+        nightShiftCount: 0
       })
       setEmployees([])
     }
@@ -298,13 +294,6 @@ export default function AttendanceReportPage() {
               <Text className="block text-base font-semibold text-foreground mb-3">出勤统计汇总</Text>
               <View className="flex justify-around py-4">
                 <View className="flex flex-col items-center">
-                  <View className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-2">
-                    <Users size={20} color="#637089" />
-                  </View>
-                  <Text className="block text-xl font-bold text-foreground">{summary.expectedDays}</Text>
-                  <Text className="block text-xs text-muted-foreground">应出勤</Text>
-                </View>
-                <View className="flex flex-col items-center">
                   <View className="w-12 h-12 rounded-full bg-success bg-opacity-10 flex items-center justify-center mb-2">
                     <CircleCheck size={20} color="#16A37B" />
                   </View>
@@ -313,7 +302,7 @@ export default function AttendanceReportPage() {
                 </View>
                 <View className="flex flex-col items-center">
                   <View className="w-12 h-12 rounded-full bg-primary bg-opacity-10 flex items-center justify-center mb-2">
-                    <UserCheck size={20} color="#2F6BFF" />
+                    <Users size={20} color="#2F6BFF" />
                   </View>
                   <Text className="block text-xl font-bold text-primary">{summary.actualEmployees || 0}</Text>
                   <Text className="block text-xs text-muted-foreground">出勤人数</Text>
@@ -334,17 +323,19 @@ export default function AttendanceReportPage() {
                 </View>
               </View>
               <View className="flex justify-around pt-4 border-t border-border">
-                <View className="flex items-center gap-2">
-                  <CircleAlert size={14} color="#F59E0B" />
-                  <Text className="block text-xs text-muted-foreground">迟到 {summary.lateCount} 次</Text>
+                <View className="flex flex-col items-center">
+                  <View className="flex items-center gap-2">
+                    <Sun size={16} color="#F59E0B" />
+                    <Text className="block text-sm font-semibold text-foreground">{summary.dayShiftCount || 0}</Text>
+                  </View>
+                  <Text className="block text-xs text-muted-foreground mt-1">白班人数</Text>
                 </View>
-                <View className="flex items-center gap-2">
-                  <CircleX size={14} color="#DC2626" />
-                  <Text className="block text-xs text-muted-foreground">早退 {summary.earlyLeaveCount} 次</Text>
-                </View>
-                <View className="flex items-center gap-2">
-                  <Clock size={14} color="#2F6BFF" />
-                  <Text className="block text-xs text-muted-foreground">加班 {(summary.overtimeHours || 0).toFixed(1)}h</Text>
+                <View className="flex flex-col items-center">
+                  <View className="flex items-center gap-2">
+                    <Moon size={16} color="#6366F1" />
+                    <Text className="block text-sm font-semibold text-foreground">{summary.nightShiftCount || 0}</Text>
+                  </View>
+                  <Text className="block text-xs text-muted-foreground mt-1">夜班人数</Text>
                 </View>
               </View>
             </CardContent>

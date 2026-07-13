@@ -597,7 +597,18 @@ export class ReportsService {
       };
     }) || [];
 
-    return { summary, employees: employeeList };
+    // 统计白班和夜班人数
+    const dayShiftCount = employeeList.filter(e => e.shift === 'day').length;
+    const nightShiftCount = employeeList.filter(e => e.shift === 'night').length;
+
+    return { 
+      summary: {
+        ...summary,
+        dayShiftCount,
+        nightShiftCount,
+      }, 
+      employees: employeeList 
+    };
   }
 
   // 获取物料报表 - 关联订单数据

@@ -968,7 +968,7 @@ export class AttendanceService {
   async getTodayWorkStats(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
-    // 查询今天所有工作记录
+    // 查询今天所有工作记录（使用 start_time 过滤，因为 date 字段可能是上机日期，而生产信息可能在第二天提交）
     const { data: records, error } = await client
       .from('employee_machines')
       .select(`
@@ -982,7 +982,8 @@ export class AttendanceService {
         machines:cnc_machines!machine_id (id, machine_no, name)
       `)
       .eq('employee_id', employeeId)
-      .eq('date', date)
+      .gte('start_time', `${date} 00:00:00`)
+      .lte('start_time', `${date} 23:59:59`)
       .order('start_time', { ascending: false });
     
     if (error) {

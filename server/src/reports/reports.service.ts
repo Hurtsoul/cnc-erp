@@ -2459,6 +2459,20 @@ export class ReportsService {
       return { dailyData: [], summary: {}, trendData: [] };
     }
 
+    // 获取所有员工ID，查询员工信息
+    const employeeIds = [...new Set(records.map((r: any) => r.employee_id))];
+    const { data: employees } = await client
+      .from('employees')
+      .select('id, name, employee_no')
+      .in('id', employeeIds);
+    
+    const employeeMap = new Map();
+    if (employees) {
+      employees.forEach((emp: any) => {
+        employeeMap.set(emp.id, { name: emp.name, employee_no: emp.employee_no });
+      });
+    }
+
     // 计算每条记录的装夹时间（秒）= 产量 × 单件装夹时间
     // 公式：每台机器的装夹时间 = output_quantity × setup_time
     // 员工总装夹时间 = Σ(每台机器的产量 × 该机器的装夹时间)
@@ -2472,11 +2486,13 @@ export class ReportsService {
       const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
       const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
       
+      const employee = employeeMap.get(record.employee_id);
+      
       return {
         id: record.id,
         employeeId: record.employee_id,
-        employeeName: `员工${record.employee_id}`,
-        employeeNo: `E${record.employee_id}`,
+        employeeName: employee?.name || `员工${record.employee_id}`,
+        employeeNo: employee?.employee_no || `E${record.employee_id}`,
         date: recordDate,
         machineId: record.machine_id,
         machineName: record.cnc_machines?.name || '-',

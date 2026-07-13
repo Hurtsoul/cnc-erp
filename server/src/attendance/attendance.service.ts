@@ -968,6 +968,11 @@ export class AttendanceService {
   async getTodayWorkStats(employeeId: number, date: string) {
     const client = getSupabaseClient();
     
+    // 使用北京时间（UTC+8）进行查询
+    // 将北京时间转换为 UTC 时间进行查询
+    const beijingStart = new Date(`${date}T00:00:00+08:00`)
+    const beijingEnd = new Date(`${date}T23:59:59+08:00`)
+    
     // 查询今天所有工作记录（使用 start_time 过滤，因为 date 字段可能是上机日期，而生产信息可能在第二天提交）
     const { data: records, error } = await client
       .from('employee_machines')
@@ -982,8 +987,8 @@ export class AttendanceService {
         machines:cnc_machines!machine_id (id, machine_no, name)
       `)
       .eq('employee_id', employeeId)
-      .gte('start_time', `${date} 00:00:00`)
-      .lte('start_time', `${date} 23:59:59`)
+      .gte('start_time', beijingStart.toISOString())
+      .lte('start_time', beijingEnd.toISOString())
       .order('start_time', { ascending: false });
     
     if (error) {

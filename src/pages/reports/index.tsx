@@ -3,7 +3,7 @@ import { View, Text, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User, Factory, Users, Package, Activity, Target, TrendingUp } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User, Factory, Users, Package, Activity, Target, TrendingUp, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
 
 interface EquipmentSummary {
@@ -51,6 +51,10 @@ interface AttendanceSummary {
   lateCount: number
   earlyLeaveCount: number
   overtimeHours: number
+  dayShiftCount: number
+  nightShiftCount: number
+  currentWorkingEmployees: number
+  currentTotalHours: number
 }
 
 interface MaterialSummary {
@@ -736,6 +740,8 @@ export default function ReportsPage() {
           <Card className="mb-4">
             <CardContent className="p-4">
               <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>人员考勤概览</Text>
+              
+              {/* 主要统计 */}
               <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
                 <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(47,107,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
@@ -743,13 +749,6 @@ export default function ReportsPage() {
                   </View>
                   <Text style={{ fontSize: '20px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{attendanceSummary.actualDays}</Text>
                   <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>实出勤</Text>
-                </View>
-                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                    <Users size={20} color="#637089" />
-                  </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#152033', display: 'block' }}>{attendanceSummary.expectedDays}</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>应出勤</Text>
                 </View>
                 <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
@@ -760,19 +759,29 @@ export default function ReportsPage() {
                 </View>
               </View>
               
-              {/* 补充统计 */}
+              {/* 班次统计 */}
               <View style={{ paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
-                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>迟到次数</Text>
-                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#EF4444', display: 'block' }}>{attendanceSummary.lateCount} 次</Text>
+                <View style={{ display: 'flex', justifyContent: 'space-around', marginBottom: '12px' }}>
+                  <View style={{ display: 'flex', alignItems: 'center' }}>
+                    <Sun size={16} color="#F59E0B" style={{ marginRight: '6px' }} />
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>白班</Text>
+                    <Text style={{ fontSize: '14px', fontWeight: '600', color: '#F59E0B', display: 'block', marginLeft: '6px' }}>{attendanceSummary.dayShiftCount}人</Text>
+                  </View>
+                  <View style={{ display: 'flex', alignItems: 'center' }}>
+                    <Moon size={16} color="#2F6BFF" style={{ marginRight: '6px' }} />
+                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>夜班</Text>
+                    <Text style={{ fontSize: '14px', fontWeight: '600', color: '#2F6BFF', display: 'block', marginLeft: '6px' }}>{attendanceSummary.nightShiftCount}人</Text>
+                  </View>
                 </View>
+                
+                {/* 当前状态 */}
                 <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>早退次数</Text>
-                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#F59E0B', display: 'block' }}>{attendanceSummary.earlyLeaveCount} 次</Text>
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>当前开机</Text>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#16A37B', display: 'block' }}>{attendanceSummary.currentWorkingEmployees}人</Text>
                 </View>
                 <View style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>加班工时</Text>
-                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{attendanceSummary.overtimeHours} h</Text>
+                  <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>当前总工时</Text>
+                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{attendanceSummary.currentTotalHours?.toFixed(1) || '0.0'} h</Text>
                 </View>
               </View>
 

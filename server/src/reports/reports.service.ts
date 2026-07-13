@@ -2426,28 +2426,22 @@ export class ReportsService {
     const client = getSupabaseClient();
     console.log('获取装夹时间统计:', startDate, endDate, employeeId);
 
-    // 查询员工机台操作记录
+    // 从 machine_production_info 表查询生产信息（包含装夹时间）
     let query = client
-      .from('employee_machines')
+      .from('machine_production_info')
       .select(`
         id,
-        employee_id,
-        date,
+        machine_id,
+        operator_id,
+        updated_by,
         output_quantity,
         setup_time,
         part_number,
-        machine_id,
-        employees!employee_machines_employee_id_employees_id_fk(id, name, employee_no),
-        cnc_machines(id, machine_no, name)
+        updated_at,
+        cnc_machines(id, machine_no, name),
+        employees!machine_production_info_operator_id_fkey(id, name, employee_no)
       `)
-      .gte('date', startDate)
-      .lte('date', endDate)
       .not('setup_time', 'is', null); // 查询有装夹时间的记录
-
-    // 如果指定了员工ID，只查询该员工
-    if (employeeId) {
-      query = query.eq('employee_id', employeeId);
-    }
 
     const { data: records, error } = await query;
 
@@ -2460,34 +2454,38 @@ export class ReportsService {
       return { dailyData: [], summary: {}, trendData: [] };
     }
 
-    // 数据去重：同一员工+机器+日期只保留最新记录（按updated_at排序）
-    // 注意：employee_machines 表可能没有 updated_at 字段，使用 id 作为排序依据（假设 id 越大越新）
-    const dedupedRecords = Array.from(
-      records.reduce((map, record) => {
-        const key = `${record.employee_id}-${record.machine_id}-${record.date}`;
-        const existing = map.get(key);
-        // 如果已存在，比较 id 大小，保留更大的（更新的）
-        if (!existing || record.id > existing.id) {
-          map.set(key, record);
-        }
-        return map;
-      }, new Map()).values()
-    );
+    // 过滤日期范围（使用北京时间）
+    const filteredRecords = records.filter((record: any) => {
+      const updatedAt = record.updated_at;
+      const utcDate = new Date(updatedAt);
+      const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+      const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
+      return recordDate >= startDate && recordDate <= endDate;
+    });
+
+    if (filteredRecords.length === 0) {
+      return { dailyData: [], summary: {}, trendData: [] };
+    }
 
     // 计算每条记录的装夹时间（秒）= 产量 × 单件装夹时间
     // 公式：每台机器的装夹时间 = output_quantity × setup_time
     // 员工总装夹时间 = Σ(每台机器的产量 × 该机器的装夹时间)
-    const recordsWithSetupTime = dedupedRecords.map((record: any) => {
+    const recordsWithSetupTime = filteredRecords.map((record: any) => {
       const outputQty = record.output_quantity || 0;
       const setupTimePerUnit = record.setup_time || 0; // 单位：秒（每件产品的装夹时间）
       const totalSetupTime = outputQty * setupTimePerUnit; // 总装夹时间（秒）= 产量 × 装夹时间
       
+      // 使用北京时间作为日期
+      const utcDate = new Date(record.updated_at);
+      const beijingDate = new Date(utcDate.getTime() + 8 * 60 * 60 * 1000);
+      const recordDate = `${beijingDate.getUTCFullYear()}-${String(beijingDate.getUTCMonth() + 1).padStart(2, '0')}-${String(beijingDate.getUTCDate()).padStart(2, '0')}`;
+      
       return {
         id: record.id,
-        employeeId: record.employee_id,
+        employeeId: record.operator_id || record.updated_by,
         employeeName: record.employees?.name || '-',
         employeeNo: record.employees?.employee_no || '-',
-        date: record.date,
+        date: recordDate,
         machineId: record.machine_id,
         machineName: record.cnc_machines?.name || '-',
         partNumber: record.part_number || '-',

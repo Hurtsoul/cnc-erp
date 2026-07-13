@@ -1448,8 +1448,8 @@ export class ReportsService {
         if (dailyStats[recordDate]) {
           dailyStats[recordDate].output += actualOutput;
           dailyStats[recordDate].production_time += prodTime;
-          dailyStats[recordDate].production_time_sum += outputQty * prodTime;
-          dailyStats[recordDate].setup_time_sum += outputQty * setupTime;
+          dailyStats[recordDate].production_time_sum += prodTime;
+          dailyStats[recordDate].setup_time_sum += setupTime;
           dailyStats[recordDate].record_count += 1;
 
           if (isNightShift) {
@@ -1788,14 +1788,14 @@ export class ReportsService {
           }
         }
         
-        // 累计生产时间总和（产量 × 生产时间）
-        if (record.production_time && record.output_quantity) {
-          employeeStats[key].total_production_time_total += Number(record.output_quantity) * Number(record.production_time);
+        // 累计生产时间总和（直接累加生产时间）
+        if (record.production_time) {
+          employeeStats[key].total_production_time_total += Number(record.production_time);
         }
         
-        // 累计装夹时间总和（产量 × 装夹时间）
-        if (record.setup_time && record.output_quantity) {
-          employeeStats[key].total_setup_time_total += Number(record.output_quantity) * Number(record.setup_time);
+        // 累计装夹时间总和（直接累加装夹时间）
+        if (record.setup_time) {
+          employeeStats[key].total_setup_time_total += Number(record.setup_time);
         }
         
         // 累加工时总和（使用calculateWorkingHours扣除休息时段）
@@ -1847,13 +1847,13 @@ export class ReportsService {
         if (record.setup_time) {
           machineEfficiency[machineNo].total_setup_time += Number(record.setup_time);
         }
-        // 生产时间总和 = 产量 × 生产时间
-        if (record.production_time && record.output_quantity) {
-          machineEfficiency[machineNo].total_production_time_total += Number(record.output_quantity) * Number(record.production_time);
+        // 生产时间总和 = 直接累加生产时间
+        if (record.production_time) {
+          machineEfficiency[machineNo].total_production_time_total += Number(record.production_time);
         }
-        // 装夹时间总和 = 产量 × 装夹时间
-        if (record.setup_time && record.output_quantity) {
-          machineEfficiency[machineNo].total_setup_time_total += Number(record.output_quantity) * Number(record.setup_time);
+        // 装夹时间总和 = 直接累加装夹时间
+        if (record.setup_time) {
+          machineEfficiency[machineNo].total_setup_time_total += Number(record.setup_time);
         }
       }
       

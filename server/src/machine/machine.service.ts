@@ -541,32 +541,41 @@ export class MachineService {
         // 生产时间（秒）
         const productionTimeSeconds = productionTime ? parseFloat(productionTime as any) : 0;
 
+        // 获取操作员ID（用于查询时间总和）
+        const operatorId = operatorRecords && operatorRecords.length > 0 ? operatorRecords[0].employee_id : null;
+
         // 查询装夹时间总和（小时）
-        const { data: setupTimeSum } = await client
-          .from('production_info')
-          .select('setup_time')
-          .eq('machine_id', machineId)
-          .eq('operator_id', operatorId)
-          .gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
-          .lte('created_at', new Date(new Date().setHours(23, 59, 59, 999)).toISOString());
-        
-        const totalSetupHours = setupTimeSum 
-          ? (setupTimeSum.reduce((sum, item) => sum + (parseFloat(item.setup_time as any) || 0), 0) / 3600).toFixed(2)
-          : '0';
+        let totalSetupHours = '0';
+        if (operatorId) {
+          const { data: setupTimeSum } = await client
+            .from('production_info')
+            .select('setup_time')
+            .eq('machine_id', machineId)
+            .eq('operator_id', operatorId)
+            .gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
+            .lte('created_at', new Date(new Date().setHours(23, 59, 59, 999)).toISOString());
+          
+          totalSetupHours = setupTimeSum 
+            ? (setupTimeSum.reduce((sum, item) => sum + (parseFloat(item.setup_time as any) || 0), 0) / 3600).toFixed(2)
+            : '0';
+        }
 
         // 查询生产时间总和（小时）
-        const { data: productionTimeSum } = await client
-          .from('production_info')
-          .select('production_time')
-          .eq('machine_id', machineId)
-          .eq('operator_id', operatorId)
-          .gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
-          .lte('created_at', new Date(new Date().setHours(23, 59, 59, 999)).toISOString());
+        let totalProductionHours = '0';
+        if (operatorId) {
+          const { data: productionTimeSum } = await client
+            .from('production_info')
+            .select('production_time')
+            .eq('machine_id', machineId)
+            .eq('operator_id', operatorId)
+            .gte('created_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString())
+            .lte('created_at', new Date(new Date().setHours(23, 59, 59, 999)).toISOString());
+          
+          totalProductionHours = productionTimeSum
+            ? (productionTimeSum.reduce((sum, item) => sum + (parseFloat(item.production_time as any) || 0), 0) / 3600).toFixed(2)
+            : '0';
+        }
         
-        const totalProductionHours = productionTimeSum
-          ? (productionTimeSum.reduce((sum, item) => sum + (parseFloat(item.production_time as any) || 0), 0) / 3600).toFixed(2)
-          : '0';
-
         // 获取北京时间
         const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
 

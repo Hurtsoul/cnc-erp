@@ -625,7 +625,7 @@ export default function SchedulePage() {
                 // 修机 - 红色
                 bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
                 shadowColor = 'rgba(239, 68, 68, 0.4)'
-              } else if (machine.isRunning || machine.machine_status === '开机') {
+              } else if (machine.status === 'running') {
                 // 运行 - 绿色
                 bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
                 shadowColor = 'rgba(16, 185, 129, 0.4)'

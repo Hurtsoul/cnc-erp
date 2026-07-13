@@ -338,11 +338,24 @@ export class AttendanceService {
       throw new Error(`结束操作失败: ${error.message}`);
     }
 
-    // 更新机台状态为空闲
+    // 更新机台状态为空闲，并重置机器状态（只有开机状态才重置）
     if (data && data.machine_id) {
+      // 先查询当前机器状态
+      const { data: machineData } = await client
+        .from('cnc_machines')
+        .select('machine_status')
+        .eq('id', data.machine_id)
+        .single();
+      
+      // 只有开机状态才重置为null，调机和修机状态保留
+      const updateData: any = { status: 'idle' };
+      if (machineData?.machine_status === '开机') {
+        updateData.machine_status = null;
+      }
+      
       await client
         .from('cnc_machines')
-        .update({ status: 'idle' })
+        .update(updateData)
         .eq('id', data.machine_id);
     }
 

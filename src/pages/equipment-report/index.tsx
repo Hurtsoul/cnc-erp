@@ -72,6 +72,18 @@ function generateDateDisplayList(): string[] {
 const dateList = generateDateList()
 const dateDisplayList = generateDateDisplayList()
 
+// 格式化北京时间的开始时间和结束时间
+function formatBeijingTime(timeStr: string | null): string {
+  if (!timeStr) return '-'
+  const date = new Date(timeStr)
+  // 转换为北京时间（UTC+8）
+  const utcTime = date.getTime() + date.getTimezoneOffset() * 60000
+  const beijingTime = new Date(utcTime + 8 * 3600000)
+  const hours = String(beijingTime.getHours()).padStart(2, '0')
+  const minutes = String(beijingTime.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
 export default function EquipmentReportPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [selectedStatus, setSelectedStatus] = useState('all')
@@ -494,11 +506,11 @@ export default function EquipmentReportPage() {
                           </View>
                         )}
                       </View>
-                      {record.startTime && (
+                      {(record.startTime || record.endTime) && (
                         <View style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <Clock size={12} color="#637089" />
                           <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
-                            {record.startTime.split(' ')[1]?.substring(0, 5) || '-'}
+                            {record.startTime ? formatBeijingTime(record.startTime) : '-'} - {record.endTime ? formatBeijingTime(record.endTime) : '进行中'}
                           </Text>
                         </View>
                       )}

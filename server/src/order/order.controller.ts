@@ -3,6 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { OrderService } from './order.service';
 import { AuthService } from '../auth/auth.service';
 import { Request, Response } from 'express';
+import * as fs from 'fs';
 
 @Controller('orders')
 export class OrderController {
@@ -167,9 +168,16 @@ export class OrderController {
       }
     }
     
-    if (!file || !file.buffer || file.buffer.length === 0) {
+    // 支持 file.buffer 和 file.path 两种方式读取文件
+    let fileBuffer: Buffer;
+    if (file?.buffer && file.buffer.length > 0) {
+      fileBuffer = file.buffer;
+    } else if (file?.path && fs.existsSync(file.path)) {
+      fileBuffer = fs.readFileSync(file.path);
+    } else {
       return { code: 400, msg: '请上传有效的Excel文件' };
     }
-    return await this.orderService.importOrders(file.buffer);
+    
+    return await this.orderService.importOrders(fileBuffer);
   }
 }

@@ -17,6 +17,20 @@ function formatDateTime(date: Date | string | null): string {
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
 
+// 获取北京时间的小时数
+function getBeijingHour(date: Date | string): number {
+  const d = new Date(date);
+  const beijingDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+  return beijingDate.getHours();
+}
+
+// 获取北京时间的分钟数
+function getBeijingMinute(date: Date | string): number {
+  const d = new Date(date);
+  const beijingDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+  return beijingDate.getMinutes();
+}
+
 @Injectable()
 export class ReportsService {
   // 获取报表汇总数据
@@ -386,8 +400,8 @@ export class ReportsService {
         let duration = 0;
         
         if (start) {
-          const hours = start.getHours();
-          const minutes = start.getMinutes();
+          const hours = getBeijingHour(start);
+          const minutes = getBeijingMinute(start);
           startMinute = hours * 60 + minutes;
           
           const durationMs = end.getTime() - start.getTime();
@@ -560,7 +574,8 @@ export class ReportsService {
           if (a.clock_in_time) {
             // clock_in_time 已经是北京时间（带时区 +0800 CST）
             const beijingDate = new Date(a.clock_in_time);
-            const hour = beijingDate.getUTCHours();
+            // 使用 getHours() 获取本地时间的小时数（北京时间）
+            const hour = beijingDate.getHours();
             
             // 白班：8:00-20:00 打卡（北京时间）
             if (hour >= 8 && hour < 20) {
@@ -1136,9 +1151,9 @@ export class ReportsService {
       // 遍历每一小时，检查是否需要扣除休息时间
       const tempStart = new Date(clockIn);
       while (tempStart < clockOut) {
-        const hour = tempStart.getHours();
+        const hour = getBeijingHour(tempStart);
         const tempEnd = new Date(tempStart);
-        tempEnd.setHours(tempStart.getHours() + 1, 0, 0, 0);
+        tempEnd.setHours(getBeijingHour(tempStart) + 1, 0, 0, 0);
         
         if (tempEnd > clockOut) {
           break;
@@ -1429,7 +1444,7 @@ export class ReportsService {
     for (const record of monthlyRecords || []) {
       if (record.start_time) {
         const startTime = new Date(record.start_time);
-        const startHour = startTime.getHours();
+        const startHour = getBeijingHour(startTime);
         const recordDate = startTime.toISOString().split('T')[0];
         const outputQty = Number(record.output_quantity) || 0;
         const cavityCount = Number(record.cavity_count) || 1;

@@ -646,8 +646,9 @@ export class ReportsService {
         end_time,
         status
       `)
-      .gte('start_time', `${date} 00:00:00`)
-      .lte('start_time', `${date} 23:59:59`)
+      // 使用北京时间（UTC+8）进行查询
+      .gte('start_time', new Date(`${date}T00:00:00+08:00`).toISOString())
+      .lte('start_time', new Date(`${date}T23:59:59+08:00`).toISOString())
       .not('part_number', 'is', null)
       .order('start_time', { ascending: false });
 

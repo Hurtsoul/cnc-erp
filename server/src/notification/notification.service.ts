@@ -160,9 +160,9 @@ export class NotificationService implements OnModuleInit {
           };
         }
         nightByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
-        // 累加装夹时间（setup_time 是分钟）
-        nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
-        nightByEmployee[op.employee_id].production_time += op.production_time || 0;
+        // 累加装夹时间（setup_time 是秒，需要乘以产量）
+        nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
+        nightByEmployee[op.employee_id].production_time += (op.production_time || 0) * (op.output_quantity || 0);
         if (!nightByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           nightByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -177,8 +177,8 @@ export class NotificationService implements OnModuleInit {
       Object.values(nightByEmployee).forEach(empData => {
         const emp = employeesData?.find(e => e.id === empData.employee_id);
         const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empData.employee_id}`;
-        // 装夹时间 = Σ(产量 × 装夹时间分钟) / 60 转为小时
-        const setupHours = Math.round(empData.setup_time / 60);
+        // 装夹时间 = Σ(装夹时间秒 × 产量) / 3600 转为小时
+        const setupHours = Math.round(empData.setup_time / 3600);
         markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} |\n`;
       });
       markdown += `\n`;
@@ -244,8 +244,9 @@ export class NotificationService implements OnModuleInit {
           };
         }
         dayByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
-        dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
-        dayByEmployee[op.employee_id].production_time += op.production_time || 0;
+        // 累加装夹时间（setup_time 是秒，需要乘以产量）
+        dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
+        dayByEmployee[op.employee_id].production_time += (op.production_time || 0) * (op.output_quantity || 0);
         if (!dayByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           dayByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -259,7 +260,8 @@ export class NotificationService implements OnModuleInit {
       Object.values(dayByEmployee).forEach(empData => {
         const emp = employeesData?.find(e => e.id === empData.employee_id);
         const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empData.employee_id}`;
-        const setupHours = Math.round(empData.setup_time / 60);
+        // 装夹时间 = Σ(装夹时间秒 × 产量) / 3600 转为小时
+        const setupHours = Math.round(empData.setup_time / 3600);
         markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} |\n`;
       });
       markdown += `\n`;
@@ -294,13 +296,14 @@ export class NotificationService implements OnModuleInit {
     
     const allOps = [...(nightOps || []), ...(dayOps || [])];
     const totalOutput = allOps.reduce((sum, op) => sum + (op.output_quantity || 0), 0);
-    const totalSetupTime = allOps.reduce((sum, op) => sum + (op.setup_time || 0), 0);
+    // 装夹时间和 = Σ(装夹时间秒 × 产量)
+    const totalSetupTime = allOps.reduce((sum, op) => sum + (op.setup_time || 0) * (op.output_quantity || 0), 0);
     const allRunningMachines = new Set(allOps.map(m => m.machine_id)).size;
     const overallEfficiency = Math.round(allRunningMachines / totalMachines * 100);
 
     markdown += `| 指标 | 数值 |\n|------|------|\n`;
     markdown += `| 📦 总产量 | ${totalOutput} 件 |\n`;
-    markdown += `| ⏱️ 总装夹时间 | ${Math.round(totalSetupTime / 60)} 小时 |\n`;
+    markdown += `| ⏱️ 总装夹时间 | ${Math.round(totalSetupTime / 3600)} 小时 |\n`;
     markdown += `| 🔧 运行机台 | ${allRunningMachines}/${totalMachines} 台 |\n`;
     markdown += `| 📈 运行效率 | ${overallEfficiency}% |\n\n`;
 
@@ -379,7 +382,8 @@ export class NotificationService implements OnModuleInit {
           };
         }
         nightByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
-        nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
+        // 装夹时间和 = Σ(装夹时间秒 × 产量)
+        nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
         if (!nightByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           nightByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -392,7 +396,7 @@ export class NotificationService implements OnModuleInit {
         Object.entries(nightByEmployee).forEach(([empId, empData]) => {
           const emp = employeesData?.find(e => e.id === Number(empId));
           const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empId}`;
-          const setupHours = Math.round(empData.setup_time / 60);
+          const setupHours = Math.round(empData.setup_time / 3600);
           markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
         });
         markdown += `\n`;
@@ -428,7 +432,8 @@ export class NotificationService implements OnModuleInit {
           };
         }
         dayByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
-        dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0);
+        // 装夹时间和 = Σ(装夹时间秒 × 产量)
+        dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
         if (!dayByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           dayByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -441,7 +446,7 @@ export class NotificationService implements OnModuleInit {
         Object.entries(dayByEmployee).forEach(([empId, empData]) => {
           const emp = employeesData?.find(e => e.id === Number(empId));
           const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empId}`;
-          const setupHours = Math.round(empData.setup_time / 60);
+          const setupHours = Math.round(empData.setup_time / 3600);
           markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
         });
         markdown += `\n`;
@@ -453,13 +458,14 @@ export class NotificationService implements OnModuleInit {
       markdown += `### 📊 周汇总\n\n`;
 
       const totalOutput = weekOps.reduce((sum, op) => sum + (op.output_quantity || 0), 0);
-      const totalSetupTime = weekOps.reduce((sum, op) => sum + (op.setup_time || 0), 0);
+      // 装夹时间和 = Σ(装夹时间秒 × 产量)
+      const totalSetupTime = weekOps.reduce((sum, op) => sum + (op.setup_time || 0) * (op.output_quantity || 0), 0);
       const weekRunningMachines = new Set(weekOps.map(m => m.machine_id)).size;
       const weekEfficiency = Math.round(weekRunningMachines / totalMachines * 100);
 
       markdown += `| 指标 | 数值 |\n|------|------|\n`;
-      markdown += `| 📦 周总产量 | ${totalOutput} 件 |\n`;
-      markdown += `| ⏱️ 周装夹时间 | ${Math.round(totalSetupTime / 60)} 小时 |\n`;
+      markdown += `|  周总产量 | ${totalOutput} 件 |\n`;
+      markdown += `| ⏱️ 周装夹时间 | ${Math.round(totalSetupTime / 3600)} 小时 |\n`;
       markdown += `| 🔧 运行机台 | ${weekRunningMachines}/${totalMachines} 台 |\n`;
       markdown += `| 📈 运行效率 | ${weekEfficiency}% |\n\n`;
 

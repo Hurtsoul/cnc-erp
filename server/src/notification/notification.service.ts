@@ -65,8 +65,14 @@ export class NotificationService implements OnModuleInit {
   // 发送企业微信机器人消息
   private async sendWechatWebhook(webhookUrl: string, content: string) {
     try {
+      // 清理URL，去除可能存在的前缀字符
+      const cleanUrl = webhookUrl.replace(/^[^h]*/, '').trim();
+      if (!cleanUrl.startsWith('https://')) {
+        this.logger.error(`无效的webhook URL: ${webhookUrl}`);
+        return false;
+      }
       this.logger.log(`准备发送企业微信消息: ${content.substring(0, 200)}...`);
-      const response = await fetch(webhookUrl, {
+      const response = await fetch(cleanUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

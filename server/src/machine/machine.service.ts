@@ -587,8 +587,6 @@ export class MachineService {
         let totalSetupTimeSeconds = 0; // 装夹时间总和（秒）
         let totalProductionTimeSeconds = 0; // 生产时间总和（秒）
         let totalOutputQuantity = 0; // 当班产量总和
-        let totalSetupHours = 0; // 装夹时间和（小时）
-        let totalProductionHours = 0; // 生产时间和（小时）
         
         (shiftRecords || []).forEach((record: any) => {
           const setupTime = record.setup_time ? parseFloat(record.setup_time) : 0;
@@ -598,11 +596,6 @@ export class MachineService {
           totalSetupTimeSeconds += setupTime;
           totalProductionTimeSeconds += productionTime;
           totalOutputQuantity += outputQty;
-          
-          // 装夹时间和 = 装夹时间（秒）× 当班产量 / 3600
-          totalSetupHours += (setupTime * outputQty) / 3600;
-          // 生产时间和 = 生产时间（秒）× 当班产量 / 3600
-          totalProductionHours += (productionTime * outputQty) / 3600;
         });
         
         // 获取当前提交的装夹时间和生产时间（秒）
@@ -628,9 +621,7 @@ export class MachineService {
           `**【班次累计统计】**\n\n` +
           `**当班总产量**: ${totalOutputQuantity}\n\n` +
           `**装夹时间总和**: ${totalSetupTimeSeconds} 秒\n\n` +
-          `**装夹时间和**: ${totalSetupHours.toFixed(2)} 小时\n\n` +
           `**生产时间总和**: ${totalProductionTimeSeconds} 秒\n\n` +
-          `**生产时间和**: ${totalProductionHours.toFixed(2)} 小时\n\n` +
           `---\n\n` +
           `> 请及时查看生产进度`;
 

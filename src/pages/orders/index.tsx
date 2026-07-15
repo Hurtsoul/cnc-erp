@@ -1119,20 +1119,21 @@ const OrdersPage = () => {
                   </View>
                 </View>
                 {/* 简化的趋势图 - 用柱状图展示，使用像素高度确保小程序兼容 */}
-                <View className="flex flex-row items-end gap-1 mt-2" style={{ height: '180rpx' }}>
+                <View className="flex flex-row items-end gap-1 mt-2" style={{ height: '160rpx' }}>
                   {trendData.map((item, index) => {
                     const maxQuantity = Math.max(...trendData.map(d => d.quantity), 1);
-                    const barHeightPx = Math.max(Math.round((item.quantity / maxQuantity) * 140), 6);
+                    // 柱子最大高度 120rpx，最小 8rpx，确保不超出容器
+                    const barHeightRpx = Math.max(Math.round((item.quantity / maxQuantity) * 120), 8);
                     // 避免UTC时区偏移，手动解析日期
                     const dateParts = item.date.split('-');
                     const dayLabel = dateParts.length === 3 ? parseInt(dateParts[2], 10).toString() : item.date;
                     const isToday = index === trendData.length - 1;
                     return (
-                      <View key={item.date} className="flex-1 flex flex-col items-center">
+                      <View key={item.date} className="flex-1 flex flex-col items-center justify-end">
                         <Text className="text-xs text-gray-500 mb-1">{item.quantity > 0 ? item.quantity : ''}</Text>
                         <View
                           className={`rounded-t w-full ${isToday ? 'bg-blue-500' : 'bg-blue-200'}`}
-                          style={{ height: `${barHeightPx * 2}rpx` }}
+                          style={{ height: `${barHeightRpx}rpx` }}
                         />
                         <Text className="text-xs text-gray-400 mt-1">{dayLabel}</Text>
                       </View>

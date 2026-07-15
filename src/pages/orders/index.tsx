@@ -1075,11 +1075,11 @@ const OrdersPage = () => {
                   </View>
                 </View>
                 {/* 简化的趋势图 - 用柱状图展示，使用像素高度确保小程序兼容 */}
-                <View className="flex flex-row items-end gap-1 mt-2" style={{ height: '160rpx' }}>
+                <View className="flex flex-row items-end gap-1 mt-2" style={{ height: '220rpx' }}>
                   {trendData.map((item, index) => {
                     const maxQuantity = Math.max(...trendData.map(d => d.quantity), 1);
-                    // 柱子最大高度 120rpx，最小 8rpx，确保不超出容器
-                    const barHeightRpx = Math.max(Math.round((item.quantity / maxQuantity) * 120), 8);
+                    // 柱子最大高度 140rpx，最小 8rpx
+                    const barHeightRpx = Math.max(Math.round((item.quantity / maxQuantity) * 140), 8);
                     // 避免UTC时区偏移，手动解析日期
                     const dateParts = item.date.split('-');
                     const dayLabel = dateParts.length === 3 ? parseInt(dateParts[2], 10).toString() : item.date;

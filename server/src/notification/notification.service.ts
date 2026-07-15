@@ -99,17 +99,18 @@ export class NotificationService implements OnModuleInit {
     const client = getSupabaseClient();
     let markdown = `## 🏭 侯门卡诺工厂日报\n\n**📅 日期：${date}**\n\n`;
 
-    // 计算夜班和白班的时间范围
+    // 计算夜班和白班的时间范围（使用北京时间 UTC+8）
     // 夜班：前一天20:00到当天08:00
     // 白班：当天08:00到当天20:00
     const prevDate = new Date(date);
     prevDate.setDate(prevDate.getDate() - 1);
     const prevDateStr = prevDate.toISOString().split('T')[0];
     
-    const nightShiftStart = `${prevDateStr}T20:00:00`;
-    const nightShiftEnd = `${date}T08:00:00`;
-    const dayShiftStart = `${date}T08:00:00`;
-    const dayShiftEnd = `${date}T20:00:00`;
+    // 使用 +08:00 时区标识，确保查询北京时间
+    const nightShiftStart = `${prevDateStr}T20:00:00+08:00`;
+    const nightShiftEnd = `${date}T08:00:00+08:00`;
+    const dayShiftStart = `${date}T08:00:00+08:00`;
+    const dayShiftEnd = `${date}T20:00:00+08:00`;
 
     // 获取员工信息用于显示（包括管理员，因为管理员也可能操作机器）
     const { data: employeesData } = await client
@@ -525,6 +526,7 @@ ${tableRows || '| - | - | - | - | - |'}
   private async getDailyDetails(date: string) {
     const client = getSupabaseClient();
     
+    // 使用北京时间 UTC+8 查询当天数据
     const { data, error } = await client
       .from('employee_machines')
       .select(`
@@ -535,8 +537,8 @@ ${tableRows || '| - | - | - | - | - |'}
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no),
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(name)
       `)
-      .gte('start_time', `${date}T00:00:00`)
-      .lte('start_time', `${date}T23:59:59`)
+      .gte('start_time', `${date}T00:00:00+08:00`)
+      .lte('start_time', `${date}T23:59:59+08:00`)
       .order('start_time', { ascending: false });
 
     if (error) {

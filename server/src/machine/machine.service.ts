@@ -529,37 +529,91 @@ export class MachineService {
         const partNumber = data.part_number || '';
         const processName = data.process_name || '';
 
-        // 计算装夹时间和生产时间
-        const setupTime = data.setup_time;
-        const outputQuantity = data.output_quantity;
-        const productionTime = data.production_time; // 生产时间（秒）
+        // 获取北京时间当前时间
+        const now = new Date();
+        const beijingTimeStr = now.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+        const beijingHour = parseInt(beijingTimeStr.split(' ')[1].split(':')[0]);
+        
+        // 判断当前班次：8:00-20:00为白班，20:00-8:00为夜班
+        const isDayShift = beijingHour >= 8 && beijingHour < 20;
+        const shiftName = isDayShift ? '白班' : '夜班';
+        
+        // 计算北京时间的班次开始和结束时间
+        const beijingDate = beijingTimeStr.split(' ')[0]; // YYYY-MM-DD
+        let shiftStart: Date;
+        let shiftEnd: Date;
+        
+        if (isDayShift) {
+          // 白班：当天8:00 - 当天20:00
+          shiftStart = new Date(`${beijingDate}T08:00:00+08:00`);
+          shiftEnd = new Date(`${beijingDate}T20:00:00+08:00`);
+        } else {
+          // 夜班：需要判断是前一天20:00还是当天20:00
+          if (beijingHour >= 20) {
+            // 当天20:00 - 次日8:00
+            const nextDate = new Date(new Date(`${beijingDate}T00:00:00+08:00`).getTime() + 86400000);
+            const nextDateStr = nextDate.toISOString().split('T')[0];
+            shiftStart = new Date(`${beijingDate}T20:00:00+08:00`);
+            shiftEnd = new Date(`${nextDateStr}T08:00:00+08:00`);
+          } else {
+            // 前一天20:00 - 当天8:00
+            const prevDate = new Date(new Date(`${beijingDate}T00:00:00+08:00`).getTime() - 86400000);
+            const prevDateStr = prevDate.toISOString().split('T')[0];
+            shiftStart = new Date(`${prevDateStr}T20:00:00+08:00`);
+            shiftEnd = new Date(`${beijingDate}T08:00:00+08:00`);
+          }
+        }
+        
+        // 查询当前机器在当前班次的所有生产记录
+        const { data: shiftRecords } = await client
+          .from('employee_machines')
+          .select(`
+            id,
+            start_time,
+            end_time,
+            output_quantity,
+            setup_time,
+            production_time,
+            cavity_count,
+            part_number,
+            process_name
+          `)
+          .eq('machine_id', machineId)
+          .gte('start_time', shiftStart.toISOString())
+          .lt('start_time', shiftEnd.toISOString())
+          .order('start_time', { ascending: true });
+        
+        // 计算班次累计数据
+        let totalSetupTimeSeconds = 0; // 装夹时间总和（秒）
+        let totalProductionTimeSeconds = 0; // 生产时间总和（秒）
+        let totalOutputQuantity = 0; // 当班产量总和
+        let totalSetupHours = 0; // 装夹时间和（小时）
+        let totalProductionHours = 0; // 生产时间和（小时）
+        
+        (shiftRecords || []).forEach((record: any) => {
+          const setupTime = record.setup_time ? parseFloat(record.setup_time) : 0;
+          const productionTime = record.production_time ? parseFloat(record.production_time) : 0;
+          const outputQty = record.output_quantity || 0;
+          
+          totalSetupTimeSeconds += setupTime;
+          totalProductionTimeSeconds += productionTime;
+          totalOutputQuantity += outputQty;
+          
+          // 装夹时间和 = 装夹时间（秒）× 当班产量 / 3600
+          totalSetupHours += (setupTime * outputQty) / 3600;
+          // 生产时间和 = 生产时间（秒）× 当班产量 / 3600
+          totalProductionHours += (productionTime * outputQty) / 3600;
+        });
+        
+        // 获取当前提交的装夹时间和生产时间（秒）
+        const setupTimeSeconds = data.setup_time ? parseFloat(data.setup_time as any) : 0;
+        const productionTimeSeconds = data.production_time ? parseFloat(data.production_time as any) : 0;
         const cavityCount = data.cavity_count;
-        
-        // 装夹时间（秒）
-        const setupTimeSeconds = setupTime ? parseFloat(setupTime as any) : 0;
-        
-        // 生产时间（秒）
-        const productionTimeSeconds = productionTime ? parseFloat(productionTime as any) : 0;
+        const outputQuantity = data.output_quantity || 0;
 
-        // 获取操作员ID（用于查询时间总和）
-        const operatorId = operatorRecords && operatorRecords.length > 0 ? operatorRecords[0].employee_id : null;
-
-        // 计算装夹时间和（小时）= 装夹时间（秒）× 当班产量 / 3600
-        const outputQty = outputQuantity || 0;
-        const totalSetupHours = outputQty > 0 
-          ? ((setupTimeSeconds * outputQty) / 3600).toFixed(2)
-          : '0';
-
-        // 计算生产时间和（小时）= 生产时间（秒）× 当班产量 / 3600
-        const totalProductionHours = outputQty > 0
-          ? ((productionTimeSeconds * outputQty) / 3600).toFixed(2)
-          : '0';
-        
-        // 获取北京时间
-        const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
-
-        const messageContent = `## 📋 生产信息提交通知\n\n` +
-          `**提交时间**: ${beijingTime}\n\n` +
+        const messageContent = `##  生产信息提交通知\n\n` +
+          `**提交时间**: ${beijingTimeStr}\n\n` +
+          `**当前班次**: ${shiftName}\n\n` +
           `**提交人**: ${submitterName} (${submitterNo})\n\n` +
           `**机台号**: ${machineInfo?.machine_no || '未知'}\n\n` +
           `**机器状态**: ${machineInfo?.machine_status || '未知'}\n\n` +
@@ -567,11 +621,16 @@ export class MachineService {
           `**料号**: ${partNumber || '无'}\n\n` +
           `**工序**: ${processName || '无'}\n\n` +
           `**一模出**: ${cavityCount || 0}\n\n` +
-          `**装夹时间**: ${setupTimeSeconds} 秒\n\n` +
-          `**装夹时间和**: ${totalSetupHours} 小时\n\n` +
-          `**当班产量**: ${outputQuantity || 0}\n\n` +
-          `**生产时间**: ${productionTimeSeconds} 秒\n\n` +
-          `**生产时间和**: ${totalProductionHours} 小时\n\n` +
+          `**本次装夹时间**: ${setupTimeSeconds} 秒\n\n` +
+          `**本次产量**: ${outputQuantity}\n\n` +
+          `**本次生产时间**: ${productionTimeSeconds} 秒\n\n` +
+          `---\n\n` +
+          `**【班次累计统计】**\n\n` +
+          `**当班总产量**: ${totalOutputQuantity}\n\n` +
+          `**装夹时间总和**: ${totalSetupTimeSeconds} 秒\n\n` +
+          `**装夹时间和**: ${totalSetupHours.toFixed(2)} 小时\n\n` +
+          `**生产时间总和**: ${totalProductionTimeSeconds} 秒\n\n` +
+          `**生产时间和**: ${totalProductionHours.toFixed(2)} 小时\n\n` +
           `---\n\n` +
           `> 请及时查看生产进度`;
 

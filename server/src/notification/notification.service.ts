@@ -295,7 +295,8 @@ export class NotificationService implements OnModuleInit {
     markdown += `### 📊 当日汇总\n\n`;
     
     const allOps = [...(nightOps || []), ...(dayOps || [])];
-    const totalOutput = allOps.reduce((sum, op) => sum + (op.output_quantity || 0), 0);
+    // 总产量 = Σ(当班产量 × 模穴数)
+    const totalOutput = allOps.reduce((sum, op) => sum + (op.output_quantity || 0) * (op.cavity_count || 1), 0);
     // 装夹时间和 = Σ(装夹时间秒 × 产量)
     const totalSetupTime = allOps.reduce((sum, op) => sum + (op.setup_time || 0) * (op.output_quantity || 0), 0);
     const allRunningMachines = new Set(allOps.map(m => m.machine_id)).size;
@@ -457,7 +458,8 @@ export class NotificationService implements OnModuleInit {
       // ========== 周汇总 ==========
       markdown += `### 📊 周汇总\n\n`;
 
-      const totalOutput = weekOps.reduce((sum, op) => sum + (op.output_quantity || 0), 0);
+      // 总产量 = Σ(当班产量 × 模穴数)
+      const totalOutput = weekOps.reduce((sum, op) => sum + (op.output_quantity || 0) * (op.cavity_count || 1), 0);
       // 装夹时间和 = Σ(装夹时间秒 × 产量)
       const totalSetupTime = weekOps.reduce((sum, op) => sum + (op.setup_time || 0) * (op.output_quantity || 0), 0);
       const weekRunningMachines = new Set(weekOps.map(m => m.machine_id)).size;

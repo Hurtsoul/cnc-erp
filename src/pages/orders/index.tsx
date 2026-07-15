@@ -694,7 +694,7 @@ const OrdersPage = () => {
       let fileName = '';
       
       try {
-        // 优先使用 chooseMessageFile（从微信聊天中选择文件）
+        // 使用 chooseMessageFile（从微信聊天中选择文件）
         const res = await Taro.chooseMessageFile({
           count: 1,
           type: 'file',
@@ -727,58 +727,14 @@ const OrdersPage = () => {
           return;
         }
         
-        // api scope 错误或其他错误，尝试使用 wx.chooseFile（PC端）
-        if (errMsg.includes('scope') || errMsg.includes('not support') || errMsg.includes('不存在') || errMsg.includes('not exist')) {
-          try {
-            // 尝试 PC 端的 chooseFile
-            const wx = (window as any)?.wx || (globalThis as any)?.wx;
-            if (wx?.chooseFile) {
-              const fileRes: any = await new Promise((resolve, reject) => {
-                wx.chooseFile({
-                  count: 1,
-                  type: 'file',
-                  extension: ['.xlsx', '.xls'],
-                  success: resolve,
-                  fail: reject,
-                });
-              });
-              if (fileRes?.tempFiles?.length > 0) {
-                filePath = fileRes.tempFiles[0].path;
-                fileName = fileRes.tempFiles[0].name;
-              } else {
-                throw new Error('未选择文件');
-              }
-            } else {
-              // PC端 chooseFile 也不可用，提示用户
-              Taro.showModal({
-                title: '导入提示',
-                content: '当前环境不支持文件选择。请在微信聊天中将Excel文件发送给任意联系人/文件传输助手，然后重新点击导入按钮从聊天记录中选择文件。',
-                showCancel: false,
-                confirmText: '我知道了',
-              });
-              return;
-            }
-          } catch (fallbackError: any) {
-            const fallbackMsg = fallbackError?.errMsg || fallbackError?.message || '';
-            if (fallbackMsg.includes('cancel') || fallbackMsg.includes('取消')) {
-              return;
-            }
-            Taro.showModal({
-              title: '导入提示',
-              content: '文件选择失败。请在微信聊天中将Excel文件发送给文件传输助手，然后重新点击导入按钮从聊天记录中选择。',
-              showCancel: false,
-              confirmText: '我知道了',
-            });
-            return;
-          }
-        } else {
-          Taro.showToast({ 
-            title: `选择文件失败: ${errMsg || '未知错误'}`, 
-            icon: 'none',
-            duration: 3000
-          });
-          return;
-        }
+        // 选择文件失败，提供清晰的操作指引
+        Taro.showModal({
+          title: '导入失败',
+          content: '无法选择文件。请按以下步骤操作：\n\n1. 在微信中找到包含 Excel 文件的聊天记录\n2. 长按该文件，选择"转发"\n3. 转发给"文件传输助手"\n4. 重新点击导入按钮\n5. 在弹出的聊天列表中选择"文件传输助手"\n6. 选择 Excel 文件',
+          showCancel: false,
+          confirmText: '我知道了',
+        });
+        return;
       }
       
       console.log('选择的文件:', fileName, '路径:', filePath);

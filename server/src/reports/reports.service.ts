@@ -611,9 +611,9 @@ export class ReportsService {
       };
     }) || [];
 
-    // 统计白班和夜班人数
-    const dayShiftCount = employeeList.filter(e => e.shift === 'day').length;
-    const nightShiftCount = employeeList.filter(e => e.shift === 'night').length;
+    // 统计白班和夜班人数（排除管理人员）
+    const dayShiftCount = employeeList.filter(e => e.shift === 'day' && e.team !== '管理').length;
+    const nightShiftCount = employeeList.filter(e => e.shift === 'night' && e.team !== '管理').length;
 
     return { 
       summary: {

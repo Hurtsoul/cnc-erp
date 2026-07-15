@@ -714,11 +714,17 @@ const OrdersPage = () => {
       } catch (chooseError) {
         console.error('chooseMessageFile 失败:', chooseError);
         
+        // 检查是否用户取消操作
+        const errMsg = chooseError.errMsg || chooseError.message || '';
+        if (errMsg.includes('cancel') || errMsg.includes('取消')) {
+          // 用户主动取消，不显示错误
+          return;
+        }
+        
         // 检查是否是低版本微信不支持
-        const errMsg = chooseError.errMsg || '';
         if (errMsg.includes('not support') || errMsg.includes('不存在') || errMsg.includes('not exist')) {
           Taro.showToast({ 
-            title: '当前微信版本不支持从聊天选择文件，请升级到最新版本或使用H5端导入', 
+            title: '当前微信版本不支持文件选择，请升级到最新版本或使用H5端导入', 
             icon: 'none',
             duration: 3000
           });
@@ -1069,18 +1075,21 @@ const OrdersPage = () => {
                     <Text className="text-sm font-semibold text-gray-700">近7天生产趋势</Text>
                   </View>
                 </View>
-                {/* 简化的趋势图 - 用柱状图展示 */}
-                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: '4px', height: '96px', marginTop: '8px' }}>
+                {/* 简化的趋势图 - 用柱状图展示，使用像素高度确保小程序兼容 */}
+                <View className="flex flex-row items-end gap-1 mt-2" style={{ height: '180rpx' }}>
                   {trendData.map((item, index) => {
                     const maxQuantity = Math.max(...trendData.map(d => d.quantity), 1);
-                    const height = Math.max((item.quantity / maxQuantity) * 100, 5);
-                    const dayLabel = new Date(item.date).getDate().toString();
+                    const barHeightPx = Math.max(Math.round((item.quantity / maxQuantity) * 140), 6);
+                    // 避免UTC时区偏移，手动解析日期
+                    const dateParts = item.date.split('-');
+                    const dayLabel = dateParts.length === 3 ? parseInt(dateParts[2], 10).toString() : item.date;
                     const isToday = index === trendData.length - 1;
                     return (
-                      <View key={item.date} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      <View key={item.date} className="flex-1 flex flex-col items-center">
+                        <Text className="text-xs text-gray-500 mb-1">{item.quantity > 0 ? item.quantity : ''}</Text>
                         <View
-                          className={`rounded-t ${isToday ? 'bg-blue-500' : 'bg-blue-200'}`}
-                          style={{ width: '100%', height: `${height}%` }}
+                          className={`rounded-t w-full ${isToday ? 'bg-blue-500' : 'bg-blue-200'}`}
+                          style={{ height: `${barHeightPx * 2}rpx` }}
                         />
                         <Text className="text-xs text-gray-400 mt-1">{dayLabel}</Text>
                       </View>

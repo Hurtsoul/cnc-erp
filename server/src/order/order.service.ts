@@ -334,25 +334,28 @@ export class OrderService {
             continue;
           }
 
-          // 检查订单是否已存在（按订单号）
+          // 检查订单是否已存在（按订单号+客户名称+产品名称）
           const { data: existingOrder } = await client
             .from('orders')
-            .select('id')
+            .select('id, quantity')
             .eq('order_no', orderNo)
+            .eq('customer_name', customerName)
+            .eq('product_name', productName)
             .single();
 
           let orderId: number;
 
           if (existingOrder) {
             orderId = existingOrder.id;
-            // 更新现有订单
+            // 更新现有订单，数量相加
+            const newQuantity = (existingOrder.quantity || 0) + (quantity || 1);
             const { error } = await client
               .from('orders')
               .update({
                 customer_name: customerName,
                 product_name: productName,
                 part_number: partNumber,
-                quantity: quantity || 1,
+                quantity: newQuantity,
                 priority: priority || 3,
                 deadline: deadline || null,
                 arrival_date: arrivalDate
@@ -655,18 +658,25 @@ export class OrderService {
       .select('id')
       .eq('status', 'completed');
     
-    // 获取近7天生产趋势数据
+    // 获取近7天生产趋势数据（使用北京时间）
     const trendData: { date: string; orderCount: number; quantity: number; completed: number }[] = [];
     for (let i = 6; i >= 0; i--) {
-      const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      const nextDate = new Date(Date.now() - (i - 1) * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      // 使用北京时间计算日期
+      const now = new Date();
+      const beijingTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+      const targetDate = new Date(beijingTime.getTime() - i * 24 * 60 * 60 * 1000);
+      const date = targetDate.toISOString().split('T')[0];
+      
+      // 使用北京时间进行查询
+      const beijingStart = new Date(`${date}T00:00:00+08:00`);
+      const beijingEnd = new Date(`${date}T23:59:59+08:00`);
       
       // 统计当天生产数量
       const { data: dayProduction } = await client
         .from('employee_machines')
         .select('output_quantity, cavity_count')
-        .gte('start_time', date)
-        .lt('start_time', i === 0 ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0] : nextDate);
+        .gte('start_time', beijingStart.toISOString())
+        .lte('start_time', beijingEnd.toISOString());
       
       const quantity = dayProduction?.reduce((sum, r) => sum + ((r.output_quantity || 0) * (r.cavity_count || 1)), 0) || 0;
       
@@ -674,8 +684,8 @@ export class OrderService {
       const { data: dayOrders } = await client
         .from('orders')
         .select('id')
-        .gte('created_at', date)
-        .lt('created_at', i === 0 ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0] : nextDate);
+        .gte('created_at', beijingStart.toISOString())
+        .lte('created_at', beijingEnd.toISOString());
       
       const orderCount = dayOrders?.length || 0;
       

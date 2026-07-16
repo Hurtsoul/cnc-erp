@@ -689,55 +689,89 @@ const OrdersPage = () => {
     }
     
     try {
-      // 选择文件 - 兼容低版本微信
+      // 选择文件 - 优先使用 chooseFile（PC 端），回退到 chooseMessageFile（移动端）
       let filePath = '';
       let fileName = '';
       
-      try {
-        // 使用 chooseMessageFile（从微信聊天中选择文件）
-        const res = await Taro.chooseMessageFile({
-          count: 1,
-          type: 'file',
-        });
-        
-        console.log('选择文件结果:', res);
-        
-        if (!res.tempFiles || res.tempFiles.length === 0) {
-          Taro.showToast({ title: '未选择文件', icon: 'none' });
+      // 尝试使用 wx.chooseFile（PC 端微信支持）
+      const wx = (Taro as any).wx;
+      let chooseSuccess = false;
+      
+      if (wx && typeof wx.chooseFile === 'function') {
+        try {
+          console.log('尝试使用 wx.chooseFile...');
+          const res = await new Promise<any>((resolve, reject) => {
+            wx.chooseFile({
+              count: 1,
+              type: 'file',
+              extension: ['.xlsx', '.xls'],
+              success: resolve,
+              fail: reject,
+            });
+          });
+          
+          console.log('wx.chooseFile 结果:', res);
+          
+          if (res.tempFiles && res.tempFiles.length > 0) {
+            filePath = res.tempFiles[0].path;
+            fileName = res.tempFiles[0].name;
+            chooseSuccess = true;
+          }
+        } catch (e) {
+          console.log('wx.chooseFile 不可用，尝试 chooseMessageFile');
+        }
+      }
+      
+      // 如果 chooseFile 失败，使用 chooseMessageFile
+      if (!chooseSuccess) {
+        try {
+          console.log('尝试使用 chooseMessageFile...');
+          const res = await Taro.chooseMessageFile({
+            count: 1,
+            type: 'file',
+          });
+          
+          console.log('chooseMessageFile 结果:', res);
+          
+          if (res.tempFiles && res.tempFiles.length > 0) {
+            filePath = res.tempFiles[0].path;
+            fileName = res.tempFiles[0].name;
+            chooseSuccess = true;
+          }
+        } catch (chooseError: any) {
+          console.error('chooseMessageFile 失败:', chooseError);
+          
+          const errMsg = chooseError?.errMsg || chooseError?.message || '';
+          
+          // 用户主动取消，不显示错误
+          if (errMsg.includes('cancel') || errMsg.includes('取消')) {
+            return;
+          }
+          
+          // 选择文件失败，提供清晰的操作指引
+          Taro.showModal({
+            title: '导入失败',
+            content: '无法选择文件。请按以下步骤操作：\n\n1. 在微信中找到包含 Excel 文件的聊天记录\n2. 长按该文件，选择"转发"\n3. 转发给"文件传输助手"\n4. 重新点击导入按钮\n5. 在弹出的聊天列表中选择"文件传输助手"\n6. 选择 Excel 文件',
+            showCancel: false,
+            confirmText: '我知道了',
+          });
           return;
         }
-        
-        const file = res.tempFiles[0];
-        filePath = file.path;
-        fileName = file.name;
-        
-        // 验证文件类型
-        const ext = fileName.split('.').pop()?.toLowerCase();
-        if (ext !== 'xlsx' && ext !== 'xls') {
-          Taro.showToast({ title: '仅支持 .xlsx 或 .xls 格式', icon: 'none' });
-          return;
-        }
-      } catch (chooseError: any) {
-        console.error('chooseMessageFile 失败:', chooseError);
-        
-        const errMsg = chooseError?.errMsg || chooseError?.message || '';
-        
-        // 用户主动取消，不显示错误
-        if (errMsg.includes('cancel') || errMsg.includes('取消')) {
-          return;
-        }
-        
-        // 选择文件失败，提供清晰的操作指引
-        Taro.showModal({
-          title: '导入失败',
-          content: '无法选择文件。请按以下步骤操作：\n\n1. 在微信中找到包含 Excel 文件的聊天记录\n2. 长按该文件，选择"转发"\n3. 转发给"文件传输助手"\n4. 重新点击导入按钮\n5. 在弹出的聊天列表中选择"文件传输助手"\n6. 选择 Excel 文件',
-          showCancel: false,
-          confirmText: '我知道了',
-        });
+      }
+      
+      if (!chooseSuccess) {
+        Taro.showToast({ title: '无法选择文件', icon: 'none' });
         return;
       }
       
       console.log('选择的文件:', fileName, '路径:', filePath);
+      
+      // 验证文件类型
+      const ext = fileName.split('.').pop()?.toLowerCase();
+      if (ext !== 'xlsx' && ext !== 'xls') {
+        Taro.showToast({ title: '仅支持 .xlsx 或 .xls 格式', icon: 'none' });
+        return;
+      }
       
       if (!filePath) {
         Taro.showToast({ title: '文件路径无效', icon: 'none' });

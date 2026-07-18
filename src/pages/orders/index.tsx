@@ -1519,16 +1519,13 @@ const OrdersPage = () => {
             <View className="p-3 bg-blue-50 rounded-lg">
               <Text className="block text-sm text-gray-600 mb-2">请按以下格式输入订单信息（每条订单一行，字段用逗号分隔）：</Text>
               <Text className="block text-xs text-gray-500 mb-1">订单号,客户名称,产品名称,料号,数量,优先级,截止日期</Text>
-              <Text className="block text-xs text-gray-500 mb-2">示例：</Text>
-              <Text className="block text-xs text-gray-600 font-mono">
-                ORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01
-              </Text>
+              <Text className="block text-xs text-gray-500 mb-2">优先级可选：高/中/低 或 1/2/3</Text>
             </View>
             <View>
               <Text className="block text-sm text-gray-600 mb-2">订单信息（每行一条）：</Text>
               <View className="bg-gray-50 rounded-lg p-2">
                 <Textarea
-                  placeholder="ORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01&#10;ORD-002,XYZ公司,零件B,PN-002,200,中,2026-08-15"
+                  placeholder={`订单号,客户名称,产品名称,料号,数量,优先级,截止日期\nORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01\nORD-002,XYZ公司,零件B,PN-002,200,中,2026-08-15\nORD-003,DEF公司,零件C,PN-003,50,低,2026-08-20`}
                   value={importText}
                   onInput={(e) => setImportText(e.detail.value)}
                   style={{ width: '100%', minHeight: '200px', backgroundColor: 'transparent' }}

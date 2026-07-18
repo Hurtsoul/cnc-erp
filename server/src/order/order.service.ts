@@ -456,8 +456,8 @@ export class OrderService {
 
       for (const line of lines) {
         try {
-          // 解析逗号分隔的字段
-          const parts = line.split(',').map(p => p.trim());
+          // 解析逗号分隔的字段（支持英文逗号和中文逗号）
+          const parts = line.split(/[,，]/).map(p => p.trim());
           
           if (parts.length < 1) {
             results.skipped++;
@@ -471,7 +471,7 @@ export class OrderService {
           const productName = parts[2] || '';
           const partNumber = parts[3] || '';
           const quantityRaw = parts[4] || '1';
-          const quantity = parseInt(quantityRaw.replace(/,/g, '')) || 1;
+          const quantity = parseInt(quantityRaw.replace(/[,，]/g, '')) || 1;
           const priorityStr = parts[5] || '3';
           const deadlineStr = parts[6] || '';
 

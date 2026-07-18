@@ -4,6 +4,7 @@ import Taro from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText, Timer, CalendarClock } from 'lucide-react-taro';
@@ -140,6 +141,10 @@ const OrdersPage = () => {
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [deadlineOverview, setDeadlineOverview] = useState<DeadlineOverview | null>(null);
   const [showOverview, setShowOverview] = useState(true);
+  
+  // 文本导入状态
+  const [showTextImportDialog, setShowTextImportDialog] = useState(false);
+  const [importText, setImportText] = useState('');
   
   // ===== 搜索筛选状态 - 正确方式：state 立即更新，不防抖本地显示 =====
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -826,6 +831,47 @@ const OrdersPage = () => {
     }
   };
 
+  // 文本导入订单
+  const handleTextImport = async () => {
+    if (!importText.trim()) {
+      Taro.showToast({ title: '请输入订单信息', icon: 'none' });
+      return;
+    }
+
+    Taro.showLoading({ title: '导入中...' });
+
+    try {
+      const response = await Network.request({
+        url: '/api/orders/import-text',
+        method: 'POST',
+        data: { text: importText },
+      });
+
+      Taro.hideLoading();
+
+      console.log('文本导入结果:', response);
+
+      const data = response.data;
+      if (data.code === 200) {
+        const result = data.data;
+        Taro.showModal({
+          title: '导入成功',
+          content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped} 条`,
+          showCancel: false,
+        });
+        setImportText('');
+        setShowTextImportDialog(false);
+        fetchOrders();
+      } else {
+        Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
+      }
+    } catch (error) {
+      Taro.hideLoading();
+      console.error('文本导入失败:', error);
+      Taro.showToast({ title: '导入失败', icon: 'none' });
+    }
+  };
+
   // 下载导入模板
   const handleDownloadTemplate = async () => {
     const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB;
@@ -880,6 +926,10 @@ const OrdersPage = () => {
             <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
               <Download size={16} color="#4B5563" />
               <Text className="ml-1 text-gray-700">模板</Text>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setShowTextImportDialog(true)}>
+              <FileText size={16} color="#4B5563" />
+              <Text className="ml-1 text-gray-700">文本导入</Text>
             </Button>
             <Button size="sm" variant="outline" onClick={handleImportOrders}>
               <Upload size={16} color="#4B5563" />
@@ -1692,6 +1742,44 @@ const OrdersPage = () => {
           </View>
           <DialogFooter>
             <Button onClick={() => setShowProcessDialog(false)}>关闭</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 文本导入订单对话框 */}
+      <Dialog open={showTextImportDialog} onOpenChange={setShowTextImportDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>文本导入订单</DialogTitle>
+          </DialogHeader>
+          <View className="space-y-4 py-4">
+            <View className="p-3 bg-blue-50 rounded-lg">
+              <Text className="block text-sm text-gray-600 mb-2">请按以下格式输入订单信息（每条订单一行，字段用逗号分隔）：</Text>
+              <Text className="block text-xs text-gray-500 mb-1">订单号,客户名称,产品名称,料号,数量,优先级,截止日期</Text>
+              <Text className="block text-xs text-gray-500 mb-2">示例：</Text>
+              <Text className="block text-xs text-gray-600 font-mono">
+                ORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01
+              </Text>
+            </View>
+            <View>
+              <Text className="block text-sm text-gray-600 mb-2">订单信息（每行一条）：</Text>
+              <View className="bg-gray-50 rounded-lg p-2">
+                <Textarea
+                  placeholder="ORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01&#10;ORD-002,XYZ公司,零件B,PN-002,200,中,2026-08-15"
+                  value={importText}
+                  onInput={(e) => setImportText(e.detail.value)}
+                  style={{ width: '100%', minHeight: '200px', backgroundColor: 'transparent' }}
+                />
+              </View>
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTextImportDialog(false)}>
+              <Text>取消</Text>
+            </Button>
+            <Button onClick={handleTextImport}>
+              <Text>导入</Text>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

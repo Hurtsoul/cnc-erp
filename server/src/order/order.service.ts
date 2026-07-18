@@ -431,6 +431,140 @@ export class OrderService {
   }
 
   /**
+   * 文本导入订单
+   * 格式：订单号,客户名称,产品名称,料号,数量,优先级,截止日期
+   * 每行一条订单
+   */
+  async importOrdersFromText(text: string) {
+    const client = getSupabaseClient();
+    
+    try {
+      // 按行分割
+      const lines = text.split('\n').map(line => line.trim()).filter(line => line);
+      
+      if (lines.length === 0) {
+        return { code: 400, msg: '文本内容为空' };
+      }
+
+      const results = {
+        total: lines.length,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+        errors: [] as string[]
+      };
+
+      for (const line of lines) {
+        try {
+          // 解析逗号分隔的字段
+          const parts = line.split(',').map(p => p.trim());
+          
+          if (parts.length < 1) {
+            results.skipped++;
+            results.errors.push(`行格式错误: ${line}`);
+            continue;
+          }
+
+          // 提取字段
+          const orderNo = parts[0] || '';
+          const customerName = parts[1] || '';
+          const productName = parts[2] || '';
+          const partNumber = parts[3] || '';
+          const quantityRaw = parts[4] || '1';
+          const quantity = parseInt(quantityRaw.replace(/,/g, '')) || 1;
+          const priorityStr = parts[5] || '3';
+          const deadlineStr = parts[6] || '';
+
+          // 优先级转换
+          let priority = 3;
+          if (priorityStr === '高' || priorityStr === 'high') {
+            priority = 1;
+          } else if (priorityStr === '中' || priorityStr === 'medium') {
+            priority = 2;
+          } else if (priorityStr === '低' || priorityStr === 'low') {
+            priority = 3;
+          } else {
+            priority = parseInt(priorityStr) || 3;
+          }
+
+          // 必填字段校验
+          if (!orderNo) {
+            results.skipped++;
+            results.errors.push(`行缺少订单号: ${line}`);
+            continue;
+          }
+
+          // 检查订单是否已存在（按订单号+客户名称+产品名称）
+          const { data: existingOrder } = await client
+            .from('orders')
+            .select('id, quantity')
+            .eq('order_no', orderNo)
+            .eq('customer_name', customerName)
+            .eq('product_name', productName)
+            .single();
+
+          if (existingOrder) {
+            // 更新现有订单，数量相加
+            const newQuantity = (existingOrder.quantity || 0) + (quantity || 1);
+            const { error } = await client
+              .from('orders')
+              .update({
+                customer_name: customerName,
+                product_name: productName,
+                part_number: partNumber,
+                quantity: newQuantity,
+                priority: priority,
+                deadline: deadlineStr || null,
+              })
+              .eq('id', existingOrder.id);
+
+            if (error) {
+              results.skipped++;
+              results.errors.push(`更新订单 ${orderNo} 失败: ${error.message}`);
+              continue;
+            }
+            results.updated++;
+          } else {
+            // 新增订单
+            const { error } = await client
+              .from('orders')
+              .insert({
+                order_no: orderNo,
+                customer_name: customerName,
+                product_name: productName,
+                part_number: partNumber,
+                quantity: quantity,
+                priority: priority,
+                deadline: deadlineStr || null,
+                arrival_date: new Date().toISOString().split('T')[0],
+                status: 'pending'
+              });
+
+            if (error) {
+              results.skipped++;
+              results.errors.push(`创建订单 ${orderNo} 失败: ${error.message}`);
+              continue;
+            }
+            results.created++;
+          }
+        } catch (err) {
+          results.skipped++;
+          results.errors.push(`处理行失败: ${err.message}`);
+        }
+      }
+
+      return {
+        code: 200,
+        msg: `导入完成: 新增 ${results.created} 条, 更新 ${results.updated} 条, 跳过 ${results.skipped} 条`,
+        data: results
+      };
+    } catch (error) {
+      console.error('文本导入订单失败:', error);
+      return { code: 500, msg: `导入失败: ${error.message}` };
+    }
+  }
+
+  /**
    * 下载订单导入模板
    */
   async downloadTemplate(): Promise<Buffer> {

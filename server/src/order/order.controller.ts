@@ -180,4 +180,27 @@ export class OrderController {
     
     return await this.orderService.importOrders(fileBuffer);
   }
+
+  /**
+   * 文本导入订单
+   * 格式：订单号,客户名称,产品名称,料号,数量,优先级,截止日期
+   * 每行一条订单
+   */
+  @Post('import-text')
+  async importOrdersFromText(@Body() body: { text: string; operator_id?: number }) {
+    // 权限验证
+    const operatorId = body?.operator_id;
+    if (operatorId) {
+      const permission = await this.authService.checkManagePermission(operatorId)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+
+    if (!body.text) {
+      throw new HttpException('请提供订单文本内容', HttpStatus.BAD_REQUEST)
+    }
+
+    return await this.orderService.importOrdersFromText(body.text);
+  }
 }

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Package, Calendar, Hash, Trash2, Upload, Download, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText, Timer, CalendarClock } from 'lucide-react-taro';
+import { Plus, Package, Calendar, Hash, Trash2, Wrench, Check, Clock, Play, ChevronDown, ChevronUp, Search, Pencil, FileDown, TrendingUp, ShoppingCart, CircleAlert, FileText, Timer, CalendarClock } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatDate } from '@/utils/time';
 
@@ -642,195 +642,6 @@ const OrdersPage = () => {
     }
   };
 
-  // 导入订单
-  const handleImportOrders = async () => {
-    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB;
-    
-    if (isH5) {
-      // H5端使用隐藏的file input
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.xlsx,.xls';
-      input.onchange = async (e) => {
-        const file = (e.target as HTMLInputElement).files?.[0];
-        if (!file) return;
-        
-        Taro.showLoading({ title: '导入中...' });
-        
-        try {
-          const uploadFormData = new FormData();
-          uploadFormData.append('file', file);
-          
-          // 域名有效性检查：必须是真正的域名格式，不能是 AppID
-          const isValidDomain = PROJECT_DOMAIN && /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}|localhost/.test(PROJECT_DOMAIN)
-          const baseUrl = isValidDomain ? PROJECT_DOMAIN : window.location.origin
-          const response = await fetch(`${baseUrl}/api/orders/import`, {
-            method: 'POST',
-            body: uploadFormData,
-          });
-          
-          const data = await response.json();
-          Taro.hideLoading();
-          
-          if (data.code === 200) {
-            const result = data.data;
-            Taro.showModal({
-              title: '导入成功',
-              content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped} 条`,
-              showCancel: false,
-            });
-            fetchOrders();
-          } else {
-            Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
-          }
-        } catch (error) {
-          Taro.hideLoading();
-          console.error('导入订单失败:', error);
-          Taro.showToast({ title: '导入失败', icon: 'none' });
-        }
-      };
-      input.click();
-      return;
-    }
-    
-    try {
-      // 选择文件 - 优先使用 chooseFile（PC 端），回退到 chooseMessageFile（移动端）
-      let filePath = '';
-      let fileName = '';
-      
-      // 尝试使用 wx.chooseFile（PC 端微信支持）
-      const wx = (Taro as any).wx;
-      let chooseSuccess = false;
-      
-      if (wx && typeof wx.chooseFile === 'function') {
-        try {
-          console.log('尝试使用 wx.chooseFile...');
-          const res = await new Promise<any>((resolve, reject) => {
-            wx.chooseFile({
-              count: 1,
-              type: 'file',
-              extension: ['.xlsx', '.xls'],
-              success: resolve,
-              fail: reject,
-            });
-          });
-          
-          console.log('wx.chooseFile 结果:', res);
-          
-          if (res.tempFiles && res.tempFiles.length > 0) {
-            filePath = res.tempFiles[0].path;
-            fileName = res.tempFiles[0].name;
-            chooseSuccess = true;
-          }
-        } catch (e) {
-          console.log('wx.chooseFile 不可用，尝试 chooseMessageFile');
-        }
-      }
-      
-      // 如果 chooseFile 失败，使用 chooseMessageFile
-      if (!chooseSuccess) {
-        try {
-          console.log('尝试使用 chooseMessageFile...');
-          const res = await Taro.chooseMessageFile({
-            count: 1,
-            type: 'file',
-          });
-          
-          console.log('chooseMessageFile 结果:', res);
-          
-          if (res.tempFiles && res.tempFiles.length > 0) {
-            filePath = res.tempFiles[0].path;
-            fileName = res.tempFiles[0].name;
-            chooseSuccess = true;
-          }
-        } catch (chooseError: any) {
-          console.error('chooseMessageFile 失败:', chooseError);
-          
-          const errMsg = chooseError?.errMsg || chooseError?.message || '';
-          
-          // 用户主动取消，不显示错误
-          if (errMsg.includes('cancel') || errMsg.includes('取消')) {
-            return;
-          }
-          
-          // 选择文件失败，提供清晰的操作指引
-          Taro.showModal({
-            title: '导入失败',
-            content: '无法选择文件。请按以下步骤操作：\n\n1. 在微信中找到包含 Excel 文件的聊天记录\n2. 长按该文件，选择"转发"\n3. 转发给"文件传输助手"\n4. 重新点击导入按钮\n5. 在弹出的聊天列表中选择"文件传输助手"\n6. 选择 Excel 文件',
-            showCancel: false,
-            confirmText: '我知道了',
-          });
-          return;
-        }
-      }
-      
-      if (!chooseSuccess) {
-        Taro.showToast({ title: '无法选择文件', icon: 'none' });
-        return;
-      }
-      
-      console.log('选择的文件:', fileName, '路径:', filePath);
-      
-      // 验证文件类型
-      const ext = fileName.split('.').pop()?.toLowerCase();
-      if (ext !== 'xlsx' && ext !== 'xls') {
-        Taro.showToast({ title: '仅支持 .xlsx 或 .xls 格式', icon: 'none' });
-        return;
-      }
-      
-      if (!filePath) {
-        Taro.showToast({ title: '文件路径无效', icon: 'none' });
-        return;
-      }
-      
-      Taro.showLoading({ title: '导入中...' });
-      
-      // 上传文件
-      const uploadRes = await Network.uploadFile({
-        url: '/api/orders/import',
-        filePath: filePath,
-        name: 'file',
-      });
-      
-      Taro.hideLoading();
-      
-      console.log('导入结果:', uploadRes);
-      console.log('导入结果 statusCode:', uploadRes.statusCode);
-      console.log('导入结果 data:', uploadRes.data);
-      
-      // 处理响应
-      let data;
-      if (uploadRes.statusCode === 200) {
-        try {
-          data = typeof uploadRes.data === 'string' ? JSON.parse(uploadRes.data) : uploadRes.data;
-        } catch (e) {
-          console.error('解析响应失败:', e);
-          Taro.showToast({ title: '解析响应失败', icon: 'none' });
-          return;
-        }
-      } else {
-        Taro.showToast({ title: `上传失败: ${uploadRes.statusCode}`, icon: 'none' });
-        return;
-      }
-      
-      if (data.code === 200) {
-        const result = data.data;
-        Taro.showModal({
-          title: '导入成功',
-          content: `新增: ${result.created} 条\n更新: ${result.updated} 条\n跳过: ${result.skipped || 0} 条`,
-          showCancel: false,
-        });
-        fetchOrders();
-      } else {
-        Taro.showToast({ title: data.msg || '导入失败', icon: 'none' });
-      }
-    } catch (error) {
-      Taro.hideLoading();
-      console.error('导入订单失败:', error);
-      Taro.showToast({ title: `导入失败: ${error.errMsg || error.message || '未知错误'}`, icon: 'none', duration: 3000 });
-    }
-  };
-
   // 文本导入订单
   const handleTextImport = async () => {
     if (!importText.trim()) {
@@ -872,46 +683,6 @@ const OrdersPage = () => {
     }
   };
 
-  // 下载导入模板
-  const handleDownloadTemplate = async () => {
-    const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB;
-    
-    if (isH5) {
-      // H5端直接使用window.open下载
-      // 域名有效性检查：必须是真正的域名格式，不能是 AppID
-      const isValidDomain = PROJECT_DOMAIN && /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}|localhost/.test(PROJECT_DOMAIN)
-      const baseUrl = isValidDomain ? PROJECT_DOMAIN : window.location.origin
-      window.open(`${baseUrl}/api/orders/template`, '_blank');
-      return;
-    }
-    
-    try {
-      Taro.showLoading({ title: '下载中...' });
-      
-      // 使用 Network.downloadFile 下载模板
-      const res = await Network.downloadFile({
-        url: '/api/orders/template',
-      });
-      
-      Taro.hideLoading();
-      
-      if (res.statusCode === 200 && res.tempFilePath) {
-        // 打开文档
-        await Taro.openDocument({
-          filePath: res.tempFilePath,
-          fileType: 'xlsx',
-          showMenu: true,
-        });
-      } else {
-        Taro.showToast({ title: '下载失败', icon: 'none' });
-      }
-    } catch (error) {
-      Taro.hideLoading();
-      console.error('下载模板失败:', error);
-      Taro.showToast({ title: '下载失败', icon: 'none' });
-    }
-  };
-
   return (
     <View className="min-h-full bg-gray-50 p-4 pb-20">
       {/* 标题和操作按钮 */}
@@ -923,17 +694,9 @@ const OrdersPage = () => {
               <FileDown size={16} color="#4B5563" />
               <Text className="ml-1 text-gray-700">导出</Text>
             </Button>
-            <Button size="sm" variant="outline" onClick={handleDownloadTemplate}>
-              <Download size={16} color="#4B5563" />
-              <Text className="ml-1 text-gray-700">模板</Text>
-            </Button>
             <Button size="sm" variant="outline" onClick={() => setShowTextImportDialog(true)}>
               <FileText size={16} color="#4B5563" />
               <Text className="ml-1 text-gray-700">文本导入</Text>
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleImportOrders}>
-              <Upload size={16} color="#4B5563" />
-              <Text className="ml-1 text-gray-700">导入</Text>
             </Button>
             <Button size="sm" onClick={() => setShowDialog(true)}>
               <Plus size={16} color="#fff" />

@@ -291,55 +291,33 @@ export default function MaterialReportPage() {
         {/* 按料号汇总 */}
         {summary?.byPartNumber && summary.byPartNumber.length > 0 && (
           <Card className="mb-4">
-            <CardContent className="p-4">
-              <View className="flex items-center gap-2 mb-3">
-                <Package size={16} color="#10B981" />
-                <Text className="block text-base font-semibold text-foreground">料号汇总</Text>
+            <CardContent className="p-3">
+              <View className="flex items-center gap-2 mb-2">
+                <Package size={14} color="#10B981" />
+                <Text className="block text-sm font-semibold text-foreground">料号汇总</Text>
               </View>
-              <View className="space-y-4">
+              <View className="space-y-2">
                 {summary.byPartNumber.map((part) => (
-                  <View key={part.partNumber}>
+                  <View key={part.partNumber} className="bg-green-50 rounded-lg p-2">
                     {/* 料号标题 */}
-                    <View className="flex items-center justify-between mb-2">
-                      <Text className="block text-sm font-semibold text-foreground">{part.partNumber}</Text>
-                      <Text className="block text-sm font-bold text-green-600">总产量: {part.totalOutput}件</Text>
+                    <View className="flex items-center justify-between mb-1">
+                      <Text className="block text-xs font-semibold text-foreground">{part.partNumber}</Text>
+                      <Text className="block text-xs font-bold text-green-600">{part.totalOutput}件</Text>
                     </View>
-                    {/* 机器3D方块网格 */}
-                    <View className="grid grid-cols-4 gap-2">
+                    {/* 机器紧凑标签 */}
+                    <View className="flex flex-wrap gap-1">
                       {part.machines.map((machineStr, idx) => {
                         // 解析机器信息：CNC-01(100个, 刘激涛, 测试产品)
                         const match = machineStr.match(/(.+?)\((\d+)个,\s*(.+?),\s*(.+?)\)/)
                         const machineNo = match ? match[1] : machineStr
                         const output = match ? match[2] : '0'
                         const operator = match ? match[3] : '-'
-                        const process = match ? match[4] : '-'
                         
                         return (
-                          <View key={idx} className="relative">
-                            {/* 3D方块效果 */}
-                            <View
-                              className="relative bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg p-2 shadow-lg transform transition-all hover:scale-105"
-                              style={{
-                                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06), inset 0 -2px 0 rgba(0, 0, 0, 0.1)'
-                              }}
-                            >
-                              {/* 机器号 */}
-                              <Text className="block text-xs font-bold text-white text-center mb-1">
-                                {machineNo.replace('CNC-', '')}
-                              </Text>
-                              {/* 产量 */}
-                              <Text className="block text-xs text-white text-center" style={{ opacity: 0.9 }}>
-                                {output}个
-                              </Text>
-                              {/* 操作员 */}
-                              <Text className="block text-xs text-white text-center truncate" style={{ opacity: 0.8 }}>
-                                {operator}
-                              </Text>
-                              {/* 工序 */}
-                              <Text className="block text-xs text-white text-center truncate" style={{ opacity: 0.7 }}>
-                                {process}
-                              </Text>
-                            </View>
+                          <View key={idx} className="bg-emerald-500 rounded px-2 py-1">
+                            <Text className="block text-xs text-white font-medium">
+                              {machineNo.replace('CNC-', '')}号 {output}个 {operator}
+                            </Text>
                           </View>
                         )
                       })}

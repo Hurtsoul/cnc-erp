@@ -917,34 +917,42 @@ export class ReportsService {
       };
     }) || [];
 
-    // 统计当天活动的机器（从原始操作记录中统计）
+    // 统计当天活动的机器（仅统计当前仍在运行的记录）
     const totalEquipment = machines?.length || 40;
     const activeMachineIds = new Set<number>();
     const runningMachineIds = new Set<number>();  // 正在运行（active状态）
     const setupMachineIds = new Set<number>();  // 调机中
+    const repairMachineIds = new Set<number>();  // 修机中
     
-    // 遍历原始操作记录，统计每台机器的状态
+    // 遍历原始操作记录，统计每台机器的状态（仅active状态的记录）
     machineOps?.forEach(op => {
-      if (op.machine_id) {
+      if (op.machine_id && op.status === 'active') {
         activeMachineIds.add(op.machine_id);
-        if (op.status === 'active') {
-          // 检查机器是否是调机状态
-          const machineData = machines?.find(m => m.id === op.machine_id);
-          if (machineData?.machine_status === '调机') {
-            setupMachineIds.add(op.machine_id);
-          } else {
-            runningMachineIds.add(op.machine_id);
-          }
+        // 检查机器是否是调机状态
+        const machineData = machines?.find(m => m.id === op.machine_id);
+        if (machineData?.machine_status === '调机') {
+          setupMachineIds.add(op.machine_id);
+        } else {
+          runningMachineIds.add(op.machine_id);
         }
+      }
+    });
+
+    // 统计数据库中标记为修机状态的机器
+    machines?.forEach(m => {
+      if (m.machine_status === '修机' || m.machine_status === '维修') {
+        repairMachineIds.add(m.id);
       }
     });
     
     // 运行设备：当天有active状态记录且机器状态不是调机的机器
     // 调机设备：当天有active状态记录且机器状态是调机的机器
-    // 停机设备：当天没有任何记录的机器
+    // 修机设备：数据库中machine_status为修机/维修的机器
+    // 停机/空闲设备：其余设备（没有active记录且不在修机状态）
     const runningEquipment = runningMachineIds.size;
     const setupEquipment = setupMachineIds.size;
-    const stoppedEquipment = totalEquipment - activeMachineIds.size;
+    const repairEquipment = repairMachineIds.size;
+    const idleEquipment = totalEquipment - runningEquipment - setupEquipment - repairEquipment;
 
     const runningRate = totalEquipment > 0 ? Math.round(((runningEquipment + setupEquipment) / totalEquipment) * 100) : 0;
 
@@ -952,7 +960,8 @@ export class ReportsService {
       totalEquipment,
       runningEquipment,
       setupEquipment,
-      stoppedEquipment,
+      stoppedEquipment: repairEquipment,
+      idleEquipment,
       runningRate,
       totalRecords: records.length,
       runningRecords: runningCount,
@@ -962,7 +971,8 @@ export class ReportsService {
 
     console.log('设备报表 - 运行设备数:', runningEquipment);
     console.log('设备报表 - 调机设备数:', setupEquipment);
-    console.log('设备报表 - 停机设备数:', stoppedEquipment);
+    console.log('设备报表 - 修机设备数:', repairEquipment);
+    console.log('设备报表 - 空闲设备数:', idleEquipment);
     console.log('设备报表 - 运行率:', runningRate);
     console.log('设备报表 - 操作记录数:', records.length);
 

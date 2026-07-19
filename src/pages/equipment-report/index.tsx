@@ -38,6 +38,7 @@ interface Summary {
   runningEquipment: number
   stoppedEquipment: number
   setupEquipment: number
+  idleEquipment: number
   runningRate: number
   totalRecords: number
 }
@@ -289,10 +290,11 @@ export default function EquipmentReportPage() {
     return a.machineNo.localeCompare(b.machineNo)
   })
 
-  // 按状态分组统计
-  const runningEquipment = equipment.filter(e => e.status === 'running')
-  const setupEquipment = equipment.filter(e => e.status === 'setup')
-  const stoppedEquipment = equipment.filter(e => e.status === 'stopped')
+  // 按状态分组统计（优先使用后端summary数据，更准确反映当日活动状态）
+  const runningCount = summary?.runningEquipment ?? equipment.filter(e => e.status === 'running').length
+  const setupCount = summary?.setupEquipment ?? equipment.filter(e => e.status === 'setup').length
+  const stoppedCount = summary?.stoppedEquipment ?? equipment.filter(e => e.status === 'stopped').length
+  const idleCount = summary?.idleEquipment ?? 0
 
   return (
     <View style={{ minHeight: '100vh', backgroundColor: '#F6F8FB' }}>
@@ -368,22 +370,29 @@ export default function EquipmentReportPage() {
                   <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
                     <CircleCheck size={20} color="#16A37B" />
                   </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{runningEquipment.length}</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{runningCount}</Text>
                   <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>运行中</Text>
                 </View>
                 <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
                     <Wrench size={20} color="#F59E0B" />
                   </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{setupEquipment.length}</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{setupCount}</Text>
                   <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>调机中</Text>
                 </View>
                 <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(239,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
                     <TriangleAlert size={20} color="#EF4444" />
                   </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedEquipment.length}</Text>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedCount}</Text>
                   <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>修机</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: '#F0F3F7', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
+                    <Clock size={20} color="#637089" />
+                  </View>
+                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#637089', display: 'block' }}>{idleCount}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>空闲</Text>
                 </View>
               </View>
               <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>

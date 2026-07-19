@@ -1580,14 +1580,14 @@ const OrdersPage = () => {
             <DialogTitle>文本导入订单</DialogTitle>
           </DialogHeader>
           <View className="space-y-4 py-4">
-            <View className="p-3 bg-blue-50 rounded-lg">
+            <View className="p-3 bg-blue-50 rounded-lg" style={{ opacity: 0.6 }}>
               <Text className="block text-sm text-gray-600 mb-2">请按以下格式输入订单信息（每条订单一行，字段用逗号分隔）：</Text>
               <Text className="block text-xs text-gray-500 mb-1">订单号,客户名称,产品名称,料号,数量,优先级,截止日期</Text>
               <Text className="block text-xs text-gray-500 mb-2">优先级可选：高/中/低 或 1/2/3</Text>
             </View>
             <View>
               <Text className="block text-sm text-gray-600 mb-2">订单信息（每行一条）：</Text>
-              <View className="bg-gray-50 rounded-lg p-2">
+              <View className="bg-gray-50 rounded-lg p-2" style={{ opacity: 0.6 }}>
                 <Textarea
                   placeholder={`订单号,客户名称,产品名称,料号,数量,优先级,截止日期\nORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01\nORD-002,XYZ公司,零件B,PN-002,200,中,2026-08-15\nORD-003,DEF公司,零件C,PN-003,50,低,2026-08-20`}
                   value={importText}

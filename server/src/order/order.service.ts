@@ -523,10 +523,33 @@ export class OrderService {
               results.errors.push(`更新订单 ${orderNo} 失败: ${error.message}`);
               continue;
             }
+
+            // 检查现有工序，若不足6个则补齐
+            const { data: existingProcesses } = await client
+              .from('order_processes')
+              .select('sequence')
+              .eq('order_id', existingOrder.id);
+
+            const existingSeqs = new Set((existingProcesses || []).map(p => p.sequence));
+            const missingProcesses: Array<{ order_id: number; process_name: string; sequence: number; status: string }> = [];
+            for (let i = 0; i <= 5; i++) {
+              if (!existingSeqs.has(i)) {
+                missingProcesses.push({
+                  order_id: existingOrder.id,
+                  process_name: `工序${i}`,
+                  sequence: i,
+                  status: 'pending',
+                });
+              }
+            }
+            if (missingProcesses.length > 0) {
+              await client.from('order_processes').insert(missingProcesses as any);
+            }
+
             results.updated++;
           } else {
             // 新增订单
-            const { error } = await client
+            const { data: newOrder, error } = await client
               .from('orders')
               .insert({
                 order_no: orderNo,
@@ -538,13 +561,34 @@ export class OrderService {
                 deadline: deadlineStr || null,
                 arrival_date: new Date().toISOString().split('T')[0],
                 status: 'pending'
-              });
+              })
+              .select('id')
+              .single();
 
-            if (error) {
+            if (error || !newOrder) {
               results.skipped++;
-              results.errors.push(`创建订单 ${orderNo} 失败: ${error.message}`);
+              results.errors.push(`创建订单 ${orderNo} 失败: ${error?.message || '未返回ID'}`);
               continue;
             }
+
+            // 自动创建工序0-5
+            const processes: Array<{ order_id: number; process_name: string; sequence: number; status: string }> = [];
+            for (let i = 0; i <= 5; i++) {
+              processes.push({
+                order_id: newOrder.id,
+                process_name: `工序${i}`,
+                sequence: i,
+                status: 'pending',
+              });
+            }
+            const { error: procError } = await client
+              .from('order_processes')
+              .insert(processes as any);
+
+            if (procError) {
+              console.error(`订单 ${orderNo} 工序创建失败:`, procError.message);
+            }
+
             results.created++;
           }
         } catch (err) {

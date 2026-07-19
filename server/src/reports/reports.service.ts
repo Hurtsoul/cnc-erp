@@ -2281,6 +2281,15 @@ export class ReportsService {
     console.log(`获取综合统计报表: ${date}`);
     const client = getSupabaseClient();
 
+    // 排除管理人员
+    const adminEmployeeNos = ['HM001', 'HM002', 'HM003', 'HM004', 'HM005'];
+
+    // 0. 获取全部非管理员工（用于计算应出勤人数）
+    const { data: allEmployees } = await client
+      .from('employees')
+      .select('id, name, employee_no, team, shift')
+      .not('employee_no', 'in', `("${adminEmployeeNos.join('","')}")`);
+
     // 1. 获取打卡记录
     const { data: attendanceRecords, error: attendanceError } = await client
       .from('attendance_records')
@@ -2291,7 +2300,7 @@ export class ReportsService {
         date,
         note,
         is_auto_clock_out,
-        employee:employees!attendance_records_employee_id_fkey (
+        employee:employees!attendance_records_employee_id_employees_id_fk (
           id,
           name,
           employee_no,
@@ -2331,6 +2340,14 @@ export class ReportsService {
       };
     });
 
+    // 打卡人数（去重）
+    const attendedEmployeeIds = new Set(
+      (attendanceRecords || []).map((r: any) => r.employee?.id).filter(Boolean)
+    );
+    // 白班/夜班人数
+    const dayShiftEmployees = (allEmployees || []).filter((e: any) => e.shift === 'day');
+    const nightShiftEmployees = (allEmployees || []).filter((e: any) => e.shift === 'night');
+
     // 2. 获取设备统计数据
     const { data: machines, error: machinesError } = await client
       .from('cnc_machines')
@@ -2340,7 +2357,7 @@ export class ReportsService {
       console.error('查询机器失败:', machinesError);
     }
 
-    // 获取当天机器操作记录
+    // 获取当天机器操作记录（北京时间）
     const { data: machineOperations, error: operationsError } = await client
       .from('employee_machines')
       .select(`
@@ -2350,23 +2367,58 @@ export class ReportsService {
         status,
         start_time,
         end_time,
+        output_quantity,
+        cavity_count,
+        setup_time,
+        production_time,
+        part_number,
+        process_name,
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no)
       `)
-      .gte('start_time', `${date} 00:00:00+08:00`)
-      .lte('start_time', `${date} 23:59:59+08:00`);
+      .gte('start_time', `${date}T00:00:00+08:00`)
+      .lte('start_time', `${date}T23:59:59+08:00`);
 
     if (operationsError) {
       console.error('查询机器操作记录失败:', operationsError);
     }
 
-    // 处理设备数据
+    // 处理设备数据 - 使用与设备报表相同的逻辑
+    const activeMachineIds = new Set<number>();
+    const runningMachineIds = new Set<number>();
+    const setupMachineIds = new Set<number>();
+    (machineOperations || []).forEach((op: any) => {
+      if (op.machine_id && op.status === 'active') {
+        activeMachineIds.add(op.machine_id);
+        const machine = (machines || []).find((m: any) => m.id === op.machine_id);
+        if (machine?.machine_status === '调机') {
+          setupMachineIds.add(op.machine_id);
+        } else {
+          runningMachineIds.add(op.machine_id);
+        }
+      }
+    });
+    // 修机：machine_status 为 '修机' 或 '维修'
+    const repairMachineIds = new Set<number>();
+    (machines || []).forEach((m: any) => {
+      if (m.machine_status === '修机' || m.machine_status === '维修') {
+        repairMachineIds.add(m.id);
+      }
+    });
+    const totalEquipmentCount = (machines || []).length;
+    const runningEquipmentCount = runningMachineIds.size;
+    const setupEquipmentCount = setupMachineIds.size;
+    const repairEquipmentCount = repairMachineIds.size;
+    const idleEquipmentCount = totalEquipmentCount - runningEquipmentCount - setupEquipmentCount - repairEquipmentCount;
+
     const equipment = (machines || []).map((machine: any) => {
       const operations = (machineOperations || []).filter((op: any) => op.machine_id === machine.id);
       const lastOp = operations[operations.length - 1] as any;
       
-      let status = 'stopped';
-      if (machine.machine_status === '开机') status = 'running';
-      else if (machine.machine_status === '调机') status = 'setup';
+      // 状态判断：优先用运行状态，否则用 machine_status
+      let status = 'idle';
+      if (runningMachineIds.has(machine.id)) status = 'running';
+      else if (setupMachineIds.has(machine.id)) status = 'setup';
+      else if (repairMachineIds.has(machine.id)) status = 'stopped';
 
       // 计算运行工时（扣除休息时段）
       let runningHours = 0;
@@ -2390,51 +2442,65 @@ export class ReportsService {
       };
     });
 
-    // 3. 获取物料统计
+    // 3. 获取物料统计 - 包含所有有产量的记录
     const { data: materialRecords, error: materialError } = await client
       .from('employee_machines')
       .select(`
         id,
         machine_id,
         part_number,
+        process_name,
+        cavity_count,
         output_quantity,
+        setup_time,
+        production_time,
         start_time,
         employees!employee_machines_employee_id_employees_id_fk(name),
-        cnc_machines!employee_machines_machine_id_fkey (name)
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk (machine_no, name)
       `)
       .gte('start_time', `${date}T00:00:00+08:00`)
-      .lt('start_time', `${date}T23:59:59+08:00`)
-      .not('part_number', 'is', null);
+      .lt('start_time', `${date}T23:59:59+08:00`);
 
     if (materialError) {
       console.error('查询物料记录失败:', materialError);
     }
 
-    const material = (materialRecords || []).map((record: any) => ({
-      partNumber: record.part_number || '-',
-      materialName: record.part_number || '-',
-      machineName: record.cnc_machines?.name || '-',
-      operatorName: record.employees?.name || '-',
-      quantity: record.output_quantity || 0,
-      useTime: formatDateTime(record.start_time)
-    }));
+    const material = (materialRecords || []).map((record: any) => {
+      const cavityCount = Number(record.cavity_count) || 0;
+      const outputQty = Number(record.output_quantity) || 0;
+      const realQuantity = cavityCount * outputQty;
+      return {
+        partNumber: record.part_number || '-',
+        processName: record.process_name || '-',
+        machineNo: record.cnc_machines?.machine_no || '-',
+        machineName: record.cnc_machines?.name || '-',
+        operatorName: record.employees?.name || '-',
+        cavityCount,
+        quantity: outputQty,
+        realQuantity,
+        setupTime: Number(record.setup_time) || 0,
+        productionTime: Number(record.production_time) || 0,
+        useTime: formatDateTime(record.start_time ? new Date(record.start_time) : null)
+      };
+    });
 
-    // 4. 汇总统计
-    const runningEquipment = equipment.filter((e: any) => e.status === 'running').length;
-    const setupEquipment = equipment.filter((e: any) => e.status === 'setup').length;
-    const stoppedEquipment = equipment.filter((e: any) => e.status === 'stopped').length;
+    // 4. 汇总统计 - 使用与设备报表一致的逻辑
+    const summaryIdleCount = equipment.filter((e: any) => e.status === 'idle').length;
 
     const summary = {
       totalEmployees: attendance.length,
       attendedEmployees: attendance.filter((a: any) => a.clockInTime !== '-').length,
-      absentEmployees: 0,
-      totalEquipment: equipment.length,
-      runningEquipment,
-      setupEquipment,
-      stoppedEquipment,
-      runningRate: equipment.length > 0 ? Math.round((runningEquipment / equipment.length) * 100) : 0,
+      absentEmployees: attendance.filter((a: any) => a.clockInTime === '-').length,
+      totalEquipment: totalEquipmentCount,
+      runningEquipment: runningEquipmentCount,
+      setupEquipment: setupEquipmentCount,
+      stoppedEquipment: repairEquipmentCount,
+      idleEquipment: summaryIdleCount,
+      runningRate: totalEquipmentCount > 0 ? Math.round(((runningEquipmentCount + setupEquipmentCount) / totalEquipmentCount) * 100) : 0,
       totalMaterialUsage: material.length,
-      totalProduction: material.reduce((sum: number, m: any) => sum + (m.quantity || 0), 0)
+      totalProduction: material.reduce((sum: number, m: any) => sum + (m.realQuantity || m.quantity || 0), 0),
+      totalSetupTime: material.reduce((sum: number, m: any) => sum + (m.setupTime || 0), 0),
+      totalProductionTime: material.reduce((sum: number, m: any) => sum + (m.productionTime || 0), 0)
     };
 
     return {

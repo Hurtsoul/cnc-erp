@@ -255,7 +255,7 @@ export class ReportsController {
         ...data.equipment.map((item: any) => [
           item.id || '-',
           item.name || '-',
-          item.status === 'running' ? '运行中' : item.status === 'setup' ? '调机中' : '停机',
+          item.status === 'running' ? '运行中' : item.status === 'setup' ? '调机中' : item.status === 'stopped' ? '修机' : '空闲',
           item.operator || '-',
           item.operatorNo || '-',
           item.runningHours || 0,
@@ -272,13 +272,18 @@ export class ReportsController {
     // Sheet 3: 物料统计
     if (data.material && data.material.length > 0) {
       const materialData = [
-        ['物料编号', '物料名称', '使用机器', '操作员', '生产数量', '使用时间'],
+        ['料号', '工序', '机器编号', '机器名称', '操作员', '模穴数', '当班产量', '总产量', '装夹时间(秒)', '生产时间(秒)', '上机时间'],
         ...data.material.map((item: any) => [
           item.partNumber || '-',
-          item.materialName || '-',
+          item.processName || '-',
+          item.machineNo || '-',
           item.machineName || '-',
           item.operatorName || '-',
+          item.cavityCount || 0,
           item.quantity || 0,
+          item.realQuantity || 0,
+          item.setupTime || 0,
+          item.productionTime || 0,
           item.useTime || '-'
         ])
       ]
@@ -298,10 +303,13 @@ export class ReportsController {
       ['总设备数', data.summary.totalEquipment || 0, ''],
       ['运行设备数', data.summary.runningEquipment || 0, ''],
       ['调机设备数', data.summary.setupEquipment || 0, ''],
-      ['停机设备数', data.summary.stoppedEquipment || 0, ''],
+      ['修机设备数', data.summary.stoppedEquipment || 0, ''],
+      ['空闲设备数', data.summary.idleEquipment || 0, ''],
       ['设备运行率', (data.summary.runningRate || 0) + '%', ''],
-      ['总物料使用', data.summary.totalMaterialUsage || 0, '物料使用次数'],
-      ['总生产数量', data.summary.totalProduction || 0, '']
+      ['物料使用次数', data.summary.totalMaterialUsage || 0, ''],
+      ['总产量', data.summary.totalProduction || 0, '当班产量×模穴数之和'],
+      ['总装夹时间(秒)', data.summary.totalSetupTime || 0, ''],
+      ['总生产时间(秒)', data.summary.totalProductionTime || 0, '']
     ]
     const summarySheet = XLSX.utils.aoa_to_sheet(summaryData)
     XLSX.utils.book_append_sheet(workbook, summarySheet, '汇总统计')

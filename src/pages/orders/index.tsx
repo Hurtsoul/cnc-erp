@@ -145,6 +145,11 @@ const OrdersPage = () => {
   // 文本导入状态
   const [showTextImportDialog, setShowTextImportDialog] = useState(false);
   const [importText, setImportText] = useState('');
+  const [importPreview, setImportPreview] = useState<Array<{
+    orderNo: string; customerName: string; productName: string;
+    partNumber: string; quantity: number; priority: number;
+    deadline: string; isValid: boolean; error?: string;
+  }> | null>(null);
   
   // ===== 搜索筛选状态 - 正确方式：state 立即更新，不防抖本地显示 =====
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -642,7 +647,65 @@ const OrdersPage = () => {
     }
   };
 
-  // 文本导入订单
+  // 校验文本导入数据
+  const handleTextImportValidate = () => {
+    if (!importText.trim()) {
+      Taro.showToast({ title: '请输入订单信息', icon: 'none' });
+      return;
+    }
+
+    const lines = importText.trim().split('\n').filter(l => l.trim());
+    const preview: Array<{
+      orderNo: string; customerName: string; productName: string;
+      partNumber: string; quantity: number; priority: number;
+      deadline: string; isValid: boolean; error?: string;
+    }> = [];
+
+    for (const line of lines) {
+      const parts = line.split(/[,，]/).map(p => p.trim());
+      const orderNo = parts[0] || '';
+      const customerName = parts[1] || '';
+      const productName = parts[2] || '';
+      const partNumber = parts[3] || '';
+      const quantityStr = parts[4] || '';
+      const priorityStr = parts[5] || '';
+      const deadlineStr = parts[6] || '';
+
+      let quantity = parseInt(quantityStr) || 1;
+      let priority = 3;
+      let isValid = true;
+      let error = '';
+
+      if (!orderNo) {
+        isValid = false;
+        error = '订单号不能为空';
+      }
+
+      if (priorityStr === '高' || priorityStr === 'high') {
+        priority = 1;
+      } else if (priorityStr === '中' || priorityStr === 'medium') {
+        priority = 2;
+      } else if (priorityStr === '低' || priorityStr === 'low') {
+        priority = 3;
+      } else if (priorityStr) {
+        priority = parseInt(priorityStr) || 3;
+      }
+
+      if (deadlineStr && !/^\d{4}-\d{2}-\d{2}$/.test(deadlineStr)) {
+        isValid = false;
+        error = error ? error + '；截止日期格式错误' : '截止日期格式应为YYYY-MM-DD';
+      }
+
+      preview.push({
+        orderNo, customerName, productName, partNumber,
+        quantity, priority, deadline: deadlineStr, isValid, error,
+      });
+    }
+
+    setImportPreview(preview);
+  };
+
+  // 文本导入订单（确认后执行）
   const handleTextImport = async () => {
     if (!importText.trim()) {
       Taro.showToast({ title: '请输入订单信息', icon: 'none' });
@@ -671,6 +734,7 @@ const OrdersPage = () => {
           showCancel: false,
         });
         setImportText('');
+        setImportPreview(null);
         setShowTextImportDialog(false);
         fetchOrders();
       } else {
@@ -1510,7 +1574,7 @@ const OrdersPage = () => {
       </Dialog>
 
       {/* 文本导入订单对话框 */}
-      <Dialog open={showTextImportDialog} onOpenChange={setShowTextImportDialog}>
+      <Dialog open={showTextImportDialog} onOpenChange={(open) => { setShowTextImportDialog(open); if (!open) setImportPreview(null); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>文本导入订单</DialogTitle>
@@ -1527,19 +1591,61 @@ const OrdersPage = () => {
                 <Textarea
                   placeholder={`订单号,客户名称,产品名称,料号,数量,优先级,截止日期\nORD-001,ABC公司,零件A,PN-001,100,高,2026-08-01\nORD-002,XYZ公司,零件B,PN-002,200,中,2026-08-15\nORD-003,DEF公司,零件C,PN-003,50,低,2026-08-20`}
                   value={importText}
-                  onInput={(e) => setImportText(e.detail.value)}
+                  onInput={(e) => { setImportText(e.detail.value); setImportPreview(null); }}
                   style={{ width: '100%', minHeight: '200px', backgroundColor: 'transparent' }}
                 />
               </View>
             </View>
+            {/* 校验预览 */}
+            {importPreview && (
+              <View className="space-y-2">
+                <View className="flex items-center justify-between">
+                  <Text className="block text-sm font-semibold text-gray-700">校验结果</Text>
+                  <Text className="block text-xs text-gray-500">
+                    {importPreview.filter(p => p.isValid).length} 条有效 / {importPreview.filter(p => !p.isValid).length} 条异常
+                  </Text>
+                </View>
+                <View className="max-h-60 overflow-y-auto space-y-1">
+                  {importPreview.map((item, idx) => (
+                    <View key={idx} className={`p-2 rounded-lg text-xs ${item.isValid ? 'bg-green-50' : 'bg-red-50'}`}>
+                      <View className="flex items-center gap-2">
+                        {item.isValid ? (
+                          <Text className="text-green-600">✓</Text>
+                        ) : (
+                          <Text className="text-red-600">✗</Text>
+                        )}
+                        <Text className="font-semibold text-gray-800">{item.orderNo}</Text>
+                        <Text className="text-gray-500">{item.customerName}</Text>
+                        <Text className="text-gray-500">{item.productName}</Text>
+                      </View>
+                      <View className="flex items-center gap-2 mt-1">
+                        <Text className="text-gray-500">料号:{item.partNumber || '-'}</Text>
+                        <Text className="text-gray-500">数量:{item.quantity}</Text>
+                        <Text className="text-gray-500">优先级:{item.priority === 1 ? '高' : item.priority === 2 ? '中' : '低'}</Text>
+                        <Text className="text-gray-500">截止:{item.deadline || '-'}</Text>
+                      </View>
+                      {!item.isValid && item.error && (
+                        <Text className="block text-red-500 mt-1">{item.error}</Text>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
           </View>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowTextImportDialog(false)}>
+            <Button variant="outline" onClick={() => { setShowTextImportDialog(false); setImportPreview(null); }}>
               <Text>取消</Text>
             </Button>
-            <Button onClick={handleTextImport}>
-              <Text>导入</Text>
-            </Button>
+            {!importPreview ? (
+              <Button onClick={handleTextImportValidate}>
+                <Text>校验</Text>
+              </Button>
+            ) : (
+              <Button onClick={handleTextImport} disabled={importPreview.filter(p => p.isValid).length === 0}>
+                <Text>确认导入 ({importPreview.filter(p => p.isValid).length} 条)</Text>
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

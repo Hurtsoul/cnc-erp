@@ -65,7 +65,7 @@ export class MachineController {
     return await this.machineService.deleteMachine(parseInt(id));
   }
 
-  // 更新机器状态（开机、调机、完成）- 需要管理权限
+  // 更新机器状态（开机、调机、修机）- 需要管理权限
   @Put(':id/machine-status')
   async updateMachineStatus(
     @Param('id') id: string,

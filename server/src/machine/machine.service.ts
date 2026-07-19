@@ -149,12 +149,12 @@ export class MachineService {
     };
   }
 
-  // 更新机器状态（开机、调机、完成）
+  // 更新机器状态（开机、调机、修机）
   async updateMachineStatus(id: number, machine_status: string) {
     const client = getSupabaseClient();
     
     // 验证状态值
-    const validStatuses = ['开机', '调机', '完成'];
+    const validStatuses = ['开机', '调机', '修机'];
     if (!validStatuses.includes(machine_status)) {
       throw new Error(`无效的机器状态，必须是：${validStatuses.join('、')}`);
     }

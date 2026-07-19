@@ -415,7 +415,7 @@ export class ReportsService {
           operatorName: employee?.name || '未知',
           startTime: formatDateTime(m.start_time),
           endTime: formatDateTime(m.end_time),
-          status: m.status === 'active' ? '运行中' : '完成',
+          status: m.status === 'active' ? '运行中' : '修机',
           startMinute,
           duration,
           color: m.status === 'active' ? '#22c55e' : '#6b7280',
@@ -889,7 +889,7 @@ export class ReportsService {
           runningCount++;
         }
       } else {
-        recordStatus = '完成';
+        recordStatus = '修机';
         completedCount++;
       }
       
@@ -1092,7 +1092,7 @@ export class ReportsService {
           op.machineNo,
           op.operatorName,
           op.operatorNo,
-          op.status === 'running' ? '运行中' : '完成',
+          op.status === 'running' ? '运行中' : '修机',
           op.startTime,
           op.endTime || '',
           op.hours || 0

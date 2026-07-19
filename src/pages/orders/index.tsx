@@ -662,14 +662,39 @@ const OrdersPage = () => {
     }> = [];
 
     for (const line of lines) {
-      const parts = line.split(/[,，]/).map(p => p.trim());
+      const parts = line.split(/[,，\t]/).map(p => p.trim()).filter(p => p);
       const orderNo = parts[0] || '';
       const customerName = parts[1] || '';
       const productName = parts[2] || '';
       const partNumber = parts[3] || '';
       const quantityStr = parts[4] || '';
-      const priorityStr = parts[5] || '';
-      const deadlineStr = parts[6] || '';
+
+      // 日期解析函数
+      const parseDate = (str: string): string | null => {
+        if (!str) return null;
+        let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+        m = str.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+        if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+        m = str.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+        if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+        return null;
+      };
+      const isDateLike = (str: string): boolean => parseDate(str) !== null;
+
+      // 智能解析优先级和截止日期
+      let priorityStr = '3';
+      let deadlineStr = '';
+      if (parts.length >= 7) {
+        priorityStr = parts[5] || '3';
+        deadlineStr = parts[6] || '';
+      } else if (parts.length === 6) {
+        if (isDateLike(parts[5])) {
+          deadlineStr = parts[5];
+        } else {
+          priorityStr = parts[5];
+        }
+      }
 
       let quantity = parseInt(quantityStr) || 1;
       let priority = 3;
@@ -691,14 +716,15 @@ const OrdersPage = () => {
         priority = parseInt(priorityStr) || 3;
       }
 
-      if (deadlineStr && !/^\d{4}-\d{2}-\d{2}$/.test(deadlineStr)) {
+      const deadline = parseDate(deadlineStr);
+      if (deadlineStr && !deadline) {
         isValid = false;
-        error = error ? error + '；截止日期格式错误' : '截止日期格式应为YYYY-MM-DD';
+        error = error ? error + '；截止日期格式错误' : '截止日期格式应为YYYY-MM-DD或YYYY/MM/DD';
       }
 
       preview.push({
         orderNo, customerName, productName, partNumber,
-        quantity, priority, deadline: deadlineStr, isValid, error,
+        quantity, priority, deadline: deadline || deadlineStr, isValid, error,
       });
     }
 

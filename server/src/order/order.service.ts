@@ -456,14 +456,32 @@ export class OrderService {
 
       for (const line of lines) {
         try {
-          // 解析逗号分隔的字段（支持英文逗号和中文逗号）
-          const parts = line.split(/[,，]/).map(p => p.trim());
+          // 解析分隔的字段（支持英文逗号、中文逗号、Tab）
+          const parts = line.split(/[,，\t]/).map(p => p.trim()).filter(p => p);
           
           if (parts.length < 1) {
             results.skipped++;
             results.errors.push(`行格式错误: ${line}`);
             continue;
           }
+
+          // 日期识别函数：支持 YYYY-MM-DD, YYYY/MM/DD, YYYY/M/D, YYYY年M月D日
+          const parseDate = (str: string): string | null => {
+            if (!str) return null;
+            // YYYY-MM-DD
+            let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+            if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+            // YYYY/MM/DD or YYYY/M/D
+            m = str.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+            if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+            // YYYY年M月D日
+            m = str.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+            if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+            return null;
+          };
+
+          // 日期检测函数
+          const isDateLike = (str: string): boolean => parseDate(str) !== null;
 
           // 提取字段
           const orderNo = parts[0] || '';
@@ -472,8 +490,28 @@ export class OrderService {
           const partNumber = parts[3] || '';
           const quantityRaw = parts[4] || '1';
           const quantity = parseInt(quantityRaw.replace(/[,，]/g, '')) || 1;
-          const priorityStr = parts[5] || '3';
-          const deadlineStr = parts[6] || '';
+          
+          // 智能解析优先级和截止日期
+          // 如果 parts[5] 看起来像日期，说明没有优先级字段
+          let priorityStr = '3';
+          let deadlineStr = '';
+          if (parts.length >= 7) {
+            // 标准格式：7个字段，优先级在[5]，日期在[6]
+            priorityStr = parts[5] || '3';
+            deadlineStr = parts[6] || '';
+          } else if (parts.length === 6) {
+            // 6个字段：判断[5]是日期还是优先级
+            if (isDateLike(parts[5])) {
+              deadlineStr = parts[5];
+            } else {
+              priorityStr = parts[5];
+            }
+          } else if (parts.length === 5) {
+            // 5个字段：没有优先级也没有日期
+          }
+
+          // 解析日期
+          const deadline = parseDate(deadlineStr);
 
           // 优先级转换
           let priority = 3;
@@ -514,7 +552,7 @@ export class OrderService {
                 part_number: partNumber,
                 quantity: newQuantity,
                 priority: priority,
-                deadline: deadlineStr || null,
+                deadline: deadline || null,
               })
               .eq('id', existingOrder.id);
 
@@ -558,7 +596,7 @@ export class OrderService {
                 part_number: partNumber,
                 quantity: quantity,
                 priority: priority,
-                deadline: deadlineStr || null,
+                deadline: deadline || null,
                 arrival_date: new Date().toISOString().split('T')[0],
                 status: 'pending'
               })

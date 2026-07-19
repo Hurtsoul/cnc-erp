@@ -109,7 +109,7 @@ export class ReportsController {
           op.machineNo,
           op.operatorName,
           op.operatorNo,
-          op.status === 'active' ? '运行中' : '修机',
+          op.status === 'active' ? '运行中' : '完成',
           op.startTime,
           op.endTime || '-',
           op.hours || 0

@@ -606,7 +606,7 @@ export class StatisticsService {
         switch (status) {
           case '开机': return 'running';
           case '调机': return 'setup';
-          case '修机': return 'repair';
+          case '完成': return 'repair';
           case '停机': return 'stopped';
           default: return 'idle';
         }

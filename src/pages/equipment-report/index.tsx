@@ -282,7 +282,7 @@ export default function EquipmentReportPage() {
     if (selectedStatus === 'all') return true
     if (selectedStatus === 'running') return r.status === '运行中'
     if (selectedStatus === 'setup') return r.status === '调机中'
-    if (selectedStatus === 'stopped') return r.status === '修机' || r.status === '停机' || r.status === '维修' || r.status === '已结束'
+    if (selectedStatus === 'stopped') return r.status === '完成' || r.status === '停机' || r.status === '维修' || r.status === '已结束'
     return true
   }).sort((a, b) => {
     // 按机台号排序
@@ -331,12 +331,12 @@ export default function EquipmentReportPage() {
           {/* 状态筛选 */}
           <View style={{ flex: 1 }}>
             <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>设备状态</Text>
-            <Picker mode="selector" range={['全部状态', '运行中', '调机中', '修机']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
+            <Picker mode="selector" range={['全部状态', '运行中', '调机中', '完成']} value={['all', 'running', 'setup', 'stopped'].indexOf(selectedStatus)} onChange={handleStatusChange}>
               <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
                 <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>
                   {selectedStatus === 'all' ? '全部状态' : 
                    selectedStatus === 'running' ? '运行中' :
-                   selectedStatus === 'setup' ? '调机中' : '修机'}
+                   selectedStatus === 'setup' ? '调机中' : '完成'}
                 </Text>
                 <ChevronDown size={14} color="#637089" />
               </View>
@@ -383,7 +383,7 @@ export default function EquipmentReportPage() {
                     <TriangleAlert size={20} color="#EF4444" />
                   </View>
                   <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{stoppedEquipment.length}</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>修机</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>完成</Text>
                 </View>
               </View>
               <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
@@ -410,7 +410,7 @@ export default function EquipmentReportPage() {
                     record.status === '调机中' ? '#F59E0B' : '#637089'
                   const machineStatusColor = record.machineStatus === '开机' ? '#16A37B' :
                     record.machineStatus === '调机' ? '#F59E0B' :
-                    record.machineStatus === '修机' ? '#EF4444' : '#637089'
+                    record.machineStatus === '完成' ? '#EF4444' : '#637089'
                   
                   // 提取数字部分，例如 "CNC-01" -> "01"
                   const machineNumber = record.machineNo.replace('CNC-', '')
@@ -420,7 +420,7 @@ export default function EquipmentReportPage() {
                   if (record.machineStatus === '调机') {
                     bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
                     shadowColor = 'rgba(245, 158, 11, 0.4)'
-                  } else if (record.machineStatus === '修机') {
+                  } else if (record.machineStatus === '完成') {
                     bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
                     shadowColor = 'rgba(239, 68, 68, 0.4)'
                   } else if (record.machineStatus === '开机') {

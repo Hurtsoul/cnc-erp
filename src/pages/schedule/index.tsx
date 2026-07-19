@@ -42,7 +42,7 @@ interface Machine {
   name: string
   machine_no: string
   status: string
-  machine_status?: string // 机器状态：开机、调机、修机
+  machine_status?: string // 机器状态：开机、调机、完成
   currentOperator?: MachineOperator | null
   productionInfo?: ProductionInfo | null // 机器的生产信息（独立于操作员）
   isRunning: boolean
@@ -555,10 +555,10 @@ export default function SchedulePage() {
   // 统计各状态的机器数量
   // 运行状态：有员工上机的机器（isRunning 为 true）
   const runningCount = machines.filter(m => m.isRunning).length
-  // 空闲状态：没有员工上机且 machine_status 不是 '调机' 或 '修机'
-  const idleCount = machines.filter(m => !m.isRunning && m.machine_status !== '调机' && m.machine_status !== '修机').length
+  // 空闲状态：没有员工上机且 machine_status 不是 '调机' 或 '完成'
+  const idleCount = machines.filter(m => !m.isRunning && m.machine_status !== '调机' && m.machine_status !== '完成').length
   const adjustingCount = machines.filter(m => m.machine_status === '调机').length
-  const repairingCount = machines.filter(m => m.machine_status === '修机').length
+  const repairingCount = machines.filter(m => m.machine_status === '完成').length
   
   // 按照数字顺序排序所有机器
   const sortedMachines = [...machines].sort((a, b) => {
@@ -605,7 +605,7 @@ export default function SchedulePage() {
           <View className="w-px bg-slate-600 mx-1" />
           <View className="flex-1 flex flex-row items-center justify-center">
             <View className="w-3 h-3 rounded-full bg-red-400 mr-2" />
-            <Text className="text-slate-200 text-xs">修机</Text>
+            <Text className="text-slate-200 text-xs">完成</Text>
             <Text className="text-red-400 font-bold text-base ml-1">{repairingCount}</Text>
           </View>
         </View>
@@ -618,14 +618,14 @@ export default function SchedulePage() {
               const machineNumber = machine.machine_no.replace('CNC-', '')
               
               // 根据机器状态确定颜色
-              // 优先根据 machine_status 判断（调机、修机），然后才根据 isRunning 判断
+              // 优先根据 machine_status 判断（调机、完成），然后才根据 isRunning 判断
               let bgColor, shadowColor
               if (machine.machine_status === '调机') {
                 // 调机 - 黄色（管理员手动设置，不受上下机影响）
                 bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
                 shadowColor = 'rgba(245, 158, 11, 0.4)'
-              } else if (machine.machine_status === '修机') {
-                // 修机 - 红色（管理员手动设置，不受上下机影响）
+              } else if (machine.machine_status === '完成') {
+                // 完成 - 红色（管理员手动设置，不受上下机影响）
                 bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
                 shadowColor = 'rgba(239, 68, 68, 0.4)'
               } else if (machine.isRunning) {
@@ -753,7 +753,7 @@ export default function SchedulePage() {
                   <View className="flex flex-row items-center mb-3 bg-slate-50 rounded-lg p-2">
                     <Text className="text-slate-500 text-sm mr-2">机器状态:</Text>
                     <View className="flex flex-row flex-1">
-                      {['开机', '调机', '修机'].map((status) => (
+                      {['开机', '调机', '完成'].map((status) => (
                         <View
                           key={status}
                           className={`flex-1 mx-1 py-2 rounded-lg flex flex-row items-center justify-center ${
@@ -769,7 +769,7 @@ export default function SchedulePage() {
                         >
                           {status === '开机' && <Play size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#10b981'} className="mr-1" />}
                           {status === '调机' && <Settings size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#f59e0b'} className="mr-1" />}
-                          {status === '修机' && <Wrench size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#ef4444'} className="mr-1" />}
+                          {status === '完成' && <Wrench size={14} color={(machine.machine_status || '开机') === status ? '#fff' : '#ef4444'} className="mr-1" />}
                           <Text className={`text-xs font-medium ${
                             (machine.machine_status || '开机') === status ? 'text-white' : 'text-slate-600'
                           }`}

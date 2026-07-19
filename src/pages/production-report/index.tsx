@@ -234,7 +234,7 @@ export default function ProductionReportPage() {
   const summary = getSummaryData()
 
   // 统计状态
-  const stoppedRecords = machineOperations.filter(m => m.status === 'stopped' || m.status === '停机' || m.status === '修机')
+  const stoppedRecords = machineOperations.filter(m => m.status === 'stopped' || m.status === '停机' || m.status === '完成')
   const setupRecords = machineOperations.filter(m => m.status === 'setup' || m.status === '调机中')
 
   return (

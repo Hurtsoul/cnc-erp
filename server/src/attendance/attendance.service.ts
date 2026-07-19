@@ -347,7 +347,7 @@ export class AttendanceService {
         .eq('id', data.machine_id)
         .single();
       
-      // 只有开机状态才重置为null，调机和修机状态保留
+      // 只有开机状态才重置为null，调机和完成状态保留
       const updateData: any = { status: 'idle' };
       if (machineData?.machine_status === '开机') {
         updateData.machine_status = null;

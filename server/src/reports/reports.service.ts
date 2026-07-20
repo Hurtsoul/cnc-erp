@@ -981,13 +981,20 @@ export class ReportsService {
       records,
       suggestedDate, // 当天无数据时返回最近有数据的日期
       equipment: machines?.map(m => {
-        const machineStatus = m.machine_status;
-        let status: 'running' | 'setup' | 'stopped' = 'stopped';
-        if (machineStatus === '开机') {
-          status = 'running';
-        } else if (machineStatus === '调机') {
-          status = 'setup';
+        // 基于当天活动记录判断状态，而非machine_status
+        let status: 'running' | 'setup' | 'stopped' | 'idle' = 'idle'; // 默认空闲
+        if (activeMachineIds.has(m.id)) {
+          // 当天有active记录的机器
+          if (setupMachineIds.has(m.id)) {
+            status = 'setup';
+          } else {
+            status = 'running';
+          }
+        } else if (repairMachineIds.has(m.id)) {
+          // 数据库标记为修机/维修
+          status = 'stopped';
         }
+        // 其余为空闲(没有active记录且不在修机状态)
 
         return {
           id: m.id.toString(),

@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
 export class ScheduleService {
+  private readonly logger = new Logger(ScheduleService.name);
   async getSchedules(date?: string) {
     const client = getSupabaseClient();
     
@@ -95,6 +96,9 @@ export class ScheduleService {
       throw new Error(`创建排程失败: ${error.message}`);
     }
 
+    // 异步发送排程通知
+    this.sendScheduleNotification(data, '创建');
+
     return {
       code: 200,
       msg: '创建成功',
@@ -131,6 +135,9 @@ export class ScheduleService {
       throw new Error(`更新排程失败: ${error.message}`);
     }
 
+    // 异步发送排程通知
+    this.sendScheduleNotification(data, '更新');
+
     return {
       code: 200,
       msg: '更新成功',
@@ -154,5 +161,143 @@ export class ScheduleService {
       code: 200,
       msg: '删除成功'
     };
+  }
+
+  // 发送排程通知到企业微信
+  private async sendScheduleNotification(scheduleData: any, action: '创建' | '更新') {
+    try {
+      const client = getSupabaseClient();
+
+      // 获取企业微信 webhook 配置
+      const { data: notifSettings } = await client
+        .from('notification_settings')
+        .select('webhook_url, is_active')
+        .eq('is_active', true)
+        .limit(1);
+
+      if (!notifSettings?.length || !notifSettings[0].webhook_url) {
+        this.logger.warn('未配置企业微信webhook，跳过排程通知');
+        return;
+      }
+
+      const webhookUrl = notifSettings[0].webhook_url.replace(/^[^h]*/, '').trim();
+      if (!webhookUrl.startsWith('https://')) {
+        this.logger.error(`无效的webhook URL: ${webhookUrl}`);
+        return;
+      }
+
+      // 获取关联数据
+      const employeeId = scheduleData.assigned_employee_id;
+      const machineId = scheduleData.machine_id;
+
+      let employeeName = '未分配';
+      let employeeNo = '';
+      let machineName = '';
+      let machineNo = '';
+      let orderNo = '';
+
+      if (employeeId) {
+        const { data: emp } = await client
+          .from('employees')
+          .select('name, employee_no')
+          .eq('id', employeeId)
+          .single();
+        if (emp) {
+          employeeName = emp.name;
+          employeeNo = emp.employee_no;
+        }
+      }
+
+      if (machineId) {
+        const { data: machine } = await client
+          .from('cnc_machines')
+          .select('name, machine_no')
+          .eq('id', machineId)
+          .single();
+        if (machine) {
+          machineName = machine.name;
+          machineNo = machine.machine_no;
+        }
+      }
+
+      if (scheduleData.order_id) {
+        const { data: order } = await client
+          .from('orders')
+          .select('order_no')
+          .eq('id', scheduleData.order_id)
+          .single();
+        if (order) {
+          orderNo = order.order_no;
+        }
+      }
+
+      // 查询员工扫码上机时间（北京时间）
+      let clockInTimeStr = '';
+      if (employeeId && machineId) {
+        const today = new Date().toISOString().split('T')[0];
+        const { data: machineRecords } = await client
+          .from('employee_machines')
+          .select('start_time')
+          .eq('employee_id', employeeId)
+          .eq('machine_id', machineId)
+          .eq('status', 'active')
+          .gte('start_time', `${today} 00:00:00`)
+          .lte('start_time', `${today} 23:59:59`)
+          .order('start_time', { ascending: false })
+          .limit(1);
+
+        if (machineRecords?.length) {
+          // 转换为北京时间（UTC+8）
+          const utcTime = new Date(machineRecords[0].start_time);
+          const bjTime = new Date(utcTime.getTime() + 8 * 60 * 60 * 1000);
+          const hours = bjTime.getUTCHours().toString().padStart(2, '0');
+          const minutes = bjTime.getUTCMinutes().toString().padStart(2, '0');
+          clockInTimeStr = `${hours}:${minutes}`;
+        }
+      }
+
+      // 构建通知内容
+      const lines: string[] = [];
+      lines.push(`**排程${action}通知**`);
+      lines.push(`> 订单号：${orderNo || '-'}`);
+      lines.push(`> 机台：${machineNo ? `CNC-${machineNo}` : '-'} ${machineName}`);
+      lines.push(`> 工序：${scheduleData.process_name || '-'}`);
+      lines.push(`> 员工：${employeeNo ? `${employeeNo}-${employeeName}` : '未分配'}`);
+      if (clockInTimeStr) {
+        lines.push(`> 上机时间：${clockInTimeStr}（北京时间）`);
+      }
+      if (scheduleData.start_time) {
+        lines.push(`> 排程开始：${scheduleData.start_time}`);
+      }
+      if (scheduleData.end_time) {
+        lines.push(`> 排程结束：${scheduleData.end_time}`);
+      }
+      if (scheduleData.note) {
+        lines.push(`> 备注：${scheduleData.note}`);
+      }
+      lines.push(`> 时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`);
+
+      const content = lines.join('\n');
+
+      this.logger.log(`发送排程通知: ${content.substring(0, 200)}...`);
+
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          msgtype: 'markdown',
+          markdown: { content },
+        }),
+      });
+
+      const result = await response.json();
+      if (result.errcode !== 0) {
+        this.logger.error(`排程通知发送失败: ${result.errmsg}`);
+      } else {
+        this.logger.log('排程通知发送成功');
+      }
+    } catch (err) {
+      this.logger.error(`排程通知异常: ${err.message}`);
+    }
   }
 }

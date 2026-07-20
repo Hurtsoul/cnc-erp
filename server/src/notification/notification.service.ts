@@ -142,6 +142,7 @@ export class NotificationService implements OnModuleInit {
       const nightByEmployee: Record<number, { 
         employee_id: number; 
         output_quantity: number; 
+        total_production: number;
         cavity_count: number; 
         setup_time: number; 
         production_time: number;
@@ -154,6 +155,7 @@ export class NotificationService implements OnModuleInit {
           nightByEmployee[op.employee_id] = {
             employee_id: op.employee_id,
             output_quantity: 0,
+            total_production: 0,
             cavity_count: 0,
             setup_time: 0,
             production_time: 0,
@@ -162,6 +164,8 @@ export class NotificationService implements OnModuleInit {
           };
         }
         nightByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
+        // 总产量 = Σ(当班产量 × 模穴数)
+        nightByEmployee[op.employee_id].total_production += (op.output_quantity || 0) * (op.cavity_count || 1);
         // 累加装夹时间（setup_time 是秒，需要乘以产量）
         nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
         nightByEmployee[op.employee_id].production_time += (op.production_time || 0) * (op.output_quantity || 0);
@@ -189,7 +193,7 @@ export class NotificationService implements OnModuleInit {
         const machineHours = (empData.machine_time / 3600).toFixed(2);
         // 装夹时间 = Σ(装夹时间秒 × 产量) / 3600 转为小时，精确到2位小数
         const setupHours = (empData.setup_time / 3600).toFixed(2);
-        markdown += `| ${empName} | ${empData.output_quantity} | ${machineHours} | ${setupHours} | ${empData.machines.length} |\n`;
+        markdown += `| ${empName} | ${empData.total_production} | ${machineHours} | ${setupHours} | ${empData.machines.length} |\n`;
       });
       markdown += `\n`;
 
@@ -236,6 +240,7 @@ export class NotificationService implements OnModuleInit {
       const dayByEmployee: Record<number, { 
         employee_id: number; 
         output_quantity: number; 
+        total_production: number;
         cavity_count: number; 
         setup_time: number; 
         production_time: number;
@@ -248,6 +253,7 @@ export class NotificationService implements OnModuleInit {
           dayByEmployee[op.employee_id] = {
             employee_id: op.employee_id,
             output_quantity: 0,
+            total_production: 0,
             cavity_count: 0,
             setup_time: 0,
             production_time: 0,
@@ -256,6 +262,8 @@ export class NotificationService implements OnModuleInit {
           };
         }
         dayByEmployee[op.employee_id].output_quantity += op.output_quantity || 0;
+        // 总产量 = Σ(当班产量 × 模穴数)
+        dayByEmployee[op.employee_id].total_production += (op.output_quantity || 0) * (op.cavity_count || 1);
         // 累加装夹时间（setup_time 是秒，需要乘以产量）
         dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
         dayByEmployee[op.employee_id].production_time += (op.production_time || 0) * (op.output_quantity || 0);
@@ -282,11 +290,10 @@ export class NotificationService implements OnModuleInit {
         const machineHours = (empData.machine_time / 3600).toFixed(2);
         // 装夹时间 = Σ(装夹时间秒 × 产量) / 3600 转为小时，精确到2位小数
         const setupHours = (empData.setup_time / 3600).toFixed(2);
-        markdown += `| ${empName} | ${empData.output_quantity} | ${machineHours} | ${setupHours} | ${empData.machines.length} |\n`;
+        markdown += `| ${empName} | ${empData.total_production} | ${machineHours} | ${setupHours} | ${empData.machines.length} |\n`;
       });
       markdown += `\n`;
 
-      // 白班机器运行效率
       const dayRunningMachines = new Set(dayOps.map(m => m.machine_id)).size;
       const dayEfficiency = Math.round(dayRunningMachines / totalMachines * 100);
       markdown += `**机器运行效率：** ${dayRunningMachines}/${totalMachines} 台 (${dayEfficiency}%)\n\n`;

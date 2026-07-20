@@ -1864,13 +1864,14 @@ export class ReportsService {
         }
         
         if (record.output_quantity) {
-          machineEfficiency[machineNo].total_output += Number(record.output_quantity);
+          const cavityCount = Number(record.cavity_count) || 1;
+          machineEfficiency[machineNo].total_output += Number(record.output_quantity) * cavityCount;
         }
         if (record.production_time) {
-          machineEfficiency[machineNo].total_production_time += Number(record.production_time);
+          machineEfficiency[machineNo].total_production_time += Number(record.production_time) * (Number(record.output_quantity) || 0);
         }
         if (record.setup_time) {
-          machineEfficiency[machineNo].total_setup_time += Number(record.setup_time);
+          machineEfficiency[machineNo].total_setup_time += Number(record.setup_time) * (Number(record.output_quantity) || 0);
         }
         // 生产时间总和 = 产量 × 生产时间
         if (record.production_time && record.output_quantity) {
@@ -2081,6 +2082,7 @@ export class ReportsService {
         const outputQty = Number(record.output_quantity) || 0;
         const prodTime = Number(record.production_time) || 0;
         const setupTime = Number(record.setup_time) || 0;
+        const cavityCount = Number(record.cavity_count) || 1;
         
         if (!deviceSummaryFull[machineNo]) {
           deviceSummaryFull[machineNo] = {
@@ -2097,7 +2099,7 @@ export class ReportsService {
           };
         }
         
-        deviceSummaryFull[machineNo].total_output += outputQty;
+        deviceSummaryFull[machineNo].total_output += outputQty * cavityCount;
         deviceSummaryFull[machineNo].total_production_time += prodTime;
         deviceSummaryFull[machineNo].total_production_time_sum += outputQty * prodTime;
         deviceSummaryFull[machineNo].total_setup_time += setupTime;
@@ -2499,8 +2501,8 @@ export class ReportsService {
       runningRate: totalEquipmentCount > 0 ? Math.round(((runningEquipmentCount + setupEquipmentCount) / totalEquipmentCount) * 100) : 0,
       totalMaterialUsage: material.length,
       totalProduction: material.reduce((sum: number, m: any) => sum + (m.realQuantity || m.quantity || 0), 0),
-      totalSetupTime: material.reduce((sum: number, m: any) => sum + (m.setupTime || 0), 0),
-      totalProductionTime: material.reduce((sum: number, m: any) => sum + (m.productionTime || 0), 0)
+      totalSetupTime: material.reduce((sum: number, m: any) => sum + (m.setupTime || 0) * (m.quantity || 0), 0),
+      totalProductionTime: material.reduce((sum: number, m: any) => sum + (m.productionTime || 0) * (m.quantity || 0), 0)
     };
 
     return {

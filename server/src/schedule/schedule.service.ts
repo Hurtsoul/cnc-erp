@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class ScheduleService {
+  constructor(private readonly notificationService: NotificationService) {}
   async getSchedules(date?: string) {
     const client = getSupabaseClient();
     
@@ -118,6 +120,18 @@ export class ScheduleService {
 
     if (error) {
       throw new Error(`创建排程失败: ${error.message}`);
+    }
+
+    // 发送排程通知（含员工上机时间）
+    try {
+      const employeeName = assignedEmployee?.name || '未分配';
+      const machineNo = machine?.machine_no || '';
+      const orderNo = order?.order_no || '';
+      const clockTimeStr = employeeClockTime ? `⏰ 上机时间：${employeeClockTime}` : '';
+      const content = `📋 新排程通知\n\n🔹 订单：${orderNo}\n🔹 工序：${body.process_name || '-'}\n🔹 机台：${machineNo}\n👤 员工：${employeeName}\n${clockTimeStr}\n🕐 开始：${body.start_time ? new Date(body.start_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '-'}\n🕐 结束：${body.end_time ? new Date(body.end_time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '-'}`;
+      await this.notificationService.sendCustomNotify(content);
+    } catch (e) {
+      console.log('排程通知发送失败:', e.message);
     }
 
     return {

@@ -94,36 +94,6 @@ export class NotificationService implements OnModuleInit {
     }
   }
 
-  // 发送自定义通知内容到企业微信
-  async sendCustomNotify(content: string): Promise<boolean> {
-    try {
-      const { data: settings } = await this.supabase
-        .from('notification_settings')
-        .select('wechat_webhook_url')
-        .eq('id', 1)
-        .single();
-
-      let webhookUrl = settings?.wechat_webhook_url || process.env.WECHAT_WEBHOOK_URL || '';
-      webhookUrl = webhookUrl.replace(/^[\d]+/, '').trim();
-
-      if (!webhookUrl) {
-        this.logger.log('未配置企业微信webhook，跳过自定义通知');
-        return false;
-      }
-
-      await axios.post(webhookUrl, {
-        msgtype: 'text',
-        text: { content }
-      });
-
-      this.logger.log('自定义通知发送成功');
-      return true;
-    } catch (error) {
-      this.logger.error(`自定义通知发送失败: ${error.message}`);
-      return false;
-    }
-  }
-
   // 生成日报Markdown内容（新格式：日期、班次、人员产能、装夹时间、机器效率、物料产量）
   private async generateDailyReportMarkdownEnhanced(date: string, contentOptions: string[]): Promise<string> {
     const client = getSupabaseClient();
@@ -175,7 +145,6 @@ export class NotificationService implements OnModuleInit {
         cavity_count: number; 
         setup_time: number; 
         production_time: number;
-        machine_time_seconds: number;
         machines: number[];
       }> = {};
 
@@ -187,7 +156,6 @@ export class NotificationService implements OnModuleInit {
             cavity_count: 0,
             setup_time: 0,
             production_time: 0,
-            machine_time_seconds: 0,
             machines: []
           };
         }
@@ -195,12 +163,6 @@ export class NotificationService implements OnModuleInit {
         // 累加装夹时间（setup_time 是秒，需要乘以产量）
         nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
         nightByEmployee[op.employee_id].production_time += (op.production_time || 0) * (op.output_quantity || 0);
-        // 累加上机时间（end_time - start_time，秒）
-        if (op.start_time) {
-          const start = new Date(op.start_time).getTime();
-          const end = op.end_time ? new Date(op.end_time).getTime() : Date.now();
-          nightByEmployee[op.employee_id].machine_time_seconds += Math.max(0, (end - start) / 1000);
-        }
         if (!nightByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           nightByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -210,16 +172,14 @@ export class NotificationService implements OnModuleInit {
         }
       });
 
-      markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 上机时间(h) | 操作机台数 |\n|------|------------|-------------|-------------|------------|\n`;
+      markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 操作机台数 |\n|------|------------|-------------|------------|\n`;
       
       Object.values(nightByEmployee).forEach(empData => {
         const emp = employeesData?.find(e => e.id === empData.employee_id);
         const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empData.employee_id}`;
         // 装夹时间 = Σ(装夹时间秒 × 产量) / 3600 转为小时，精确到2位小数
         const setupHours = (empData.setup_time / 3600).toFixed(2);
-        // 上机时间 = 总秒数 / 3600 转为小时，精确到2位小数
-        const machineHours = (empData.machine_time_seconds / 3600).toFixed(2);
-        markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${machineHours} | ${empData.machines.length} |\n`;
+        markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} |\n`;
       });
       markdown += `\n`;
 
@@ -269,7 +229,6 @@ export class NotificationService implements OnModuleInit {
         cavity_count: number; 
         setup_time: number; 
         production_time: number;
-        machine_time_seconds: number;
         machines: number[];
       }> = {};
 
@@ -281,7 +240,6 @@ export class NotificationService implements OnModuleInit {
             cavity_count: 0,
             setup_time: 0,
             production_time: 0,
-            machine_time_seconds: 0,
             machines: []
           };
         }
@@ -289,12 +247,6 @@ export class NotificationService implements OnModuleInit {
         // 累加装夹时间（setup_time 是秒，需要乘以产量）
         dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
         dayByEmployee[op.employee_id].production_time += (op.production_time || 0) * (op.output_quantity || 0);
-        // 累加上机时间（end_time - start_time，秒）
-        if (op.start_time) {
-          const start = new Date(op.start_time).getTime();
-          const end = op.end_time ? new Date(op.end_time).getTime() : Date.now();
-          dayByEmployee[op.employee_id].machine_time_seconds += Math.max(0, (end - start) / 1000);
-        }
         if (!dayByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           dayByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -303,16 +255,14 @@ export class NotificationService implements OnModuleInit {
         }
       });
 
-      markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 上机时间(h) | 操作机台数 |\n|------|------------|-------------|-------------|------------|\n`;
+      markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 操作机台数 |\n|------|------------|-------------|------------|\n`;
       
       Object.values(dayByEmployee).forEach(empData => {
         const emp = employeesData?.find(e => e.id === empData.employee_id);
         const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empData.employee_id}`;
         // 装夹时间 = Σ(装夹时间秒 × 产量) / 3600 转为小时，精确到2位小数
         const setupHours = (empData.setup_time / 3600).toFixed(2);
-        // 上机时间 = 总秒数 / 3600 转为小时，精确到2位小数
-        const machineHours = (empData.machine_time_seconds / 3600).toFixed(2);
-        markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${machineHours} | ${empData.machines.length} |\n`;
+        markdown += `| ${empName} | ${empData.output_quantity} | ${setupHours} | ${empData.machines.length} |\n`;
       });
       markdown += `\n`;
 
@@ -430,7 +380,6 @@ export class NotificationService implements OnModuleInit {
         output_quantity: number; 
         total_production: number; // 含模穴数的总产量
         setup_time: number; 
-        machine_time_seconds: number;
         machines: number[];
         shifts: number;
       }> = {};
@@ -441,7 +390,6 @@ export class NotificationService implements OnModuleInit {
             output_quantity: 0,
             total_production: 0,
             setup_time: 0,
-            machine_time_seconds: 0,
             machines: [],
             shifts: 0
           };
@@ -451,12 +399,6 @@ export class NotificationService implements OnModuleInit {
         nightByEmployee[op.employee_id].total_production += (op.output_quantity || 0) * (op.cavity_count || 1);
         // 装夹时间和 = Σ(装夹时间秒 × 产量)
         nightByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
-        // 累加上机时间
-        if (op.start_time) {
-          const start = new Date(op.start_time).getTime();
-          const end = op.end_time ? new Date(op.end_time).getTime() : Date.now();
-          nightByEmployee[op.employee_id].machine_time_seconds += Math.max(0, (end - start) / 1000);
-        }
         if (!nightByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           nightByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -464,14 +406,13 @@ export class NotificationService implements OnModuleInit {
       });
 
       if (Object.keys(nightByEmployee).length > 0) {
-        markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 上机时间(h) | 操作机台数 | 出勤班次 |\n|------|------------|-------------|-------------|------------|----------|\n`;
+        markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 操作机台数 | 出勤班次 |\n|------|------------|-------------|------------|----------|\n`;
         
         Object.entries(nightByEmployee).forEach(([empId, empData]) => {
           const emp = employeesData?.find(e => e.id === Number(empId));
           const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empId}`;
           const setupHours = (empData.setup_time / 3600).toFixed(2);
-          const machineHours = (empData.machine_time_seconds / 3600).toFixed(2);
-          markdown += `| ${empName} | ${empData.total_production} | ${setupHours} | ${machineHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
+          markdown += `| ${empName} | ${empData.total_production} | ${setupHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
         });
         markdown += `\n`;
       } else {
@@ -494,7 +435,6 @@ export class NotificationService implements OnModuleInit {
         output_quantity: number; 
         total_production: number; // 含模穴数的总产量
         setup_time: number; 
-        machine_time_seconds: number;
         machines: number[];
         shifts: number;
       }> = {};
@@ -505,7 +445,6 @@ export class NotificationService implements OnModuleInit {
             output_quantity: 0,
             total_production: 0,
             setup_time: 0,
-            machine_time_seconds: 0,
             machines: [],
             shifts: 0
           };
@@ -515,12 +454,6 @@ export class NotificationService implements OnModuleInit {
         dayByEmployee[op.employee_id].total_production += (op.output_quantity || 0) * (op.cavity_count || 1);
         // 装夹时间和 = Σ(装夹时间秒 × 产量)
         dayByEmployee[op.employee_id].setup_time += (op.setup_time || 0) * (op.output_quantity || 0);
-        // 累加上机时间
-        if (op.start_time) {
-          const start = new Date(op.start_time).getTime();
-          const end = op.end_time ? new Date(op.end_time).getTime() : Date.now();
-          dayByEmployee[op.employee_id].machine_time_seconds += Math.max(0, (end - start) / 1000);
-        }
         if (!dayByEmployee[op.employee_id].machines.includes(op.machine_id)) {
           dayByEmployee[op.employee_id].machines.push(op.machine_id);
         }
@@ -528,14 +461,13 @@ export class NotificationService implements OnModuleInit {
       });
 
       if (Object.keys(dayByEmployee).length > 0) {
-        markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 上机时间(h) | 操作机台数 | 出勤班次 |\n|------|------------|-------------|-------------|------------|----------|\n`;
+        markdown += `| 人员 | 总产量(件) | 装夹时间(h) | 操作机台数 | 出勤班次 |\n|------|------------|-------------|------------|----------|\n`;
         
         Object.entries(dayByEmployee).forEach(([empId, empData]) => {
           const emp = employeesData?.find(e => e.id === Number(empId));
           const empName = emp ? `${emp.employee_no}-${emp.name}` : `员工${empId}`;
           const setupHours = (empData.setup_time / 3600).toFixed(2);
-          const machineHours = (empData.machine_time_seconds / 3600).toFixed(2);
-          markdown += `| ${empName} | ${empData.total_production} | ${setupHours} | ${machineHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
+          markdown += `| ${empName} | ${empData.total_production} | ${setupHours} | ${empData.machines.length} | ${empData.shifts} |\n`;
         });
         markdown += `\n`;
       } else {

@@ -74,7 +74,31 @@ export class ScheduleService {
     note?: string;
   }) {
     const client = getSupabaseClient();
-    
+
+    // 查询员工在该机器上的上机时间（北京时间 HH:mm）
+    let employeeClockTime: string | null = null;
+    if (body.assigned_employee_id && body.machine_id) {
+      const { data: machineRecord } = await client
+        .from('employee_machines')
+        .select('start_time')
+        .eq('employee_id', body.assigned_employee_id)
+        .eq('machine_id', body.machine_id)
+        .eq('status', 'active')
+        .order('start_time', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (machineRecord?.start_time) {
+        // 转换为北京时间 HH:mm
+        const bjTime = new Date(machineRecord.start_time);
+        bjTime.setHours(bjTime.getHours() + 8);
+        const hours = bjTime.getUTCHours().toString().padStart(2, '0');
+        const minutes = bjTime.getUTCMinutes().toString().padStart(2, '0');
+        employeeClockTime = `${hours}:${minutes}`;
+        console.log(`员工${body.assigned_employee_id}在机器${body.machine_id}上机时间(北京): ${employeeClockTime}`);
+      }
+    }
+
     const { data, error } = await client
       .from('schedules')
       .insert({
@@ -86,7 +110,8 @@ export class ScheduleService {
         assigned_employee_id: body.assigned_employee_id,
         note: body.note,
         status: 'pending',
-        progress: '0'
+        progress: '0',
+        employee_clock_time: employeeClockTime,
       })
       .select()
       .single();
@@ -119,6 +144,40 @@ export class ScheduleService {
     
     const updateData: any = { ...body };
     updateData.updated_at = new Date().toISOString();
+
+    // 如果更新了assigned_employee_id，查询员工上机时间
+    if (body.assigned_employee_id !== undefined) {
+      // 先获取当前排程的machine_id
+      const { data: currentSchedule } = await client
+        .from('schedules')
+        .select('machine_id')
+        .eq('id', id)
+        .single();
+
+      if (body.assigned_employee_id && currentSchedule?.machine_id) {
+        const { data: machineRecord } = await client
+          .from('employee_machines')
+          .select('start_time')
+          .eq('employee_id', body.assigned_employee_id)
+          .eq('machine_id', currentSchedule.machine_id)
+          .eq('status', 'active')
+          .order('start_time', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (machineRecord?.start_time) {
+          const bjTime = new Date(machineRecord.start_time);
+          bjTime.setHours(bjTime.getHours() + 8);
+          const hours = bjTime.getUTCHours().toString().padStart(2, '0');
+          const minutes = bjTime.getUTCMinutes().toString().padStart(2, '0');
+          updateData.employee_clock_time = `${hours}:${minutes}`;
+        } else {
+          updateData.employee_clock_time = null;
+        }
+      } else {
+        updateData.employee_clock_time = null;
+      }
+    }
     
     const { data, error } = await client
       .from('schedules')

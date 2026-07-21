@@ -655,7 +655,9 @@ ${tableRows || '| - | - | - | - | - |'}
       
       this.logger.log(`开始发送每日综合日报（配置时间：${configTime}，北京时间：${beijingTime.toISOString()}）...`);
       
-      const today = new Date().toISOString().split('T')[0];
+      // 使用北京时间日期，避免UTC时区偏移导致日期不匹配
+      const beijingNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const today = beijingNow.toISOString().split('T')[0];
       
       // 根据配置选择发送日报或周报
       const reportType = config?.report_type || 'daily';
@@ -687,7 +689,9 @@ ${tableRows || '| - | - | - | - | - |'}
 
   // 手动触发发送日报
   async sendReportManually(date?: string, reportType?: 'daily' | 'weekly') {
-    const targetDate = date || new Date().toISOString().split('T')[0];
+    // 使用北京时间日期，避免UTC时区偏移导致日期不匹配
+    const beijingNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const targetDate = date || beijingNow.toISOString().split('T')[0];
     const config = await this.getEmailConfig();
     
     const type = reportType || config?.report_type || 'daily';
@@ -1244,7 +1248,26 @@ CNC工厂每日综合日报 - ${date}
         return;
       }
 
-      const today = new Date().toISOString().split('T')[0];
+      // 使用北京时间日期，避免UTC时区偏移导致日期不匹配
+      const beijingNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const today = beijingNow.toISOString().split('T')[0];
+      
+      // 检查当天是否有生产记录，避免发送空报表
+      const countClient = getSupabaseClient();
+      const { count, error: countError } = await countClient
+        .from('employee_machines')
+        .select('id', { count: 'exact', head: true })
+        .gte('start_time', `${today}T00:00:00+08:00`)
+        .lt('start_time', `${today}T23:59:59+08:00`);
+      
+      if (countError) {
+        this.logger.error(`查询生产记录失败: ${countError.message}`);
+      }
+      
+      if (!count || count === 0) {
+        this.logger.warn(`[${today}] 无生产记录，跳过发送设备报表邮件`);
+        return;
+      }
       
       // 调用导出报表方法获取完整的Excel内容（与手动导出一致）
       const buffer = await this.reportsService.exportEquipmentReport(today);
@@ -1350,12 +1373,30 @@ CNC工厂设备运行日报
 
   // 手动发送设备报表（使用与导出报表相同的内容）
   async sendEquipmentReportManually(date?: string, email?: string) {
-    const targetDate = date || new Date().toISOString().split('T')[0];
+    // 使用北京时间日期，避免UTC时区偏移导致日期不匹配
+    const beijingNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const targetDate = date || beijingNow.toISOString().split('T')[0];
     const config = await this.getEmailConfig();
     const targetEmail = email || config?.equipment_report_email;
     
     if (!targetEmail) {
       return { success: false, message: '未配置设备报表接收邮箱' };
+    }
+
+    // 检查指定日期是否有生产记录
+    const manualCountClient = getSupabaseClient();
+    const { count, error: countError } = await manualCountClient
+      .from('employee_machines')
+      .select('id', { count: 'exact', head: true })
+      .gte('start_time', `${targetDate}T00:00:00+08:00`)
+      .lt('start_time', `${targetDate}T23:59:59+08:00`);
+
+    if (countError) {
+      this.logger.error(`查询生产记录失败: ${countError.message}`);
+    }
+
+    if (!count || count === 0) {
+      return { success: false, message: `${targetDate} 没有生产记录，无法发送报表` };
     }
 
     // 调用导出报表方法获取完整的Excel内容（与手动导出一致）

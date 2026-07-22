@@ -505,7 +505,7 @@ export class MachineService {
         // 获取操作员信息（从 employee_machines 表查询当前机器的操作员）
         const { data: operatorRecords } = await client
           .from('employee_machines')
-          .select('employee_id, start_time')
+          .select('employee_id')
           .eq('machine_id', machineId)
           .is('end_time', null)
           .order('start_time', { ascending: false })
@@ -513,7 +513,6 @@ export class MachineService {
 
         let operatorName = '未知';
         let operatorNo = '';
-        let operatorStartTime = '';
         if (operatorRecords && operatorRecords.length > 0 && operatorRecords[0].employee_id) {
           const { data: operatorData } = await client
             .from('employees')
@@ -523,14 +522,6 @@ export class MachineService {
           if (operatorData) {
             operatorName = operatorData.name || '未知';
             operatorNo = operatorData.employee_no || '';
-          }
-          // 格式化上机时间为北京时间 HH:MM
-          if (operatorRecords[0].start_time) {
-            const startTime = new Date(operatorRecords[0].start_time);
-            const beijingTime = new Date(startTime.getTime() + 8 * 60 * 60 * 1000); // UTC+8
-            const hours = beijingTime.getUTCHours().toString().padStart(2, '0');
-            const minutes = beijingTime.getUTCMinutes().toString().padStart(2, '0');
-            operatorStartTime = `${hours}:${minutes}`;
           }
         }
 
@@ -573,7 +564,6 @@ export class MachineService {
           `**机台号**: ${machineInfo?.machine_no || '未知'}\n\n` +
           `**机器状态**: ${machineInfo?.machine_status || '未知'}\n\n` +
           `**操作员**: ${operatorName} (${operatorNo})\n\n` +
-          `**上机时间**: ${operatorStartTime || '未知'}\n\n` +
           `**料号**: ${partNumber || '无'}\n\n` +
           `**工序**: ${processName || '无'}\n\n` +
           `**一模出**: ${cavityCount || 0}\n\n` +

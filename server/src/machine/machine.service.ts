@@ -559,17 +559,17 @@ export class MachineService {
         const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
 
         const messageContent = `## 📋 生产信息提交通知\n\n` +
-          `**提交时间**: ${beijingTime}\n\n` +
-          `**提交人**: ${submitterName} (${submitterNo})\n\n` +
           `**机台号**: ${machineInfo?.machine_no || '未知'}\n\n` +
-          `**机器状态**: ${machineInfo?.machine_status || '未知'}\n\n` +
           `**操作员**: ${operatorName} (${operatorNo})\n\n` +
           `**料号**: ${partNumber || '无'}\n\n` +
+          `**装夹时间和**: ${totalSetupHours} 小时\n\n` +
+          `**当班产量**: ${outputQuantity || 0}\n\n` +
+          `**提交时间**: ${beijingTime}\n\n` +
+          `**提交人**: ${submitterName} (${submitterNo})\n\n` +
+          `**机器状态**: ${machineInfo?.machine_status || '未知'}\n\n` +
           `**工序**: ${processName || '无'}\n\n` +
           `**一模出**: ${cavityCount || 0}\n\n` +
           `**装夹时间**: ${setupTimeSeconds} 秒\n\n` +
-          `**装夹时间和**: ${totalSetupHours} 小时\n\n` +
-          `**当班产量**: ${outputQuantity || 0}\n\n` +
           `**生产时间**: ${productionTimeSeconds} 秒\n\n` +
           `**生产时间和**: ${totalProductionHours} 小时\n\n` +
           `---\n\n` +

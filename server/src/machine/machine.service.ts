@@ -505,7 +505,7 @@ export class MachineService {
         // 获取操作员信息（从 employee_machines 表查询当前机器的操作员）
         const { data: operatorRecords } = await client
           .from('employee_machines')
-          .select('employee_id')
+          .select('employee_id, start_time')
           .eq('machine_id', machineId)
           .is('end_time', null)
           .order('start_time', { ascending: false })
@@ -513,6 +513,7 @@ export class MachineService {
 
         let operatorName = '未知';
         let operatorNo = '';
+        let scanDuration = '';
         if (operatorRecords && operatorRecords.length > 0 && operatorRecords[0].employee_id) {
           const { data: operatorData } = await client
             .from('employees')
@@ -522,6 +523,20 @@ export class MachineService {
           if (operatorData) {
             operatorName = operatorData.name || '未知';
             operatorNo = operatorData.employee_no || '';
+          }
+          // 计算扫码时长（从上机开始到当前提交时间）
+          if (operatorRecords[0].start_time) {
+            const scanStart = new Date(operatorRecords[0].start_time);
+            const now = new Date();
+            const diffMs = now.getTime() - scanStart.getTime();
+            const diffMinutes = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMinutes / 60);
+            const remainMinutes = diffMinutes % 60;
+            if (diffHours > 0) {
+              scanDuration = `${diffHours}小时${remainMinutes}分钟`;
+            } else {
+              scanDuration = `${remainMinutes}分钟`;
+            }
           }
         }
 
@@ -564,6 +579,7 @@ export class MachineService {
           `**料号**: ${partNumber || '无'}\n\n` +
           `**装夹时间和**: ${totalSetupHours} 小时\n\n` +
           `**当班产量**: ${outputQuantity || 0}\n\n` +
+          `**扫码时长**: ${scanDuration || '未知'}\n\n` +
           `**提交时间**: ${beijingTime}\n\n` +
           `**提交人**: ${submitterName} (${submitterNo})\n\n` +
           `**机器状态**: ${machineInfo?.machine_status || '未知'}\n\n` +

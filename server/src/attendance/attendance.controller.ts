@@ -29,6 +29,12 @@ export class AttendanceController {
     );
   }
 
+  // 获取当前所有上机中的员工ID列表
+  @Get('active-employees')
+  async getActiveEmployees() {
+    return await this.attendanceService.getActiveEmployees();
+  }
+
   // 获取员工今日所有机器操作记录（包括已结束的）
   @Get('machine-history')
   async getEmployeeMachineHistory(

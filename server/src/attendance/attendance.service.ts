@@ -1046,4 +1046,22 @@ export class AttendanceService {
       }
     };
   }
+
+  // 获取当前所有上机中的员工ID列表
+  async getActiveEmployees() {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('employee_machines')
+      .select('employee_id')
+      .eq('status', 'active');
+
+    if (error) {
+      console.log('查询上机员工失败:', error);
+      return { code: 200, msg: 'success', data: [] };
+    }
+
+    // 去重
+    const uniqueIds = [...new Set(data.map(d => d.employee_id))];
+    return { code: 200, msg: 'success', data: uniqueIds };
+  }
 }

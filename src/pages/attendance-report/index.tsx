@@ -41,6 +41,7 @@ export default function AttendanceReportPage() {
   const [loading, setLoading] = useState(true)
   const [showShiftPanel, setShowShiftPanel] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null)
+  const [activeEmployeeIds, setActiveEmployeeIds] = useState<Set<number>>(new Set())
 
   const teamOptions = ['全部班组', '管理', '班组B', '班组C', '后处理组']
   const shiftOptions = ['白班', '夜班', '轮班']
@@ -58,7 +59,27 @@ export default function AttendanceReportPage() {
 
   useEffect(() => {
     fetchAttendanceData()
+    fetchActiveEmployees()
   }, [selectedTeam, selectedStartDate, selectedEndDate])
+
+  const fetchActiveEmployees = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/attendance/active-employees',
+      })
+      console.log('当前上机员工:', res.data)
+      if (res.data?.data) {
+        const ids = new Set<number>()
+        const list = Array.isArray(res.data.data) ? res.data.data : []
+        list.forEach((item: any) => {
+          if (item.employee_id) ids.add(item.employee_id)
+        })
+        setActiveEmployeeIds(ids)
+      }
+    } catch (e) {
+      console.log('获取上机员工失败:', e)
+    }
+  }
 
   const fetchAttendanceData = async () => {
     setLoading(true)
@@ -356,15 +377,20 @@ export default function AttendanceReportPage() {
                   <Text className="block text-muted-foreground">暂无考勤数据</Text>
                 </View>
               ) : (
-                employees.map((emp, idx) => (
-                  <View key={idx} className="flex items-center justify-between py-3 border-b border-border last:border-b-0">
+                employees.map((emp, idx) => {
+                  const isActive = activeEmployeeIds.has(emp.id)
+                  return (
+                  <View key={idx} className={`flex items-center justify-between py-3 border-b border-border last:border-b-0 ${isActive ? 'bg-green-50' : ''}`}>
                     <View className="flex items-center gap-3">
-                      <View className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+                      <View className={`w-8 h-8 rounded-full flex items-center justify-center ${isActive ? 'bg-green-100' : 'bg-muted'}`}>
                         <Text className="block text-xs text-muted-foreground">{emp.name.charAt(0)}</Text>
                       </View>
                       <View>
                         <Text className="block text-sm font-medium text-foreground">{emp.name}</Text>
-                        <Text className="block text-xs text-muted-foreground">{emp.employeeNo}</Text>
+                        <View className="flex items-center gap-1">
+                          <Text className="block text-xs text-muted-foreground">{emp.employeeNo}</Text>
+                          {isActive && <Badge className="bg-green-500 text-white text-[10px] px-1 py-0">开机</Badge>}
+                        </View>
                       </View>
                     </View>
                     <View className="flex items-center gap-3">
@@ -393,7 +419,7 @@ export default function AttendanceReportPage() {
                       </View>
                     </View>
                   </View>
-                ))
+                )})
               )}
             </CardContent>
           </Card>

@@ -2711,12 +2711,13 @@ export class ReportsService {
    */
   async getSetupTimeRanking(days: number = 30) {
     // 计算日期范围（北京时间）
-    const endDate = new Date();
-    const startDate = new Date();
+    const now = new Date();
+    const bjOffset = 8 * 60 * 60 * 1000; // +08:00
+    const bjNow = new Date(now.getTime() + bjOffset);
+    const endDateStr = bjNow.toISOString().split('T')[0];
+    const startDate = new Date(bjNow);
     startDate.setDate(startDate.getDate() - days + 1);
-
     const startDateStr = startDate.toISOString().split('T')[0];
-    const endDateStr = endDate.toISOString().split('T')[0];
 
     console.log(`装夹时间排行日期范围: ${startDateStr} ~ ${endDateStr}`);
 

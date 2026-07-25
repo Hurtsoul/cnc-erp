@@ -2705,4 +2705,109 @@ export class ReportsService {
       }
     };
   }
+
+  /**
+   * 获取员工装夹时间排行（近N天）
+   */
+  async getSetupTimeRanking(days: number = 30) {
+    // 计算日期范围（北京时间）
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days + 1);
+
+    const startDateStr = startDate.toISOString().split('T')[0];
+    const endDateStr = endDate.toISOString().split('T')[0];
+
+    console.log(`装夹时间排行日期范围: ${startDateStr} ~ ${endDateStr}`);
+
+    // 查询时间范围内的所有生产记录
+    const client = getSupabaseClient();
+    const { data: machineOps, error: opsError } = await client
+      .from('employee_machines')
+      .select(`
+        employee_id,
+        setup_time,
+        output_quantity,
+        employees!employee_machines_employee_id_employees_id_fk(id, name, employee_no, team),
+        cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(id, machine_no)
+      `)
+      .gte('start_time', `${startDateStr} 00:00:00+08:00`)
+      .lte('start_time', `${endDateStr} 23:59:59+08:00`);
+
+    if (opsError) {
+      console.error('查询装夹时间排行失败:', opsError);
+      throw new Error('查询装夹时间排行失败');
+    }
+    console.log('装夹时间排行查询结果:', machineOps?.length, '条, startDate:', startDateStr, 'endDate:', endDateStr);
+
+    // 按员工汇总装夹时间
+    const employeeMap = new Map<number, {
+      employeeId: number;
+      employeeName: string;
+      employeeNo: string;
+      team: string;
+      totalSetupTimeSeconds: number;
+      totalRecords: number;
+      machineSet: Set<string>;
+    }>();
+
+    for (const op of (machineOps || [])) {
+      const empId = op.employee_id;
+      const setupTime = Number(op.setup_time) || 0;
+      const quantity = Number(op.output_quantity) || 0;
+      const effectiveSetupTime = setupTime * quantity; // 装夹时间 × 当班产量
+
+      const emp = op.employees as any;
+      const machine = op.cnc_machines as any;
+
+      if (!employeeMap.has(empId)) {
+        employeeMap.set(empId, {
+          employeeId: empId,
+          employeeName: emp?.name || '未知',
+          employeeNo: emp?.employee_no || '-',
+          team: emp?.team || '-',
+          totalSetupTimeSeconds: 0,
+          totalRecords: 0,
+          machineSet: new Set<string>(),
+        });
+      }
+
+      const entry = employeeMap.get(empId)!;
+      entry.totalSetupTimeSeconds += effectiveSetupTime;
+      if (effectiveSetupTime > 0) entry.totalRecords++;
+      if (machine?.machine_no) entry.machineSet.add(machine.machine_no);
+    }
+
+    // 转换为排行列表，按装夹时间降序
+    const ranking = Array.from(employeeMap.values())
+      .filter(e => e.totalSetupTimeSeconds > 0)
+      .map(e => ({
+        employeeId: e.employeeId,
+        employeeName: e.employeeName,
+        employeeNo: e.employeeNo,
+        team: e.team,
+        totalSetupTimeSeconds: e.totalSetupTimeSeconds,
+        totalSetupTimeHours: (e.totalSetupTimeSeconds / 3600).toFixed(2),
+        totalRecords: e.totalRecords,
+        machineCount: e.machineSet.size,
+      }))
+      .sort((a, b) => b.totalSetupTimeSeconds - a.totalSetupTimeSeconds);
+
+    // 汇总
+    const totalSetupTime = ranking.reduce((sum, e) => sum + e.totalSetupTimeSeconds, 0);
+    const avgSetupTime = ranking.length > 0 ? totalSetupTime / ranking.length : 0;
+
+    return {
+      days,
+      startDate: startDateStr,
+      endDate: endDateStr,
+      summary: {
+        totalEmployees: ranking.length,
+        totalSetupTimeSeconds: totalSetupTime,
+        totalSetupTimeHours: (totalSetupTime / 3600).toFixed(2),
+        avgSetupTimeHours: (avgSetupTime / 3600).toFixed(2),
+      },
+      ranking,
+    };
+  }
 }

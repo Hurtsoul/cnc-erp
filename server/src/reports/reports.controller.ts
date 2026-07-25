@@ -331,4 +331,13 @@ export class ReportsController {
     const employeeIdNum = employeeId ? parseInt(employeeId, 10) : undefined;
     return this.reportsService.getSetupTimeReport(startDate, endDate, employeeIdNum);
   }
+
+  @Get('setup-time-ranking')
+  async getSetupTimeRanking(
+    @Query('days') days?: string
+  ) {
+    const daysNum = days ? parseInt(days, 10) : 30;
+    console.log('获取装夹时间排行:', { days: daysNum });
+    return this.reportsService.getSetupTimeRanking(daysNum);
+  }
 }

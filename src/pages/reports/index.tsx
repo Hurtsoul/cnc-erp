@@ -57,6 +57,23 @@ interface SetupTimeSummary {
   dateCount: number               // 统计天数
 }
 
+// 装夹时间排行（30天）
+interface SetupRankingItem {
+  employeeId: number
+  employeeName: string
+  employeeNo: string
+  team: string
+  totalSetupTimeHours: string
+  totalRecords: number
+  machineCount: number
+}
+
+interface SetupRankingSummary {
+  totalEmployees: number
+  totalSetupTimeHours: string
+  avgSetupTimeHours: string
+}
+
 // 生成过去60天的日期列表
 function generateDateList(): string[] {
   const dates: string[] = []
@@ -104,6 +121,8 @@ export default function ReportsPage() {
   // 装夹时间数据
   const [setupTimeRecords, setSetupTimeRecords] = useState<SetupTimeRecord[]>([])
   const [setupTimeSummary, setSetupTimeSummary] = useState<SetupTimeSummary | null>(null)
+  const [setupRanking, setSetupRanking] = useState<SetupRankingItem[]>([])
+  const [setupRankingSummary, setSetupRankingSummary] = useState<SetupRankingSummary | null>(null)
   
   const [loading, setLoading] = useState(false)
 
@@ -216,6 +235,23 @@ export default function ReportsPage() {
     }
   }
 
+  // 加载30天装夹时间排行
+  const loadSetupRanking = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/reports/setup-time/ranking',
+        method: 'GET',
+        data: { days: 30 }
+      })
+      console.log('装夹时间排行:', res.data)
+      const d = res.data?.data || res.data || {}
+      setSetupRanking(d.ranking || [])
+      setSetupRankingSummary(d.summary || null)
+    } catch (error) {
+      console.error('加载装夹时间排行失败:', error)
+    }
+  }
+
   // 根据当前Tab加载对应数据
   const loadData = async () => {
     setLoading(true)
@@ -231,6 +267,7 @@ export default function ReportsPage() {
         break
       case 'setupTime':
         await loadSetupTimeData()
+        await loadSetupRanking()
         break
     }
     setLoading(false)
@@ -683,6 +720,56 @@ export default function ReportsPage() {
                   <Clock size={48} color="#E6EAF2" />
                   <Text style={{ fontSize: '14px', color: '#637089', display: 'block', marginTop: '12px' }}>当日暂无装夹时间数据</Text>
                   <Text style={{ fontSize: '12px', color: '#9CA3AF', display: 'block', marginTop: '4px' }}>请选择其他日期查看</Text>
+                </View>
+              )}
+
+              {/* 30天装夹时间排行 */}
+              {setupRanking.length > 0 && (
+                <View style={{ marginTop: '16px' }}>
+                  <View style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                    <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>员工装夹时间排行（近30天）</Text>
+                    {setupRankingSummary && (
+                      <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
+                        共{setupRankingSummary.totalEmployees}人 · 平均{setupRankingSummary.avgSetupTimeHours}h
+                      </Text>
+                    )}
+                  </View>
+                  {setupRanking.map((item: SetupRankingItem, index: number) => (
+                    <View
+                      key={`rank-${index}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        marginBottom: '6px',
+                        backgroundColor: index < 3 ? '#FEF3C7' : '#F9FAFB',
+                        borderRadius: '8px',
+                        borderLeft: index === 0 ? '3px solid #F59E0B' : index === 1 ? '3px solid #D1D5DB' : index === 2 ? '3px solid #CD7F32' : '3px solid transparent'
+                      }}
+                    >
+                      <View style={{ display: 'flex', alignItems: 'center' }}>
+                        <View style={{
+                          width: '24px', height: '24px', borderRadius: '12px',
+                          backgroundColor: index === 0 ? '#F59E0B' : index === 1 ? '#9CA3AF' : index === 2 ? '#CD7F32' : '#E5E7EB',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          marginRight: '10px', flexShrink: 0
+                        }}
+                        >
+                          <Text style={{ fontSize: '12px', fontWeight: '600', color: index < 3 ? '#fff' : '#637089', display: 'block' }}>
+                            {index + 1}
+                          </Text>
+                        </View>
+                        <View>
+                          <Text style={{ fontSize: '14px', fontWeight: '500', color: '#152033', display: 'block' }}>{item.employeeName}</Text>
+                          <Text style={{ fontSize: '11px', color: '#637089', display: 'block' }}>{item.employeeNo} · {item.team || '-'} · {item.machineCount}台</Text>
+                        </View>
+                      </View>
+                      <Text style={{ fontSize: '15px', fontWeight: '600', color: '#8B5CF6', display: 'block' }}>
+                        {item.totalSetupTimeHours}h
+                      </Text>
+                    </View>
+                  ))}
                 </View>
               )}
             </CardContent>

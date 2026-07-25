@@ -239,7 +239,7 @@ export default function ReportsPage() {
   const loadSetupRanking = async () => {
     try {
       const res = await Network.request({
-        url: '/api/reports/setup-time/ranking',
+        url: '/api/reports/setup-time-ranking',
         method: 'GET',
         data: { days: 30 }
       })
@@ -267,6 +267,7 @@ export default function ReportsPage() {
         break
       case 'setupTime':
         await loadSetupTimeData()
+        await loadSetupRanking()
         await loadSetupRanking()
         break
     }

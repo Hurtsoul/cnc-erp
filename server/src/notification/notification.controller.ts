@@ -51,4 +51,17 @@ export class NotificationController {
   async triggerAutoClockOut() {
     return this.notificationService.triggerAutoClockOut();
   }
+
+  // 小程序崩溃告警
+  @Post('crash-alert')
+  async crashAlert(@Body() body: {
+    errorType: string;
+    errorMessage: string;
+    errorStack?: string;
+    page?: string;
+    platform?: string;
+    timestamp?: string;
+  }) {
+    return this.notificationService.sendCrashAlert(body);
+  }
 }

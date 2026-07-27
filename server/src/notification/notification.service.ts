@@ -1322,4 +1322,54 @@ CNC工厂设备运行日报
 
     return { success: true, message: `设备运行报表已发送至 ${targetEmail}` };
   }
+
+  /**
+   * 发送小程序崩溃告警
+   */
+  async sendCrashAlert(body: {
+    errorType: string;
+    errorMessage: string;
+    errorStack?: string;
+    page?: string;
+    platform?: string;
+    timestamp?: string;
+  }) {
+    const now = new Date();
+    const bjTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+    const timeStr = bjTime.toISOString().replace('T', ' ').substring(0, 19);
+
+    const content = [
+      `🔴 小程序崩溃告警`,
+      ``,
+      `> 类型：${body.errorType || '未知'}`,
+      `> 时间：${timeStr}（北京时间）`,
+      `> 页面：${body.page || '未知'}`,
+      `> 平台：${body.platform || '未知'}`,
+      ``,
+      `**错误信息：**`,
+      `${body.errorMessage || '无'}`,
+    ];
+
+    if (body.errorStack) {
+      // 截取前300字符避免消息过长
+      const stackStr = body.errorStack.length > 300 ? body.errorStack.substring(0, 300) + '...' : body.errorStack;
+      content.push('', `**堆栈：**`, stackStr);
+    }
+
+    const client = getSupabaseClient();
+    const { data: webhookData } = await client
+      .from('notification_settings')
+      .select('value')
+      .eq('key', 'wechat_webhook_url')
+      .single();
+    const webhookUrl = webhookData?.value;
+    if (webhookUrl) {
+      await this.sendWechatNotification(webhookUrl, content.join('\n'));
+    } else {
+      console.log('崩溃告警: 未配置企业微信webhook，仅记录日志');
+      console.log(content.join('\n'));
+    }
+
+    return { success: true, message: '崩溃告警已发送' };
+  }
 }

@@ -1357,6 +1357,25 @@ CNC工厂设备运行日报
     }
 
     const client = getSupabaseClient();
+
+    // 1. 保存崩溃日志到数据库
+    const { error: dbError } = await client
+      .from('app_crash_logs')
+      .insert({
+        error_type: body.errorType || 'Unknown',
+        error_message: (body.errorMessage || '').substring(0, 1000),
+        error_stack: body.errorStack ? body.errorStack.substring(0, 2000) : null,
+        page_path: (body as any).pagePath || null,
+        platform: body.platform || null,
+        app_version: (body as any).appVersion || null,
+      });
+    if (dbError) {
+      console.error('保存崩溃日志失败:', dbError.message);
+    } else {
+      console.log('崩溃日志已保存到数据库');
+    }
+
+    // 2. 发送企业微信通知
     const { data: webhookData } = await client
       .from('notification_settings')
       .select('value')
@@ -1371,5 +1390,37 @@ CNC工厂设备运行日报
     }
 
     return { success: true, message: '崩溃告警已发送' };
+  }
+
+  // 查询崩溃日志
+  async getCrashLogs(days: number = 7, limit: number = 50) {
+    const client = getSupabaseClient();
+    const now = new Date();
+    const startTime = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+
+    const { data, error } = await client
+      .from('app_crash_logs')
+      .select('*')
+      .gte('created_at', startTime.toISOString())
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      console.error('查询崩溃日志失败:', error);
+      return { data: [], total: 0 };
+    }
+
+    const mappedData = (data || []).map(item => ({
+      id: item.id,
+      errorType: item.error_type,
+      errorMessage: item.error_message,
+      errorStack: item.error_stack,
+      pagePath: item.page_path,
+      platform: item.platform,
+      appVersion: item.app_version,
+      createdAt: item.created_at,
+    }));
+
+    return { data: mappedData, total: mappedData.length };
   }
 }

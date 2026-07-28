@@ -64,4 +64,13 @@ export class NotificationController {
   }) {
     return this.notificationService.sendCrashAlert(body);
   }
+
+  // 查询崩溃日志
+  @Get('crash-logs')
+  async getCrashLogs(@Query('days') days?: string, @Query('limit') limit?: string) {
+    return this.notificationService.getCrashLogs(
+      days ? parseInt(days) : 7,
+      limit ? parseInt(limit) : 50,
+    );
+  }
 }

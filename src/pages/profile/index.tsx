@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp } from 'lucide-react-taro';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp, ShieldAlert } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 
@@ -122,6 +122,19 @@ const ProfilePage = () => {
   const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [showCrashLogDialog, setShowCrashLogDialog] = useState(false);
+  const [crashLogs, setCrashLogs] = useState<any[]>([]);
+
+  const loadCrashLogs = async () => {
+    try {
+      const res = await Network.request({ url: '/api/notification/crash-logs?limit=50' })
+      console.log('[崩溃日志] 查询结果:', res.data)
+      setCrashLogs(res.data?.data || [])
+    } catch (err) {
+      console.error('[崩溃日志] 查询失败:', err)
+    }
+  }
+
   const [showAttendanceRecords, setShowAttendanceRecords] = useState(false);
   const [showEmployeeList, setShowEmployeeList] = useState(false);
 
@@ -387,6 +400,16 @@ const ProfilePage = () => {
       subtitle: '将员工升级为管理员',
       adminOnly: true,
       onClick: () => setShowAddAdminDialog(true)
+    },
+    {
+      icon: <ShieldAlert size={24} color="#DC2626" />,
+      title: '崩溃日志',
+      subtitle: '查看小程序崩溃记录',
+      adminOnly: true,
+      onClick: () => {
+        loadCrashLogs();
+        setShowCrashLogDialog(true);
+      }
     },
     {
       icon: <Users size={24} color="#1E40AF" />,
@@ -1263,6 +1286,56 @@ const ProfilePage = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 崩溃日志对话框 */}
+      {showCrashLogDialog && (
+        <Dialog open={showCrashLogDialog} onOpenChange={setShowCrashLogDialog}>
+          <DialogContent className="max-w-[90vw] max-h-[80vh]">
+            <DialogHeader>
+              <DialogTitle>
+                <Text className="block text-base font-semibold">小程序崩溃日志</Text>
+              </DialogTitle>
+            </DialogHeader>
+            <ScrollView style={{ maxHeight: '60vh' }} className="w-full">
+              {crashLogs.length === 0 ? (
+                <View className="py-8 flex items-center justify-center">
+                  <Text className="block text-gray-400">暂无崩溃日志</Text>
+                </View>
+              ) : (
+                <View className="space-y-2">
+                  {crashLogs.map((log: any) => (
+                    <View key={log.id} className="bg-red-50 rounded-lg p-3 border border-red-100">
+                      <View className="flex flex-row items-center justify-between mb-1">
+                        <Badge variant="destructive" className="text-xs">
+                          <Text>{log.errorType}</Text>
+                        </Badge>
+                        <Text className="block text-xs text-gray-400">{new Date(log.createdAt).toLocaleString('zh-CN')}</Text>
+                      </View>
+                      <Text className="block text-sm text-red-700 font-medium">{log.errorMessage}</Text>
+                      {log.pagePath && (
+                        <Text className="block text-xs text-gray-500 mt-1">页面: {log.pagePath}</Text>
+                      )}
+                      {log.platform && (
+                        <Text className="block text-xs text-gray-500">平台: {log.platform} {log.appVersion ? `v${log.appVersion}` : ''}</Text>
+                      )}
+                      {log.errorStack && (
+                        <View className="mt-1 bg-gray-800 rounded p-2">
+                          <Text className="block text-xs text-gray-300" style={{ fontFamily: 'monospace' }}>{log.errorStack}</Text>
+                        </View>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowCrashLogDialog(false)}>
+                <Text>关闭</Text>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
     </View>
   );

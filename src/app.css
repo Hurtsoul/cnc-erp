@@ -53,6 +53,12 @@ root-portal {
   --surface-container-high: #E6EAF2;
   --surface-container-highest: #DCDFE6;
   --outline-variant: #DCDFE6;
+  --radius-sm: 0.375rem;
+  --radius-2xl: 1.25rem;
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.06);
+  --shadow-float: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-dialog: 0 16px 48px rgba(0,0,0,0.12);
+  --font-sans: "Inter", system-ui, sans-serif;
   --tw-shadow: 0 0 #0000;
   --tw-shadow-color: initial;
   --tw-shadow-alpha: 100%;

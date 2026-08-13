@@ -1,3 +1,9 @@
 export default typeof definePageConfig === 'function'
-  ? definePageConfig({ navigationBarTitleText: '统计报表' })
-  : { navigationBarTitleText: '统计报表' }
+  ? definePageConfig({ 
+    navigationBarTitleText: '统计报表',
+    enablePullDownRefresh: true
+  })
+  : { 
+    navigationBarTitleText: '统计报表',
+    enablePullDownRefresh: true
+  }

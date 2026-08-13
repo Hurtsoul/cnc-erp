@@ -33,20 +33,31 @@ export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStat
   }
 
   return (
-    <View className="flex items-center justify-around mx-4 mt-3 mb-3 bg-surface-container rounded-xl py-3 px-1">
+    <View className="flex items-center mx-4 mt-3 mb-3 bg-surface-container rounded-xl py-2" style={{ justifyContent: 'space-between' }}>
       {FILTERS.map((filter) => {
         const isActive = activeFilter === filter.key
         const count = getCount(filter.key)
         return (
           <View
             key={filter.key}
-            className={`flex flex-col items-center px-2 py-1 rounded-lg ${isActive ? 'bg-primary bg-opacity-10' : ''}`}
+            className="flex flex-col items-center rounded-lg"
+            style={{
+              flex: 1,
+              padding: '4px 0',
+              backgroundColor: isActive ? 'rgba(47, 107, 255, 0.1)' : 'transparent',
+            }}
             onClick={() => onFilterChange(filter.key)}
           >
-            <Text className={`text-xl font-bold leading-tight ${isActive ? 'text-primary' : 'text-on-surface-variant'}`}>
+            <Text
+              className="font-bold leading-tight"
+              style={{ fontSize: '18px', color: isActive ? '#2F6BFF' : '#64748B' }}
+            >
               {count}
             </Text>
-            <Text className={`text-xs font-medium ${isActive ? 'text-primary' : 'text-on-surface-variant'}`}>
+            <Text
+              className="font-medium"
+              style={{ fontSize: '11px', color: isActive ? '#2F6BFF' : '#64748B' }}
+            >
               {filter.label}
             </Text>
           </View>

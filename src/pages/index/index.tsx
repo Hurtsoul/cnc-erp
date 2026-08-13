@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, ScrollView, Image } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -114,6 +114,14 @@ export default function Index() {
       handleSceneParams(emp)
     }
   }, [])
+
+  // 下拉刷新
+  usePullDownRefresh(() => {
+    if (employee) {
+      fetchTodayData(employee.id)
+    }
+    Taro.stopPullDownRefresh()
+  })
 
   // 处理小程序码扫码进入的场景参数
   const handleSceneParams = async (emp: Employee) => {

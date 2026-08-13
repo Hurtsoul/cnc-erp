@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { View, Text, ScrollView, Image } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -221,6 +221,12 @@ export default function SchedulePage() {
   useEffect(() => {
     loadData()
   }, [selectedDate])
+
+  // 下拉刷新
+  usePullDownRefresh(() => {
+    loadData()
+    Taro.stopPullDownRefresh()
+  })
 
   const loadData = async () => {
     setIsLoading(true)

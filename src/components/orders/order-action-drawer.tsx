@@ -1,5 +1,5 @@
 import { View, Text } from '@tarojs/components'
-import { Drawer } from '@/components/ui/drawer'
+import { Drawer, DrawerContent } from '@/components/ui/drawer'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Wrench, FileText, Pencil, CircleCheck, Trash2 } from 'lucide-react-taro'
@@ -30,7 +30,8 @@ export function OrderActionDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <View className="px-4 pb-6 pt-2">
+      <DrawerContent>
+      <View className="px-4 pt-2" style={{ paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
         {/* 订单摘要 */}
         <View className="bg-surface-container rounded-xl p-3 mb-4">
           <Text className="block text-sm font-semibold text-on-surface mb-1">{order.order_no}</Text>
@@ -73,24 +74,27 @@ export function OrderActionDrawer({
           {order.status !== 'completed' && (
             <Button
               variant="outline"
-              className="justify-start gap-3 h-11 bg-success bg-opacity-10 border-none"
+              className="justify-start gap-3 h-11 border-none"
+              style={{ backgroundColor: 'rgba(34, 197, 94, 0.1)' }}
               onClick={() => { onOpenChange(false); onComplete?.() }}
             >
               <CircleCheck size={18} color="var(--success)" />
-              <Text className="text-sm text-success">标记完成</Text>
+              <Text className="text-success">标记完成</Text>
             </Button>
           )}
 
           <Button
             variant="outline"
-            className="justify-start gap-3 h-11 bg-error bg-opacity-10 border-none"
+            className="justify-start gap-3 h-11 border-none"
+            style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)' }}
             onClick={() => { onOpenChange(false); onDelete?.() }}
           >
             <Trash2 size={18} color="var(--error)" />
-            <Text className="text-sm text-error">删除订单</Text>
+            <Text className="text-error">删除订单</Text>
           </Button>
         </View>
       </View>
+      </DrawerContent>
     </Drawer>
   )
 }

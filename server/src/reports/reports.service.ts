@@ -145,6 +145,25 @@ export class ReportsService {
       .from('employees')
       .select('id, name, employee_no');
 
+    // 辅助函数：根据班次获取时间范围
+    const getShiftTimeRange = (targetDate: string, shiftType: string): { start: string; end: string } => {
+      if (shiftType === '全天' || shiftType === 'all') {
+        // 全天：00:00-24:00
+        return { start: `${targetDate} 00:00:00`, end: `${targetDate} 23:59:59` };
+      } else if (shiftType === '白班' || shiftType === 'day') {
+        // 白班：8:00-20:00
+        return { start: `${targetDate} 08:00:00`, end: `${targetDate} 20:00:00` };
+      } else if (shiftType === '夜班' || shiftType === 'night') {
+        // 夜班：20:00-次日8:00（需要跨天查询）
+        const nextDate = new Date(targetDate);
+        nextDate.setDate(nextDate.getDate() + 1);
+        const nextDateStr = `${nextDate.getUTCFullYear()}-${String(nextDate.getUTCMonth() + 1).padStart(2, '0')}-${String(nextDate.getUTCDate()).padStart(2, '0')}`;
+        return { start: `${targetDate} 20:00:00`, end: `${nextDateStr} 08:00:00` };
+      }
+      // 默认全天
+      return { start: `${targetDate} 00:00:00`, end: `${targetDate} 23:59:59` };
+    };
+
     // ========== 1. 计算30天生产趋势 ==========
     const trendData: Array<{
       date: string;
@@ -160,12 +179,15 @@ export class ReportsService {
       // 使用北京时间生成日期字符串
       const beijingDateStr = `${trendDate.getUTCFullYear()}-${String(trendDate.getUTCMonth() + 1).padStart(2, '0')}-${String(trendDate.getUTCDate()).padStart(2, '0')}`;
       
-      // 获取当天的机器操作数据 - 使用北京时间查询
+      // 根据班次获取时间范围
+      const shiftRange = getShiftTimeRange(beijingDateStr, shift);
+      
+      // 获取班次时间范围内的机器操作数据
       const { data: dayMachineOps } = await client
         .from('employee_machines')
         .select('*')
-        .gte('start_time', `${beijingDateStr} 00:00:00`)
-        .lte('start_time', `${beijingDateStr} 23:59:59`);
+        .gte('start_time', shiftRange.start)
+        .lte('start_time', shiftRange.end);
 
       // 计算当天活动的机器数量（开机率）
       const activeMachineIds = new Set(dayMachineOps?.map(m => m.machine_id) || []);
@@ -199,12 +221,15 @@ export class ReportsService {
     }
 
     // ========== 2. 当天详细统计 ==========
-    // 获取当天的机器操作数据
+    // 根据班次获取时间范围
+    const todayShiftRange = getShiftTimeRange(date, shift);
+    
+    // 获取当天班次时间范围内的机器操作数据
     const { data: machineOps } = await client
       .from('employee_machines')
       .select('*')
-      .gte('start_time', `${date} 00:00:00`)
-      .lte('start_time', `${date} 23:59:59`);
+      .gte('start_time', todayShiftRange.start)
+      .lte('start_time', todayShiftRange.end);
 
     // 获取当天的排程数据
     const { data: schedules } = await client

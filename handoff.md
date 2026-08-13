@@ -1,6 +1,6 @@
 # CNC 工厂管理系统 — 项目交接文档
 
-> 版本：v2.0 | 更新日期：2026-07-18
+> 版本：v3.0 | 更新日期：2026-08-07
 
 ---
 
@@ -65,12 +65,13 @@ CNC 加工中心车间管理系统，覆盖**员工打卡、排程调度、订�
 |----------|--------|------|
 | `pages/index/index` | 打卡 | 首页：扫码上机、上下班打卡、上机列表 |
 | `pages/schedule/index` | 排程 | 排程管理、生产信息填写 |
-| `pages/orders/index` | 订单 | 订单列表、文本导入、近7天趋势、导出 |
+| `pages/orders/index` | 订单 | 订单列表、工序管理、生产记录、文本导入、导出 |
 | `pages/profile/index` | 我的 | 个人信息、机台管理、统计报表入口 |
 | `pages/login/index` | - | 登录页 |
 | `pages/qrcode/index` | - | 二维码生成/下载 |
 | `pages/machine-management/index` | - | 机台管理（40台 CNC） |
-| `pages/reports/index` | - | 报表入口页 |
+| `pages/process-management/index` | - | 工序管理（订单工序CRUD） |
+| `pages/reports/index` | - | 报表入口页（支持班次筛选） |
 | `pages/production-report/index` | - | 生产日报 |
 | `pages/attendance-report/index` | - | 考勤报表 |
 | `pages/material-report/index` | - | 物料报表（料号汇总） |
@@ -291,16 +292,19 @@ chore: 构建/配置
 │   │   ├── index/               # 打卡首页
 │   │   ├── login/               # 登录
 │   │   ├── schedule/            # 排程
-│   │   ├── orders/              # 订单
+│   │   ├── orders/              # 订单（含工序管理、生产记录）
 │   │   ├── profile/             # 我的
 │   │   ├── qrcode/              # 二维码
 │   │   ├── machine-management/  # 机台管理
-│   │   ├── reports/             # 报表入口
+│   │   ├── process-management/  # 工序管理
+│   │   ├── reports/             # 统计报表（支持班次筛选）
 │   │   ├── production-report/   # 生产日报
 │   │   ├── attendance-report/   # 考勤报表
 │   │   ├── material-report/     # 物料报表
 │   │   └── equipment-report/    # 设备报表
-│   ├── components/ui/           # 通用组件库
+│   ├── components/
+│   │   ├── ui/                  # 通用组件库（40+ 组件）
+│   │   └── orders/              # 订单专用组件（卡片、抽屉、表单等）
 │   ├── network.ts               # 网络请求封装
 │   └── app.config.ts            # 应用配置
 ├── server/                       # 后端（NestJS）
@@ -343,4 +347,4 @@ chore: 构建/配置
 
 ---
 
-*文档生成时间：2026-07-18*
+*文档生成时间：2026-08-07*

@@ -1,6 +1,7 @@
 import { View, Text } from '@tarojs/components'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import { Ellipsis } from 'lucide-react-taro'
 import type { Order } from './types'
 
 interface OrderCardProps {
@@ -10,6 +11,7 @@ interface OrderCardProps {
   onClick?: () => void
   onLongPress?: () => void
   onToggleSelect?: () => void
+  onMoreClick?: () => void
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -40,14 +42,14 @@ const PRIORITY_LABELS: Record<number, string> = {
   3: 'P3',
 }
 
-const PRIORITY_COLORS: Record<string, string> = {
-  P0: 'bg-error bg-opacity-10 text-error',
-  P1: 'bg-warning bg-opacity-10 text-warning',
-  P2: 'bg-primary bg-opacity-10 text-primary',
-  P3: 'bg-on-surface-variant bg-opacity-10 text-on-surface-variant',
+const PRIORITY_STYLES: Record<string, { backgroundColor: string; color: string }> = {
+  P0: { backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#EF4444' },
+  P1: { backgroundColor: 'rgba(249, 115, 22, 0.1)', color: '#F97316' },
+  P2: { backgroundColor: 'rgba(59, 130, 246, 0.1)', color: '#3B82F6' },
+  P3: { backgroundColor: 'rgba(107, 114, 128, 0.1)', color: '#6B7280' },
 }
 
-export function OrderCard({ order, selected = false, batchMode = false, onClick, onLongPress }: OrderCardProps) {
+export function OrderCard({ order, selected = false, batchMode = false, onClick, onLongPress, onMoreClick }: OrderCardProps) {
   // Calculate progress from processes
   const processes = order.processes || []
   const totalProcesses = processes.length
@@ -62,9 +64,14 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
     onLongPress?.()
   }
 
+  const handleMoreClick = (e: any) => {
+    e.stopPropagation()
+    onMoreClick?.()
+  }
+
   return (
     <View
-      className={`flex bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 ${batchMode ? 'items-center' : ''}`}
+      className={`flex bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'items-center' : ''}`}
       style={{ borderLeft: `4px solid ${borderColor}` }}
       onClick={onClick}
       onLongPress={handleLongPress}
@@ -76,36 +83,41 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
           </View>
         </View>
       )}
-      <View className="flex-1 p-3 min-w-0">
-        {/* 顶部：订单号 + 状态 */}
-        <View className="flex items-center justify-between mb-2">
-          <Text className="text-sm font-semibold text-on-surface truncate flex-1">
+      <View className="flex-1 p-3 overflow-hidden" style={{ minWidth: 0 }}>
+        {/* 顶部：订单号 + 状态 + 更多按钮 */}
+        <View className="flex items-center mb-2" style={{ gap: '8px' }}>
+          <Text className="text-sm font-semibold text-on-surface truncate" style={{ flex: 1, minWidth: 0 }}>
             {order.order_no}
           </Text>
-          <Badge variant={STATUS_BADGE_VARIANT[status]} className="ml-2 text-xs px-2 py-0">
-            {STATUS_LABELS[status]}
-          </Badge>
+          <View className="flex items-center flex-shrink-0" style={{ gap: '6px' }}>
+            <Badge variant={STATUS_BADGE_VARIANT[status]} className="text-xs px-2 py-0 flex-shrink-0">
+              {STATUS_LABELS[status]}
+            </Badge>
+            {!batchMode && onMoreClick && (
+              <View onClick={handleMoreClick} className="flex-shrink-0" style={{ padding: '6px' }}>
+                <Ellipsis size={18} color="#94A3B8" />
+              </View>
+            )}
+          </View>
         </View>
 
         {/* 中部：料号 + 客户 + 数量 + 优先级 */}
-        <View className="flex items-center gap-2 mb-2 flex-wrap">
-          {order.part_number && (
-            <Text className="text-xs text-on-surface-variant">{order.part_number}</Text>
-          )}
-          {order.part_number && order.customer_name && (
-            <Text className="text-xs text-on-surface-variant opacity-50">•</Text>
-          )}
-          <Text className="text-xs text-on-surface-variant">{order.customer_name}</Text>
-          <Text className="text-xs text-on-surface-variant opacity-50">•</Text>
-          <Text className="text-xs text-on-surface-variant">{order.quantity}件</Text>
-          <View className={`px-2 py-0 rounded ${PRIORITY_COLORS[priorityLabel] || PRIORITY_COLORS.P3}`}>
-            <Text className="text-xs font-medium">{priorityLabel}</Text>
+        <View className="flex items-center mb-2" style={{ gap: '6px', flexWrap: 'wrap' }}>
+          {order.part_number ? (
+            <Text className="text-xs text-on-surface-variant truncate" style={{ maxWidth: '40%' }}>{order.part_number}</Text>
+          ) : null}
+          {order.customer_name ? (
+            <Text className="text-xs text-on-surface-variant truncate" style={{ maxWidth: '35%' }}>{order.customer_name}</Text>
+          ) : null}
+          <Text className="text-xs text-on-surface-variant flex-shrink-0">{order.quantity}件</Text>
+          <View className="flex-shrink-0" style={{ backgroundColor: PRIORITY_STYLES[priorityLabel]?.backgroundColor || PRIORITY_STYLES.P3.backgroundColor, borderRadius: '4px', paddingLeft: '6px', paddingRight: '6px', paddingTop: '1px', paddingBottom: '1px' }}>
+            <Text style={{ fontSize: '11px', fontWeight: 500, color: PRIORITY_STYLES[priorityLabel]?.color || PRIORITY_STYLES.P3.color }}>{priorityLabel}</Text>
           </View>
         </View>
 
         {/* 底部：进度条 + 交期 */}
-        <View className="flex items-center gap-2">
-          <View className="flex-1">
+        <View className="flex items-center" style={{ gap: '8px' }}>
+          <View className="flex-1" style={{ minWidth: 0 }}>
             <Progress value={progress} className="h-2" />
           </View>
           <Text className="text-xs text-on-surface-variant flex-shrink-0">

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { CalendarDays, ChevronDown, User, Factory, Users, Package, Activity, Target, Clock, TrendingUp, CircleCheck, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
@@ -108,6 +108,7 @@ export default function ReportsPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [activeTab, setActiveTab] = useState('production')
   const [selectedTeam, setSelectedTeam] = useState('全部班组')
+  const [selectedShift, setSelectedShift] = useState('全天')
   
   // 生产日报数据
   const [productionStats, setProductionStats] = useState<ProductionStats | null>(null)
@@ -144,7 +145,7 @@ export default function ReportsPage() {
       const res = await Network.request({
         url: '/api/reports/production',
         method: 'POST',
-        data: { date: selectedDate, shift: '全天', dimension: 'all' }
+        data: { date: selectedDate, shift: selectedShift, dimension: 'all' }
       })
       console.log('生产日报数据:', res.data)
       const data = res.data || {}
@@ -276,7 +277,13 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadData()
-  }, [selectedDate, activeTab, selectedTeam])
+  }, [selectedDate, activeTab, selectedTeam, selectedShift])
+
+  // 下拉刷新
+  usePullDownRefresh(() => {
+    loadData()
+    Taro.stopPullDownRefresh()
+  })
 
   const handleDateChange = (e) => {
     const idx = parseInt(e.detail.value, 10)
@@ -384,6 +391,19 @@ export default function ReportsPage() {
               </View>
             </Picker>
           </View>
+          
+          {/* 班次筛选（仅生产日报Tab显示） */}
+          {activeTab === 'production' && (
+            <View style={{ flex: 1 }}>
+              <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>选择班次</Text>
+              <Picker mode="selector" range={['全天', '白班', '夜班']} value={['全天', '白班', '夜班'].indexOf(selectedShift)} onChange={(e) => setSelectedShift(['全天', '白班', '夜班'][e.detail.value])}>
+                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
+                  <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>{selectedShift}</Text>
+                  <ChevronDown size={14} color="#637089" />
+                </View>
+              </Picker>
+            </View>
+          )}
           
           {/* 班组筛选（仅人员考勤Tab显示） */}
           {activeTab === 'attendance' && (

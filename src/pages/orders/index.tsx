@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
-import Taro, { useShareAppMessage } from '@tarojs/taro'
+import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { Plus, Search, FileDown, X, SlidersHorizontal } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
@@ -127,6 +127,12 @@ const OrdersPage = () => {
 
     initAuth()
   }, [])
+
+  // 下拉刷新
+  usePullDownRefresh(() => {
+    fetchOrders()
+    Taro.stopPullDownRefresh()
+  })
 
   // 获取订单
   const fetchOrders = async () => {
@@ -397,6 +403,20 @@ const OrdersPage = () => {
     }
   }
 
+  // 工序管理
+  const handleProcessManage = (order: Order) => {
+    Taro.navigateTo({
+      url: `/pages/process-management/index?orderId=${order.id}&orderNo=${order.order_no}`,
+    })
+  }
+
+  // 生产记录
+  const handleProductionRecord = (order: Order) => {
+    Taro.navigateTo({
+      url: `/pages/production-report/index?orderId=${order.id}&orderNo=${order.order_no}`,
+    })
+  }
+
   const handleComplete = async (order: Order) => {
     const result = await Taro.showModal({
       title: '确认完成',
@@ -586,7 +606,7 @@ const OrdersPage = () => {
       )}
 
       {/* 订单列表 */}
-      <ScrollView scrollY className="h-[calc(100vh-200px)] px-4 py-3">
+      <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 220px)' }}>
         {loading ? (
           <View className="flex items-center justify-center py-20">
             <Text className="text-sm text-muted-foreground">加载中...</Text>
@@ -626,7 +646,8 @@ const OrdersPage = () => {
                 selected={selectedOrders.includes(order.id)}
                 onToggleSelect={() => handleToggleSelect(order.id)}
                 onLongPress={() => canManage && setBatchMode(true)}
-                onClick={() => !batchMode && handleOpenAction(order)}
+                onClick={() => !batchMode && handleEdit(order)}
+                onMoreClick={() => !batchMode && handleOpenAction(order)}
               />
             ))}
           </View>
@@ -635,7 +656,7 @@ const OrdersPage = () => {
 
       {/* 批量操作底部栏 */}
       {batchMode && (
-        <View className="fixed bottom-0 left-0 right-0 bg-background border-t border-border px-4 py-3 flex items-center justify-between" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <View className="fixed left-0 right-0 bg-background border-t border-border px-4 py-3 flex items-center justify-between" style={{ bottom: 0, paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }}>
           <View className="flex items-center gap-2">
             <Checkbox
               checked={selectedOrders.length === orders.length && orders.length > 0}
@@ -643,7 +664,7 @@ const OrdersPage = () => {
             />
             <Text className="text-sm">全选</Text>
           </View>
-          <View className="flex gap-2">
+          <View className="flex" style={{ gap: '8px' }}>
             <Button size="sm" variant="outline" onClick={handleBatchComplete} disabled={selectedOrders.length === 0}>
               <Text className="text-sm">批量完成</Text>
             </Button>
@@ -657,9 +678,9 @@ const OrdersPage = () => {
       {/* 浮动新建按钮 */}
       {canManage && !batchMode && (
         <View
-          className="fixed right-4 bottom-20 w-14 h-14 rounded-full bg-primary flex items-center justify-center shadow-lg"
+          className="fixed right-4 w-14 h-14 rounded-full bg-primary flex items-center justify-center shadow-lg"
           onClick={handleCreate}
-          style={{ boxShadow: 'var(--shadow-card)' }}
+          style={{ bottom: 'calc(80px + env(safe-area-inset-bottom))', boxShadow: 'var(--shadow-card)' }}
         >
           <Plus size={24} color="#fff" />
         </View>
@@ -682,6 +703,8 @@ const OrdersPage = () => {
             created_at: currentOrder.created_at || '',
             updated_at: currentOrder.updated_at || '',
           }}
+          onProcessManage={() => handleProcessManage(currentOrder)}
+          onProductionRecord={() => handleProductionRecord(currentOrder)}
           onEdit={() => {
             setShowActionDrawer(false)
             handleEdit(currentOrder)

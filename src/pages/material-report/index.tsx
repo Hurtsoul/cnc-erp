@@ -75,12 +75,14 @@ export default function MaterialReportPage() {
   const fetchOrders = async () => {
     try {
       const res = await Network.request({
-        url: '/api/reports/orders-list',
+        url: '/api/reports/orders',
         method: 'GET'
       })
       if (res.data) {
         const data = res.data as any
-        setOrders(data.orders || [])
+        // 后端返回格式可能是数组或 { orders: [...] }
+        const orderList = Array.isArray(data) ? data : (data.orders || data.data || [])
+        setOrders(orderList)
       }
     } catch (error) {
       console.error('获取订单列表失败:', error)

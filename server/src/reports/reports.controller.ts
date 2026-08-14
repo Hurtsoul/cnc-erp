@@ -328,6 +328,10 @@ export class ReportsController {
     @Query('endDate') endDate: string,
     @Query('employeeId') employeeId?: string
   ) {
+    // 参数校验：startDate 和 endDate 必填
+    if (!startDate || !endDate) {
+      return { dailyData: [], summary: {}, trendData: [] };
+    }
     const employeeIdNum = employeeId ? parseInt(employeeId, 10) : undefined;
     return this.reportsService.getSetupTimeReport(startDate, endDate, employeeIdNum);
   }

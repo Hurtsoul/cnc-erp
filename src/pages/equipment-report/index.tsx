@@ -25,6 +25,7 @@ interface OperationRecord {
   processName: string | null
   cavityCount: number | null
   setupTime: number | null
+  setupTimeTotal: number
   outputQuantity: number | null
   productionTime: number | null
   submitter: string | null
@@ -500,12 +501,12 @@ export default function EquipmentReportPage() {
                           {record.cavityCount && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
                         </View>
                       )}
-                      {/* 装夹时间和生产时间 */}
+                      {/* 装夹时间总和（当班产量×装夹时间）和生产时间 */}
                       <View style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-                        {record.setupTime !== null && record.setupTime !== undefined && (
+                        {record.setupTimeTotal > 0 && (
                           <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <Wrench size={12} color="#F59E0B" />
-                            <Text style={{ fontSize: '12px', color: '#F59E0B', display: 'block' }}>装夹: {record.setupTime}秒</Text>
+                            <Text style={{ fontSize: '12px', color: '#F59E0B', display: 'block' }}>装夹: {record.setupTimeTotal}秒</Text>
                           </View>
                         )}
                         {record.productionTime !== null && record.productionTime !== undefined && (

@@ -920,6 +920,11 @@ export class ReportsService {
       
       machineSet.add(op.machine_id);
 
+      // 装夹时间总和 = 当班产量 × 装夹时间（与报表页 /pages/reports 公式一致）
+      const setupTimeTotal = (op.output_quantity && op.setup_time)
+        ? Number(op.output_quantity) * Number(op.setup_time)
+        : 0;
+
       return {
         id: op.id,
         machineId: op.machine_id,
@@ -933,6 +938,7 @@ export class ReportsService {
         processName: op.process_name || '',
         cavityCount: op.cavity_count || 0,
         setupTime: op.setup_time || 0,
+        setupTimeTotal,
         outputQuantity: op.output_quantity || 0,
         productionTime: op.production_time || 0,
         submitter: op.updated_by || '',

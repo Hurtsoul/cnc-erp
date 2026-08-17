@@ -345,9 +345,11 @@ export class MachineService {
       throw new Error(`保存生产信息失败: ${error.message}`);
     }
 
-    // 同步更新当前活跃的 employee_machines 记录
+    // 同步更新当前操作员的 employee_machines 记录
+    // 核心逻辑：只有当前操作员本人填写生产信息时，才同步到其上机会话记录
+    // 换班场景：如果填写人不是当前操作员，数据只保存到 machine_production_info，不影响他人的上机记录
     const employeeMachineUpdateData: any = {
-      production_info_saved_at: savedAt  // 记录填写保存时间
+      production_info_saved_at: savedAt
     };
     if (data.part_number !== undefined) employeeMachineUpdateData.part_number = data.part_number;
     if (data.process_name !== undefined) employeeMachineUpdateData.process_name = data.process_name;
@@ -358,7 +360,7 @@ export class MachineService {
     if (data.updated_by !== undefined) employeeMachineUpdateData.updated_by = data.updated_by;
 
     if (Object.keys(employeeMachineUpdateData).length > 0) {
-      // 获取当前机器状态并一起保存
+      // 获取当前机器状态
       const { data: machineData } = await client
         .from('cnc_machines')
         .select('machine_status')
@@ -369,7 +371,7 @@ export class MachineService {
         employeeMachineUpdateData.machine_status = machineData.machine_status;
       }
       
-      // 优先更新活跃的上机记录（end_time 为 null），只更新最新的一条
+      // 查找当前活跃的上机记录（end_time 为 null）
       const { data: activeRecords } = await client
         .from('employee_machines')
         .select('id, employee_id')
@@ -382,15 +384,26 @@ export class MachineService {
       let targetEmployeeId: number | null = null;
       
       if (activeRecords && activeRecords.length > 0) {
-        targetRecordId = activeRecords[0].id;
-        targetEmployeeId = activeRecords[0].employee_id;
-        await client
-          .from('employee_machines')
-          .update(employeeMachineUpdateData)
-          .eq('id', targetRecordId);
-        console.log(`更新活跃上机记录: machine_id=${machineId}, record_id=${targetRecordId}`);
+        const activeOperatorId = activeRecords[0].employee_id;
+        const saverId = data.updated_by;
+        
+        // 关键检查：填写人是否是当前操作员
+        if (saverId && activeOperatorId && saverId === activeOperatorId) {
+          // 填写人就是当前操作员 → 同步到其上机会话记录
+          targetRecordId = activeRecords[0].id;
+          targetEmployeeId = activeRecords[0].employee_id;
+          await client
+            .from('employee_machines')
+            .update(employeeMachineUpdateData)
+            .eq('id', targetRecordId);
+          console.log(`当前操作员填写，同步到其上机记录: machine_id=${machineId}, operator_id=${saverId}, record_id=${targetRecordId}`);
+        } else {
+          // 填写人不是当前操作员（换班场景）→ 不同步到他人的上机记录
+          // 数据已保存到 machine_production_info，下次该操作员上机时会继承
+          console.log(`非当前操作员填写，跳过同步: machine_id=${machineId}, saver_id=${saverId}, active_operator_id=${activeOperatorId}`);
+        }
       } else {
-        // 如果没有活跃记录，查找并更新当天该机器的最新记录
+        // 没有活跃记录，查找当天该机器的最新记录
         const today = new Date().toISOString().split('T')[0];
         const { data: todayRecords } = await client
           .from('employee_machines')
@@ -402,13 +415,21 @@ export class MachineService {
           .limit(1);
         
         if (todayRecords && todayRecords.length > 0) {
-          targetRecordId = todayRecords[0].id;
-          targetEmployeeId = todayRecords[0].employee_id;
-          await client
-            .from('employee_machines')
-            .update(employeeMachineUpdateData)
-            .eq('id', targetRecordId);
-          console.log(`更新当天已结束的上机记录: machine_id=${machineId}, record_id=${targetRecordId}`);
+          const latestOperatorId = todayRecords[0].employee_id;
+          const saverId = data.updated_by;
+          
+          if (saverId && latestOperatorId && saverId === latestOperatorId) {
+            // 填写人就是该记录的操作员 → 同步
+            targetRecordId = todayRecords[0].id;
+            targetEmployeeId = todayRecords[0].employee_id;
+            await client
+              .from('employee_machines')
+              .update(employeeMachineUpdateData)
+              .eq('id', targetRecordId);
+            console.log(`同步到当天已结束的上机记录（操作员本人填写）: machine_id=${machineId}, record_id=${targetRecordId}`);
+          } else {
+            console.log(`当天记录的操作员非填写人，跳过同步: machine_id=${machineId}, saver_id=${saverId}, record_operator_id=${latestOperatorId}`);
+          }
         }
       }
       

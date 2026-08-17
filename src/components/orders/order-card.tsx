@@ -124,7 +124,7 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
             {completedProcesses}/{totalProcesses}
           </Text>
           <Text className={`text-xs flex-shrink-0 ${order.status === 'overdue' ? 'text-error font-medium' : 'text-on-surface-variant'}`}>
-            {order.deadline ? order.deadline.substring(0, 10) : '-'}
+            交期 {order.deadline ? order.deadline.substring(0, 10) : '-'}
           </Text>
         </View>
       </View>

@@ -305,4 +305,28 @@ export class AuthController {
       data: result,
     }
   }
+
+  /**
+   * 更新个人资料（员工自己）
+   * PUT /api/auth/profile
+   */
+  @Put('profile')
+  @HttpCode(HttpStatus.OK)
+  async updateProfile(
+    @Body() body: { employee_id: number; name?: string; phone?: string; position?: string }
+  ) {
+    console.log('[AuthController] 更新个人资料:', { employee_id: body.employee_id, name: body.name })
+    
+    const result = await this.authService.updateProfile(body.employee_id, {
+      name: body.name,
+      phone: body.phone,
+      position: body.position,
+    })
+    
+    return {
+      code: 200,
+      msg: '资料更新成功',
+      data: result,
+    }
+  }
 }

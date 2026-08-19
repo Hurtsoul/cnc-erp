@@ -389,4 +389,57 @@ export class AuthService {
 
     return { success: true, message: `员工 ${employee.name} (${employee.employee_no}) 已删除` }
   }
+
+  /**
+   * 更新个人资料（员工自己）
+   */
+  async updateProfile(
+    employeeId: number,
+    data: { name?: string; phone?: string; position?: string }
+  ) {
+    const supabase = getSupabaseClient()
+    
+    // 先获取当前员工信息
+    const { data: currentEmployee, error: fetchError } = await supabase
+      .from('employees')
+      .select('*')
+      .eq('id', employeeId)
+      .single()
+
+    if (fetchError || !currentEmployee) {
+      throw new Error('员工不存在')
+    }
+
+    // 构建更新对象（只更新非空字段）
+    const updateData: Record<string, any> = {}
+    if (data.name !== undefined && data.name.trim()) {
+      updateData.name = data.name.trim()
+    }
+    if (data.phone !== undefined) {
+      updateData.phone = data.phone
+    }
+    if (data.position !== undefined) {
+      updateData.position = data.position
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return { success: true, message: '没有需要更新的字段', employee: currentEmployee }
+    }
+
+    const { data: updatedEmployee, error: updateError } = await supabase
+      .from('employees')
+      .update(updateData)
+      .eq('id', employeeId)
+      .select()
+      .single()
+
+    if (updateError) {
+      console.error('[更新个人资料失败]', updateError)
+      throw new Error('更新失败: ' + updateError.message)
+    }
+
+    console.log('[更新个人资料成功]', { employee_id: employeeId, updated_fields: Object.keys(updateData) })
+
+    return { success: true, message: '资料更新成功', employee: updatedEmployee }
+  }
 }

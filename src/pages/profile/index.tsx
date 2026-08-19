@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp, ShieldAlert } from 'lucide-react-taro';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp, ShieldAlert, UserCog } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 
@@ -137,6 +137,16 @@ const ProfilePage = () => {
 
   const [showAttendanceRecords, setShowAttendanceRecords] = useState(false);
   const [showEmployeeList, setShowEmployeeList] = useState(false);
+  
+  // 账号设置相关状态
+  const [showAccountSettings, setShowAccountSettings] = useState(false);
+  const [accountTab, setAccountTab] = useState<'profile' | 'password'>('profile');
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   // 检查登录状态并刷新权限
   useEffect(() => {
@@ -436,6 +446,20 @@ const ProfilePage = () => {
       adminOnly: true
     },
     {
+      icon: <UserCog size={24} color="#1E40AF" />,
+      title: '账号设置',
+      subtitle: '修改姓名、密码，查看权限',
+      onClick: () => {
+        setEditName(employee?.name || '');
+        setEditPhone(employee?.phone || '');
+        setOldPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setAccountTab('profile');
+        setShowAccountSettings(true);
+      }
+    },
+    {
       icon: <HandHelping size={24} color="#6B7280" />,
       title: '帮助与反馈',
       subtitle: '使用指南和意见反馈',
@@ -571,6 +595,91 @@ const ProfilePage = () => {
       }
     })
   }
+
+  // 更新个人资料
+  const handleUpdateProfile = async () => {
+    if (!employee) return;
+    if (!editName.trim()) {
+      Taro.showToast({ title: '姓名不能为空', icon: 'none' });
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const res = await Network.request({
+        url: '/api/auth/profile',
+        method: 'PUT',
+        data: {
+          employee_id: employee.id,
+          name: editName.trim(),
+          phone: editPhone.trim() || null,
+        }
+      });
+      const data = res.data as any;
+      if (data?.code === 200) {
+        Taro.showToast({ title: '资料更新成功', icon: 'success' });
+        // 更新本地存储的 userInfo
+        const updatedInfo = { ...employee, name: editName.trim(), phone: editPhone.trim() || undefined };
+        setEmployee(updatedInfo);
+        Taro.setStorageSync('userInfo', updatedInfo);
+        setShowAccountSettings(false);
+      } else {
+        Taro.showToast({ title: data?.msg || '更新失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('更新资料失败:', error);
+      Taro.showToast({ title: '更新失败', icon: 'none' });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  // 修改密码
+  const handleChangePassword = async () => {
+    if (!employee) return;
+    if (!oldPassword) {
+      Taro.showToast({ title: '请输入原密码', icon: 'none' });
+      return;
+    }
+    if (!newPassword) {
+      Taro.showToast({ title: '请输入新密码', icon: 'none' });
+      return;
+    }
+    if (newPassword.length < 4) {
+      Taro.showToast({ title: '新密码至少4位', icon: 'none' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Taro.showToast({ title: '两次密码输入不一致', icon: 'none' });
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const res = await Network.request({
+        url: '/api/auth/change-password',
+        method: 'POST',
+        data: {
+          employee_id: employee.id,
+          old_password: oldPassword,
+          new_password: newPassword,
+        }
+      });
+      const data = res.data as any;
+      if (data?.code === 200) {
+        Taro.showToast({ title: '密码修改成功', icon: 'success' });
+        setOldPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setShowAccountSettings(false);
+      } else {
+        Taro.showToast({ title: data?.msg || '密码修改失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('修改密码失败:', error);
+      Taro.showToast({ title: '修改失败', icon: 'none' });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   // 未登录时显示加载
   if (!employee) {
@@ -1336,6 +1445,143 @@ const ProfilePage = () => {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* 账号设置对话框 */}
+      <Dialog open={showAccountSettings} onOpenChange={setShowAccountSettings}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>账号设置</DialogTitle>
+            <DialogDescription>管理您的个人信息和账号安全</DialogDescription>
+          </DialogHeader>
+
+          {/* Tab 切换 */}
+          <View className="flex gap-2 mb-4">
+            <Button
+              variant={accountTab === 'profile' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setAccountTab('profile')}
+            >
+              <Text>修改资料</Text>
+            </Button>
+            <Button
+              variant={accountTab === 'password' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setAccountTab('password')}
+            >
+              <Text>修改密码</Text>
+            </Button>
+          </View>
+
+          {accountTab === 'profile' ? (
+            <View className="space-y-4">
+              {/* 当前权限信息 */}
+              <View className="bg-gray-50 rounded-lg p-3">
+                <Text className="block text-xs text-gray-500 mb-1">当前权限</Text>
+                <View className="flex items-center gap-2">
+                  <Badge variant={employee?.role === 'admin' ? 'default' : 'secondary'}>
+                    <Text className="text-xs">{employee?.role === 'admin' ? '管理员' : '普通员工'}</Text>
+                  </Badge>
+                  {employee?.can_manage && (
+                    <Badge variant="outline">
+                      <Text className="text-xs">管理权限</Text>
+                    </Badge>
+                  )}
+                </View>
+                <Text className="block text-xs text-gray-400 mt-1">工号：{employee?.employee_no}</Text>
+              </View>
+
+              {/* 姓名 */}
+              <View className="space-y-1">
+                <Label>姓名</Label>
+                <View className="bg-gray-50 rounded-lg px-3 py-2">
+                  <Input
+                    className="w-full bg-transparent"
+                    value={editName}
+                    onInput={(e) => setEditName(e.detail.value)}
+                    placeholder="请输入姓名"
+                  />
+                </View>
+              </View>
+
+              {/* 手机号 */}
+              <View className="space-y-1">
+                <Label>手机号（选填）</Label>
+                <View className="bg-gray-50 rounded-lg px-3 py-2">
+                  <Input
+                    className="w-full bg-transparent"
+                    value={editPhone}
+                    onInput={(e) => setEditPhone(e.detail.value)}
+                    placeholder="请输入手机号"
+                    type="number"
+                  />
+                </View>
+              </View>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setShowAccountSettings(false)}>
+                  <Text>取消</Text>
+                </Button>
+                <Button onClick={handleUpdateProfile} disabled={savingProfile}>
+                  <Text>{savingProfile ? '保存中...' : '保存'}</Text>
+                </Button>
+              </DialogFooter>
+            </View>
+          ) : (
+            <View className="space-y-4">
+              {/* 原密码 */}
+              <View className="space-y-1">
+                <Label>原密码</Label>
+                <View className="bg-gray-50 rounded-lg px-3 py-2">
+                  <Input
+                    className="w-full bg-transparent"
+                    value={oldPassword}
+                    onInput={(e) => setOldPassword(e.detail.value)}
+                    placeholder="请输入原密码"
+                    password
+                  />
+                </View>
+              </View>
+
+              {/* 新密码 */}
+              <View className="space-y-1">
+                <Label>新密码</Label>
+                <View className="bg-gray-50 rounded-lg px-3 py-2">
+                  <Input
+                    className="w-full bg-transparent"
+                    value={newPassword}
+                    onInput={(e) => setNewPassword(e.detail.value)}
+                    placeholder="请输入新密码（至少4位）"
+                    password
+                  />
+                </View>
+              </View>
+
+              {/* 确认新密码 */}
+              <View className="space-y-1">
+                <Label>确认新密码</Label>
+                <View className="bg-gray-50 rounded-lg px-3 py-2">
+                  <Input
+                    className="w-full bg-transparent"
+                    value={confirmPassword}
+                    onInput={(e) => setConfirmPassword(e.detail.value)}
+                    placeholder="请再次输入新密码"
+                    password
+                  />
+                </View>
+              </View>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setShowAccountSettings(false)}>
+                  <Text>取消</Text>
+                </Button>
+                <Button onClick={handleChangePassword} disabled={savingProfile}>
+                  <Text>{savingProfile ? '修改中...' : '确认修改'}</Text>
+                </Button>
+              </DialogFooter>
+            </View>
+          )}
+        </DialogContent>
+      </Dialog>
 
     </View>
   );

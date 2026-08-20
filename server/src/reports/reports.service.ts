@@ -1459,6 +1459,7 @@ export class ReportsService {
     const dailyPartNumbers: Record<string, Set<string>> = {};
 
     // 初始化30天日期
+    const WORK_SECONDS_PER_DAY = 79200; // 22小时（扣除休息时间）
     for (let i = 0; i < 30; i++) {
       const d = new Date(date);
       d.setDate(d.getDate() - i);
@@ -1471,7 +1472,7 @@ export class ReportsService {
         setup_time_sum: 0,
         work_hours: 0,
         part_number_count: 0,
-        idle_time: 86400,
+        idle_time: WORK_SECONDS_PER_DAY,
         utilization_rate: 0,
         record_count: 0,
         night_shift_output: 0,
@@ -1539,7 +1540,7 @@ export class ReportsService {
     // 计算每天的料号数量和利用率
     for (const d of Object.keys(dailyStats)) {
       dailyStats[d].part_number_count = dailyPartNumbers[d]?.size || 0;
-      const maxWorkHoursPerDay = totalEquipment * 24;
+      const maxWorkHoursPerDay = totalEquipment * 22; // 22小时工作时间
       const workTimeHours = dailyStats[d].work_hours;
       dailyStats[d].utilization_rate = maxWorkHoursPerDay > 0 
         ? Math.round((workTimeHours / maxWorkHoursPerDay) * 100 * 100) / 100 
@@ -2075,9 +2076,13 @@ export class ReportsService {
       XLSX.utils.book_append_sheet(wb, ws4, '料号工序统计');
       
       // 设备效率统计表（合并设备汇总）
+      // 每天工作时间22小时（扣除休息时间），79200秒 = 22 * 3600
+      const WORK_SECONDS_PER_DAY = 79200; // 22小时
       const deviceSummaryData = [
         ['设备效率统计'],
         ['日期', date],
+        ['公式说明：利用率(%) = (生产时间总和 + 装夹时间总和) / 22小时 × 100%'],
+        ['效率说明：效率(件/小时) = 产量 / 生产时间总和(小时)'],
         [],
         ['=== 设备汇总 ==='],
         ['总设备数', totalEquipment],
@@ -2122,7 +2127,7 @@ export class ReportsService {
             total_production_time_sum: 0,
             total_setup_time: 0,
             total_setup_time_sum: 0,
-            idle_time: 86400,
+            idle_time: WORK_SECONDS_PER_DAY,
             efficiency: 0,
             utilization_rate: 0
           };
@@ -2139,8 +2144,8 @@ export class ReportsService {
       for (const key of Object.keys(deviceSummaryFull)) {
         const d = deviceSummaryFull[key];
         const totalWorkTime = d.total_production_time_sum + d.total_setup_time_sum;
-        d.idle_time = Math.max(0, 86400 - totalWorkTime);
-        d.utilization_rate = Math.round((totalWorkTime / 86400) * 100 * 100) / 100;
+        d.idle_time = Math.max(0, WORK_SECONDS_PER_DAY - totalWorkTime);
+        d.utilization_rate = Math.round((totalWorkTime / WORK_SECONDS_PER_DAY) * 100 * 100) / 100;
         if (d.total_production_time_sum > 0) {
           d.efficiency = Math.round((d.total_output / (d.total_production_time_sum / 3600)) * 100) / 100;
         }

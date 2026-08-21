@@ -529,16 +529,29 @@ export class ReportsService {
         .in('id', machineIds);
       const machineMap = new Map(machinesData?.map(m => [m.id, { machine_no: m.machine_no }]) || []);
       
-      // 组装列表
-      activeEmployeeList = activeMachines.map(am => {
+      // 按员工分组，合并机台号
+      const employeeMachinesMap = new Map<number, { name: string; employeeNo: string; machines: string[] }>();
+      activeMachines.forEach(am => {
         const emp = employeeMap.get(am.employee_id);
         const mac = machineMap.get(am.machine_id);
-        return {
-          employeeName: emp?.name || '未知',
-          employeeNo: emp?.employee_no || '',
-          machineNo: mac?.machine_no || '未知',
-        };
+        const key = am.employee_id;
+        if (!employeeMachinesMap.has(key)) {
+          employeeMachinesMap.set(key, {
+            name: emp?.name || '未知',
+            employeeNo: emp?.employee_no || '',
+            machines: [],
+          });
+        }
+        if (mac?.machine_no) {
+          employeeMachinesMap.get(key)!.machines.push(mac.machine_no);
+        }
       });
+      
+      activeEmployeeList = Array.from(employeeMachinesMap.values()).map(emp => ({
+        employeeName: emp.name,
+        employeeNo: emp.employeeNo,
+        machineNo: emp.machines.join(', '),
+      }));
     }
     
     // 计算当前总工时（当前活跃的机器的工时总和）

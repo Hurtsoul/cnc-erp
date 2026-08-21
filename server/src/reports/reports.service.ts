@@ -505,10 +505,41 @@ export class ReportsService {
     // 当前开机人员数量和当前总工时：查询当前活跃的 employee_machines 记录
     const { data: activeMachines } = await client
       .from('employee_machines')
-      .select('employee_id, start_time')
+      .select('employee_id, machine_id, start_time')
       .is('end_time', null)
       .eq('status', 'active');
     const currentWorkingEmployees = new Set(activeMachines?.map(m => m.employee_id) || []).size;
+    
+    // 获取正在开机人员详细信息（姓名+机台号）
+    let activeEmployeeList: Array<{ employeeName: string; employeeNo: string; machineNo: string }> = [];
+    if (activeMachines && activeMachines.length > 0) {
+      // 获取所有相关员工信息
+      const employeeIds = [...new Set(activeMachines.map(m => m.employee_id))];
+      const { data: employeesData } = await client
+        .from('employees')
+        .select('id, name, employee_no')
+        .in('id', employeeIds);
+      const employeeMap = new Map(employeesData?.map(e => [e.id, { name: e.name, employee_no: e.employee_no }]) || []);
+      
+      // 获取所有相关机台信息
+      const machineIds = activeMachines.map(m => m.machine_id);
+      const { data: machinesData } = await client
+        .from('cnc_machines')
+        .select('id, machine_no')
+        .in('id', machineIds);
+      const machineMap = new Map(machinesData?.map(m => [m.id, { machine_no: m.machine_no }]) || []);
+      
+      // 组装列表
+      activeEmployeeList = activeMachines.map(am => {
+        const emp = employeeMap.get(am.employee_id);
+        const mac = machineMap.get(am.machine_id);
+        return {
+          employeeName: emp?.name || '未知',
+          employeeNo: emp?.employee_no || '',
+          machineNo: mac?.machine_no || '未知',
+        };
+      });
+    }
     
     // 计算当前总工时（当前活跃的机器的工时总和）
     let currentTotalHours = 0;
@@ -552,6 +583,7 @@ export class ReportsService {
       lateCount,
       earlyLeaveCount,
       overtimeHours: Math.round(overtimeHours * 10) / 10,
+      activeEmployeeList,
     };
 
     // 员工考勤列表

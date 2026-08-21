@@ -17,6 +17,13 @@ interface ProductionStats {
   recordCount: number
 }
 
+interface ActiveEmployee {
+  employeeName: string
+  employeeNo: string
+  machineNo: string
+  startTime: string
+}
+
 interface AttendanceSummary {
   expectedDays: number
   actualDays: number
@@ -28,6 +35,7 @@ interface AttendanceSummary {
   nightShiftCount: number
   currentWorkingEmployees: number
   currentTotalHours: number
+  activeEmployeeList?: ActiveEmployee[]
 }
 
 interface MaterialSummary {
@@ -578,10 +586,31 @@ export default function ReportsPage() {
                   <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>当前开机</Text>
                   <Text style={{ fontSize: '14px', fontWeight: '600', color: '#16A37B', display: 'block' }}>{attendanceSummary.currentWorkingEmployees}人</Text>
                 </View>
-                <View style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
                   <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>当前总工时</Text>
                   <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{attendanceSummary.currentTotalHours?.toFixed(1) || '0.0'} h</Text>
                 </View>
+                
+                {/* 正在开机人员列表 */}
+                {attendanceSummary.activeEmployeeList && attendanceSummary.activeEmployeeList.length > 0 && (
+                  <View style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #E6EAF2' }}>
+                    <Text style={{ fontSize: '13px', color: '#637089', display: 'block', marginBottom: '8px' }}>正在开机人员</Text>
+                    <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {attendanceSummary.activeEmployeeList.map((emp, index) => (
+                        <View key={index} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', backgroundColor: '#F5F7FA', borderRadius: '6px' }}>
+                          <View style={{ display: 'flex', alignItems: 'center' }}>
+                            <View style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: '#16A37B', marginRight: '8px' }} />
+                            <Text style={{ fontSize: '13px', color: '#152033', display: 'block' }}>{emp.employeeName}</Text>
+                            <Text style={{ fontSize: '12px', color: '#637089', display: 'block', marginLeft: '8px' }}>({emp.employeeNo})</Text>
+                          </View>
+                          <View style={{ display: 'flex', alignItems: 'center' }}>
+                            <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>{emp.machineNo}</Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
               </View>
 
               {/* 查看详情 */}

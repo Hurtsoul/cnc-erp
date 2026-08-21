@@ -397,7 +397,7 @@ export default function AttendanceReportPage() {
                       {/* 班组/班次显示 */}
                       <View className="flex flex-col items-center">
                         <Badge className="bg-primary bg-opacity-10 text-primary text-xs">
-                          {(emp.team === 'A' || !emp.team) ? '管理' : (emp.team === 'D' ? '后处理组' : `班组${emp.team}`)}
+                          {emp.team === 'A' ? '管理' : (emp.team === 'D' ? '后处理组' : (emp.team ? `班组${emp.team}` : '未分配'))}
                         </Badge>
                         <Text className="block text-xs text-muted-foreground mt-1">{shiftToDisplay(emp.shift)}</Text>
                       </View>

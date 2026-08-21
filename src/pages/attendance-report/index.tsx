@@ -88,7 +88,7 @@ export default function AttendanceReportPage() {
         url: '/api/reports/attendance',
         method: 'POST',
         data: { 
-          team: selectedTeam === '全部班组' ? '' : (selectedTeam === '管理' ? '管理' : (selectedTeam === '后处理组' ? 'D' : selectedTeam.replace('班组', ''))),  
+          team: selectedTeam === '全部班组' ? '' : (selectedTeam === '管理' ? 'A' : (selectedTeam === '后处理组' ? 'D' : selectedTeam.replace('班组', ''))),  
           startDate: selectedStartDate, 
           endDate: selectedEndDate 
         }

@@ -1,6 +1,6 @@
 import { View, Text, ScrollView } from '@tarojs/components';
 import { useState, useEffect, useCallback } from 'react';
-import Taro from '@tarojs/taro';
+import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -197,6 +197,21 @@ const ProfilePage = () => {
       refreshUserRole()
     }
   }, [])
+
+  // 下拉刷新
+  usePullDownRefresh(async () => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    if (userInfo?.id) {
+      fetchAttendanceHistory(userInfo.id)
+      fetchPersonalWorkStats(userInfo.id)
+      if (userInfo.role === 'admin') {
+        fetchAllEmployees()
+      }
+    }
+    setTimeout(() => {
+      Taro.stopPullDownRefresh()
+    }, 500)
+  })
 
   // 获取所有员工列表
   const fetchAllEmployees = async () => {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -40,6 +40,13 @@ const ProcessManagementPage = () => {
       fetchProcesses()
     }
   }, [orderId])
+
+  usePullDownRefresh(async () => {
+    if (orderId) {
+      await fetchProcesses()
+    }
+    Taro.stopPullDownRefresh()
+  })
 
   const fetchProcesses = async () => {
     try {

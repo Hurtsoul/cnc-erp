@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Users, CalendarDays, ChevronDown, Download, Clock, CircleCheck, Settings2, Sun, Moon } from 'lucide-react-taro'
@@ -61,6 +61,12 @@ export default function AttendanceReportPage() {
     fetchAttendanceData()
     fetchActiveEmployees()
   }, [selectedTeam, selectedStartDate, selectedEndDate])
+
+  usePullDownRefresh(async () => {
+    await fetchAttendanceData()
+    await fetchActiveEmployees()
+    Taro.stopPullDownRefresh()
+  })
 
   const fetchActiveEmployees = async () => {
     try {

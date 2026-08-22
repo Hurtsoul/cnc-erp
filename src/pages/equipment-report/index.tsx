@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User } from 'lucide-react-taro'
@@ -137,6 +137,12 @@ export default function EquipmentReportPage() {
   useEffect(() => {
     loadData()
   }, [selectedDate])
+
+  // 下拉刷新
+  usePullDownRefresh(async () => {
+    await loadData()
+    Taro.stopPullDownRefresh()
+  })
 
   const handleDateChange = (e) => {
     const idx = parseInt(e.detail.value, 10)

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Picker, ScrollView } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { CalendarDays, ChevronDown, Download, Clock, Cpu, Package, Activity, Users, ChartBarBig, Wrench, CircleCheck, TriangleAlert } from 'lucide-react-taro'
@@ -94,6 +94,11 @@ export default function ProductionReportPage() {
   useEffect(() => {
     fetchProductionData()
   }, [selectedDate, selectedShift, dimension])
+
+  usePullDownRefresh(async () => {
+    await fetchProductionData()
+    Taro.stopPullDownRefresh()
+  })
 
   const fetchProductionData = async () => {
     setLoading(true)

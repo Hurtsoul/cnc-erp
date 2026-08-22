@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { View, Text } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +30,11 @@ export default function MachineManagement() {
   useEffect(() => {
     fetchMachines();
   }, []);
+
+  usePullDownRefresh(async () => {
+    await fetchMachines();
+    Taro.stopPullDownRefresh();
+  });
 
   const fetchMachines = async () => {
     setLoading(true);

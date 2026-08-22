@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { CalendarDays, ChevronDown, Download, Package, User, Clock } from 'lucide-react-taro'
@@ -71,6 +71,12 @@ export default function MaterialReportPage() {
   useEffect(() => {
     fetchMaterialData()
   }, [selectedDate, selectedOrderId])
+
+  usePullDownRefresh(async () => {
+    await fetchOrders()
+    await fetchMaterialData()
+    Taro.stopPullDownRefresh()
+  })
 
   const fetchOrders = async () => {
     try {

@@ -83,47 +83,47 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
           </View>
         </View>
       )}
-      <View className="flex-1 p-3 overflow-hidden" style={{ minWidth: 0 }}>
+      <View className="flex-1 p-4 overflow-hidden" style={{ minWidth: 0 }}>
         {/* 顶部：订单号 + 状态 + 更多按钮 */}
-        <View className="flex items-center mb-2" style={{ gap: '8px' }}>
-          <Text className="text-sm font-semibold text-on-surface truncate" style={{ flex: 1, minWidth: 0 }}>
+        <View className="flex items-center mb-3" style={{ gap: '8px' }}>
+          <Text className="text-base font-semibold text-on-surface truncate" style={{ flex: 1, minWidth: 0 }}>
             {order.order_no}
           </Text>
-          <View className="flex items-center flex-shrink-0" style={{ gap: '6px' }}>
-            <Badge variant={STATUS_BADGE_VARIANT[status]} className="text-xs px-2 py-0 flex-shrink-0">
+          <View className="flex items-center flex-shrink-0" style={{ gap: '8px' }}>
+            <Badge variant={STATUS_BADGE_VARIANT[status]} className="text-sm px-2 py-1 flex-shrink-0">
               {STATUS_LABELS[status]}
             </Badge>
             {!batchMode && onMoreClick && (
-              <View onClick={handleMoreClick} className="flex-shrink-0" style={{ padding: '6px' }}>
-                <Ellipsis size={18} color="#94A3B8" />
+              <View onClick={handleMoreClick} className="flex-shrink-0" style={{ padding: '8px' }}>
+                <Ellipsis size={20} color="#94A3B8" />
               </View>
             )}
           </View>
         </View>
 
         {/* 中部：料号 + 客户 + 数量 + 优先级 */}
-        <View className="flex items-center mb-2" style={{ gap: '6px', flexWrap: 'wrap' }}>
+        <View className="flex items-center mb-3" style={{ gap: '8px', flexWrap: 'wrap' }}>
           {order.part_number ? (
-            <Text className="text-xs text-on-surface-variant truncate" style={{ maxWidth: '40%' }}>{order.part_number}</Text>
+            <Text className="text-sm text-on-surface-variant truncate" style={{ maxWidth: '40%' }}>{order.part_number}</Text>
           ) : null}
           {order.customer_name ? (
-            <Text className="text-xs text-on-surface-variant truncate" style={{ maxWidth: '35%' }}>{order.customer_name}</Text>
+            <Text className="text-sm text-on-surface-variant truncate" style={{ maxWidth: '35%' }}>{order.customer_name}</Text>
           ) : null}
-          <Text className="text-xs text-on-surface-variant flex-shrink-0">{order.quantity}件</Text>
-          <View className="flex-shrink-0" style={{ backgroundColor: PRIORITY_STYLES[priorityLabel]?.backgroundColor || PRIORITY_STYLES.P3.backgroundColor, borderRadius: '4px', paddingLeft: '6px', paddingRight: '6px', paddingTop: '1px', paddingBottom: '1px' }}>
-            <Text style={{ fontSize: '11px', fontWeight: 500, color: PRIORITY_STYLES[priorityLabel]?.color || PRIORITY_STYLES.P3.color }}>{priorityLabel}</Text>
+          <Text className="text-sm text-on-surface-variant flex-shrink-0">{order.quantity}件</Text>
+          <View className="flex-shrink-0" style={{ backgroundColor: PRIORITY_STYLES[priorityLabel]?.backgroundColor || PRIORITY_STYLES.P3.backgroundColor, borderRadius: '4px', paddingLeft: '8px', paddingRight: '8px', paddingTop: '2px', paddingBottom: '2px' }}>
+            <Text style={{ fontSize: '12px', fontWeight: 500, color: PRIORITY_STYLES[priorityLabel]?.color || PRIORITY_STYLES.P3.color }}>{priorityLabel}</Text>
           </View>
         </View>
 
         {/* 底部：进度条 + 交期 */}
-        <View className="flex items-center" style={{ gap: '8px' }}>
+        <View className="flex items-center" style={{ gap: '10px' }}>
           <View className="flex-1" style={{ minWidth: 0 }}>
             <Progress value={progress} className="h-2" />
           </View>
-          <Text className="text-xs text-on-surface-variant flex-shrink-0">
+          <Text className="text-sm text-on-surface-variant flex-shrink-0">
             {completedProcesses}/{totalProcesses}
           </Text>
-          <Text className={`text-xs flex-shrink-0 ${order.status === 'overdue' ? 'text-error font-medium' : 'text-on-surface-variant'}`}>
+          <Text className={`text-sm flex-shrink-0 ${order.status === 'overdue' ? 'text-error font-medium' : 'text-on-surface-variant'}`}>
             交期 {order.deadline ? order.deadline.substring(0, 10) : '-'}
           </Text>
         </View>

@@ -50,6 +50,152 @@ function convertProcessIds(processesStr: string): string[] {
 
 @Injectable()
 export class OrderService {
+  // 生成物料跟踪码 MT-YYYYMMDD-XXXX
+  private generateTrackingNo(): string {
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+    const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+    return `MT-${dateStr}-${random}`;
+  }
+
+  // 物料到料确认，生成跟踪码
+  async confirmArrival(orderId: number) {
+    const client = getSupabaseClient();
+    
+    // 检查订单是否存在
+    const { data: order, error: orderError } = await client
+      .from('orders')
+      .select('id, order_no, tracking_no, material_status')
+      .eq('id', orderId)
+      .single();
+
+    if (orderError || !order) {
+      throw new Error('订单不存在');
+    }
+
+    // 如果已有跟踪码，直接返回
+    if (order.tracking_no) {
+      return {
+        code: 200,
+        msg: 'success',
+        data: { tracking_no: order.tracking_no, material_status: order.material_status }
+      };
+    }
+
+    // 生成唯一跟踪码
+    let trackingNo = this.generateTrackingNo();
+    let isUnique = false;
+    let attempts = 0;
+    
+    while (!isUnique && attempts < 10) {
+      const { data: existing } = await client
+        .from('orders')
+        .select('id')
+        .eq('tracking_no', trackingNo)
+        .single();
+      
+      if (!existing) {
+        isUnique = true;
+      } else {
+        trackingNo = this.generateTrackingNo();
+        attempts++;
+      }
+    }
+
+    // 更新订单
+    const { data, error } = await client
+      .from('orders')
+      .update({
+        tracking_no: trackingNo,
+        material_status: 'arrived',
+        arrival_date: new Date().toISOString().split('T')[0],
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`更新订单失败: ${error.message}`);
+    }
+
+    // 同时写入 material_tracking_codes 表
+    await client.from('material_tracking_codes').insert({
+      tracking_no: trackingNo,
+      order_id: orderId,
+      entity_type: 'ORDER',
+      status: 'ARRIVED',
+      arrived_at: new Date().toISOString(),
+    });
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: { tracking_no: trackingNo, material_status: 'arrived', order: data }
+    };
+  }
+
+  // 通过跟踪码查询订单及工序状态
+  async getOrderByTrackingNo(trackingNo: string) {
+    const client = getSupabaseClient();
+    
+    // 查询订单
+    const { data: order, error } = await client
+      .from('orders')
+      .select('*')
+      .eq('tracking_no', trackingNo)
+      .single();
+
+    if (error || !order) {
+      throw new Error('跟踪码不存在或订单未找到');
+    }
+
+    // 查询工序
+    const { data: processes } = await client
+      .from('order_processes')
+      .select('*')
+      .eq('order_id', order.id)
+      .order('sequence', { ascending: true });
+
+    // 查询报工记录
+    const processIds = (processes || []).map(p => p.id);
+    let reports: any[] = [];
+    if (processIds.length > 0) {
+      const { data: reportsData } = await client
+        .from('process_reports')
+        .select('*')
+        .in('process_id', processIds)
+        .order('reported_at', { ascending: false });
+      reports = reportsData || [];
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        order,
+        processes: processes || [],
+        reports,
+        tracking: {
+          tracking_no: order.tracking_no,
+          material_status: order.material_status,
+          current_process: this.getCurrentProcess(processes || []),
+        }
+      }
+    };
+  }
+
+  // 获取当前工序
+  private getCurrentProcess(processes: any[]): string {
+    const producing = processes.find(p => p.status === 'producing');
+    if (producing) return producing.process_name;
+    
+    const pending = processes.find(p => p.status === 'pending');
+    if (pending) return pending.process_name;
+    
+    return '已完成';
+  }
+
   async getOrders(status?: string) {
     const client = getSupabaseClient();
     

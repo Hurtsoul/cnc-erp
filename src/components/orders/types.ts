@@ -15,6 +15,11 @@ export interface Order {
   updated_at: string
   processes?: Process[]
   progress?: number
+  // 新增字段
+  tracking_no?: string
+  material_status?: 'pending_arrival' | 'arrived' | 'in_production' | 'completed'
+  arrival_date?: string
+  completed_quantity?: number
 }
 
 export interface Process {
@@ -27,6 +32,29 @@ export interface Process {
   sequence: number
   created_at: string
   updated_at: string
+  // 新增字段
+  exception_note?: string
+  exception_quantity?: number
+  operator_name?: string
+  machine_id?: number
+  machine_name?: string
+  start_time?: string
+  end_time?: string
+  reports?: ProcessReport[]
+}
+
+export interface ProcessReport {
+  id: string
+  process_id: number
+  report_type: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'EXCEPTION' | 'OUTPUT'
+  operator_name?: string
+  operator_id?: number
+  machine_name?: string
+  machine_id?: number
+  quantity: number
+  defective_quantity: number
+  notes?: string
+  reported_at: string
 }
 
 export interface OrderStats {
@@ -38,3 +66,17 @@ export interface OrderStats {
 }
 
 export type OrderStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled' | 'overdue'
+
+export type MaterialStatus = 'pending_arrival' | 'arrived' | 'in_production' | 'completed'
+
+export type ReportType = 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'EXCEPTION' | 'OUTPUT'
+
+export type ProcessActionType = 'start' | 'output' | 'complete' | 'exception'
+
+export interface ProcessActionData {
+  operator_name?: string
+  machine_name?: string
+  quantity?: number
+  defective_quantity?: number
+  notes?: string
+}

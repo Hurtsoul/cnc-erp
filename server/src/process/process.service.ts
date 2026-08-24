@@ -241,4 +241,121 @@ export class ProcessService {
     
     return processes;
   }
+
+  // 工序报工 - 记录操作（开始/完成/产出/异常）
+  async reportProcess(processId: number, reportData: {
+    report_type: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'EXCEPTION' | 'OUTPUT';
+    operator_name?: string;
+    operator_id?: number;
+    machine_name?: string;
+    machine_id?: number;
+    quantity?: number;
+    defective_quantity?: number;
+    notes?: string;
+  }) {
+    // 获取工序信息
+    const { data: process } = await this.supabase
+      .from('order_processes')
+      .select('*')
+      .eq('id', processId)
+      .single();
+
+    if (!process) {
+      throw new Error('工序不存在');
+    }
+
+    // 写入报工记录
+    const { data: report, error: reportError } = await this.supabase
+      .from('process_reports')
+      .insert({
+        process_id: processId,
+        report_type: reportData.report_type,
+        operator_name: reportData.operator_name,
+        operator_id: reportData.operator_id,
+        machine_name: reportData.machine_name,
+        machine_id: reportData.machine_id,
+        quantity: reportData.quantity || 0,
+        defective_quantity: reportData.defective_quantity || 0,
+        notes: reportData.notes,
+        reported_at: new Date().toISOString(),
+      })
+      .select()
+      .single();
+
+    if (reportError) throw reportError;
+
+    // 根据报工类型更新工序状态
+    const updateData: any = { updated_at: new Date().toISOString() };
+
+    switch (reportData.report_type) {
+      case 'START':
+        updateData.status = 'producing';
+        updateData.start_time = new Date().toISOString();
+        if (reportData.machine_id) updateData.machine_id = reportData.machine_id;
+        if (reportData.operator_id) updateData.employee_id = reportData.operator_id;
+        if (reportData.operator_name) updateData.operator_name = reportData.operator_name;
+        break;
+      case 'COMPLETE':
+        updateData.status = 'completed';
+        updateData.end_time = new Date().toISOString();
+        if (reportData.quantity !== undefined) updateData.output_quantity = reportData.quantity;
+        break;
+      case 'OUTPUT':
+        // 记录产出但不改变状态
+        if (reportData.quantity !== undefined) {
+          updateData.output_quantity = (process.output_quantity || 0) + reportData.quantity;
+        }
+        break;
+      case 'EXCEPTION':
+        updateData.status = 'exception';
+        if (reportData.notes) updateData.exception_note = reportData.notes;
+        if (reportData.defective_quantity) updateData.exception_quantity = reportData.defective_quantity;
+        break;
+      case 'PAUSE':
+        updateData.status = 'paused';
+        break;
+      case 'RESUME':
+        updateData.status = 'producing';
+        break;
+    }
+
+    // 更新工序
+    await this.supabase
+      .from('order_processes')
+      .update(updateData)
+      .eq('id', processId);
+
+    // 如果是完成，检查订单状态
+    if (reportData.report_type === 'COMPLETE') {
+      await this.checkAndUpdateOrderStatus(process.order_id);
+    }
+
+    // 更新订单状态为生产中（开始工序时）
+    if (reportData.report_type === 'START') {
+      await this.supabase
+        .from('orders')
+        .update({ status: 'producing', updated_at: new Date().toISOString() })
+        .eq('id', process.order_id);
+      
+      // 更新物料状态为生产中
+      await this.supabase
+        .from('orders')
+        .update({ material_status: 'in_production', updated_at: new Date().toISOString() })
+        .eq('id', process.order_id);
+    }
+
+    return report;
+  }
+
+  // 获取工序的报工记录
+  async getProcessReports(processId: number) {
+    const { data, error } = await this.supabase
+      .from('process_reports')
+      .select('*')
+      .eq('process_id', processId)
+      .order('reported_at', { ascending: false });
+
+    if (error) throw error;
+    return data || [];
+  }
 }

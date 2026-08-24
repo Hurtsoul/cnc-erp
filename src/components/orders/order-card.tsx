@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import { Ellipsis } from 'lucide-react-taro'
-import type { Order } from './types'
+import { Button } from '@/components/ui/button'
+import { Ellipsis, ChevronDown, ChevronUp, Package, CircleCheck, Clock, Circle, TriangleAlert, Play, FileText } from 'lucide-react-taro'
+import type { Order, Process } from './types'
 
 interface OrderCardProps {
   order: Order
@@ -12,6 +14,8 @@ interface OrderCardProps {
   onLongPress?: () => void
   onToggleSelect?: () => void
   onMoreClick?: () => void
+  onProcessAction?: (process: Process, action: string) => void
+  onArriveConfirm?: (orderId: number) => void
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -49,7 +53,33 @@ const PRIORITY_STYLES: Record<string, { backgroundColor: string; color: string }
   P3: { backgroundColor: 'rgba(107, 114, 128, 0.1)', color: '#6B7280' },
 }
 
-export function OrderCard({ order, selected = false, batchMode = false, onClick, onLongPress, onMoreClick }: OrderCardProps) {
+const PROCESS_STATUS_CONFIG: Record<string, { icon: any; color: string; bgColor: string; label: string }> = {
+  completed: { icon: CircleCheck, color: '#16A37B', bgColor: 'rgba(22, 163, 123, 0.1)', label: '已完成' },
+  producing: { icon: Play, color: '#8B5CF6', bgColor: 'rgba(139, 92, 246, 0.1)', label: '进行中' },
+  pending: { icon: Circle, color: '#94A3B8', bgColor: 'rgba(148, 163, 184, 0.1)', label: '待处理' },
+  paused: { icon: Clock, color: '#F59E0B', bgColor: 'rgba(245, 158, 11, 0.1)', label: '已暂停' },
+  exception: { icon: TriangleAlert, color: '#EF4444', bgColor: 'rgba(239, 68, 68, 0.1)', label: '异常' },
+}
+
+const MATERIAL_STATUS_LABELS: Record<string, { label: string; color: string; bgColor: string }> = {
+  pending_arrival: { label: '未到料', color: '#94A3B8', bgColor: 'rgba(148, 163, 184, 0.1)' },
+  arrived: { label: '物料已到', color: '#16A37B', bgColor: 'rgba(22, 163, 123, 0.1)' },
+  in_production: { label: '生产中', color: '#8B5CF6', bgColor: 'rgba(139, 92, 246, 0.1)' },
+  completed: { label: '已完成', color: '#6B7280', bgColor: 'rgba(107, 114, 128, 0.1)' },
+}
+
+export function OrderCard({ 
+  order, 
+  selected = false, 
+  batchMode = false, 
+  onClick, 
+  onLongPress, 
+  onMoreClick,
+  onProcessAction,
+  onArriveConfirm
+}: OrderCardProps) {
+  const [expanded, setExpanded] = useState(false)
+
   // Calculate progress from processes
   const processes = order.processes || []
   const totalProcesses = processes.length
@@ -59,8 +89,11 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
   const status = order.status === 'overdue' ? 'overdue' : order.status
   const borderColor = STATUS_COLORS[status] || STATUS_COLORS.pending
   const priorityLabel = PRIORITY_LABELS[order.priority] || 'P3'
+  const materialStatus = order.material_status || 'pending_arrival'
+  const materialInfo = MATERIAL_STATUS_LABELS[materialStatus] || MATERIAL_STATUS_LABELS.pending_arrival
 
-  const handleLongPress = () => {
+  const handleLongPress = (e: any) => {
+    e.stopPropagation()
     onLongPress?.()
   }
 
@@ -69,9 +102,24 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
     onMoreClick?.()
   }
 
+  const handleExpandToggle = (e: any) => {
+    e.stopPropagation()
+    setExpanded(!expanded)
+  }
+
+  const handleProcessAction = (e: any, process: Process, action: string) => {
+    e.stopPropagation()
+    onProcessAction?.(process, action)
+  }
+
+  const handleArriveConfirm = (e: any) => {
+    e.stopPropagation()
+    onArriveConfirm?.(order.id)
+  }
+
   return (
     <View
-      className={`flex bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'items-center' : ''}`}
+      className={`flex flex-col bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'items-center' : ''}`}
       style={{ borderLeft: `4px solid ${borderColor}` }}
       onClick={onClick}
       onLongPress={handleLongPress}
@@ -127,6 +175,253 @@ export function OrderCard({ order, selected = false, batchMode = false, onClick,
             交期 {order.deadline ? order.deadline.substring(0, 10) : '-'}
           </Text>
         </View>
+
+        {/* 物料跟踪码 + 物料状态 */}
+        <View className="flex items-center mt-3" style={{ gap: '8px' }}>
+          {order.tracking_no ? (
+            <View className="flex items-center flex-1" style={{ gap: '6px', backgroundColor: 'rgba(47, 107, 255, 0.05)', borderRadius: '6px', padding: '6px 10px' }}>
+              <Package size={14} color="#2F6BFF" />
+              <Text className="text-xs font-mono text-primary" style={{ fontFamily: 'monospace' }}>
+                {order.tracking_no}
+              </Text>
+            </View>
+          ) : (
+            <View className="flex-1">
+              <Button 
+                size="sm" 
+                variant="outline" 
+                onClick={handleArriveConfirm}
+                className="text-xs h-7"
+              >
+                确认到料
+              </Button>
+            </View>
+          )}
+          <View 
+            className="flex items-center flex-shrink-0" 
+            style={{ 
+              backgroundColor: materialInfo.bgColor, 
+              borderRadius: '4px', 
+              padding: '4px 8px',
+              gap: '4px'
+            }}
+          >
+            <View style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: materialInfo.color }} />
+            <Text style={{ fontSize: '11px', color: materialInfo.color, fontWeight: 500 }}>
+              {materialInfo.label}
+            </Text>
+          </View>
+        </View>
+
+        {/* 展开/折叠按钮 */}
+        <View 
+          className="flex items-center justify-center mt-3" 
+          onClick={handleExpandToggle}
+          style={{ padding: '8px', cursor: 'pointer' }}
+        >
+          <Text className="text-xs text-on-surface-variant mr-2">
+            {expanded ? '收起工序' : '查看工序流程'}
+          </Text>
+          {expanded ? <ChevronUp size={16} color="#94A3B8" /> : <ChevronDown size={16} color="#94A3B8" />}
+        </View>
+
+        {/* 展开态：工序流程时间线 */}
+        {expanded && (
+          <View className="mt-2 pt-3" style={{ borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
+            {processes.length === 0 ? (
+              <View className="flex items-center justify-center py-4">
+                <Text className="text-sm text-on-surface-variant">暂无工序信息</Text>
+              </View>
+            ) : (
+              <View className="flex flex-col" style={{ gap: '0' }}>
+                {processes.map((process, index) => (
+                  <ProcessTimelineItem 
+                    key={process.id} 
+                    process={process} 
+                    isLast={index === processes.length - 1}
+                    onAction={handleProcessAction}
+                  />
+                ))}
+              </View>
+            )}
+
+            {/* 跟踪码详情区域 */}
+            {order.tracking_no && (
+              <View className="mt-4 p-3" style={{ backgroundColor: 'rgba(47, 107, 255, 0.03)', borderRadius: '8px' }}>
+                <View className="flex items-center mb-2" style={{ gap: '6px' }}>
+                  <Package size={14} color="#2F6BFF" />
+                  <Text className="text-xs font-medium text-on-surface">物料跟踪信息</Text>
+                </View>
+                <View className="flex items-center" style={{ gap: '12px' }}>
+                  <Text className="text-sm font-mono text-primary" style={{ fontFamily: 'monospace' }}>
+                    {order.tracking_no}
+                  </Text>
+                  <View 
+                    className="flex items-center" 
+                    style={{ 
+                      backgroundColor: materialInfo.bgColor, 
+                      borderRadius: '4px', 
+                      padding: '2px 8px',
+                      gap: '4px'
+                    }}
+                  >
+                    <View style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: materialInfo.color }} />
+                    <Text style={{ fontSize: '11px', color: materialInfo.color }}>
+                      {materialInfo.label}
+                    </Text>
+                  </View>
+                </View>
+                {order.arrival_date && (
+                  <Text className="text-xs text-on-surface-variant mt-1 block">
+                    到料时间：{order.arrival_date}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  )
+}
+
+// 工序时间线节点组件
+interface ProcessTimelineItemProps {
+  process: Process
+  isLast: boolean
+  onAction: (e: any, process: Process, action: string) => void
+}
+
+function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemProps) {
+  const config = PROCESS_STATUS_CONFIG[process.status] || PROCESS_STATUS_CONFIG.pending
+  const IconComponent = config.icon
+
+  const formatTime = (timeStr?: string) => {
+    if (!timeStr) return ''
+    const date = new Date(timeStr)
+    return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  }
+
+  return (
+    <View className="flex" style={{ minHeight: '72px' }}>
+      {/* 左侧时间线 */}
+      <View className="flex flex-col items-center" style={{ width: '32px', flexShrink: 0 }}>
+        {/* 状态图标 */}
+        <View 
+          className="flex items-center justify-center" 
+          style={{ 
+            width: '24px', 
+            height: '24px', 
+            borderRadius: '50%', 
+            backgroundColor: config.bgColor,
+            flexShrink: 0
+          }}
+        >
+          <IconComponent size={14} color={config.color} />
+        </View>
+        {/* 连接线 */}
+        {!isLast && (
+          <View 
+            className="flex-1" 
+            style={{ 
+              width: '2px', 
+              backgroundColor: process.status === 'completed' ? '#16A37B' : 'rgba(148, 163, 184, 0.3)',
+              marginTop: '4px',
+              marginBottom: '4px'
+            }} 
+          />
+        )}
+      </View>
+
+      {/* 右侧内容 */}
+      <View className="flex-1 pb-4" style={{ minWidth: 0, paddingLeft: '8px' }}>
+        <View className="flex items-center mb-1" style={{ gap: '8px' }}>
+          <Text className="text-sm font-medium text-on-surface">
+            {process.process_name}
+          </Text>
+          <Text style={{ fontSize: '11px', color: config.color, fontWeight: 500 }}>
+            {config.label}
+          </Text>
+        </View>
+
+        {/* 操作人和设备 */}
+        {(process.operator_name || process.machine_id) && (
+          <Text className="text-xs text-on-surface-variant block mb-1">
+            {[process.operator_name, process.machine_id ? `设备-${process.machine_id}` : ''].filter(Boolean).join(' · ')}
+          </Text>
+        )}
+
+        {/* 产出信息 */}
+        {process.output_quantity > 0 && (
+          <Text className="text-xs text-on-surface-variant block mb-1">
+            产出: {process.output_quantity}
+            {process.exception_quantity ? ` / 不良: ${process.exception_quantity}` : ''}
+          </Text>
+        )}
+
+        {/* 时间 */}
+        {(process.start_time || process.end_time) && (
+          <Text className="text-xs text-on-surface-variant block">
+            {process.end_time ? `${formatTime(process.end_time)} 完成` : 
+             process.start_time ? `${formatTime(process.start_time)} 开始` : ''}
+          </Text>
+        )}
+
+        {/* 异常备注 */}
+        {process.exception_note && (
+          <View className="flex items-center mt-1" style={{ gap: '4px' }}>
+            <TriangleAlert size={12} color="#EF4444" />
+            <Text className="text-xs text-error">{process.exception_note}</Text>
+          </View>
+        )}
+
+        {/* 操作按钮 */}
+        {(process.status === 'pending' || process.status === 'producing') && (
+          <View className="flex items-center mt-2" style={{ gap: '8px' }}>
+            {process.status === 'pending' && (
+              <Button 
+                size="sm" 
+                variant="outline" 
+                onClick={(e) => onAction(e, process, 'start')}
+                className="text-xs h-6 px-2"
+              >
+                <Play size={12} color="#8B5CF6" className="mr-1" />
+                开始
+              </Button>
+            )}
+            {process.status === 'producing' && (
+              <>
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={(e) => onAction(e, process, 'output')}
+                  className="text-xs h-6 px-2"
+                >
+                  <FileText size={12} color="#2F6BFF" className="mr-1" />
+                  记录产出
+                </Button>
+                <Button 
+                  size="sm" 
+                  variant="default" 
+                  onClick={(e) => onAction(e, process, 'complete')}
+                  className="text-xs h-6 px-2"
+                >
+                  <CircleCheck size={12} color="#16A37B" className="mr-1" />
+                  完成
+                </Button>
+              </>
+            )}
+            <Button 
+              size="sm" 
+              variant="destructive" 
+              onClick={(e) => onAction(e, process, 'exception')}
+              className="text-xs h-6 px-2"
+            >
+              <TriangleAlert size={12} color="#EF4444" className="mr-1" />
+              异常
+            </Button>
+          </View>
+        )}
       </View>
     </View>
   )

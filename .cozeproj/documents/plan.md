@@ -83,6 +83,15 @@
 
 MES 参考代码位于 `mes-reference/`，包含完整的工厂管理系统（原生微信小程序 + Express API + React 管理后台）。以下分析可借鉴的设计，并说明如何桥接到当前 Taro + NestJS + Supabase 技术栈。
 
+### 系统架构对比
+
+| 维度 | MES 参考系统 | 当前项目 | 桥接策略 |
+|------|-------------|---------|---------|
+| 数据库 | PostgreSQL (独立库) | Supabase PostgreSQL | 在当前库创建 MES 风格表，两套表共存 |
+| 后端 | Express.js + TypeScript | NestJS | 新建 NestJS Module 包装 MES 表操作，保持 API 风格一致 |
+| 前端 | 原生微信小程序 (WXML/WXSS) | Taro + React + Tailwind | 借鉴交互逻辑和 UI 模式，用 Taro 组件重写 |
+| API 路径 | `/api/projects`, `/api/process-tasks` | `/api/orders`, `/api/processes` | 扩展当前路由，新增 MES 风格接口 |
+
 ### 可借鉴的核心概念
 
 | MES 概念 | 说明 | 桥接方式 |
@@ -91,8 +100,64 @@ MES 参考代码位于 `mes-reference/`，包含完整的工厂管理系统（�
 | **工序路线 (processRouteText)** | 零件创建时定义工序路线文本（如"开料,CNC,检验"），自动生成工序任务 | 可借鉴：订单创建时输入工序路线，自动批量生成 order_processes |
 | **QR 码追踪体系** | `qr_codes` 表 + `/api/qr-codes/resolve` 扫码解析，支持多种 entity_type | 直接借鉴：用相同的 code → entity_type → entity_id 模式实现物料跟踪码 |
 | **扫码页面 (scan page)** | 扫码后调用 resolve 接口，跳转到对应业务单据 | 借鉴交互模式：扫码 → 解析跟踪码 → 定位到订单工序位置 |
+| **工序报工 (process_reports)** | 每个工序操作生成报工记录（START/PAUSE/RESUME/COMPLETE/EXCEPTION） | 直接借鉴：新增 process_reports 表记录每次操作 |
 | **外发管理 (outsourcing)** | 工序可外发给供应商，跟踪发出/回厂/良品/不良品数量 | 暂不引入，后续可扩展 |
 | **品质/NCR** | 检验单 + 不合格品记录 + 返工复检 | 暂不引入，后续可扩展 |
+
+### 桥接实施策略
+
+**原则**：`mes-reference/` 仅做参考，不参与编译。借鉴其数据模型设计和交互模式，用当前技术栈重新实现。
+
+**Step 1: 数据库扩展**（借鉴 MES schema.sql）
+
+在当前 Supabase 数据库新增 MES 风格的表：
+
+```sql
+-- 物料跟踪码表（借鉴 MES qr_codes 模式）
+CREATE TABLE material_tracking_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tracking_no text NOT NULL UNIQUE,  -- MT-YYYYMMDD-XXXX
+  order_id uuid NOT NULL REFERENCES orders(id),
+  entity_type text NOT NULL DEFAULT 'ORDER',
+  status text NOT NULL DEFAULT 'PENDING',  -- PENDING/ARRIVED/IN_PRODUCTION/COMPLETED
+  arrived_at timestamptz,
+  created_at timestamptz DEFAULT now()
+);
+
+-- 工序报工记录表（借鉴 MES process_reports）
+CREATE TABLE process_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  process_id uuid NOT NULL REFERENCES order_processes(id),
+  report_type text NOT NULL,  -- START/PAUSE/RESUME/COMPLETE/EXCEPTION/OUTPUT
+  operator_name text,
+  operator_id uuid,
+  machine_name text,
+  machine_id uuid,
+  quantity numeric DEFAULT 0,
+  defective_quantity numeric DEFAULT 0,
+  notes text,
+  reported_at timestamptz DEFAULT now()
+);
+```
+
+**Step 2: 后端接口扩展**（借鉴 MES API 模式）
+
+在 NestJS 中新增接口，保持与当前 API 风格一致：
+
+| 接口 | 方法 | 借鉴来源 | 说明 |
+|------|------|---------|------|
+| `/api/orders/:id/tracking` | POST | MES qr-codes resolve | 生成物料跟踪码 |
+| `/api/tracking/:tracking_no` | GET | MES qr-codes resolve | 通过跟踪码查询订单工序状态 |
+| `/api/orders/:id/arrive` | POST | MES 到料确认 | 物料到料确认，生成跟踪码 |
+| `/api/processes/:id/report` | POST | MES process-tasks reports | 工序报工（开始/完成/产出/异常） |
+
+**Step 3: 前端组件重写**（借鉴 MES weapp 交互）
+
+| MES weapp 组件 | 交互模式 | Taro 重写方式 |
+|---------------|---------|--------------|
+| `pages/orders/index.wxml` 展开卡片 | 点击卡片展开显示工序时间线 | 改造 OrderCard 组件，增加 expanded 状态和 timeline 渲染 |
+| `pages/scan/index.wxml` 扫码解析 | 扫码 → resolve → 展示结果 | 新增 ScanPage，调用 tracking 接口 |
+| 工序操作按钮组 | 每个工序节点有操作入口 | 在 timeline 节点增加 action buttons |
 
 ### 数据模型桥接
 

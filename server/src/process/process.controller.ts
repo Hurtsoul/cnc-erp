@@ -72,4 +72,29 @@ export class ProcessController {
   ) {
     return this.processService.completeProcess(parseInt(id), body.outputQuantity);
   }
+
+  // 工序报工（开始/完成/产出/异常）
+  @Post(':id/report')
+  async reportProcess(
+    @Param('id') id: string,
+    @Body() body: {
+      report_type: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'EXCEPTION' | 'OUTPUT';
+      operator_name?: string;
+      operator_id?: number;
+      machine_name?: string;
+      machine_id?: number;
+      quantity?: number;
+      defective_quantity?: number;
+      notes?: string;
+    },
+  ) {
+    return this.processService.reportProcess(parseInt(id), body);
+  }
+
+  // 获取工序报工记录
+  @Get(':id/reports')
+  async getProcessReports(@Param('id') id: string) {
+    const data = await this.processService.getProcessReports(parseInt(id));
+    return { code: 200, msg: 'success', data };
+  }
 }

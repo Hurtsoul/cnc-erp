@@ -12,35 +12,9 @@ import {
   OrderActionDrawer,
   OrderFormDialog,
   TextImportDialog,
+  ProcessActionDialog,
 } from '@/components/orders'
-
-interface Order {
-  id: number
-  order_no: string
-  customer_name: string
-  product_name?: string
-  part_number?: string
-  quantity: number
-  priority: number
-  status: string
-  deadline?: string
-  description?: string
-  created_at: string
-  updated_at: string
-  processes?: Process[]
-}
-
-interface Process {
-  id: number
-  process_name: string
-  status: string
-  output_quantity: number
-  planned_quantity: number
-  order_id: number
-  sequence: number
-  created_at: string
-  updated_at: string
-}
+import type { Order, Process, ProcessActionData } from '@/components/orders/types'
 
 // 状态筛选映射
 const STATUS_TAB_MAP: Record<string, string | null> = {
@@ -82,6 +56,11 @@ const OrdersPage = () => {
   const [showTextImport, setShowTextImport] = useState(false)
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null)
   const [isEditMode, setIsEditMode] = useState(false)
+
+  // 工序操作弹窗状态
+  const [showProcessActionDialog, setShowProcessActionDialog] = useState(false)
+  const [currentProcess, setCurrentProcess] = useState<Process | null>(null)
+  const [processAction, setProcessAction] = useState<'start' | 'output' | 'complete' | 'exception' | null>(null)
 
   // 表单状态
   const [formData, setFormData] = useState({
@@ -488,6 +467,56 @@ const OrdersPage = () => {
 
   const hasActiveFilters = filterPartNumber || filterCustomerName || filterPriority !== null
 
+  // 到料确认
+  const handleArriveConfirm = async (orderId: number) => {
+    const result = await Taro.showModal({
+      title: '确认到料',
+      content: '确认物料已到达？将生成物料跟踪码。',
+    })
+    if (result.confirm) {
+      try {
+        const res = await Network.request({
+          url: `/api/orders/${orderId}/arrive`,
+          method: 'POST',
+        })
+        if (res.data?.code === 200) {
+          Taro.showToast({ title: '到料确认成功', icon: 'success' })
+          fetchOrders()
+        } else {
+          Taro.showToast({ title: res.data?.msg || '操作失败', icon: 'none' })
+        }
+      } catch (error: any) {
+        Taro.showToast({ title: error?.message || '操作失败', icon: 'none' })
+      }
+    }
+  }
+
+  // 工序操作
+  const handleProcessAction = (process: Process, action: string) => {
+    setCurrentProcess(process)
+    setProcessAction(action as 'start' | 'output' | 'complete' | 'exception')
+    setShowProcessActionDialog(true)
+  }
+
+  // 提交工序操作
+  const handleSubmitProcessAction = async (processId: number, data: ProcessActionData) => {
+    try {
+      const res = await Network.request({
+        url: `/api/processes/${processId}/report`,
+        method: 'POST',
+        data,
+      })
+      if (res.data?.code === 200 || res.data?.id) {
+        Taro.showToast({ title: '操作成功', icon: 'success' })
+        fetchOrders()
+      } else {
+        Taro.showToast({ title: '操作失败', icon: 'none' })
+      }
+    } catch (error: any) {
+      Taro.showToast({ title: error?.message || '操作失败', icon: 'none' })
+    }
+  }
+
   return (
     <View className="min-h-screen bg-background">
       {/* 顶部 Header */}
@@ -641,6 +670,10 @@ const OrdersPage = () => {
                   processes: order.processes || [],
                   created_at: order.created_at || '',
                   updated_at: order.updated_at || '',
+                  tracking_no: order.tracking_no,
+                  material_status: order.material_status,
+                  arrival_date: order.arrival_date,
+                  completed_quantity: order.completed_quantity,
                 }}
                 batchMode={batchMode}
                 selected={selectedOrders.includes(order.id)}
@@ -648,6 +681,8 @@ const OrdersPage = () => {
                 onLongPress={() => canManage && setBatchMode(true)}
                 onClick={() => !batchMode && handleEdit(order)}
                 onMoreClick={() => !batchMode && handleOpenAction(order)}
+                onProcessAction={canManage ? handleProcessAction : undefined}
+                onArriveConfirm={canManage ? handleArriveConfirm : undefined}
               />
             ))}
           </View>
@@ -727,6 +762,15 @@ const OrdersPage = () => {
         open={showTextImport}
         onOpenChange={setShowTextImport}
         onImport={handleImportSuccess}
+      />
+
+      {/* 工序操作弹窗 */}
+      <ProcessActionDialog
+        open={showProcessActionDialog}
+        onOpenChange={setShowProcessActionDialog}
+        process={currentProcess}
+        action={processAction}
+        onSubmit={handleSubmitProcessAction}
       />
     </View>
   )

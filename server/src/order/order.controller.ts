@@ -35,6 +35,18 @@ export class OrderController {
     return await this.orderService.searchOrders(keyword, partNumber, customerName, priority, status);
   }
 
+  // 通过跟踪码查询订单
+  @Get('tracking/:trackingNo')
+  async getOrderByTrackingNo(@Param('trackingNo') trackingNo: string) {
+    return await this.orderService.getOrderByTrackingNo(trackingNo);
+  }
+
+  // 物料到料确认，生成跟踪码
+  @Post(':id/arrive')
+  async confirmArrival(@Param('id') id: string) {
+    return await this.orderService.confirmArrival(parseInt(id));
+  }
+
   // 导出所有订单
   @Get('export')
   async exportOrders(@Res() res: Response, @Query('status') status?: string) {

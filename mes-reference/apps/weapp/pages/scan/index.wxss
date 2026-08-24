@@ -1,0 +1,43 @@
+.scan-panel {
+  min-height: 360rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24rpx;
+}
+
+.title {
+  font-size: 36rpx;
+  font-weight: 700;
+}
+
+.manual-panel,
+.result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.muted {
+  color: #667085;
+  font-size: 24rpx;
+}
+
+input {
+  border: 1rpx solid #d8dee7;
+  border-radius: 12rpx;
+  padding: 18rpx;
+  background: #ffffff;
+}
+
+button,
+.primary-button {
+  background: #1769aa;
+  color: #ffffff;
+  border-radius: 12rpx;
+}

@@ -5,8 +5,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <!-- 字体 -->
-  <link href="https://lf-code-agent.coze.cn/obj/x-ai-cn/fonts/google/inter.css" rel="stylesheet"/>
+  <!-- 字体（按需，系统字体时省略；只能用 Google 字体，CSS 地址前缀：https://lf-code-agent.coze.cn/obj/x-ai-cn/fonts/google） -->
+  <!-- <link href="https://lf-code-agent.coze.cn/obj/x-ai-cn/fonts/google/google-all-fonts.css" rel="stylesheet"/> -->
 
   <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
   <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
@@ -15,26 +15,26 @@
   <style type="text/tailwindcss">
     @theme {
       /* === 品牌色 === */
-      --color-primary:              #2F6BFF;
-      --color-primary-container:    #D6E4FF;
+      --color-primary:              #2563EB;
+      --color-primary-container:    #DBEAFE;
       --color-on-primary:           #ffffff;
-      /* === 背景 / 表面 === */
-      --color-background:                 #F6F8FB;
+      /* === 背景 / 表面（M3 色调系统 + Apple HIG 呼吸感） === */
+      --color-background:                 #FAFAFA;
       --color-surface-container-lowest:   #FFFFFF;
       --color-surface:                    #FFFFFF;
-      --color-surface-container:          #EEF1F6;
-      --color-surface-container-high:     #E6EAF2;
-      --color-surface-container-highest:  #DDE1EA;
+      --color-surface-container:          #F3F4F6;
+      --color-surface-container-high:     #E5E7EB;
+      --color-surface-container-highest:  #D1D5DB;
       /* === 文字 === */
-      --color-on-surface:           #152033;
-      --color-on-surface-variant:   #637089;
+      --color-on-surface:           #1F2937;
+      --color-on-surface-variant:   #6B7280;
       /* === 功能色 === */
-      --color-success:  #16A37B;
-      --color-error:    #EF4444;
-      --color-warning:  #F59E0B;
+      --color-success:  #22c55e;
+      --color-error:    #ef4444;
+      --color-warning:  #f59e0b;
       /* === 边框 === */
-      --color-outline:          #E6EAF2;
-      --color-outline-variant:  #EEF1F6;
+      --color-outline:          #9CA3AF;
+      --color-outline-variant:  #D1D5DB;
       /* === 圆角 === */
       --radius-sm:   0.375rem;
       --radius-md:   0.5rem;
@@ -43,18 +43,18 @@
       --radius-2xl:  1.25rem;
       --radius-full: 9999px;
       /* === 阴影 === */
-      --shadow-card:   0 1px 3px rgba(0,0,0,0.06);
-      --shadow-float:  0 4px 12px rgba(0,0,0,0.08);
-      --shadow-dialog: 0 16px 48px rgba(0,0,0,0.12);
+      --shadow-card:   0 4px 12px rgba(0,0,0,0.10);
+      --shadow-float:  0 10px 25px rgba(0,0,0,0.08);
+      --shadow-dialog: 0 25px 50px rgba(0,0,0,0.12);
       /* === 字体 === */
-      --font-sans: "Inter", system-ui, sans-serif;
+      --font-sans: system-ui, -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
     }
   </style>
 
   <style>
     body {
       min-height: max(812px, 100dvh);
-      font-family: 'Inter', system-ui, sans-serif;
+      font-family: system-ui, sans-serif;
     }
   </style>
 
@@ -79,23 +79,17 @@
 
 <body class="bg-background text-on-surface font-sans">
 
-  <!-- @nav:start 导航组件 -->
-  <header class="sticky top-0 z-40 bg-surface border-b border-outline/10">
-    <div class="flex items-center justify-between px-4 h-12">
-      <h1 class="text-lg font-semibold text-on-surface">订单管理</h1>
-      <div class="flex items-center gap-3">
-        <button class="p-2 rounded-lg text-on-surface-variant active:bg-surface-container">
-          <i data-lucide="upload" class="w-5 h-5"></i>
-        </button>
-        <button class="p-2 rounded-lg bg-primary text-on-primary active:opacity-80">
-          <i data-lucide="plus" class="w-5 h-5"></i>
-        </button>
-      </div>
-    </div>
+  <!-- @nav:start 导航组件，不需要的页面则不要复制此段（从 @nav:start 到 @nav:end） -->
+  <header class="bg-background sticky top-0 z-40 h-14 flex items-center justify-between px-4">
+    <h1 class="text-lg font-bold text-on-surface">订单管理</h1>
+    <button class="w-10 h-10 flex items-center justify-center text-on-surface-variant rounded-full
+                   hover:bg-surface-container active:bg-surface-container-high transition-colors">
+      <i data-lucide="search" class="w-5 h-5"></i>
+    </button>
   </header>
-  <!-- @nav:end 导航组件 -->
+  <!-- @nav:end 导航组件，不需要的页面则不要复制此段 -->
 
-  <main class="flex-1">
+  <main class="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
     <!-- @main-content:start -->
     <!-- @main-content:end -->
   </main>

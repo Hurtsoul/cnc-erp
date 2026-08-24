@@ -1,0 +1,33 @@
+<view class="page">
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">管理层审批</text>
+      <text class="muted" wx:if="{{loading}}">加载中</text>
+    </view>
+
+    <view class="approval-row" wx:for="{{approvals}}" wx:key="id">
+      <view class="approval-main">
+        <text>{{item.approvalNo}}</text>
+        <text class="muted">{{item.entityNo || "-"}} · {{item.approvalType}}</text>
+      </view>
+      <text class="tag">{{item.status}}</text>
+      <button size="mini" bindtap="approve" data-id="{{item.id}}">通过</button>
+      <button size="mini" bindtap="reject" data-id="{{item.id}}">拒绝</button>
+    </view>
+
+    <view class="empty" wx:if="{{!loading && approvals.length === 0}}">暂无待审批单</view>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">二次 NCR</text>
+      <text class="muted">{{secondaryNcrs.length}} 张</text>
+    </view>
+    <view class="ncr-row" wx:for="{{secondaryNcrs}}" wx:key="id">
+      <text>{{item.ncrNo}}</text>
+      <text class="muted">来源：{{item.parentNcrNo || "-"}}</text>
+      <text class="tag">{{item.status}}</text>
+    </view>
+    <view class="empty" wx:if="{{!loading && secondaryNcrs.length === 0}}">暂无二次 NCR</view>
+  </view>
+</view>

@@ -1,0 +1,20 @@
+<view class="page">
+  <view class="panel scan-panel">
+    <text class="title">扫码进入业务单据</text>
+    <text class="muted">支持材料批次、工单、工序、外发单、检验单、成品和发货码。</text>
+    <button class="primary-button" bindtap="handleScan">开始扫码</button>
+  </view>
+
+  <view class="panel manual-panel">
+    <text class="section-title">手动测试</text>
+    <input placeholder="输入二维码编码" value="{{code}}" bindinput="handleInput" />
+    <button bindtap="handleLookup">查询标签</button>
+  </view>
+
+  <view class="panel result-panel" wx:if="{{result}}">
+    <text class="section-title">标签结果</text>
+    <text>编码：{{result.code}}</text>
+    <text>类型：{{result.entityType}}</text>
+    <text class="muted">状态：{{result.status}}</text>
+  </view>
+</view>

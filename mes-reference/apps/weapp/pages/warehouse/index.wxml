@@ -1,0 +1,39 @@
+<view class="page">
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">材料批次</text>
+      <text class="muted">{{batches.length}} 批</text>
+    </view>
+    <view class="card-row" wx:for="{{batches}}" wx:key="id">
+      <view class="card-main">
+        <text>{{item.batchNo}} · {{item.materialName}}</text>
+        <text class="muted">{{item.specification || "-"}} · 剩余 {{item.remainingQuantity}} {{item.unit}}</text>
+      </view>
+      <text class="tag">{{item.status}}</text>
+      <button size="mini" bindtap="issueMaterial" data-id="{{item.id}}" wx:if="{{item.status === 'AVAILABLE'}}">领料</button>
+    </view>
+    <view class="empty" wx:if="{{!loading && batches.length === 0}}">暂无材料批次</view>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">库存</text>
+      <text class="muted">{{inventoryItems.length}} 项</text>
+    </view>
+    <view class="list-row" wx:for="{{inventoryItems}}" wx:key="id">
+      <text>{{item.inventoryCode}} · {{item.name}}</text>
+      <text class="tag">{{item.status}}</text>
+    </view>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">出入库流水</text>
+      <text class="muted">{{movements.length}} 条</text>
+    </view>
+    <view class="list-row" wx:for="{{movements}}" wx:key="id">
+      <text>{{item.movementNo}} · {{item.movementType}}</text>
+      <text class="muted">{{item.quantity}} {{item.unit}}</text>
+    </view>
+  </view>
+</view>

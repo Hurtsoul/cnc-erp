@@ -1,0 +1,49 @@
+{
+  "pages": [
+    "pages/dashboard/index",
+    "pages/orders/index",
+    "pages/scan/index",
+    "pages/tasks/index",
+    "pages/quality/index",
+    "pages/outsourcing/index",
+    "pages/warehouse/index",
+    "pages/master/index",
+    "pages/profile/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "工程管理",
+    "navigationBarBackgroundColor": "#f7f8fb",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f7f8fb"
+  },
+  "tabBar": {
+    "color": "#6b7280",
+    "selectedColor": "#1769aa",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/dashboard/index",
+        "text": "看板"
+      },
+      {
+        "pagePath": "pages/orders/index",
+        "text": "订单"
+      },
+      {
+        "pagePath": "pages/scan/index",
+        "text": "扫码"
+      },
+      {
+        "pagePath": "pages/tasks/index",
+        "text": "任务"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "审批"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

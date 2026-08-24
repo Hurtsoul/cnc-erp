@@ -1,0 +1,160 @@
+<view class="page">
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">外发订单</text>
+      <button size="mini" bindtap="toggleCreateForm">{{createFormVisible ? "收起" : "新建"}}</button>
+    </view>
+  </view>
+
+  <view class="panel form-panel" wx:if="{{createFormVisible}}">
+    <text class="section-title">新建外发草稿</text>
+    <view class="form-grid">
+      <view class="field">
+        <text>外发单号</text>
+        <input value="{{createForm.outsourcingNo}}" data-field="outsourcingNo" bindinput="onCreateInput" />
+      </view>
+      <view class="field">
+        <text>项目</text>
+        <picker mode="selector" range="{{projectOptions}}" value="{{createForm.projectIndex}}" bindchange="onProjectChange">
+          <view class="picker-value">{{projectOptions[createForm.projectIndex] || "请选择项目"}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>零件</text>
+        <picker mode="selector" range="{{partOptions}}" value="{{createForm.partIndex}}" bindchange="onPartChange">
+          <view class="picker-value">{{partOptions[createForm.partIndex] || "请选择零件"}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>对应工序</text>
+        <picker mode="selector" range="{{taskOptions}}" value="{{createForm.taskIndex}}" bindchange="onTaskChange">
+          <view class="picker-value">{{taskOptions[createForm.taskIndex] || "请选择工序"}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>供应商</text>
+        <picker mode="selector" range="{{supplierOptions}}" value="{{createForm.supplierIndex}}" bindchange="onSupplierChange">
+          <view class="picker-value">{{supplierOptions[createForm.supplierIndex] || "请选择供应商"}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>数量</text>
+        <input type="digit" value="{{createForm.quantity}}" data-field="quantity" bindinput="onCreateInput" />
+      </view>
+      <view class="field">
+        <text>单位</text>
+        <input value="{{createForm.unit}}" data-field="unit" bindinput="onCreateInput" />
+      </view>
+      <view class="field">
+        <text>预计回厂日期</text>
+        <picker mode="date" value="{{createForm.expectedReturnAt}}" bindchange="onExpectedReturnChange">
+          <view class="picker-value">{{createForm.expectedReturnAt}}</view>
+        </picker>
+      </view>
+      <view class="field wide">
+        <text>备注</text>
+        <input value="{{createForm.notes}}" data-field="notes" bindinput="onCreateInput" />
+      </view>
+    </view>
+    <button class="primary" bindtap="createOrder">创建草稿</button>
+  </view>
+
+  <view class="panel form-panel" wx:if="{{sendForm.orderId}}">
+    <view class="section-head">
+      <text class="section-title">发出登记 {{sendForm.orderNo}}</text>
+      <button size="mini" bindtap="cancelSendForm">取消</button>
+    </view>
+    <view class="form-grid">
+      <view class="field">
+        <text>外发日期</text>
+        <picker mode="date" value="{{sendForm.sentAt}}" bindchange="onSentAtChange">
+          <view class="picker-value">{{sendForm.sentAt}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>联系人</text>
+        <input value="{{sendForm.contactName}}" data-field="contactName" bindinput="onSendInput" />
+      </view>
+      <view class="field">
+        <text>联系电话</text>
+        <input value="{{sendForm.contactPhone}}" data-field="contactPhone" bindinput="onSendInput" />
+      </view>
+      <view class="field">
+        <text>送货/物流单号</text>
+        <input value="{{sendForm.logisticsNo}}" data-field="logisticsNo" bindinput="onSendInput" />
+      </view>
+      <view class="field wide">
+        <text>附件图片</text>
+        <button size="mini" bindtap="chooseSendAttachment">选择图片</button>
+        <textarea value="{{sendForm.attachmentText}}" data-field="attachmentText" bindinput="onSendInput" />
+      </view>
+      <view class="field wide">
+        <text>备注</text>
+        <textarea value="{{sendForm.notes}}" data-field="notes" bindinput="onSendInput" />
+      </view>
+    </view>
+    <button class="primary" bindtap="submitSendOrder">确认发出</button>
+  </view>
+
+  <view class="panel form-panel" wx:if="{{returnForm.orderId}}">
+    <view class="section-head">
+      <text class="section-title">回厂登记 {{returnForm.orderNo}}</text>
+      <button size="mini" bindtap="cancelReturnForm">取消</button>
+    </view>
+    <view class="form-grid">
+      <view class="field">
+        <text>实际回厂日期</text>
+        <picker mode="date" value="{{returnForm.actualReturnAt}}" bindchange="onActualReturnChange">
+          <view class="picker-value">{{returnForm.actualReturnAt}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>回厂数量</text>
+        <input type="digit" value="{{returnForm.returnedQuantity}}" data-field="returnedQuantity" bindinput="onReturnInput" />
+      </view>
+      <view class="field">
+        <text>良品数量</text>
+        <input type="digit" value="{{returnForm.goodQuantity}}" data-field="goodQuantity" bindinput="onReturnInput" />
+      </view>
+      <view class="field">
+        <text>不良数量</text>
+        <input type="digit" value="{{returnForm.defectiveQuantity}}" data-field="defectiveQuantity" bindinput="onReturnInput" />
+      </view>
+      <view class="field wide">
+        <text>签收人</text>
+        <input value="{{returnForm.receivedByName}}" data-field="receivedByName" bindinput="onReturnInput" />
+      </view>
+      <view class="field wide">
+        <text>回厂照片</text>
+        <button size="mini" bindtap="chooseReturnAttachment">选择图片</button>
+        <textarea value="{{returnForm.attachmentText}}" data-field="attachmentText" bindinput="onReturnInput" />
+      </view>
+      <view class="field wide">
+        <text>备注</text>
+        <textarea value="{{returnForm.notes}}" data-field="notes" bindinput="onReturnInput" />
+      </view>
+    </view>
+    <button class="primary" bindtap="submitReturnOrder">确认回厂</button>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">外发列表</text>
+      <text class="muted">{{orders.length}} 张</text>
+    </view>
+    <view class="card-row" wx:for="{{orders}}" wx:key="id">
+      <view class="card-main">
+        <text>{{item.outsourcingNo}}</text>
+        <text class="muted">{{item.projectNo || "-"}} · {{item.partNo || "-"}} · {{item.supplierName || "-"}}</text>
+        <text class="muted">工序：{{item.processName || "-"}} · 数量：{{item.quantity}}{{item.unit}}</text>
+        <text class="muted">预计回厂：{{item.expectedReturnAt || "-"}} · 实际回厂：{{item.actualReturnAt || "-"}}</text>
+      </view>
+      <text class="tag">{{item.status}}</text>
+      <view class="actions">
+        <button size="mini" bindtap="openSendForm" data-id="{{item.id}}" wx:if="{{item.status === 'DRAFT'}}">发出登记</button>
+        <button size="mini" bindtap="openReturnForm" data-id="{{item.id}}" wx:if="{{item.status === 'SENT' || item.status === 'IN_PROGRESS'}}">回厂登记</button>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && orders.length === 0}}">暂无外发订单</view>
+  </view>
+</view>

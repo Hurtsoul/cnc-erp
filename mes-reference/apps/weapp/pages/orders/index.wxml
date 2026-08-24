@@ -1,0 +1,121 @@
+<view class="page">
+  <view class="panel">
+    <view class="row">
+      <text class="section-title">项目订单</text>
+      <button size="mini" bindtap="toggleForm">{{formVisible ? "收起" : "新建"}}</button>
+    </view>
+  </view>
+
+  <view class="panel form-panel" wx:if="{{formVisible}}">
+    <text class="section-title">新建项目</text>
+
+    <view class="form-grid">
+      <view class="field">
+        <text>项目号</text>
+        <input value="{{form.projectNo}}" data-field="projectNo" bindinput="onProjectInput" />
+      </view>
+      <view class="field">
+        <text>项目名称</text>
+        <input value="{{form.name}}" data-field="name" bindinput="onProjectInput" />
+      </view>
+      <view class="field">
+        <text>客户</text>
+        <picker mode="selector" range="{{customerOptions}}" value="{{form.customerIndex}}" bindchange="onCustomerChange">
+          <view class="picker-value">{{customerOptions[form.customerIndex] || "请选择客户"}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>交期</text>
+        <picker mode="date" value="{{form.dueDate}}" bindchange="onDueDateChange">
+          <view class="picker-value">{{form.dueDate}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>负责人</text>
+        <picker mode="selector" range="{{userOptions}}" value="{{form.ownerIndex}}" bindchange="onOwnerChange">
+          <view class="picker-value">{{userOptions[form.ownerIndex] || "请选择负责人"}}</view>
+        </picker>
+      </view>
+      <view class="field">
+        <text>优先级</text>
+        <picker mode="selector" range="{{priorityOptions}}" value="{{form.priorityIndex}}" bindchange="onPriorityChange">
+          <view class="picker-value">{{priorityOptions[form.priorityIndex]}}</view>
+        </picker>
+      </view>
+      <view class="field wide">
+        <text>备注</text>
+        <input value="{{form.remark}}" data-field="remark" bindinput="onProjectInput" />
+      </view>
+    </view>
+
+    <view class="part-editor" wx:for="{{form.parts}}" wx:key="key">
+      <view class="row">
+        <text class="part-title">零件 {{index + 1}}</text>
+        <button size="mini" bindtap="removePart" data-index="{{index}}">删除</button>
+      </view>
+      <view class="form-grid">
+        <view class="field">
+          <text>零件号</text>
+          <input value="{{item.partNo}}" data-index="{{index}}" data-field="partNo" bindinput="onPartInput" />
+        </view>
+        <view class="field">
+          <text>零件名称</text>
+          <input value="{{item.name}}" data-index="{{index}}" data-field="name" bindinput="onPartInput" />
+        </view>
+        <view class="field">
+          <text>数量</text>
+          <input type="digit" value="{{item.quantity}}" data-index="{{index}}" data-field="quantity" bindinput="onPartInput" />
+        </view>
+        <view class="field">
+          <text>单位</text>
+          <input value="{{item.unit}}" data-index="{{index}}" data-field="unit" bindinput="onPartInput" />
+        </view>
+        <view class="field wide">
+          <text>材料</text>
+          <input value="{{item.materialRequirement}}" data-index="{{index}}" data-field="materialRequirement" bindinput="onPartInput" />
+        </view>
+        <view class="field wide">
+          <text>加工要求</text>
+          <input value="{{item.processNotes}}" data-index="{{index}}" data-field="processNotes" bindinput="onPartInput" />
+        </view>
+        <view class="field wide">
+          <text>工序</text>
+          <input value="{{item.processRouteText}}" data-index="{{index}}" bindinput="onProcessRouteInput" />
+        </view>
+      </view>
+      <checkbox-group class="check-row" bindchange="onOutsourcingProcessChange" data-index="{{index}}">
+        <label wx:for="{{item.processOptions}}" wx:for-item="processOption" wx:key="name">
+          <checkbox value="{{processOption.name}}" checked="{{processOption.checked}}" />
+          <text>{{processOption.name}}外发</text>
+        </label>
+      </checkbox-group>
+    </view>
+
+    <view class="form-actions">
+      <button bindtap="addPart">添加零件</button>
+      <button class="primary" bindtap="createProject">提交项目</button>
+    </view>
+  </view>
+
+  <view class="panel order-card" wx:for="{{projects}}" wx:key="id" bindtap="openProject" data-id="{{item.id}}">
+    <view class="row">
+      <text class="order-no">{{item.projectNo}}</text>
+      <text class="tag">{{item.status}}</text>
+    </view>
+    <text>{{item.name}}</text>
+    <text class="muted">客户：{{item.customerName || "-"}}</text>
+    <text class="muted">交期：{{item.dueDate || "-"}}</text>
+  </view>
+
+  <view class="panel detail" wx:if="{{selected}}">
+    <text class="section-title">项目详情</text>
+    <text>{{selected.projectNo}} / {{selected.name}}</text>
+    <text class="muted">零件数：{{selected.parts.length}}</text>
+    <view class="part-row" wx:for="{{selected.parts}}" wx:key="id">
+      <text>{{item.partNo}} {{item.name}} · {{item.quantity}}{{item.unit}}</text>
+      <text class="tag">{{item.status}}</text>
+    </view>
+  </view>
+
+  <view class="empty" wx:if="{{!loading && projects.length === 0}}">暂无项目数据</view>
+</view>

@@ -1,0 +1,22 @@
+<view class="page">
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">工序任务</text>
+      <text class="muted" wx:if="{{loading}}">加载中</text>
+    </view>
+
+    <view class="task-row" wx:for="{{tasks}}" wx:key="id">
+      <view class="task-main">
+        <text>{{item.name}} / {{item.projectNo || "-"}}</text>
+        <text class="muted">{{item.partNo || "-"}} · {{item.assignedUserName || "未分配"}}</text>
+      </view>
+      <text class="tag">{{item.status}}</text>
+      <view class="actions">
+        <button size="mini" bindtap="startTask" data-id="{{item.id}}" wx:if="{{item.status === 'PENDING' || item.status === 'PAUSED'}}">开始</button>
+        <button size="mini" bindtap="completeTask" data-id="{{item.id}}" wx:if="{{item.status !== 'COMPLETED'}}">完成</button>
+      </view>
+    </view>
+
+    <view class="empty" wx:if="{{!loading && tasks.length === 0}}">暂无工序任务</view>
+  </view>
+</view>

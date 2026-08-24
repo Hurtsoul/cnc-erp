@@ -3,10 +3,7 @@
 
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-  <!-- 字体 -->
-  <link href="https://lf-code-agent.coze.cn/obj/x-ai-cn/fonts/google/inter.css" rel="stylesheet"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
 
   <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
   <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
@@ -15,26 +12,26 @@
   <style type="text/tailwindcss">
     @theme {
       /* === 品牌色 === */
-      --color-primary:              #2F6BFF;
-      --color-primary-container:    #D6E4FF;
+      --color-primary:              #2563EB;
+      --color-primary-container:    #DBEAFE;
       --color-on-primary:           #ffffff;
-      /* === 背景 / 表面 === */
-      --color-background:                 #F6F8FB;
+      /* === 背景 / 表面（M3 色调系统 + Apple HIG 呼吸感） === */
+      --color-background:                 #FAFAFA;
       --color-surface-container-lowest:   #FFFFFF;
       --color-surface:                    #FFFFFF;
-      --color-surface-container:          #EEF1F6;
-      --color-surface-container-high:     #E6EAF2;
-      --color-surface-container-highest:  #DDE1EA;
+      --color-surface-container:          #F3F4F6;
+      --color-surface-container-high:     #E5E7EB;
+      --color-surface-container-highest:  #D1D5DB;
       /* === 文字 === */
-      --color-on-surface:           #152033;
-      --color-on-surface-variant:   #637089;
+      --color-on-surface:           #1F2937;
+      --color-on-surface-variant:   #6B7280;
       /* === 功能色 === */
-      --color-success:  #16A37B;
-      --color-error:    #EF4444;
-      --color-warning:  #F59E0B;
+      --color-success:  #22c55e;
+      --color-error:    #ef4444;
+      --color-warning:  #f59e0b;
       /* === 边框 === */
-      --color-outline:          #E6EAF2;
-      --color-outline-variant:  #EEF1F6;
+      --color-outline:          #9CA3AF;
+      --color-outline-variant:  #D1D5DB;
       /* === 圆角 === */
       --radius-sm:   0.375rem;
       --radius-md:   0.5rem;
@@ -43,19 +40,21 @@
       --radius-2xl:  1.25rem;
       --radius-full: 9999px;
       /* === 阴影 === */
-      --shadow-card:   0 1px 3px rgba(0,0,0,0.06);
-      --shadow-float:  0 4px 12px rgba(0,0,0,0.08);
-      --shadow-dialog: 0 16px 48px rgba(0,0,0,0.12);
+      --shadow-card:   0 4px 12px rgba(0,0,0,0.10);
+      --shadow-float:  0 10px 25px rgba(0,0,0,0.08);
+      --shadow-dialog: 0 25px 50px rgba(0,0,0,0.12);
       /* === 字体 === */
-      --font-sans: "Inter", system-ui, sans-serif;
+      --font-sans: system-ui, -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
     }
   </style>
 
   <style>
     body {
       min-height: max(812px, 100dvh);
-      font-family: 'Inter', system-ui, sans-serif;
+      font-family: system-ui, sans-serif;
     }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 
   <!-- 图片兜底 -->
@@ -80,502 +79,373 @@
 <body class="bg-background text-on-surface font-sans">
 
   <!-- @nav:start 导航组件 -->
-  <header class="sticky top-0 z-40 bg-surface border-b border-outline/10">
-    <div class="flex items-center justify-between px-4 h-12">
-      <h1 class="text-lg font-semibold text-on-surface">订单管理</h1>
-      <div class="flex items-center gap-3">
-        <button id="btn-import" class="p-2 rounded-lg text-on-surface-variant active:bg-surface-container">
-          <i data-lucide="upload" class="w-5 h-5"></i>
-        </button>
-        <button id="btn-new-order-header" class="p-2 rounded-lg bg-primary text-on-primary active:opacity-80">
-          <i data-lucide="plus" class="w-5 h-5"></i>
-        </button>
-      </div>
-    </div>
+  <header class="bg-background sticky top-0 z-40 h-14 flex items-center justify-between px-4">
+    <h1 class="text-lg font-bold text-on-surface">订单管理</h1>
+    <button id="btn-search" class="w-10 h-10 flex items-center justify-center text-on-surface-variant rounded-full
+                   hover:bg-surface-container active:bg-surface-container-high transition-colors">
+      <i data-lucide="search" class="w-5 h-5"></i>
+    </button>
   </header>
   <!-- @nav:end 导航组件 -->
 
-  <main class="flex-1 overflow-y-auto pb-24">
+  <main class="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
     <!-- @main-content:start -->
 
-    <!-- 紧凑统计条 -->
-    <div id="stats-bar" class="flex items-center justify-around mx-4 mt-3 mb-3 bg-surface-container rounded-xl py-3 px-1">
-      <!-- 统计-全部 -->
-      <button class="stat-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors" data-filter="all">
-        <span class="stat-num text-xl font-bold text-primary leading-tight">8</span>
-        <span class="stat-label text-[10px] font-medium text-primary">全部</span>
-      </button>
-      <!-- 统计-待处理 -->
-      <button class="stat-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors" data-filter="pending">
-        <span class="stat-num text-xl font-bold text-on-surface-variant leading-tight">2</span>
-        <span class="stat-label text-[10px] font-medium text-on-surface-variant">待处理</span>
-      </button>
-      <!-- 统计-生产中 -->
-      <button class="stat-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors" data-filter="producing">
-        <span class="stat-num text-xl font-bold text-on-surface-variant leading-tight">3</span>
-        <span class="stat-label text-[10px] font-medium text-on-surface-variant">生产中</span>
-      </button>
-      <!-- 统计-已完成 -->
-      <button class="stat-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors" data-filter="completed">
-        <span class="stat-num text-xl font-bold text-on-surface-variant leading-tight">2</span>
-        <span class="stat-label text-[10px] font-medium text-on-surface-variant">已完成</span>
-      </button>
-      <!-- 统计-已逾期 -->
-      <button class="stat-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors" data-filter="overdue">
-        <span class="stat-num text-xl font-bold text-on-surface-variant leading-tight">1</span>
-        <span class="stat-label text-[10px] font-medium text-on-surface-variant">已逾期</span>
-      </button>
-    </div>
-
-    <!-- 搜索栏 -->
-    <div class="flex items-center gap-2 px-4 mb-3">
-      <div class="flex-1 relative">
-        <i data-lucide="search" class="w-4 h-4 text-on-surface-variant/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-        <input id="input-search" type="text" class="w-full bg-surface-container border-none rounded-xl pl-9 pr-4 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors" placeholder="搜索订单号/料号/客户" />
-      </div>
-      <button id="btn-filter" class="w-10 h-10 flex items-center justify-center bg-surface-container rounded-xl text-on-surface-variant flex-shrink-0 active:bg-surface-container-high transition-colors">
-        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
-      </button>
-    </div>
-
-    <!-- 订单列表 -->
-    <div id="order-list" class="px-4 flex flex-col gap-3">
-
-      <!-- 列表-订单1: ORD-2024-001 生产中 P0 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-1" data-status="producing" data-order="ORD-2024-001" data-part="CNC-A1001" data-customer="深圳精密科技" data-quantity="500" data-priority="P0" data-progress="3/5" data-delivery="2024-03-15" style="border-left: 4px solid #8B5CF6">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-001</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background-color: rgba(139,92,246,0.15); color: #8B5CF6">生产中</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-A1001</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>深圳精密科技</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>500件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-error/15 text-error">P0</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full" style="width: 60%; background-color: #8B5CF6"></div>
-            </div>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">3/5</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-15</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单2: ORD-2024-002 待处理 P1 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-2" data-status="pending" data-order="ORD-2024-002" data-part="CNC-B2035" data-customer="上海航空零件" data-quantity="200" data-priority="P1" data-progress="0/4" data-delivery="2024-03-20" style="border-left: 4px solid #2F6BFF">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-002</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/15 text-primary">待处理</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-B2035</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>上海航空零件</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>200件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-warning/15 text-warning">P1</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full bg-surface-container-highest" style="width: 0%"></div>
-            </div>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">0/4</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-20</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单3: ORD-2024-003 已逾期 P0 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-3" data-status="overdue" data-order="ORD-2024-003" data-part="CNC-C3042" data-customer="广州汽车零部件" data-quantity="1000" data-priority="P0" data-progress="2/6" data-delivery="2024-03-10" style="border-left: 4px solid #EF4444">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-003</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-error/15 text-error">已逾期</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-C3042</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>广州汽车零部件</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>1000件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-error/15 text-error">P0</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full bg-error" style="width: 33%"></div>
-            </div>
-            <span class="text-[10px] text-error flex-shrink-0 font-medium">2/6</span>
-            <span class="text-[10px] text-error flex-shrink-0 font-medium">交期 03-10</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单4: ORD-2024-004 已完成 P2 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-4" data-status="completed" data-order="ORD-2024-004" data-part="CNC-D4018" data-customer="北京医疗器械" data-quantity="300" data-priority="P2" data-progress="4/4" data-delivery="2024-03-18" style="border-left: 4px solid #16A37B">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-004</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success/15 text-success">已完成</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-D4018</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>北京医疗器械</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>300件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary/15 text-primary">P2</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full bg-success" style="width: 100%"></div>
-            </div>
-            <span class="text-[10px] text-success flex-shrink-0 font-medium">4/4</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-18</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单5: ORD-2024-005 生产中 P1 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-5" data-status="producing" data-order="ORD-2024-005" data-part="CNC-E5027" data-customer="杭州电子设备" data-quantity="150" data-priority="P1" data-progress="2/3" data-delivery="2024-03-22" style="border-left: 4px solid #8B5CF6">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-005</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background-color: rgba(139,92,246,0.15); color: #8B5CF6">生产中</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-E5027</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>杭州电子设备</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>150件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-warning/15 text-warning">P1</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full" style="width: 67%; background-color: #8B5CF6"></div>
-            </div>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">2/3</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-22</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单6: ORD-2024-006 待处理 P3 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-6" data-status="pending" data-order="ORD-2024-006" data-part="CNC-F6033" data-customer="成都光电科技" data-quantity="800" data-priority="P3" data-progress="0/5" data-delivery="2024-03-25" style="border-left: 4px solid #2F6BFF">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-006</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/15 text-primary">待处理</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-F6033</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>成都光电科技</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>800件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-on-surface-variant/15 text-on-surface-variant">P3</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full bg-surface-container-highest" style="width: 0%"></div>
-            </div>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">0/5</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-25</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单7: ORD-2024-007 生产中 P0 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-7" data-status="producing" data-order="ORD-2024-007" data-part="CNC-G7015" data-customer="武汉重工集团" data-quantity="2000" data-priority="P0" data-progress="4/7" data-delivery="2024-03-12" style="border-left: 4px solid #8B5CF6">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-007</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background-color: rgba(139,92,246,0.15); color: #8B5CF6">生产中</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-G7015</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>武汉重工集团</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>2000件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-error/15 text-error">P0</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full" style="width: 57%; background-color: #8B5CF6"></div>
-            </div>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">4/7</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-12</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 列表-订单8: ORD-2024-008 已完成 P2 -->
-      <div class="order-card flex bg-surface rounded-xl shadow-card mb-0 cursor-pointer transition-all active:scale-[0.98]" data-id="ord-8" data-status="completed" data-order="ORD-2024-008" data-part="CNC-H8041" data-customer="南京半导体" data-quantity="450" data-priority="P2" data-progress="3/3" data-delivery="2024-03-16" style="border-left: 4px solid #16A37B">
-        <div class="order-checkbox hidden items-center justify-center w-10 flex-shrink-0 pl-2">
-          <input type="checkbox" class="order-check-input w-5 h-5 accent-primary rounded" />
-        </div>
-        <div class="flex-1 p-3 min-w-0">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-on-surface">ORD-2024-008</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success/15 text-success">已完成</span>
-          </div>
-          <div class="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-on-surface-variant mb-2.5">
-            <span>CNC-H8041</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>南京半导体</span>
-            <span class="text-on-surface-variant/30">|</span>
-            <span>450件</span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary/15 text-primary">P2</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div class="h-full rounded-full bg-success" style="width: 100%"></div>
-            </div>
-            <span class="text-[10px] text-success flex-shrink-0 font-medium">3/3</span>
-            <span class="text-[10px] text-on-surface-variant flex-shrink-0">交期 03-16</span>
-          </div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- 空状态（默认隐藏） -->
-    <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 px-4">
-      <div class="w-20 h-20 bg-surface-container rounded-full flex items-center justify-center mb-4">
-        <i data-lucide="package-open" class="w-10 h-10 text-on-surface-variant/40"></i>
-      </div>
-      <p class="text-base font-medium text-on-surface-variant mb-1">暂无订单</p>
-      <p class="text-xs text-on-surface-variant/60 mb-5">点击下方按钮创建或导入新订单</p>
-      <button id="btn-new-order-empty" class="inline-flex items-center gap-2 bg-primary text-on-primary px-6 py-3 rounded-xl text-sm font-semibold active:scale-[0.98] transition-all">
-        <i data-lucide="plus" class="w-4 h-4"></i>
-        新建订单
-      </button>
-    </div>
-
-    <!-- @main-content:end -->
-  </main>
-
-  <!-- 右下角浮动按钮：新建订单 -->
-  <button id="fab-new-order" class="fixed bottom-6 right-4 z-30 w-14 h-14 bg-primary text-on-primary rounded-full shadow-float flex items-center justify-center active:scale-95 transition-transform">
-    <i data-lucide="plus" class="w-6 h-6"></i>
-  </button>
-
-  <!-- 底部批量操作栏（默认隐藏） -->
-  <div id="batch-bar" class="fixed bottom-0 left-0 right-0 z-40 bg-surface border-t border-outline/10 px-4 py-3 hidden" style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom))">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div id="batch-select-all" class="w-6 h-6 rounded border-2 border-outline flex items-center justify-center cursor-pointer transition-colors">
-          <i data-lucide="check" class="w-3.5 h-3.5 text-on-primary hidden" id="batch-select-all-icon"></i>
-        </div>
-        <span class="text-sm text-on-surface-variant">已选 <span id="batch-count" class="font-semibold text-on-surface">0</span> 项</span>
-        <button id="btn-batch-cancel" class="text-sm text-on-surface-variant ml-2 active:text-on-surface transition-colors">取消</button>
-      </div>
+    <!-- 搜索栏（默认隐藏） -->
+    <div id="search-bar" class="hidden px-4 pb-3 pt-1">
       <div class="flex items-center gap-2">
-        <button id="btn-batch-complete" class="px-3 py-2 rounded-lg bg-primary/10 text-primary text-xs font-semibold active:opacity-70 transition-opacity">批量完成</button>
-        <button id="btn-batch-delete" class="px-3 py-2 rounded-lg bg-error/10 text-error text-xs font-semibold active:opacity-70 transition-opacity">批量删除</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 订单操作底部抽屉（默认隐藏） -->
-  <div id="order-drawer" class="fixed inset-0 bg-black/50 z-50 hidden items-end justify-center">
-    <div class="bg-surface rounded-t-2xl w-full max-h-[70vh] overflow-y-auto p-5" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom))">
-      <!-- 抽屉把手 -->
-      <div class="flex justify-center mb-4">
-        <div class="w-10 h-1 bg-surface-container-highest rounded-full"></div>
-      </div>
-      <!-- 订单摘要 -->
-      <div class="mb-4">
-        <div class="flex items-center justify-between mb-2">
-          <h3 id="drawer-order-id" class="text-base font-bold text-on-surface">ORD-2024-001</h3>
-          <span id="drawer-status-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background-color: rgba(139,92,246,0.15); color: #8B5CF6">生产中</span>
+        <div class="flex-1 relative">
+          <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"></i>
+          <input id="input-search" class="w-full bg-surface-container border-none rounded-xl pl-10 pr-4 py-2.5 text-sm
+                      text-on-surface placeholder:text-on-surface-variant/50
+                      focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors"
+                 placeholder="搜索订单号 / 跟踪码 / 料号 / 客户名"/>
         </div>
-        <div class="flex items-center gap-2 text-xs text-on-surface-variant">
-          <span id="drawer-part-number">CNC-A1001</span>
-          <span class="text-on-surface-variant/30">|</span>
-          <span id="drawer-customer">深圳精密科技</span>
-          <span class="text-on-surface-variant/30">|</span>
-          <span id="drawer-quantity">500件</span>
-        </div>
-      </div>
-      <!-- 分隔线 -->
-      <div class="h-px bg-outline/30 mb-3"></div>
-      <!-- 操作按钮组 -->
-      <div class="flex flex-col gap-0.5">
-        <button id="drawer-btn-process" class="flex items-center gap-3 w-full px-3 py-3 rounded-xl text-sm text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors">
-          <div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
-            <i data-lucide="git-branch" class="w-4 h-4 text-on-surface-variant"></i>
-          </div>
-          <span class="flex-1 text-left font-medium">工序管理</span>
-          <i data-lucide="chevron-right" class="w-4 h-4 text-on-surface-variant/40"></i>
-        </button>
-        <button id="drawer-btn-records" class="flex items-center gap-3 w-full px-3 py-3 rounded-xl text-sm text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors">
-          <div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
-            <i data-lucide="clipboard-list" class="w-4 h-4 text-on-surface-variant"></i>
-          </div>
-          <span class="flex-1 text-left font-medium">生产记录</span>
-          <i data-lucide="chevron-right" class="w-4 h-4 text-on-surface-variant/40"></i>
-        </button>
-        <button id="drawer-btn-edit" class="flex items-center gap-3 w-full px-3 py-3 rounded-xl text-sm text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors">
-          <div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
-            <i data-lucide="pencil" class="w-4 h-4 text-on-surface-variant"></i>
-          </div>
-          <span class="flex-1 text-left font-medium">编辑</span>
-          <i data-lucide="chevron-right" class="w-4 h-4 text-on-surface-variant/40"></i>
-        </button>
-        <button id="drawer-btn-complete" class="flex items-center gap-3 w-full px-3 py-3 rounded-xl text-sm text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors">
-          <div class="w-8 h-8 rounded-lg bg-success/10 flex items-center justify-center">
-            <i data-lucide="check-circle" class="w-4 h-4 text-success"></i>
-          </div>
-          <span class="flex-1 text-left font-medium text-success">标记完成</span>
-        </button>
-        <button id="drawer-btn-delete" class="flex items-center gap-3 w-full px-3 py-3 rounded-xl text-sm text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors">
-          <div class="w-8 h-8 rounded-lg bg-error/10 flex items-center justify-center">
-            <i data-lucide="trash-2" class="w-4 h-4 text-error"></i>
-          </div>
-          <span class="flex-1 text-left font-medium text-error">删除</span>
-        </button>
-      </div>
-      <!-- 取消按钮 -->
-      <button id="drawer-btn-cancel" class="w-full mt-3 py-3 rounded-xl text-sm font-semibold text-on-surface-variant bg-surface-container hover:bg-surface-container-high active:bg-surface-container-highest transition-colors">取消</button>
-    </div>
-  </div>
-
-  <!-- 文本导入对话框（默认隐藏） -->
-  <div id="import-dialog" class="fixed inset-0 bg-black/50 z-50 hidden items-end justify-center">
-    <div class="bg-surface rounded-t-2xl w-full max-h-[85vh] overflow-y-auto p-5" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom))">
-      <!-- 抽屉把手 -->
-      <div class="flex justify-center mb-3">
-        <div class="w-10 h-1 bg-surface-container-highest rounded-full"></div>
-      </div>
-      <!-- 标题栏 -->
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-base font-semibold text-on-surface">文本导入订单</h2>
-        <button id="btn-close-import" class="w-8 h-8 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container active:bg-surface-container-high transition-colors">
+        <button id="btn-search-close" class="w-10 h-10 flex items-center justify-center text-on-surface-variant rounded-full
+                       hover:bg-surface-container active:bg-surface-container-high transition-colors">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <!-- 步骤指示器 -->
-      <div class="flex items-center gap-0 mb-5 px-2">
-        <div class="flex items-center gap-1.5">
-          <div id="step-dot-1" class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">1</div>
-          <span id="step-label-1" class="text-xs font-medium text-primary">输入</span>
+    </div>
+
+    <!-- 状态筛选 Tab -->
+    <div id="status-tabs" class="flex overflow-x-auto gap-2 px-4 py-2 hide-scrollbar">
+      <!-- 列表-Tab全部 -->
+      <button id="tab-all" class="status-tab flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium bg-primary text-on-primary transition-colors" data-status="all">全部</button>
+      <!-- 列表-Tab待处理 -->
+      <button id="tab-pending" class="status-tab flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant transition-colors" data-status="pending">待处理</button>
+      <!-- 列表-Tab进行中 -->
+      <button id="tab-progress" class="status-tab flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant transition-colors" data-status="progress">进行中</button>
+      <!-- 列表-Tab已完成 -->
+      <button id="tab-completed" class="status-tab flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant transition-colors" data-status="completed">已完成</button>
+      <!-- 列表-Tab已关闭 -->
+      <button id="tab-closed" class="status-tab flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant transition-colors" data-status="closed">已关闭</button>
+    </div>
+
+    <!-- 订单卡片列表 -->
+    <div id="order-list" class="px-4 space-y-3 pb-6">
+
+      <!-- ========== 订单1：ORD-20250127-001（收起态，进行中） ========== -->
+      <div id="card-order-1" class="order-card bg-surface rounded-xl shadow-card p-4" data-status="progress">
+        <!-- 顶部：订单号 + 状态标签 -->
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-semibold text-on-surface">ORD-20250127-001</span>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-primary/15 text-primary">进行中</span>
         </div>
-        <div class="flex-1 h-px bg-outline mx-2"></div>
-        <div class="flex items-center gap-1.5">
-          <div id="step-dot-2" class="w-6 h-6 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center text-xs font-bold">2</div>
-          <span id="step-label-2" class="text-xs text-on-surface-variant">校验</span>
+        <!-- 中间：料号、客户、优先级 -->
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm text-on-surface">PN-A001 · 华为科技</span>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold bg-error/15 text-error">高</span>
         </div>
-        <div class="flex-1 h-px bg-outline mx-2"></div>
-        <div class="flex items-center gap-1.5">
-          <div id="step-dot-3" class="w-6 h-6 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center text-xs font-bold">3</div>
-          <span id="step-label-3" class="text-xs text-on-surface-variant">确认</span>
+        <p class="text-xs text-on-surface-variant mb-3">数量: 500</p>
+        <!-- 底部：跟踪码 + 进度 + 展开箭头 -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="package" class="w-3.5 h-3.5 text-on-surface-variant flex-shrink-0"></i>
+            <span class="text-xs font-mono text-on-surface bg-primary-container/40 px-1.5 py-0.5 rounded truncate">MT-20250125-001</span>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs text-on-surface-variant whitespace-nowrap">CNC加工</span>
+              <div class="w-14 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-primary rounded-full" style="width: 60%"></div>
+              </div>
+              <span class="text-xs font-medium text-on-surface-variant">3/5</span>
+            </div>
+            <button id="btn-toggle-1" class="btn-toggle w-8 h-8 flex items-center justify-center text-on-surface-variant rounded-full hover:bg-surface-container active:bg-surface-container-high transition-colors">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <!-- 展开内容（默认隐藏） -->
+        <div id="expanded-1" class="expanded-content hidden mt-3 pt-3 border-t border-outline-variant/10">
+          <p class="text-xs text-on-surface-variant text-center py-4">加载中...</p>
         </div>
       </div>
 
-      <!-- 步骤1：输入文本 -->
-      <div id="import-step-1">
-        <p class="text-xs text-on-surface-variant mb-2">请粘贴订单文本，每行一个订单，用逗号分隔字段</p>
-        <textarea id="import-textarea" class="w-full bg-surface-container border-none rounded-xl px-4 py-3 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors resize-none" rows="7" placeholder="格式：订单号,客户,料号,数量,优先级,交期&#10;示例：ORD-IMP-001,深圳精密,CNC-A01,500,P0,2024-03-20&#10;示例：ORD-IMP-002,上海航空,CNC-B02,200,P1,2024-03-25"></textarea>
-        <div class="flex gap-3 mt-4">
-          <button id="btn-import-cancel" class="flex-1 bg-surface-container text-on-surface-variant py-3 rounded-xl text-sm font-semibold active:bg-surface-container-high transition-colors">取消</button>
-          <button id="btn-import-next-1" class="flex-1 bg-primary text-on-primary py-3 rounded-xl text-sm font-semibold active:opacity-80 transition-opacity">下一步</button>
+      <!-- ========== 订单2：ORD-20250126-003（展开态，进行中） ========== -->
+      <div id="card-order-2" class="order-card bg-surface rounded-xl shadow-card p-4" data-status="progress">
+        <!-- 顶部：订单号 + 状态标签 -->
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-semibold text-on-surface">ORD-20250126-003</span>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-primary/15 text-primary">进行中</span>
+        </div>
+        <!-- 中间：料号、客户、优先级 -->
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm text-on-surface">PN-B003 · 比亚迪</span>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold bg-warning/15 text-warning">中</span>
+        </div>
+        <p class="text-xs text-on-surface-variant mb-3">数量: 1000</p>
+        <!-- 底部：跟踪码 + 进度 + 展开箭头 -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="package" class="w-3.5 h-3.5 text-on-surface-variant flex-shrink-0"></i>
+            <span class="text-xs font-mono text-on-surface bg-primary-container/40 px-1.5 py-0.5 rounded truncate">MT-20250124-003</span>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs text-on-surface-variant whitespace-nowrap">CNC加工</span>
+              <div class="w-14 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-primary rounded-full" style="width: 50%"></div>
+              </div>
+              <span class="text-xs font-medium text-on-surface-variant">2/4</span>
+            </div>
+            <button id="btn-toggle-2" class="btn-toggle w-8 h-8 flex items-center justify-center text-on-surface-variant rounded-full hover:bg-surface-container active:bg-surface-container-high transition-colors">
+              <i data-lucide="chevron-up" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 展开内容（默认显示） -->
+        <div id="expanded-2" class="expanded-content mt-3 pt-3 border-t border-outline-variant/10">
+
+          <!-- 工序流程时间线 -->
+          <div class="mb-2">
+            <div class="flex items-center gap-1.5 mb-3">
+              <i data-lucide="route" class="w-3.5 h-3.5 text-on-surface-variant"></i>
+              <span class="text-xs font-medium text-on-surface-variant">工序流程</span>
+            </div>
+
+            <div class="space-y-0">
+              <!-- 时间线节点1：物料到料（已完成） -->
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center flex-shrink-0">
+                  <div class="w-7 h-7 rounded-full bg-success/15 flex items-center justify-center">
+                    <i data-lucide="package" class="w-3.5 h-3.5 text-success"></i>
+                  </div>
+                  <div class="w-0.5 flex-1 bg-outline-variant/20 mt-1"></div>
+                </div>
+                <div class="flex-1 pb-4">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-on-surface">物料到料</span>
+                    <span class="text-xs font-medium text-success">已确认</span>
+                  </div>
+                  <p class="text-xs text-on-surface-variant mt-1">01-24 08:30 到料确认</p>
+                </div>
+              </div>
+
+              <!-- 时间线节点2：开料（已完成） -->
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center flex-shrink-0">
+                  <div class="w-7 h-7 rounded-full bg-success/15 flex items-center justify-center">
+                    <i data-lucide="check" class="w-3.5 h-3.5 text-success"></i>
+                  </div>
+                  <div class="w-0.5 flex-1 bg-outline-variant/20 mt-1"></div>
+                </div>
+                <div class="flex-1 pb-4">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-on-surface">开料</span>
+                    <span class="text-xs font-medium text-success">已完成</span>
+                  </div>
+                  <p class="text-xs text-on-surface-variant mt-1">李四 · 切割机-01</p>
+                  <p class="text-xs text-on-surface-variant mt-0.5">产出: 1000 / 不良: 0</p>
+                  <p class="text-xs text-on-surface-variant mt-0.5">01-24 09:00 完成</p>
+                </div>
+              </div>
+
+              <!-- 时间线节点3：CNC加工（进行中） -->
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center flex-shrink-0">
+                  <div class="w-7 h-7 rounded-full bg-primary/15 flex items-center justify-center">
+                    <i data-lucide="loader" class="w-3.5 h-3.5 text-primary"></i>
+                  </div>
+                  <div class="w-0.5 flex-1 bg-outline-variant/20 mt-1"></div>
+                </div>
+                <div class="flex-1 pb-4">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-on-surface">CNC加工</span>
+                    <span class="text-xs font-medium text-primary">进行中</span>
+                  </div>
+                  <p class="text-xs text-on-surface-variant mt-1">王五 · CNC-03</p>
+                  <p class="text-xs text-on-surface-variant mt-0.5">产出: 450 / 1000</p>
+                  <div class="flex flex-wrap gap-2 mt-2">
+                    <button class="btn-process-action px-2.5 py-1 rounded-full text-xs font-medium bg-primary/15 text-primary active:scale-95 transition-transform min-h-[32px]" data-action="output">记录产出</button>
+                    <button class="btn-process-action px-2.5 py-1 rounded-full text-xs font-medium bg-primary/15 text-primary active:scale-95 transition-transform min-h-[32px]" data-action="complete">标记完成</button>
+                    <button class="btn-process-action px-2.5 py-1 rounded-full text-xs font-medium bg-error/15 text-error active:scale-95 transition-transform min-h-[32px]" data-action="exception">备注异常</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 时间线节点4：表面处理（待处理） -->
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center flex-shrink-0">
+                  <div class="w-7 h-7 rounded-full border-2 border-outline-variant/30 flex items-center justify-center bg-background">
+                    <div class="w-2 h-2 rounded-full bg-outline-variant/30"></div>
+                  </div>
+                  <div class="w-0.5 flex-1 bg-outline-variant/20 mt-1"></div>
+                </div>
+                <div class="flex-1 pb-4">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-on-surface">表面处理</span>
+                    <span class="text-xs font-medium text-on-surface-variant">待处理</span>
+                  </div>
+                  <div class="flex gap-2 mt-2">
+                    <button class="btn-process-action px-2.5 py-1 rounded-full text-xs font-medium bg-primary/15 text-primary active:scale-95 transition-transform min-h-[32px]" data-action="start">开始</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 时间线节点5：质检（待处理，末尾节点无连线） -->
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center flex-shrink-0">
+                  <div class="w-7 h-7 rounded-full border-2 border-outline-variant/30 flex items-center justify-center bg-background">
+                    <div class="w-2 h-2 rounded-full bg-outline-variant/30"></div>
+                  </div>
+                </div>
+                <div class="flex-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium text-on-surface">质检</span>
+                    <span class="text-xs font-medium text-on-surface-variant">待处理</span>
+                  </div>
+                  <div class="flex gap-2 mt-2">
+                    <button class="btn-process-action px-2.5 py-1 rounded-full text-xs font-medium bg-primary/15 text-primary active:scale-95 transition-transform min-h-[32px]" data-action="start">开始</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 物料跟踪码详情区域 -->
+          <div class="pt-3 border-t border-outline-variant/10">
+            <div class="flex items-center gap-1.5 mb-2">
+              <i data-lucide="tag" class="w-3.5 h-3.5 text-on-surface-variant"></i>
+              <span class="text-xs font-medium text-on-surface-variant">物料跟踪</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-base font-mono font-semibold text-on-surface bg-primary-container/40 px-3 py-1.5 rounded-lg">MT-20250124-003</span>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-success/15 text-success">物料已到</span>
+            </div>
+            <p class="text-xs text-on-surface-variant mt-1.5">到料时间: 2025-01-24 08:30</p>
+          </div>
         </div>
       </div>
 
-      <!-- 步骤2：校验预览 -->
-      <div id="import-step-2" class="hidden">
-        <p class="text-xs text-on-surface-variant mb-3">解析结果预览 — 有效数据将被导入</p>
-        <div class="bg-surface-container rounded-xl p-3 mb-4 flex flex-col gap-2.5">
-          <!-- 预览-条目1 -->
-          <div class="flex items-start gap-2">
-            <i data-lucide="check-circle" class="w-4 h-4 text-success flex-shrink-0 mt-0.5"></i>
-            <div class="text-xs text-on-surface">
-              <span class="font-semibold">ORD-IMP-001</span>
-              <span class="text-on-surface-variant"> · 深圳精密 · CNC-A01 · 500件 · P0</span>
-            </div>
+      <!-- ========== 订单3：ORD-20250125-005（收起态，已完成） ========== -->
+      <div id="card-order-3" class="order-card bg-surface rounded-xl shadow-card p-4" data-status="completed">
+        <!-- 顶部：订单号 + 状态标签 -->
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-semibold text-on-surface">ORD-20250125-005</span>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-success/15 text-success">已完成</span>
+        </div>
+        <!-- 中间：料号、客户、优先级 -->
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm text-on-surface">PN-C002 · 小米科技</span>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold bg-surface-container text-on-surface-variant">低</span>
+        </div>
+        <p class="text-xs text-on-surface-variant mb-3">数量: 200</p>
+        <!-- 底部：跟踪码 + 进度 + 展开箭头 -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="package" class="w-3.5 h-3.5 text-on-surface-variant flex-shrink-0"></i>
+            <span class="text-xs font-mono text-on-surface bg-primary-container/40 px-1.5 py-0.5 rounded truncate">MT-20250123-005</span>
           </div>
-          <!-- 预览-条目2 -->
-          <div class="flex items-start gap-2">
-            <i data-lucide="check-circle" class="w-4 h-4 text-success flex-shrink-0 mt-0.5"></i>
-            <div class="text-xs text-on-surface">
-              <span class="font-semibold">ORD-IMP-002</span>
-              <span class="text-on-surface-variant"> · 上海航空 · CNC-B02 · 200件 · P1</span>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs text-success whitespace-nowrap">已全部完成</span>
+              <div class="w-14 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-success rounded-full" style="width: 100%"></div>
+              </div>
+              <span class="text-xs font-medium text-success">3/3</span>
             </div>
-          </div>
-          <!-- 预览-条目3（错误） -->
-          <div class="flex items-start gap-2">
-            <i data-lucide="alert-circle" class="w-4 h-4 text-error flex-shrink-0 mt-0.5"></i>
-            <div class="text-xs text-error">第3行格式错误：缺少「数量」字段</div>
+            <button id="btn-toggle-3" class="btn-toggle w-8 h-8 flex items-center justify-center text-on-surface-variant rounded-full hover:bg-surface-container active:bg-surface-container-high transition-colors">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
           </div>
         </div>
-        <div class="flex items-center gap-2 text-xs text-on-surface-variant mb-4">
-          <i data-lucide="info" class="w-3.5 h-3.5"></i>
-          <span>有效 <span class="font-semibold text-success">2</span> 条 · 无效 <span class="font-semibold text-error">1</span> 条</span>
-        </div>
-        <div class="flex gap-3">
-          <button id="btn-import-prev-2" class="flex-1 bg-surface-container text-on-surface-variant py-3 rounded-xl text-sm font-semibold active:bg-surface-container-high transition-colors">上一步</button>
-          <button id="btn-import-next-2" class="flex-1 bg-primary text-on-primary py-3 rounded-xl text-sm font-semibold active:opacity-80 transition-opacity">下一步</button>
+        <!-- 展开内容（默认隐藏） -->
+        <div id="expanded-3" class="expanded-content hidden mt-3 pt-3 border-t border-outline-variant/10">
+          <p class="text-xs text-on-surface-variant text-center py-4">暂无详细流程数据</p>
         </div>
       </div>
 
-      <!-- 步骤3：确认导入 -->
-      <div id="import-step-3" class="hidden">
-        <div class="bg-surface-container rounded-xl p-4 mb-4">
-          <div class="flex items-center gap-3 mb-3">
-            <div class="w-10 h-10 rounded-full bg-success/15 flex items-center justify-center">
-              <i data-lucide="file-check" class="w-5 h-5 text-success"></i>
-            </div>
-            <div>
-              <p class="text-sm font-semibold text-on-surface">准备导入 2 条订单</p>
-              <p class="text-xs text-on-surface-variant">已排除 1 条无效数据</p>
-            </div>
+      <!-- ========== 订单4：ORD-20250127-008（收起态，待处理） ========== -->
+      <div id="card-order-4" class="order-card bg-surface rounded-xl shadow-card p-4" data-status="pending">
+        <!-- 顶部：订单号 + 状态标签 -->
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-semibold text-on-surface">ORD-20250127-008</span>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-surface-container text-on-surface-variant">待处理</span>
+        </div>
+        <!-- 中间：料号、客户、优先级 -->
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm text-on-surface">PN-D001 · OPPO</span>
+          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold bg-warning/15 text-warning">中</span>
+        </div>
+        <p class="text-xs text-on-surface-variant mb-3">数量: 300</p>
+        <!-- 底部：无跟踪码 + 待排产 + 展开箭头 -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="package" class="w-3.5 h-3.5 text-on-surface-variant/40 flex-shrink-0"></i>
+            <span class="text-xs text-on-surface-variant/50">未到料</span>
           </div>
-          <div class="h-px bg-outline/30 mb-3"></div>
-          <div class="flex flex-col gap-1.5 text-xs text-on-surface-variant">
-            <div class="flex justify-between"><span>ORD-IMP-001 · 深圳精密</span><span class="text-on-surface font-medium">500件</span></div>
-            <div class="flex justify-between"><span>ORD-IMP-002 · 上海航空</span><span class="text-on-surface font-medium">200件</span></div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs text-on-surface-variant whitespace-nowrap">待排产</span>
+              <div class="w-14 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-surface-container-highest rounded-full" style="width: 0%"></div>
+              </div>
+              <span class="text-xs font-medium text-on-surface-variant">0/4</span>
+            </div>
+            <button id="btn-toggle-4" class="btn-toggle w-8 h-8 flex items-center justify-center text-on-surface-variant rounded-full hover:bg-surface-container active:bg-surface-container-high transition-colors">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </button>
           </div>
         </div>
-        <div class="flex gap-3">
-          <button id="btn-import-prev-3" class="flex-1 bg-surface-container text-on-surface-variant py-3 rounded-xl text-sm font-semibold active:bg-surface-container-high transition-colors">上一步</button>
-          <button id="btn-import-confirm" class="flex-1 bg-primary text-on-primary py-3 rounded-xl text-sm font-semibold active:opacity-80 transition-opacity">确认导入</button>
+        <!-- 展开内容（默认隐藏） -->
+        <div id="expanded-4" class="expanded-content hidden mt-3 pt-3 border-t border-outline-variant/10">
+          <p class="text-xs text-on-surface-variant text-center py-4">物料未到，暂无工序流程</p>
         </div>
       </div>
+
+    </div>
+    <!-- @main-content:end -->
+  </main>
+
+  <!-- 底部操作抽屉（示例展示状态） -->
+  <div id="drawer-backdrop" class="fixed inset-0 bg-black/50 z-50 flex items-end">
+    <div id="action-drawer" class="bg-surface rounded-t-2xl w-full p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <!-- 拖拽手柄 -->
+      <div class="w-10 h-1 bg-surface-container-high rounded-full mx-auto mb-4"></div>
+      <!-- 标题 -->
+      <h3 class="text-base font-semibold text-on-surface mb-5">CNC加工 - 操作</h3>
+      <!-- 操作项列表 -->
+      <div class="space-y-1">
+        <!-- 操作项：开始加工 -->
+        <button id="btn-drawer-start" class="flex items-center gap-3 w-full p-3 rounded-xl hover:bg-surface-container active:bg-surface-container-high transition-colors min-h-[48px]">
+          <div class="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center flex-shrink-0">
+            <i data-lucide="play" class="w-5 h-5 text-primary"></i>
+          </div>
+          <span class="text-sm font-medium text-on-surface">开始加工</span>
+        </button>
+        <!-- 操作项：记录产出 -->
+        <button id="btn-drawer-output" class="flex items-center gap-3 w-full p-3 rounded-xl hover:bg-surface-container active:bg-surface-container-high transition-colors min-h-[48px]">
+          <div class="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center flex-shrink-0">
+            <i data-lucide="clipboard-list" class="w-5 h-5 text-primary"></i>
+          </div>
+          <span class="text-sm font-medium text-on-surface">记录产出</span>
+        </button>
+        <!-- 操作项：标记完成 -->
+        <button id="btn-drawer-complete" class="flex items-center gap-3 w-full p-3 rounded-xl hover:bg-surface-container active:bg-surface-container-high transition-colors min-h-[48px]">
+          <div class="w-10 h-10 rounded-full bg-success/15 flex items-center justify-center flex-shrink-0">
+            <i data-lucide="check-circle" class="w-5 h-5 text-success"></i>
+          </div>
+          <span class="text-sm font-medium text-on-surface">标记完成</span>
+        </button>
+        <!-- 操作项：备注异常 -->
+        <button id="btn-drawer-exception" class="flex items-center gap-3 w-full p-3 rounded-xl hover:bg-surface-container active:bg-surface-container-high transition-colors min-h-[48px]">
+          <div class="w-10 h-10 rounded-full bg-error/15 flex items-center justify-center flex-shrink-0">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-error"></i>
+          </div>
+          <span class="text-sm font-medium text-on-surface">备注异常</span>
+        </button>
+      </div>
+      <!-- 取消按钮 -->
+      <button id="btn-drawer-cancel" class="w-full mt-4 py-3.5 rounded-xl bg-surface-container text-on-surface-variant text-sm font-semibold
+                     hover:bg-surface-container-high active:scale-[0.98] transition-all">取消</button>
     </div>
   </div>
 
   <script>
     $(function() {
-
       // === 导航辅助函数 ===
       function navPush(route) {
         console.log('[原型演示] PUSH 到: ' + route);
@@ -594,364 +464,131 @@
         if (window.history.length > 1) window.history.back();
       }
 
-      // === 状态筛选 ===
-      var currentFilter = 'all';
-
-      $('#stats-bar').on('click', '.stat-tab', function() {
-        var filter = $(this).data('filter');
-        currentFilter = filter;
-
-        // 更新统计条激活态
-        $('#stats-bar .stat-tab').each(function() {
-          var isActive = $(this).data('filter') === filter;
-          $(this).find('.stat-num').toggleClass('text-primary', isActive).toggleClass('text-on-surface-variant', !isActive);
-          $(this).find('.stat-label').toggleClass('text-primary', isActive).toggleClass('text-on-surface-variant', !isActive);
-        });
-
-        // 筛选订单列表
-        filterOrders();
+      // === 搜索栏切换 ===
+      $('#btn-search').on('click', function() {
+        $('#search-bar').removeClass('hidden').hide().slideDown(200);
+        $(this).addClass('hidden');
+        setTimeout(function() { $('#input-search').focus(); }, 250);
       });
 
-      // === 搜索过滤 ===
-      var searchTimer;
-      $('#input-search').on('input', function() {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(function() {
-          filterOrders();
-        }, 300);
+      $('#btn-search-close').on('click', function() {
+        $('#search-bar').slideUp(200, function() {
+          $('#input-search').val('');
+        });
+        $('#btn-search').removeClass('hidden');
       });
 
-      function filterOrders() {
-        var keyword = $('#input-search').val().toLowerCase().trim();
-        var visibleCount = 0;
+      // === 状态 Tab 切换 ===
+      $('.status-tab').on('click', function() {
+        var status = $(this).data('status');
 
-        $('#order-list .order-card').each(function() {
-          var status = $(this).data('status');
-          var orderNo = ($(this).data('order') || '').toString().toLowerCase();
-          var partNo = ($(this).data('part') || '').toString().toLowerCase();
-          var customer = ($(this).data('customer') || '').toString().toLowerCase();
+        // 更新激活态样式
+        $('.status-tab')
+          .removeClass('bg-primary text-on-primary')
+          .addClass('bg-surface-container text-on-surface-variant');
+        $(this)
+          .removeClass('bg-surface-container text-on-surface-variant')
+          .addClass('bg-primary text-on-primary');
 
-          var matchStatus = (currentFilter === 'all') || (status === currentFilter);
-          var matchKeyword = !keyword || orderNo.indexOf(keyword) !== -1 || partNo.indexOf(keyword) !== -1 || customer.indexOf(keyword) !== -1;
-
-          if (matchStatus && matchKeyword) {
-            $(this).show();
-            visibleCount++;
-          } else {
-            $(this).hide();
-          }
-        });
-
-        // 空状态切换
-        if (visibleCount === 0) {
-          $('#empty-state').removeClass('hidden').addClass('flex');
-          $('#order-list').hide();
+        // 筛选卡片
+        if (status === 'all') {
+          $('.order-card').show();
         } else {
-          $('#empty-state').removeClass('flex').addClass('hidden');
-          $('#order-list').show();
+          $('.order-card').hide();
+          $('.order-card[data-status="' + status + '"]').show();
         }
-      }
-
-      // === 筛选按钮 ===
-      $('#btn-filter').on('click', function() {
-        console.log('打开筛选面板：料号/客户/优先级多选');
       });
 
-      // === 长按进入批量模式 ===
-      var longPressTimer = null;
-      var isBatchMode = false;
+      // === 卡片展开/折叠 ===
+      $('.btn-toggle').on('click', function(e) {
+        e.stopPropagation();
+        var card = $(this).closest('.order-card');
+        var expanded = card.find('.expanded-content');
+        var icon = $(this).find('[data-lucide]');
+        var currentIcon = icon.attr('data-lucide');
 
-      function enterBatchMode() {
-        isBatchMode = true;
-        $('.order-checkbox').removeClass('hidden').addClass('flex');
-        $('#batch-bar').removeClass('hidden');
-        $('#fab-new-order').addClass('hidden');
-        updateBatchCount();
-      }
-
-      function exitBatchMode() {
-        isBatchMode = false;
-        $('.order-checkbox').removeClass('flex').addClass('hidden');
-        $('.order-check-input').prop('checked', false);
-        $('#batch-bar').addClass('hidden');
-        $('#fab-new-order').removeClass('hidden');
-        $('#batch-select-all-icon').addClass('hidden');
-        $('#batch-select-all').removeClass('bg-primary border-primary').addClass('border-outline');
-        updateBatchCount();
-      }
-
-      // 长按检测 - touch
-      $('#order-list').on('touchstart', '.order-card', function(e) {
-        var card = $(this);
-        longPressTimer = setTimeout(function() {
-          if (!isBatchMode) {
-            enterBatchMode();
-            // 自动选中当前卡片
-            card.find('.order-check-input').prop('checked', true);
-            updateBatchCount();
-            // 震动反馈
-            if (navigator.vibrate) navigator.vibrate(50);
-          }
-        }, 500);
-      });
-
-      $('#order-list').on('touchend touchmove touchcancel', '.order-card', function() {
-        clearTimeout(longPressTimer);
-      });
-
-      // 长按检测 - mouse (桌面端原型测试)
-      $('#order-list').on('mousedown', '.order-card', function(e) {
-        if (isBatchMode) return;
-        var card = $(this);
-        longPressTimer = setTimeout(function() {
-          enterBatchMode();
-          card.find('.order-check-input').prop('checked', true);
-          updateBatchCount();
-        }, 500);
-      });
-
-      $('#order-list').on('mouseup mouseleave', '.order-card', function() {
-        clearTimeout(longPressTimer);
-      });
-
-      // === 批量模式 - 卡片点击选中 ===
-      $('#order-list').on('click', '.order-card', function(e) {
-        if (!isBatchMode) return;
-        e.preventDefault();
-        var checkbox = $(this).find('.order-check-input');
-        checkbox.prop('checked', !checkbox.prop('checked'));
-        updateBatchCount();
-      });
-
-      // === 批量计数更新 ===
-      function updateBatchCount() {
-        var total = $('#order-list .order-card:visible').length;
-        var checked = $('#order-list .order-check-input:checked').length;
-        $('#batch-count').text(checked);
-
-        // 全选状态
-        if (checked === total && total > 0) {
-          $('#batch-select-all-icon').removeClass('hidden');
-          $('#batch-select-all').removeClass('border-outline').addClass('bg-primary border-primary');
+        if (expanded.hasClass('hidden')) {
+          expanded.removeClass('hidden').hide().slideDown(250);
+          icon.attr('data-lucide', 'chevron-up');
         } else {
-          $('#batch-select-all-icon').addClass('hidden');
-          $('#batch-select-all').removeClass('bg-primary border-primary').addClass('border-outline');
+          expanded.slideUp(250, function() {
+            $(this).addClass('hidden');
+          });
+          icon.attr('data-lucide', 'chevron-down');
         }
-      }
-
-      // === 全选 ===
-      $('#batch-select-all').on('click', function() {
-        var allChecked = $('#order-list .order-card:visible .order-check-input:checked').length === $('#order-list .order-card:visible').length;
-        $('#order-list .order-card:visible .order-check-input').prop('checked', !allChecked);
-        updateBatchCount();
-      });
-
-      // === 取消批量 ===
-      $('#btn-batch-cancel').on('click', function() {
-        exitBatchMode();
-      });
-
-      // === 批量完成 ===
-      $('#btn-batch-complete').on('click', function() {
-        var checkedIds = [];
-        $('#order-list .order-check-input:checked').each(function() {
-          checkedIds.push($(this).closest('.order-card').data('id'));
-        });
-        console.log('批量完成订单:', checkedIds);
-        // 应实现：将选中订单状态更新为已完成，更新卡片UI和统计数据
-        exitBatchMode();
-      });
-
-      // === 批量删除 ===
-      $('#btn-batch-delete').on('click', function() {
-        var checkedIds = [];
-        $('#order-list .order-check-input:checked').each(function() {
-          checkedIds.push($(this).closest('.order-card').data('id'));
-        });
-        console.log('批量删除订单:', checkedIds);
-        // 应实现：弹出确认对话框 → 确认后删除选中卡片 → 更新统计数字
-        exitBatchMode();
-      });
-
-      // === 订单卡片点击 → 打开操作抽屉 ===
-      var pressMoved = false;
-      $('#order-list').on('touchstart', '.order-card', function() {
-        pressMoved = false;
-      });
-      $('#order-list').on('touchmove', '.order-card', function() {
-        pressMoved = true;
-      });
-      $('#order-list').on('click', '.order-card', function(e) {
-        if (isBatchMode) return;
-        if (pressMoved) return;
-
-        var card = $(this);
-        var orderId = card.data('order');
-        var partNo = card.data('part');
-        var customer = card.data('customer');
-        var quantity = card.data('quantity');
-        var status = card.data('status');
-
-        // 更新抽屉内容
-        $('#drawer-order-id').text(orderId);
-        $('#drawer-part-number').text(partNo);
-        $('#drawer-customer').text(customer);
-        $('#drawer-quantity').text(quantity + '件');
-
-        // 更新状态标签
-        var statusConfig = {
-          'pending': { text: '待处理', bg: 'rgba(47,107,255,0.15)', color: '#2F6BFF' },
-          'producing': { text: '生产中', bg: 'rgba(139,92,246,0.15)', color: '#8B5CF6' },
-          'completed': { text: '已完成', bg: 'rgba(22,163,123,0.15)', color: '#16A37B' },
-          'overdue': { text: '已逾期', bg: 'rgba(239,68,68,0.15)', color: '#EF4444' }
-        };
-        var cfg = statusConfig[status];
-        $('#drawer-status-badge').text(cfg.text).css({ 'background-color': cfg.bg, 'color': cfg.color });
-
-        // 存储当前操作订单ID
-        $('#order-drawer').data('orderId', card.data('id'));
-
-        // 显示抽屉
-        $('#order-drawer').removeClass('hidden').addClass('flex');
         lucide.createIcons();
       });
 
-      // === 关闭抽屉 ===
-      $('#drawer-btn-cancel').on('click', function() {
-        $('#order-drawer').removeClass('flex').addClass('hidden');
+      // === 底部抽屉：关闭 ===
+      $('#btn-drawer-cancel').on('click', function() {
+        $('#drawer-backdrop').fadeOut(200);
       });
 
-      // 点击遮罩关闭
-      $('#order-drawer').on('click', function(e) {
-        if ($(e.target).is('#order-drawer')) {
-          $(this).removeClass('flex').addClass('hidden');
+      $('#drawer-backdrop').on('click', function(e) {
+        if (e.target === this) {
+          $(this).fadeOut(200);
         }
       });
 
-      // === 抽屉操作按钮 ===
-      $('#drawer-btn-process').on('click', function() {
-        var orderId = $('#order-drawer').data('orderid');
-        console.log('工序管理 - 订单:', orderId);
-        // 应实现：展开内嵌工序管理面板，显示该订单所有工序列表，支持拖拽排序、添加/删除工序、更新工序状态
-        $('#order-drawer').removeClass('flex').addClass('hidden');
+      // === 工序操作按钮：打开底部抽屉 ===
+      $('.btn-process-action').on('click', function(e) {
+        e.stopPropagation();
+        var action = $(this).data('action');
+        console.log('[原型演示] 工序操作: ' + action);
+        $('#drawer-backdrop').fadeIn(200);
       });
 
-      $('#drawer-btn-records').on('click', function() {
-        var orderId = $('#order-drawer').data('orderid');
-        console.log('生产记录 - 订单:', orderId);
-        // 应实现：跳转到生产记录页面，展示该订单的生产记录时间线，包含每条记录的操作人、时间、工序、备注
-        $('#order-drawer').removeClass('flex').addClass('hidden');
+      // === 抽屉内操作按钮 ===
+      // 开始加工 - 点击后应实现：
+      // 1. 关闭当前操作抽屉
+      // 2. 弹出选择操作人下拉框（从员工列表中选择）
+      // 3. 弹出选择设备下拉框（从设备列表中选择）
+      // 4. 确认后调用 POST /api/processes/:id/start 接口
+      // 5. 记录 start_time，更新工序状态为 in_progress
+      // 6. 刷新订单列表，更新对应工序节点显示
+      $('#btn-drawer-start').on('click', function() {
+        console.log('[原型演示] 开始加工 - 需实现：选择操作人+设备弹窗，调用start接口');
+        $('#drawer-backdrop').fadeOut(200);
       });
 
-      $('#drawer-btn-edit').on('click', function() {
-        var orderId = $('#order-drawer').data('orderid');
-        console.log('编辑订单:', orderId);
-        // 应实现：打开编辑订单表单弹窗（OrderFormDialog），预填当前订单数据，支持修改客户、料号、数量、优先级、交期
-        $('#order-drawer').removeClass('flex').addClass('hidden');
+      // 记录产出 - 点击后应实现：
+      // 1. 关闭当前操作抽屉
+      // 2. 弹出数字输入框，默认显示当前已产出数量
+      // 3. 用户输入本次产出数量（需校验不超过计划数量）
+      // 4. 确认后调用 PATCH /api/processes/:id/output 接口
+      // 5. 更新工序节点上的产出数量显示
+      // 6. 刷新订单列表
+      $('#btn-drawer-output').on('click', function() {
+        console.log('[原型演示] 记录产出 - 需实现：数字输入弹窗，调用output接口');
+        $('#drawer-backdrop').fadeOut(200);
       });
 
-      $('#drawer-btn-complete').on('click', function() {
-        var orderId = $('#order-drawer').data('orderid');
-        console.log('标记完成 - 订单:', orderId);
-        // 应实现：弹出确认对话框 → 确认后更新订单状态为已完成 → 更新卡片状态色条、Badge、进度条 → 更新统计条数字
-        $('#order-drawer').removeClass('flex').addClass('hidden');
+      // 标记完成 - 点击后应实现：
+      // 1. 关闭当前操作抽屉
+      // 2. 弹出确认弹窗，显示当前产出数量（可修改）
+      // 3. 需输入不良品数量
+      // 4. 确认后调用 POST /api/processes/:id/complete 接口
+      // 5. 记录 end_time，更新工序状态为 completed
+      // 6. 自动将下一工序状态更新为可开始
+      // 7. 刷新订单列表，更新时间线节点状态
+      $('#btn-drawer-complete').on('click', function() {
+        console.log('[原型演示] 标记完成 - 需实现：确认产出弹窗，调用complete接口');
+        $('#drawer-backdrop').fadeOut(200);
       });
 
-      $('#drawer-btn-delete').on('click', function() {
-        var orderId = $('#order-drawer').data('orderid');
-        console.log('删除订单:', orderId);
-        // 应实现：弹出确认对话框（红色警告） → 确认后从DOM中移除该卡片 → 更新统计条数字 → 如列表为空则显示空状态
-        $('#order-drawer').removeClass('flex').addClass('hidden');
+      // 备注异常 - 点击后应实现：
+      // 1. 关闭当前操作抽屉
+      // 2. 弹出多行文本输入框，用于输入异常描述
+      // 3. 可选输入不良品数量
+      // 4. 确认后调用 POST /api/processes/:id/exception 接口
+      // 5. 标记工序为 exception 状态，记录 exception_note
+      // 6. 刷新订单列表，在工序节点显示异常标记
+      $('#btn-drawer-exception').on('click', function() {
+        console.log('[原型演示] 备注异常 - 需实现：异常描述输入弹窗，调用exception接口');
+        $('#drawer-backdrop').fadeOut(200);
       });
-
-      // === 新建订单 ===
-      $('#fab-new-order, #btn-new-order-header, #btn-new-order-empty').on('click', function() {
-        console.log('打开新建订单表单');
-        // 应实现：打开OrderFormDialog，包含字段：订单号、客户、料号、数量、优先级（下拉）、截止日期
-      });
-
-      // === 文本导入 ===
-      var importStep = 1;
-
-      function showImportStep(step) {
-        importStep = step;
-        $('#import-step-1, #import-step-2, #import-step-3').addClass('hidden');
-        $('#import-step-' + step).removeClass('hidden');
-
-        // 更新步骤指示器
-        for (var i = 1; i <= 3; i++) {
-          if (i <= step) {
-            $('#step-dot-' + i).removeClass('bg-surface-container text-on-surface-variant').addClass('bg-primary text-on-primary');
-            $('#step-label-' + i).removeClass('text-on-surface-variant').addClass('text-primary font-medium');
-          } else {
-            $('#step-dot-' + i).removeClass('bg-primary text-on-primary').addClass('bg-surface-container text-on-surface-variant');
-            $('#step-label-' + i).removeClass('text-primary font-medium').addClass('text-on-surface-variant');
-          }
-        }
-      }
-
-      function openImportDialog() {
-        showImportStep(1);
-        $('#import-textarea').val('');
-        $('#import-dialog').removeClass('hidden').addClass('flex');
-        lucide.createIcons();
-      }
-
-      function closeImportDialog() {
-        $('#import-dialog').removeClass('flex').addClass('hidden');
-      }
-
-      $('#btn-import').on('click', function() {
-        openImportDialog();
-      });
-
-      $('#btn-close-import, #btn-import-cancel').on('click', function() {
-        closeImportDialog();
-      });
-
-      // 点击遮罩关闭
-      $('#import-dialog').on('click', function(e) {
-        if ($(e.target).is('#import-dialog')) {
-          closeImportDialog();
-        }
-      });
-
-      $('#btn-import-next-1').on('click', function() {
-        var text = $('#import-textarea').val().trim();
-        if (!text) {
-          console.log('请输入订单文本');
-          return;
-        }
-        console.log('解析文本:', text);
-        // 应实现：解析文本内容，校验每行格式，区分有效/无效数据
-        showImportStep(2);
-        lucide.createIcons();
-      });
-
-      $('#btn-import-prev-2').on('click', function() {
-        showImportStep(1);
-      });
-
-      $('#btn-import-next-2').on('click', function() {
-        console.log('进入确认步骤');
-        showImportStep(3);
-        lucide.createIcons();
-      });
-
-      $('#btn-import-prev-3').on('click', function() {
-        showImportStep(2);
-        lucide.createIcons();
-      });
-
-      $('#btn-import-confirm').on('click', function() {
-        console.log('确认导入订单');
-        // 应实现：将有效数据添加到订单列表，更新统计数字，关闭对话框
-        closeImportDialog();
-      });
-
     });
   </script>
-
   <script>lucide.createIcons();</script>
 </body>
 

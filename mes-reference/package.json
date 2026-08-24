@@ -1,0 +1,21 @@
+{
+  "name": "factory-flow-suite",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Project, quality, warehouse and production tracking suite for WeChat mini program and admin web.",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @factory-flow/api --filter @factory-flow/admin-web dev",
+    "build": "pnpm -r build",
+    "db:init": "powershell -ExecutionPolicy Bypass -File scripts/init-db.ps1",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint"
+  },
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}

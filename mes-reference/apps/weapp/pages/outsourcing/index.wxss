@@ -1,0 +1,108 @@
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.section-head button,
+.actions button {
+  margin: 0;
+  background: #1769aa;
+  color: #ffffff;
+  border-radius: 10rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.card-row {
+  display: grid;
+  gap: 12rpx;
+  padding: 20rpx 0;
+  border-top: 1rpx solid #edf1f5;
+}
+
+.card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.actions {
+  display: flex;
+  gap: 12rpx;
+}
+
+.tag {
+  width: fit-content;
+  color: #1769aa;
+  background: #eaf4fc;
+  padding: 6rpx 14rpx;
+  border-radius: 10rpx;
+  font-size: 24rpx;
+}
+
+.muted,
+.empty {
+  color: #667085;
+  font-size: 24rpx;
+}
+
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  color: #4b5563;
+  font-size: 24rpx;
+}
+
+.field input,
+.field textarea,
+.picker-value {
+  min-height: 68rpx;
+  box-sizing: border-box;
+  border: 1rpx solid #d8e0ea;
+  border-radius: 10rpx;
+  padding: 14rpx 16rpx;
+  color: #20242a;
+  background: #fbfcfe;
+}
+
+.field textarea {
+  width: 100%;
+  min-height: 120rpx;
+}
+
+.field button {
+  width: 180rpx;
+  margin: 0;
+  background: #eef3f8;
+  color: #20242a;
+  border-radius: 10rpx;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.primary {
+  margin: 0;
+  background: #1769aa;
+  color: #ffffff;
+  border-radius: 10rpx;
+}

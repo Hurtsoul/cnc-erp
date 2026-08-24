@@ -1,0 +1,48 @@
+<view class="page">
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">待检验单</text>
+      <text class="muted">{{pendingInspections.length}} 张</text>
+    </view>
+    <view class="card-row" wx:for="{{pendingInspections}}" wx:key="id">
+      <view class="card-main">
+        <text>{{item.inspectionNo}}</text>
+        <text class="muted">{{item.inspectionType}} · {{item.projectNo || "-"}} · {{item.partNo || "-"}}</text>
+      </view>
+      <view class="actions">
+        <button size="mini" bindtap="passInspection" data-id="{{item.id}}">合格</button>
+        <button size="mini" bindtap="failInspection" data-id="{{item.id}}">不合格</button>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && pendingInspections.length === 0}}">暂无待检验单</view>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">待处理 NCR</text>
+      <text class="muted">{{openNcrs.length}} 张</text>
+    </view>
+    <view class="card-row" wx:for="{{openNcrs}}" wx:key="id">
+      <view class="card-main">
+        <text>{{item.ncrNo}}</text>
+        <text class="muted">级别 {{item.ncrLevel || 1}} · 来源 {{item.parentNcrNo || "-"}} · {{item.defectReason}}</text>
+      </view>
+      <view class="actions">
+        <button size="mini" bindtap="closeRework" data-id="{{item.id}}">返工</button>
+        <button size="mini" bindtap="closeReturn" data-id="{{item.id}}">退供</button>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && openNcrs.length === 0}}">暂无待处理 NCR</view>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">全部 NCR</text>
+      <text class="muted">{{ncrs.length}} 张</text>
+    </view>
+    <view class="list-row" wx:for="{{ncrs}}" wx:key="id">
+      <text>{{item.ncrNo}}</text>
+      <text class="tag">{{item.status}}</text>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,41 @@
+<view class="page">
+  <view class="panel hero">
+    <text class="label">完整业务闭环基础版</text>
+    <text class="title">项目、仓库、品质、生产追溯</text>
+    <view class="sync-line">
+      <text>{{roleLabel}}</text>
+      <text>{{syncStatus}}</text>
+      <button size="mini" bindtap="refreshSync">同步</button>
+    </view>
+    <view class="action-row">
+      <button bindtap="goOrders">查看项目</button>
+      <button bindtap="goTasks">工序任务</button>
+    </view>
+    <view class="quick-grid">
+      <button bindtap="goQuality">品质/NCR</button>
+      <button bindtap="goOutsourcing">外发</button>
+      <button bindtap="goWarehouse">仓库</button>
+      <button bindtap="goMaster">主数据</button>
+      <button bindtap="goApprovals">审批</button>
+    </view>
+  </view>
+
+  <view class="metric-grid">
+    <view class="metric" wx:for="{{metrics}}" wx:key="label">
+      <text>{{item.label}}</text>
+      <text class="num">{{item.value}}</text>
+    </view>
+  </view>
+
+  <view class="panel">
+    <view class="section-head">
+      <text class="section-title">待处理通知</text>
+      <text class="muted" wx:if="{{loading}}">加载中</text>
+    </view>
+    <view class="todo-row" wx:for="{{todos}}" wx:key="id">
+      <text>{{item.title}}</text>
+      <text class="tag">{{item.eventCode}}</text>
+    </view>
+    <view class="empty" wx:if="{{!loading && todos.length === 0}}">暂无待处理通知</view>
+  </view>
+</view>

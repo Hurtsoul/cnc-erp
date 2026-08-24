@@ -1,0 +1,33 @@
+{
+  "moduleName": "factory-flow",
+  "sourceRoot": "apps/weapp",
+  "recommendedTargetRoot": "pages/factory-flow",
+  "apiUtility": "utils/api.js",
+  "navigationUtility": "utils/navigation.js",
+  "pages": [
+    "dashboard/index",
+    "orders/index",
+    "scan/index",
+    "tasks/index",
+    "quality/index",
+    "outsourcing/index",
+    "warehouse/index",
+    "master/index",
+    "profile/index"
+  ],
+  "standaloneTabPages": [
+    "dashboard",
+    "orders",
+    "scan",
+    "tasks",
+    "profile"
+  ],
+  "requiredGlobalData": {
+    "factoryFlow": {
+      "apiBaseUrl": "https://your-api-domain.example.com",
+      "pageRoot": "/pages/factory-flow",
+      "useTabNavigation": false,
+      "tabPages": []
+    }
+  }
+}

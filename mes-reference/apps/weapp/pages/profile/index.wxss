@@ -1,0 +1,51 @@
+.section-title {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 700;
+  margin-bottom: 16rpx;
+}
+
+button {
+  margin-top: 0;
+}
+
+.section-head,
+.approval-row,
+.ncr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.approval-row,
+.ncr-row {
+  padding: 20rpx 0;
+  border-top: 1rpx solid #edf0f5;
+}
+
+.approval-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.tag {
+  border-radius: 999rpx;
+  background: #eaf3ff;
+  color: #1769aa;
+  padding: 6rpx 12rpx;
+  font-size: 22rpx;
+}
+
+.muted {
+  color: #6b7280;
+  font-size: 24rpx;
+}
+
+.empty {
+  color: #9ca3af;
+  padding: 24rpx 0;
+}

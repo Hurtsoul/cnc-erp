@@ -1,0 +1,56 @@
+.section-head,
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.card-row {
+  display: grid;
+  gap: 14rpx;
+  padding: 20rpx 0;
+  border-top: 1rpx solid #edf1f5;
+}
+
+.card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.actions {
+  display: flex;
+  gap: 12rpx;
+}
+
+.actions button {
+  margin: 0;
+  background: #1769aa;
+  color: #ffffff;
+  border-radius: 10rpx;
+}
+
+.list-row {
+  padding: 18rpx 0;
+  border-top: 1rpx solid #edf1f5;
+}
+
+.tag {
+  color: #1769aa;
+  background: #eaf4fc;
+  padding: 6rpx 14rpx;
+  border-radius: 10rpx;
+  font-size: 24rpx;
+}
+
+.muted,
+.empty {
+  color: #667085;
+  font-size: 24rpx;
+}

@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: factory-flow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: factory_flow
+      POSTGRES_PASSWORD: factory_flow
+      POSTGRES_DB: factory_flow
+    ports:
+      - "5432:5432"
+    volumes:
+      - factory_flow_pgdata:/var/lib/postgresql/data
+      - ./database:/work/database:ro
+
+volumes:
+  factory_flow_pgdata:

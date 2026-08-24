@@ -79,6 +79,51 @@
 | /api/processes/:id/exception | POST | 标记工序异常 |
 | /api/processes/:id/output | PATCH | 记录工序产出 |
 
+## MES 参考系统桥接分析
+
+MES 参考代码位于 `mes-reference/`，包含完整的工厂管理系统（原生微信小程序 + Express API + React 管理后台）。以下分析可借鉴的设计，并说明如何桥接到当前 Taro + NestJS + Supabase 技术栈。
+
+### 可借鉴的核心概念
+
+| MES 概念 | 说明 | 桥接方式 |
+|----------|------|----------|
+| **Project → Part → ProcessTask** 三层结构 | 项目含多个零件，每个零件有独立工序任务链 | 当前 `Order → Process` 两层已够用，但可借鉴 ProcessTask 的字段设计（sequenceNo、actualStartAt、actualFinishAt、completedQuantity、defectiveQuantity） |
+| **工序路线 (processRouteText)** | 零件创建时定义工序路线文本（如"开料,CNC,检验"），自动生成工序任务 | 可借鉴：订单创建时输入工序路线，自动批量生成 order_processes |
+| **QR 码追踪体系** | `qr_codes` 表 + `/api/qr-codes/resolve` 扫码解析，支持多种 entity_type | 直接借鉴：用相同的 code → entity_type → entity_id 模式实现物料跟踪码 |
+| **扫码页面 (scan page)** | 扫码后调用 resolve 接口，跳转到对应业务单据 | 借鉴交互模式：扫码 → 解析跟踪码 → 定位到订单工序位置 |
+| **外发管理 (outsourcing)** | 工序可外发给供应商，跟踪发出/回厂/良品/不良品数量 | 暂不引入，后续可扩展 |
+| **品质/NCR** | 检验单 + 不合格品记录 + 返工复检 | 暂不引入，后续可扩展 |
+
+### 数据模型桥接
+
+**从 MES 借鉴的字段设计（应用到 order_processes 表）**：
+
+| 借鉴来源 | 新增/扩展字段 | 说明 |
+|----------|--------------|------|
+| ProcessTask | exception_note (text) | 异常备注 |
+| ProcessTask | exception_quantity (int) | 不良品数量 |
+| ProcessTask | operator_name (varchar) | 操作人姓名（冗余存储，方便展示） |
+| QR Code 体系 | orders.tracking_no (varchar) | 物料跟踪码 |
+| QR Code 体系 | orders.material_status (varchar) | 物料状态 |
+
+### 技术栈差异与桥接策略
+
+| 维度 | MES 参考 | 当前项目 | 桥接策略 |
+|------|----------|----------|----------|
+| 前端框架 | 原生 WXML/WXSS | Taro + React | 将 MES 的交互逻辑和布局思路用 React + Tailwind 重写，不直接复制代码 |
+| 后端框架 | Express + zod | NestJS | 借鉴 API 设计和数据模型，用 NestJS Controller/Service 实现 |
+| 数据库 | PostgreSQL (pool) | Supabase | 借鉴表结构设计，用 Supabase client 实现 |
+| 组件库 | 无（原生组件） | shadcn/ui (Taro) | 优先使用 @/components/ui 组件库 |
+
+### 借鉴重点（实施时参考）
+
+1. **工序时间线展示**：参考 MES 的订单详情展开模式，但用更丰富的时间线 UI（圆点 + 连线 + 状态色）
+2. **跟踪码 resolve 模式**：直接复用 MES 的 `code → resolve → entity` 查询模式
+3. **工序路线自动生成**：参考 MES 的 `processRouteText` 逗号分隔输入 → 自动创建 ProcessTask 的逻辑
+4. **扫码入口**：参考 MES scan 页面的交互（扫码 → 输入 → resolve → 展示结果）
+
+> 注意：`mes-reference/` 目录仅作为参考，不参与编译和构建。所有代码在 `src/` 和 `server/src/` 中用当前技术栈重新实现。
+
 ## 是否有原型设计
 
 是
@@ -87,17 +132,17 @@
 
 ### 阶段一：原型设计
 
-1. **原型设计** — 加载 `design-canvas` 技能，按 mobile 端规范设计订单页面改造原型，包括：卡片收起态、卡片展开态（工序流程时间线）、工序操作弹窗（开始加工/记录产出/完成/异常）、物料跟踪码展示。原型完成后提示用户验收确认，调用 done 工具提交等候确认。
+1. **原型设计** — 加载 `design-canvas` 技能，按 mobile 端规范设计订单页面改造原型，包括：卡片收起态（含跟踪码 + 当前工序）、卡片展开态（工序流程时间线，参考 MES 的展开模式但用更丰富的时间线 UI）、工序操作弹窗（开始加工/记录产出/完成/异常）、物料跟踪码展示。原型完成后提示用户验收确认，调用 done 工具提交等候确认。
 
 ### 阶段二：代码开发
 
-2. **数据库扩展** — orders 表新增 tracking_no、material_status 字段；order_processes 表新增 exception_note 字段。编写后端接口：生成跟踪码、到料确认、跟踪码查询、工序异常标记、产出记录更新。涉及文件：`server/src/order/order.service.ts`、`server/src/order/order.controller.ts`、`server/src/process/process.controller.ts`、`server/src/process/process.service.ts`
+2. **数据库扩展 + 后端接口** — orders 表新增 tracking_no、material_status 字段；order_processes 表新增 exception_note、exception_quantity、operator_name 字段。编写后端接口：生成跟踪码、到料确认、跟踪码查询（借鉴 MES 的 resolve 模式）、工序异常标记、产出记录更新、工序路线自动生成。涉及文件：`server/src/order/order.service.ts`、`server/src/order/order.controller.ts`、`server/src/process/process.controller.ts`、`server/src/process/process.service.ts`
 
 3. **订单卡片改造** — 重写 OrderCard 组件，支持展开/折叠，展开态显示工序流程时间线（物料到料节点 + 各工序节点），每个节点显示状态、操作人、设备、产出、时间。新增物料跟踪码展示区域。涉及文件：`src/components/orders/order-card.tsx`、`src/components/orders/types.ts`
 
 4. **工序操作交互** — 实现工序节点上的操作按钮及对应弹窗：开始加工（选人+设备）、记录产出（输入数量）、标记完成、备注异常。涉及文件：`src/components/orders/process-action-dialog.tsx`（新增）、`src/components/orders/order-card.tsx`
 
-5. **跟踪码功能集成** — 订单页面增加「到料确认」操作生成跟踪码，订单卡片展示跟踪码。支持通过跟踪码搜索订单。涉及文件：`src/pages/orders/index.tsx`、`src/components/orders/order-action-drawer.tsx`
+5. **跟踪码功能集成** — 订单页面增加「到料确认」操作生成跟踪码，订单卡片展示跟踪码。支持通过跟踪码搜索订单（借鉴 MES 的 resolve 模式）。涉及文件：`src/pages/orders/index.tsx`、`src/components/orders/order-action-drawer.tsx`
 
 6. **验证与编译** — 执行 `pnpm validate` 校验，修复所有 error，执行 `pnpm build` 编译检查。涉及文件：全局
 

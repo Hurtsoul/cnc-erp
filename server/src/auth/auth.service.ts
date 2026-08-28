@@ -57,7 +57,6 @@ export class AuthService {
     const maxNo = Math.max(...numericEmployeeNos)
     // 格式化为3位数字（前面补0）
     const nextNo = (maxNo + 1).toString().padStart(3, '0')
-    console.log(`[生成工号] 当前最大工号: ${maxNo}, 下一个工号: ${nextNo}`)
     return nextNo
   }
 
@@ -385,7 +384,6 @@ export class AuthService {
       throw new Error('删除员工失败')
     }
 
-    console.log('[删除员工成功]', { employee_id: employeeId, name: employee.name, employee_no: employee.employee_no })
 
     return { success: true, message: `员工 ${employee.name} (${employee.employee_no}) 已删除` }
   }
@@ -438,7 +436,6 @@ export class AuthService {
       throw new Error('更新失败: ' + updateError.message)
     }
 
-    console.log('[更新个人资料成功]', { employee_id: employeeId, updated_fields: Object.keys(updateData) })
 
     return { success: true, message: '资料更新成功', employee: updatedEmployee }
   }

@@ -106,7 +106,6 @@ export default function MaterialReportPage() {
           orderId: selectedOrderId 
         }
       })
-      console.log('物料报表响应:', res.data)
       if (res.data) {
         const data = res.data as any
         setRecords(data.records || [])
@@ -172,23 +171,19 @@ export default function MaterialReportPage() {
     try {
       const params = new URLSearchParams({ date: selectedDate })
       if (selectedOrderId) params.append('orderId', selectedOrderId)
-      console.log('开始下载物料台账:', `/api/reports/export/material?${params.toString()}`)
       const result = await Network.downloadFile({
         url: `/api/reports/export/material?${params.toString()}`
       })
-      console.log('下载结果:', result)
       
       // Taro.downloadFile 返回的是 tempFilePath
       const filePath = result.tempFilePath || result.filePath
       
       if (result.statusCode === 200 && filePath) {
-        console.log('文件路径:', filePath)
         await Taro.openDocument({
           filePath: filePath,
           fileType: 'xlsx',
           showMenu: true,
           success: () => {
-            console.log('打开文档成功')
             Taro.showToast({ title: '导出成功', icon: 'success' })
           },
           fail: (err) => {

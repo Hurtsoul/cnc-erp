@@ -183,10 +183,8 @@ export default function SchedulePage() {
   useEffect(() => {
     const initAuth = async () => {
       let userInfo = Taro.getStorageSync('userInfo')
-      console.log('[排程页面] 本地用户信息:', userInfo)
       
       if (!userInfo?.id) {
-        console.log('[排程页面] 无用户信息，跳转登录')
         Taro.redirectTo({ url: '/pages/login/index' })
         return
       }
@@ -195,7 +193,6 @@ export default function SchedulePage() {
         const res = await Network.request({
           url: `/api/auth/check-manage-permission?employee_id=${userInfo.id}`
         })
-        console.log('[排程页面] 权限刷新结果:', res.data)
         if (res.data?.data) {
           const { canManage: canManageRes, role, can_manage } = res.data.data
           userInfo = { 
@@ -211,7 +208,6 @@ export default function SchedulePage() {
       
       // 管理员或有管理权限的用户都可以操作
       const hasManagePermission = userInfo?.role === 'admin' || userInfo?.can_manage === true
-      console.log('[排程页面] 最终权限判断:', { role: userInfo?.role, can_manage: userInfo?.can_manage, hasManagePermission })
       setCanManage(hasManagePermission)
     }
     
@@ -236,7 +232,6 @@ export default function SchedulePage() {
         method: 'GET'
       })
       
-      console.log('Machines response:', machinesRes.data)
       
       if (machinesRes.data?.data) {
         setMachines(machinesRes.data.data as Machine[])
@@ -260,7 +255,6 @@ export default function SchedulePage() {
         url: `/api/orders/search?keyword=${encodeURIComponent(keyword)}&status=pending,producing`,
         method: 'GET'
       })
-      console.log('Orders search result:', res.data)
       if (res.data?.data) {
         setOrders(res.data.data)
       }
@@ -294,7 +288,6 @@ export default function SchedulePage() {
         url: `/api/processes/order/${order.id}`,
         method: 'GET'
       })
-      console.log('获取工序结果:', res.data)
       // 兼容两种返回格式
       const processList = res.data?.data || res.data
       if (processList && Array.isArray(processList)) {
@@ -327,7 +320,6 @@ export default function SchedulePage() {
         url: `/api/processes/order/${orderId}`,
         method: 'GET'
       })
-      console.log('获取工序结果:', res.data)
       const processList = res.data?.data || res.data
       if (processList && Array.isArray(processList)) {
         setProcesses(processList)

@@ -894,14 +894,11 @@ export class OrderService {
     }
 
     // 调试日志
-    console.log('生产记录原始数据:', JSON.stringify(records.slice(0, 3)));
     
     // 一次性获取所有需要的员工和机器信息
     const employeeIds = [...new Set(records.map(r => r.employee_id).filter(Boolean))];
     const machineIds = [...new Set(records.map(r => r.machine_id).filter(Boolean))];
     
-    console.log('员工IDs:', employeeIds);
-    console.log('机器IDs:', machineIds);
 
     // 批量获取员工信息
     let employees: Record<number, { name: string; employee_no: string }> = {};
@@ -1146,9 +1143,9 @@ export class OrderService {
   }
 
   /**
-   * 导出所有订单
+   * 导出订单（支持按状态或按ID批量导出）
    */
-  async exportOrders(status?: string): Promise<Buffer> {
+  async exportOrders(status?: string, ids?: string): Promise<Buffer> {
     const client = getSupabaseClient();
     
     let query = client
@@ -1157,7 +1154,13 @@ export class OrderService {
       .order('priority', { ascending: false })
       .order('created_at', { ascending: false });
 
-    if (status) {
+    // 支持按ID批量导出
+    if (ids) {
+      const idList = ids.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+      if (idList.length > 0) {
+        query = query.in('id', idList);
+      }
+    } else if (status) {
       const statusList = status.split(',').map(s => s.trim()).filter(s => s);
       if (statusList.length > 0) {
         query = query.in('status', statusList);
@@ -1170,16 +1173,32 @@ export class OrderService {
       throw new Error(`查询订单失败: ${error.message}`);
     }
 
-    // 获取每个订单的工序信息
+    // 获取每个订单的工序信息和报工记录
     const exportData: Record<string, any>[] = [];
+    const processDetails: Record<string, any>[] = [];
+    const reportDetails: Record<string, any>[] = [];
+
     for (const order of orders || []) {
+      // 获取工序信息
       const { data: processes } = await client
         .from('order_processes')
-        .select('process_name, sequence')
+        .select('*')
         .eq('order_id', order.id)
         .order('sequence', { ascending: true });
 
       const processStr = processes?.map(p => p.process_name).join(',') || '';
+      const completedCount = processes?.filter(p => p.status === 'completed').length || 0;
+      const totalCount = processes?.length || 0;
+      const progress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+      // 物料状态映射
+      const materialStatusMap: Record<string, string> = {
+        'pending_arrival': '待到料',
+        'arrived': '已到料',
+        'in_production': '生产中',
+        'completed': '已完成',
+      };
+      const materialStatusText = materialStatusMap[order.material_status] || order.material_status || '待到料';
 
       exportData.push({
         '订单号': order.order_no,
@@ -1188,19 +1207,198 @@ export class OrderService {
         '料号': order.part_number || '',
         '数量': order.quantity,
         '已完成数量': order.completed_quantity || 0,
-        '优先级': order.priority,
-        '状态': order.status,
+        '优先级': order.priority === 1 ? '高' : order.priority === 0 ? '中' : '低',
+        '状态': order.status === 'pending' ? '待处理' : order.status === 'in_progress' ? '进行中' : order.status === 'completed' ? '已完成' : '已关闭',
+        '物料状态': materialStatusText,
+        '跟踪码': order.tracking_no || '',
+        '进度': `${progress}%`,
         '截止日期': order.deadline ? new Date(order.deadline).toISOString().split('T')[0] : '',
         '到货日期': order.arrival_date ? new Date(order.arrival_date).toISOString().split('T')[0] : '',
         '工序': processStr,
         '创建时间': new Date(order.created_at).toISOString().split('T')[0]
       });
+
+      // 收集工序详情
+      if (processes && processes.length > 0) {
+        for (const process of processes) {
+          processDetails.push({
+            '订单号': order.order_no,
+            '工序序号': process.sequence,
+            '工序名称': process.process_name,
+            '状态': process.status === 'pending' ? '待处理' : process.status === 'in_progress' ? '进行中' : '已完成',
+            '操作人': process.operator_name || '',
+            '设备': process.machine_name || '',
+            '计划产出': process.planned_quantity || 0,
+            '实际产出': process.completed_quantity || 0,
+            '不良数量': process.exception_quantity || 0,
+            '异常备注': process.exception_note || '',
+            '开始时间': process.started_at ? new Date(process.started_at).toLocaleString('zh-CN') : '',
+            '完成时间': process.completed_at ? new Date(process.completed_at).toLocaleString('zh-CN') : '',
+          });
+        }
+      }
+
+      // 收集报工记录
+      const { data: reports } = await client
+        .from('process_reports')
+        .select('*, order_processes(process_name, order_id)')
+        .in('process_id', processes?.map(p => p.id) || []);
+
+      if (reports && reports.length > 0) {
+        for (const report of reports) {
+          const processInfo = report.order_processes as any;
+          const processOrder = await client.from('orders').select('order_no').eq('id', processInfo?.order_id).single();
+          
+          reportDetails.push({
+            '订单号': processOrder.data?.order_no || '',
+            '工序名称': processInfo?.process_name || '',
+            '报工类型': report.report_type === 'START' ? '开始' : report.report_type === 'COMPLETE' ? '完成' : report.report_type === 'OUTPUT' ? '产出' : report.report_type === 'EXCEPTION' ? '异常' : report.report_type,
+            '操作人': report.operator_name || '',
+            '设备': report.machine_name || '',
+            '产出数量': report.quantity || 0,
+            '不良数量': report.defective_quantity || 0,
+            '备注': report.notes || '',
+            '报工时间': report.reported_at ? new Date(report.reported_at).toLocaleString('zh-CN') : '',
+          });
+        }
+      }
     }
 
-    const worksheet = xlsx.utils.json_to_sheet(exportData);
+    // 创建工作簿
     const workbook = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(workbook, worksheet, '订单列表');
+    
+    // 订单列表 Sheet
+    const orderSheet = xlsx.utils.json_to_sheet(exportData);
+    xlsx.utils.book_append_sheet(workbook, orderSheet, '订单列表');
+    
+    // 工序详情 Sheet
+    if (processDetails.length > 0) {
+      const processSheet = xlsx.utils.json_to_sheet(processDetails);
+      xlsx.utils.book_append_sheet(workbook, processSheet, '工序详情');
+    }
+    
+    // 报工记录 Sheet
+    if (reportDetails.length > 0) {
+      const reportSheet = xlsx.utils.json_to_sheet(reportDetails);
+      xlsx.utils.book_append_sheet(workbook, reportSheet, '报工记录');
+    }
     
     return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  }
+
+  // 获取订单时间线事件
+  async getTimeline(limit = 50) {
+    const client = getSupabaseClient();
+    const events: any[] = [];
+
+    // 1. 获取订单创建事件
+    const { data: orders } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, created_at')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (orders) {
+      for (const order of orders) {
+        events.push({
+          id: `order_created_${order.id}`,
+          type: 'ORDER_CREATED',
+          title: '订单创建',
+          description: `客户: ${order.customer_name || '-'}`,
+          order_id: order.id,
+          order_no: order.order_no,
+          time: order.created_at,
+          icon: 'Package',
+          color: 'blue',
+        });
+      }
+    }
+
+    // 2. 获取到料事件
+    const { data: trackingCodes } = await client
+      .from('material_tracking_codes')
+      .select('*, orders(order_no, customer_name)')
+      .eq('status', 'ARRIVED')
+      .order('arrived_at', { ascending: false })
+      .limit(limit);
+
+    if (trackingCodes) {
+      for (const tc of trackingCodes) {
+        const order = tc.orders as any;
+        events.push({
+          id: `material_arrived_${tc.id}`,
+          type: 'MATERIAL_ARRIVED',
+          title: '物料到料',
+          description: `跟踪码: ${tc.tracking_no}`,
+          order_id: tc.order_id,
+          order_no: order?.order_no || '',
+          time: tc.arrived_at || tc.created_at,
+          icon: 'Truck',
+          color: 'green',
+        });
+      }
+    }
+
+    // 3. 获取工序报工事件
+    const { data: reports } = await client
+      .from('process_reports')
+      .select('*, order_processes(process_name, order_id, orders(order_no, customer_name))')
+      .order('reported_at', { ascending: false })
+      .limit(limit);
+
+    if (reports) {
+      for (const report of reports) {
+        const process = report.order_processes as any;
+        const order = process?.orders as any;
+        
+        let title = '工序报工';
+        let icon = 'Settings';
+        let color = 'gray';
+        
+        switch (report.report_type) {
+          case 'START':
+            title = '工序开始';
+            icon = 'Play';
+            color = 'blue';
+            break;
+          case 'COMPLETE':
+            title = '工序完成';
+            icon = 'CheckCircle';
+            color = 'green';
+            break;
+          case 'OUTPUT':
+            title = '产出记录';
+            icon = 'Package';
+            color = 'cyan';
+            break;
+          case 'EXCEPTION':
+            title = '异常报告';
+            icon = 'AlertTriangle';
+            color = 'red';
+            break;
+          case 'PAUSE':
+            title = '工序暂停';
+            icon = 'Pause';
+            color = 'orange';
+            break;
+        }
+
+        events.push({
+          id: `report_${report.id}`,
+          type: `PROCESS_${report.report_type}`,
+          title,
+          description: `${process?.process_name || ''} - ${report.operator_name || '未知'}${report.quantity ? ` | 产出: ${report.quantity}` : ''}`,
+          order_id: process?.order_id,
+          order_no: order?.order_no || '',
+          time: report.reported_at,
+          icon,
+          color,
+        });
+      }
+    }
+
+    // 按时间排序并限制数量
+    events.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+    return events.slice(0, limit);
   }
 }

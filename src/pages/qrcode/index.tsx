@@ -120,7 +120,6 @@ const QrcodePage = () => {
         method: 'GET'
       });
       
-      console.log('加载二维码响应:', res.data);
       
       if (res.data?.data) {
         setQrcodes(res.data.data);

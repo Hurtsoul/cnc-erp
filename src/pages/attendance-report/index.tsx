@@ -73,7 +73,6 @@ export default function AttendanceReportPage() {
       const res = await Network.request({
         url: '/api/attendance/active-employees',
       })
-      console.log('当前上机员工:', res.data)
       if (res.data?.data) {
         const ids = new Set<number>()
         const list = Array.isArray(res.data.data) ? res.data.data : []
@@ -83,7 +82,6 @@ export default function AttendanceReportPage() {
         setActiveEmployeeIds(ids)
       }
     } catch (e) {
-      console.log('获取上机员工失败:', e)
     }
   }
 
@@ -99,7 +97,6 @@ export default function AttendanceReportPage() {
           endDate: selectedEndDate 
         }
       })
-      console.log('考勤报表响应:', res.data)
       if (res.data) {
         const data = res.data as any
         setSummary(data.summary || {
@@ -183,23 +180,19 @@ export default function AttendanceReportPage() {
         startDate: selectedStartDate,
         endDate: selectedEndDate
       })
-      console.log('开始下载考勤报表:', `/api/reports/export/attendance?${params.toString()}`)
       const result = await Network.downloadFile({
         url: `/api/reports/export/attendance?${params.toString()}`
       })
-      console.log('下载结果:', result)
       
       // Taro.downloadFile 返回的是 tempFilePath
       const filePath = result.tempFilePath || result.filePath
       
       if (result.statusCode === 200 && filePath) {
-        console.log('文件路径:', filePath)
         await Taro.openDocument({
           filePath: filePath,
           fileType: 'xlsx',
           showMenu: true,
           success: () => {
-            console.log('打开文档成功')
             Taro.showToast({ title: '导出成功', icon: 'success' })
           },
           fail: (err) => {

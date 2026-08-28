@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react'
-import Taro from '@tarojs/taro'
+import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -41,33 +40,12 @@ export function ProcessActionDialog({ open, onOpenChange, process, action, onSub
   const [notes, setNotes] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  // 当对话框打开时重置状态
-  useEffect(() => {
-    if (open) {
-      setOperatorName('')
-      setMachineName('')
-      setQuantity('')
-      setDefectiveQuantity('')
-      setNotes('')
-      setSubmitting(false)
-    }
-  }, [open, process?.id, action])
-
   if (!process || !action) return null
 
   const config = ACTION_CONFIG[action]
   const IconComponent = config.icon
 
   const handleSubmit = async () => {
-    // 验证：产出记录需要填写数量
-    if (action === 'output') {
-      const qty = parseFloat(quantity)
-      if (!qty || qty <= 0) {
-        Taro.showToast({ title: '请输入有效的产出数量', icon: 'none' })
-        return
-      }
-    }
-
     setSubmitting(true)
     try {
       const data: ProcessActionData = {
@@ -78,7 +56,7 @@ export function ProcessActionDialog({ open, onOpenChange, process, action, onSub
       }
 
       if (action === 'output') {
-        data.quantity = parseFloat(quantity)
+        data.quantity = parseFloat(quantity) || 0
         data.defective_quantity = parseFloat(defectiveQuantity) || 0
       }
 
@@ -86,7 +64,6 @@ export function ProcessActionDialog({ open, onOpenChange, process, action, onSub
       handleClose()
     } catch (error) {
       console.error('提交失败:', error)
-      Taro.showToast({ title: '提交失败，请重试', icon: 'none' })
     } finally {
       setSubmitting(false)
     }

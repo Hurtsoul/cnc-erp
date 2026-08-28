@@ -114,7 +114,6 @@ export default function EquipmentReportPage() {
         method: 'POST',
         data: { date: selectedDate, machine: '' }
       })
-      console.log('设备报表数据:', res.data)
       const data = res.data || {}
       setEquipment(data.equipment || [])
       setRecords(data.records || [])
@@ -122,7 +121,6 @@ export default function EquipmentReportPage() {
       
       // 如果当天没有数据，且后端返回了建议日期，自动切换
       if ((!data.records || data.records.length === 0) && data.suggestedDate) {
-        console.log('当天无数据，自动切换到:', data.suggestedDate)
         setSelectedDate(data.suggestedDate)
         return // 切换日期后会自动重新加载
       }
@@ -175,23 +173,19 @@ export default function EquipmentReportPage() {
     Taro.showLoading({ title: '导出中...' })
     try {
       const params = new URLSearchParams({ date: selectedDate, status: selectedStatus })
-      console.log('开始下载设备报表:', `/api/reports/export/equipment?${params.toString()}`)
       const result = await Network.downloadFile({
         url: `/api/reports/export/equipment?${params.toString()}`
       })
-      console.log('下载结果:', result)
       
       // Taro.downloadFile 返回的是 tempFilePath
       const filePath = result.tempFilePath || result.filePath
       
       if (result.statusCode === 200 && filePath) {
-        console.log('文件路径:', filePath)
         await Taro.openDocument({
           filePath: filePath,
           fileType: 'xlsx',
           showMenu: true,
           success: () => {
-            console.log('打开文档成功')
             Taro.showToast({ title: '导出成功', icon: 'success' })
           },
           fail: (err) => {
@@ -225,23 +219,19 @@ export default function EquipmentReportPage() {
     
     Taro.showLoading({ title: '导出中...' })
     try {
-      console.log('开始下载排程记录:', `/api/reports/export/schedule?date=${selectedDate}`)
       const result = await Network.downloadFile({
         url: `/api/reports/export/schedule?date=${selectedDate}`
       })
-      console.log('下载结果:', result)
       
       // Taro.downloadFile 返回的是 tempFilePath
       const filePath = result.tempFilePath || result.filePath
       
       if (result.statusCode === 200 && filePath) {
-        console.log('文件路径:', filePath)
         await Taro.openDocument({
           filePath: filePath,
           fileType: 'xlsx',
           showMenu: true,
           success: () => {
-            console.log('打开文档成功')
             Taro.showToast({ title: '导出成功', icon: 'success' })
           },
           fail: (err) => {
@@ -271,7 +261,6 @@ export default function EquipmentReportPage() {
         data: { date: selectedDate }
       })
       
-      console.log('发送设备报表响应:', res.data)
       
       if (res.data && res.data.success) {
         Taro.hideLoading()

@@ -49,12 +49,8 @@ export class OrderController {
 
   // 导出所有订单
   @Get('export')
-  async exportOrders(
-    @Res() res: Response,
-    @Query('status') status?: string,
-    @Query('ids') ids?: string,
-  ) {
-    const buffer = await this.orderService.exportOrders(status, ids);
+  async exportOrders(@Res() res: Response, @Query('status') status?: string) {
+    const buffer = await this.orderService.exportOrders(status);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename=orders_export.xlsx');
@@ -71,11 +67,6 @@ export class OrderController {
     res.setHeader('Content-Disposition', 'attachment; filename=order_template.xlsx');
     res.setHeader('Content-Length', buffer.length);
     res.end(buffer, 'binary');
-  }
-
-  @Get('timeline')
-  async getTimeline(@Query('limit') limit?: string) {
-    return await this.orderService.getTimeline(limit ? parseInt(limit) : 50);
   }
 
   @Get(':id')

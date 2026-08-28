@@ -11,6 +11,7 @@ export class QrcodeController {
    */
   @Get('machines')
   async getMachineList() {
+    console.log('获取机台列表');
     return await this.qrcodeService.getMachineList();
   }
 
@@ -20,6 +21,7 @@ export class QrcodeController {
    */
   @Get('machine/:id')
   async getMachineQrcode(@Param('id') id: string) {
+    console.log('生成机台二维码:', { machineId: id });
     const result = await this.qrcodeService.generateMachineQrcode(parseInt(id));
     return {
       code: 200,
@@ -34,6 +36,7 @@ export class QrcodeController {
    */
   @Get('all')
   async getAllQrcodes() {
+    console.log('批量生成所有机台二维码');
     const results = await this.qrcodeService.generateAllQrcodes();
     return {
       code: 200,
@@ -49,6 +52,7 @@ export class QrcodeController {
    */
   @Get('download/:id')
   async downloadQrcode(@Param('id') id: string): Promise<StreamableFile> {
+    console.log('下载二维码图片:', { machineId: id });
     
     // 获取二维码信息
     const qrcode = await this.qrcodeService.generateMachineQrcode(parseInt(id));

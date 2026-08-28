@@ -52,6 +52,11 @@ export class AttendanceController {
   async clockIn(
     @Body() body: { employee_id: number; date: string; note?: string }
   ) {
+    console.log('上班打卡请求:', { 
+      employee_id: body.employee_id, 
+      date: body.date,
+      note: body.note 
+    });
     return await this.attendanceService.clockIn(
       body.employee_id,
       body.date,
@@ -64,6 +69,10 @@ export class AttendanceController {
   async clockOut(
     @Body() body: { employee_id: number; date: string }
   ) {
+    console.log('下班打卡请求:', { 
+      employee_id: body.employee_id, 
+      date: body.date 
+    });
     return await this.attendanceService.clockOut(
       body.employee_id,
       body.date
@@ -75,6 +84,7 @@ export class AttendanceController {
   async addMachine(
     @Body() body: { employee_id: number; machine_id: number; date?: string; note?: string }
   ) {
+    console.log('添加机器请求:', body);
     // 如果没有传递日期，使用当前本地日期（格式：YYYY-MM-DD）
     const date = body.date || (() => {
       const now = new Date();
@@ -94,6 +104,7 @@ export class AttendanceController {
   // 结束操作机器
   @Post('remove-machine')
   async removeMachine(@Body() body: { record_id: number }) {
+    console.log('结束操作机器请求:', body);
     return await this.attendanceService.removeMachine(body.record_id);
   }
 
@@ -111,6 +122,7 @@ export class AttendanceController {
       output_quantity?: number;
     }
   ) {
+    console.log('更新机器生产信息请求:', body);
     return await this.attendanceService.updateMachineInfo(body.record_id, {
       employee_id: body.employee_id,
       part_number: body.part_number,

@@ -80,15 +80,3 @@ export interface ProcessActionData {
   defective_quantity?: number
   notes?: string
 }
-
-export interface TimelineEvent {
-  id: string
-  type: string
-  title: string
-  description: string
-  order_id: number
-  order_no: string
-  time: string
-  icon: string
-  color: string
-}

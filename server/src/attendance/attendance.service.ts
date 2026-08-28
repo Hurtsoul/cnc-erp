@@ -68,6 +68,7 @@ export class AttendanceService {
     // 如果今天没有未下班的考勤记录，自动上班打卡
     let autoClockIn = false;
     if (!activeAttendance) {
+      console.log(`员工 ${employeeId} 今天未上班或已下班，自动上班打卡`);
       const { error: insertError } = await client
         .from('attendance_records')
         .insert({
@@ -79,6 +80,7 @@ export class AttendanceService {
       if (insertError) {
         console.error('自动上班打卡失败:', insertError);
       } else {
+        console.log(`员工 ${employeeId} 自动上班打卡成功`);
         autoClockIn = true;
       }
     }
@@ -95,6 +97,9 @@ export class AttendanceService {
       .eq('status', 'active')
       .is('end_time', null);
 
+    console.log(`[addMachine] 查询: employeeId=${employeeId}, machineId=${machineId}`);
+    console.log(`[addMachine] 查询结果数量: ${allRecords?.length || 0}`);
+    console.log(`[addMachine] 查询错误:`, checkError);
 
     // 如果SDK查询失败，使用备用方案：直接从数据库查询
     let existing: { id: number; employee_id: number; machine_id: number; date: string; status: string; end_time: string | null } | null = null;
@@ -108,12 +113,14 @@ export class AttendanceService {
         .eq('status', 'active')
         .limit(5);
       
+      console.log(`[addMachine] 备用查询结果:`, dbCheckResult.data);
       
       // 手动过滤end_time为null且date匹配的记录
       existing = dbCheckResult.data?.find(r => {
         const recordDate = r.date ? new Date(r.date).toISOString().split('T')[0] : '';
         const matchesDate = recordDate === date;
         const hasNullEndTime = r.end_time === null || r.end_time === undefined;
+        console.log(`[addMachine] 记录${r.id}: date=${recordDate}(${matchesDate?'匹配':'不匹配'}), end_time=${r.end_time}`);
         return matchesDate && hasNullEndTime;
       }) || null;
     } else {
@@ -123,6 +130,7 @@ export class AttendanceService {
       }) || null;
     }
 
+    console.log(`[addMachine] 最终existing:`, existing ? `找到id=${existing.id}` : 'null');
 
     if (checkError) {
       console.warn(`[addMachine] 查询有错误但继续: ${checkError.message}`);
@@ -838,6 +846,9 @@ export class AttendanceService {
       return recordDate >= startDate && recordDate <= endDate;
     });
     
+    console.log('[PersonalStats] Query month:', monthLabel, 'from', startDate, 'to', endDate);
+    console.log('[PersonalStats] All records count:', allRecords?.length || 0);
+    console.log('[PersonalStats] Filtered records count:', records.length);
     
     // 计算汇总统计
     let totalWorkMinutes = 0;
@@ -1045,6 +1056,7 @@ export class AttendanceService {
       .eq('status', 'active');
 
     if (error) {
+      console.log('查询上机员工失败:', error);
       return { code: 200, msg: 'success', data: [] };
     }
 

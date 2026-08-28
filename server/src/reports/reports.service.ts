@@ -380,6 +380,11 @@ export class ReportsService {
       };
     }) || [];
 
+    console.log('生产日报 - 机器操作数量:', machineOps?.length || 0);
+    console.log('生产日报 - 开机率:', startupRate + '%');
+    console.log('生产日报 - 生产时间:', totalProductionHours + 'h');
+    console.log('生产日报 - 员工产量:', employeeOutput.length);
+    console.log('生产日报 - 料号统计:', partNumberStats.length);
 
     // 实际产量 = 当班产量 × 一模出几个
     const actualOutput = machineOps?.reduce((sum, m) => {
@@ -897,6 +902,7 @@ export class ReportsService {
         const recentDate = new Date(recentOps[0].start_time);
         const beijingDate = new Date(recentDate.toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
         suggestedDate = `${beijingDate.getFullYear()}-${String(beijingDate.getMonth() + 1).padStart(2, '0')}-${String(beijingDate.getDate()).padStart(2, '0')}`;
+        console.log('设备报表 - 当天无数据，建议日期:', suggestedDate);
       }
     }
 
@@ -910,8 +916,13 @@ export class ReportsService {
       .from('cnc_machines')
       .select('id, machine_no, name, machine_status');
     const machines = machinesResult.data;
+    console.log('设备报表 - machines 查询结果:', machinesResult.data?.length, 'error:', machinesResult.error?.message);
 
+    console.log('设备报表 - 查询日期:', date);
+    console.log('设备报表 - 操作记录数量:', machineOps?.length || 0);
+    console.log('设备报表 - 机器数量:', machines?.length || 0);
     if (machines && machines.length > 0) {
+      console.log('设备报表 - 第一台机器状态:', machines[0].machine_status);
     }
 
     // 当前北京时间
@@ -1034,6 +1045,12 @@ export class ReportsService {
       completedRecords: completedCount
     };
 
+    console.log('设备报表 - 运行设备数:', runningEquipment);
+    console.log('设备报表 - 调机设备数:', setupEquipment);
+    console.log('设备报表 - 修机设备数:', repairEquipment);
+    console.log('设备报表 - 空闲设备数:', idleEquipment);
+    console.log('设备报表 - 运行率:', runningRate);
+    console.log('设备报表 - 操作记录数:', records.length);
 
     return {
       summary,
@@ -2342,6 +2359,7 @@ export class ReportsService {
 
   // 获取综合统计报表数据（打卡记录+设备统计+物料统计）
   async getDailySummaryReport(date: string) {
+    console.log(`获取综合统计报表: ${date}`);
     const client = getSupabaseClient();
 
     // 排除管理人员
@@ -2578,6 +2596,7 @@ export class ReportsService {
   // 计算公式：员工每天装夹时间总和 = Σ(output_quantity × setup_time) 秒
   async getSetupTimeReport(startDate: string, endDate: string, employeeId?: number) {
     const client = getSupabaseClient();
+    console.log('获取装夹时间统计:', startDate, endDate, employeeId);
 
     // 使用北京时间（UTC+8）进行查询
     // 将北京时间转换为 UTC 时间进行查询
@@ -2781,6 +2800,7 @@ export class ReportsService {
     startDate.setDate(startDate.getDate() - days + 1);
     const startDateStr = startDate.toISOString().split('T')[0];
 
+    console.log(`装夹时间排行日期范围: ${startDateStr} ~ ${endDateStr}`);
 
     // 查询时间范围内的所有生产记录
     const client = getSupabaseClient();
@@ -2800,6 +2820,7 @@ export class ReportsService {
       console.error('查询装夹时间排行失败:', opsError);
       throw new Error('查询装夹时间排行失败');
     }
+    console.log('装夹时间排行查询结果:', machineOps?.length, '条, startDate:', startDateStr, 'endDate:', endDateStr);
 
     // 按员工汇总装夹时间
     const employeeMap = new Map<number, {

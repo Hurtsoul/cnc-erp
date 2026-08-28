@@ -12,7 +12,14 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: { employee_no: string; password: string }) {
+    console.log('[AuthController] 登录请求:', { employee_no: body.employee_no })
+    
     const result = await this.authService.login(body.employee_no, body.password)
+    
+    console.log('[AuthController] 登录成功:', { 
+      employee_id: result.employee.id,
+      employee_name: result.employee.name 
+    })
     
     return {
       code: 200,
@@ -30,6 +37,7 @@ export class AuthController {
   async registerAuto(
     @Body() body: { name: string; phone?: string; position?: string }
   ) {
+    console.log('[AuthController] 自动注册请求:', { name: body.name })
     
     if (!body.name?.trim()) {
       return { code: 400, msg: '请输入姓名' }
@@ -41,6 +49,12 @@ export class AuthController {
         body.phone?.trim(),
         body.position?.trim()
       )
+      
+      console.log('[AuthController] 自动注册成功:', { 
+        employee_id: result.employee.id,
+        employee_no: result.employee_no,
+        password: result.password
+      })
       
       return {
         code: 200,
@@ -65,6 +79,7 @@ export class AuthController {
   async register(
     @Body() body: { name: string; phone?: string; position?: string }
   ) {
+    console.log('[AuthController] 注册请求:', { name: body.name })
     
     if (!body.name?.trim()) {
       return { code: 400, msg: '请输入姓名' }
@@ -75,6 +90,12 @@ export class AuthController {
       body.phone,
       body.position
     )
+    
+    console.log('[AuthController] 注册成功:', { 
+      employee_id: result.employee.id,
+      employee_name: result.employee.name,
+      employee_no: result.employee_no
+    })
     
     return {
       code: 200,
@@ -89,6 +110,7 @@ export class AuthController {
    */
   @Get('employees')
   async getAllEmployees(@Query('include_password') includePassword?: string) {
+    console.log('[AuthController] 获取员工列表:', { include_password: includePassword })
     
     const showPassword = includePassword === 'true'
     const employees = await this.authService.getAllEmployees(showPassword)
@@ -106,6 +128,7 @@ export class AuthController {
    */
   @Get('me')
   async getCurrentEmployee(@Query('employee_id') employeeId: number) {
+    console.log('[AuthController] 获取员工信息:', { employee_id: employeeId })
     
     const employee = await this.authService.getCurrentEmployee(employeeId)
     
@@ -122,6 +145,7 @@ export class AuthController {
    */
   @Get('check-admin')
   async checkAdmin(@Query('employee_id') employeeId: number) {
+    console.log('[AuthController] 检查管理员权限:', { employee_id: employeeId })
     
     const result = await this.authService.checkAdmin(employeeId)
     
@@ -141,6 +165,7 @@ export class AuthController {
   async changePassword(
     @Body() body: { employee_id: number; old_password: string; new_password: string }
   ) {
+    console.log('[AuthController] 修改密码:', { employee_id: body.employee_id })
     
     const result = await this.authService.changePassword(
       body.employee_id,
@@ -164,6 +189,7 @@ export class AuthController {
   async updateRole(
     @Body() body: { admin_id: number; employee_id: number; role: string }
   ) {
+    console.log('[AuthController] 更新员工角色:', body)
     
     // 验证操作者是否为管理员
     const admin = await this.authService.getCurrentEmployee(body.admin_id)
@@ -193,6 +219,7 @@ export class AuthController {
   async grantManagePermission(
     @Body() body: { admin_id: number; employee_id: number; can_manage: boolean }
   ) {
+    console.log('[AuthController] 授权管理权限:', body)
     
     // 验证操作者是否为管理员
     const admin = await this.authService.getCurrentEmployee(body.admin_id)
@@ -219,6 +246,7 @@ export class AuthController {
    */
   @Get('check-manage-permission')
   async checkManagePermission(@Query('employee_id') employeeId: number) {
+    console.log('[AuthController] 检查管理权限:', { employee_id: employeeId })
     
     const result = await this.authService.checkManagePermission(employeeId)
     
@@ -238,6 +266,7 @@ export class AuthController {
     @Param('id') employeeId: number,
     @Query('admin_id') adminId: number
   ) {
+    console.log('[AuthController] 删除用户请求:', { employee_id: employeeId, admin_id: adminId })
     
     // 验证操作者是否为管理员
     const admin = await this.authService.getCurrentEmployee(Number(adminId))
@@ -286,6 +315,7 @@ export class AuthController {
   async updateProfile(
     @Body() body: { employee_id: number; name?: string; phone?: string; position?: string }
   ) {
+    console.log('[AuthController] 更新个人资料:', { employee_id: body.employee_id, name: body.name })
     
     const result = await this.authService.updateProfile(body.employee_id, {
       name: body.name,

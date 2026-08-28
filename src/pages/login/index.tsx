@@ -50,6 +50,7 @@ export default function LoginPage() {
         data: { employee_no: employeeNo, password },
       })
 
+      console.log('[登录响应]', res.data)
 
       if (res.data?.code === 200 && res.data?.data?.employee) {
         const { employee } = res.data.data
@@ -93,6 +94,7 @@ export default function LoginPage() {
         },
       })
 
+      console.log('[注册响应]', res.data)
 
       if (res.data?.code === 200 && res.data?.data?.employee) {
         const { employee_no, password: generatedPassword } = res.data.data

@@ -1372,6 +1372,7 @@ CNC工厂设备运行日报
     if (dbError) {
       console.error('保存崩溃日志失败:', dbError.message);
     } else {
+      console.log('崩溃日志已保存到数据库');
     }
 
     // 2. 发送企业微信通知
@@ -1384,6 +1385,7 @@ CNC工厂设备运行日报
     if (webhookUrl) {
       await this.sendWechatNotification(webhookUrl, content.join('\n'));
     } else {
+      console.log('崩溃告警: 未配置企业微信webhook，仅记录日志');
       console.log(content.join('\n'));
     }
 

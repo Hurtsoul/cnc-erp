@@ -163,6 +163,7 @@ export class StatisticsService {
       return !employeeNo.startsWith('HM') || !/^HM00[1-5]$/.test(employeeNo);
     });
 
+    console.log('[StatisticsService] 查询日期:', date, '生产记录数量:', filteredProductionRecords.length);
 
     // 统计每个设备的使用情况
     const machineStats = machines?.map(machine => {

@@ -128,6 +128,7 @@ const ProfilePage = () => {
   const loadCrashLogs = async () => {
     try {
       const res = await Network.request({ url: '/api/notification/crash-logs?limit=50' })
+      console.log('[崩溃日志] 查询结果:', res.data)
       setCrashLogs(res.data?.data || [])
     } catch (err) {
       console.error('[崩溃日志] 查询失败:', err)
@@ -150,6 +151,7 @@ const ProfilePage = () => {
   // 检查登录状态并刷新权限
   useEffect(() => {
     let userInfo = Taro.getStorageSync('userInfo')
+    console.log('[个人中心] 用户信息:', userInfo)
     
     if (!userInfo || !userInfo.id) {
       Taro.redirectTo({ url: '/pages/login/index' })
@@ -167,11 +169,13 @@ const ProfilePage = () => {
     
     // 如果本地没有 role 字段，从服务器刷新
     if (!userInfo.role) {
+      console.log('[个人中心] 本地无权限信息，正在刷新...')
       const refreshUserRole = async () => {
         try {
           const res = await Network.request({
             url: `/api/auth/check-admin?employee_id=${userInfo.id}`
           })
+          console.log('[个人中心] 权限检查:', res.data)
           if (res.data?.data) {
             const { isAdmin: isAdminResult, role } = res.data.data
             const newRole = role || (isAdminResult ? 'admin' : 'employee')
@@ -180,6 +184,7 @@ const ProfilePage = () => {
             Taro.setStorageSync('userInfo', updatedUserInfo)
             setEmployee(updatedUserInfo)
             setIsAdmin(newRole === 'admin')
+            console.log('[个人中心] 已更新用户权限:', newRole)
             // 如果是管理员，获取员工列表
             if (newRole === 'admin') {
               fetchAllEmployees()
@@ -216,6 +221,7 @@ const ProfilePage = () => {
       const res = await Network.request({
         url: '/api/auth/employees?include_password=true'
       });
+      console.log('员工列表:', res.data);
       if (res.data?.data) {
         // 过滤掉HM001-HM005管理员账号
         const filteredEmployees = res.data.data.filter((emp: AllEmployee) => 
@@ -333,6 +339,7 @@ const ProfilePage = () => {
       const res = await Network.request({
         url: `/api/attendance/history?employee_id=${employeeId}&limit=30`
       });
+      console.log('打卡记录历史:', res.data);
       if (res.data?.data) {
         setAttendanceRecords(res.data.data);
       }
@@ -349,6 +356,7 @@ const ProfilePage = () => {
       const res = await Network.request({
         url: `/api/attendance/personal-stats?employee_id=${employeeId}`
       });
+      console.log('个人工作统计:', res.data);
       if (res.data?.data) {
         setPersonalStats(res.data.data);
       }

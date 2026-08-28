@@ -135,7 +135,9 @@ export default function Index() {
     // 方式2: scene 参数（从外部扫描小程序码进入）
     const scene = routerParams.scene
     if (!machineId && scene) {
+      console.log('收到场景值:', scene)
       const params = parseSceneParams(scene as string)
+      console.log('解析后的参数:', params)
       if (params.machine_id) {
         machineId = parseInt(params.machine_id)
       }
@@ -191,6 +193,7 @@ export default function Index() {
         }
       })
       
+      console.log('自动上机结果:', res.data)
       
       if (res.data.code === 200) {
         const result = res.data.data
@@ -237,6 +240,7 @@ export default function Index() {
       const res = await Network.request({
         url: `/api/attendance/today?employee_id=${employeeId}&date=${today}`
       })
+      console.log('今日打卡数据:', res?.data)
       if (res?.data?.data) {
         setTodayData(res.data.data)
       } else {
@@ -257,6 +261,7 @@ export default function Index() {
       const res = await Network.request({
         url: `/api/attendance/today-stats?employee_id=${employeeId}&date=${today}`
       })
+      console.log('今日统计数据:', res?.data)
       if (res?.data?.data) {
         setTodayStats(res.data.data)
       } else {
@@ -281,6 +286,7 @@ export default function Index() {
           date: today
         }
       })
+      console.log('上班打卡结果:', res.data)
       if (res.data.code === 200) {
         Taro.showToast({ title: '上班打卡成功', icon: 'success' })
         fetchTodayData(employee.id)
@@ -308,6 +314,7 @@ export default function Index() {
           date: today
         }
       })
+      console.log('下班打卡结果:', res.data)
       if (res.data.code === 200) {
         Taro.showToast({ title: '下班打卡成功', icon: 'success' })
         fetchTodayData(employee.id)
@@ -330,6 +337,7 @@ export default function Index() {
         method: 'POST',
         data: { record_id: recordId }
       })
+      console.log('结束操作结果:', res.data)
       if (res.data.code === 200) {
         Taro.showToast({ title: `已结束 ${machineName}`, icon: 'success' })
         if (employee) {

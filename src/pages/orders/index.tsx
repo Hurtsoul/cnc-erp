@@ -595,11 +595,10 @@ const OrdersPage = () => {
           if (queryRes.data?.code === 200 && queryRes.data?.data) {
             const orderData = queryRes.data.data
             // 找到对应订单并展开
-            const targetOrder = allOrders.find(o => o.id === orderData.order.id)
+            const targetOrder = orders.find(o => o.id === orderData.order.id)
             if (targetOrder) {
               // 切换到全部标签以显示该订单
               setActiveTab('all')
-              setOrders(allOrders)
               // 设置搜索关键词高亮显示
               setSearchKeyword(trackingNo)
               // 高亮该订单
@@ -608,7 +607,10 @@ const OrdersPage = () => {
               setTimeout(() => setHighlightedOrderId(null), 3000)
               Taro.showToast({ title: `找到订单: ${orderData.order.order_no}`, icon: 'success' })
             } else {
-              Taro.showToast({ title: '订单不在当前列表中', icon: 'none' })
+              // 订单不在当前列表中，重新加载
+              fetchOrders()
+              setSearchKeyword(trackingNo)
+              Taro.showToast({ title: `找到订单: ${orderData.order.order_no}，正在加载...`, icon: 'success' })
             }
           } else {
             Taro.showToast({ title: '未找到该跟踪码对应的订单', icon: 'none' })

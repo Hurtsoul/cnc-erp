@@ -197,7 +197,6 @@ export class MachineService {
       .from('machine_production_info')
       .select('*');
 
-    console.log('查询生产信息:', { 
       total: productionInfo?.length,
       error: prodError?.message,
       sample: productionInfo?.[0]
@@ -210,7 +209,6 @@ export class MachineService {
       .eq('status', 'active')
       .is('end_time', null);
 
-    console.log('查询activeOperations:', { 
       total: activeOperations?.length,
       error: opError?.message
     });
@@ -270,7 +268,6 @@ export class MachineService {
       }
     }
 
-    console.log('machineStatusMap内容:', Array.from(machineStatusMap.entries()).slice(0, 3));
 
     // 6. 组装返回数据
     const result = machines.map((machine: any) => {
@@ -396,11 +393,9 @@ export class MachineService {
             .from('employee_machines')
             .update(employeeMachineUpdateData)
             .eq('id', targetRecordId);
-          console.log(`当前操作员填写，同步到其上机记录: machine_id=${machineId}, operator_id=${saverId}, record_id=${targetRecordId}`);
         } else {
           // 填写人不是当前操作员（换班场景）→ 不同步到他人的上机记录
           // 数据已保存到 machine_production_info，下次该操作员上机时会继承
-          console.log(`非当前操作员填写，跳过同步: machine_id=${machineId}, saver_id=${saverId}, active_operator_id=${activeOperatorId}`);
         }
       } else {
         // 没有活跃记录，查找当天该机器的最新记录
@@ -426,9 +421,7 @@ export class MachineService {
               .from('employee_machines')
               .update(employeeMachineUpdateData)
               .eq('id', targetRecordId);
-            console.log(`同步到当天已结束的上机记录（操作员本人填写）: machine_id=${machineId}, record_id=${targetRecordId}`);
           } else {
-            console.log(`当天记录的操作员非填写人，跳过同步: machine_id=${machineId}, saver_id=${saverId}, record_operator_id=${latestOperatorId}`);
           }
         }
       }
@@ -452,7 +445,6 @@ export class MachineService {
             .from('employee_machines')
             .update({ output_quantity: 0 })
             .in('id', otherIds);
-          console.log(`清除其他记录的当班产量: machine_id=${machineId}, employee_id=${targetEmployeeId}, cleared_count=${otherIds.length}`);
         }
       }
     }
@@ -712,7 +704,6 @@ export class MachineService {
       throw new Error(`重置机器状态失败: ${machineError.message}`);
     }
     
-    console.log(`[resetAllMachines] 完成: 结束${endedCount}条操作记录, 重置${machineCount || 40}台机器`);
     
     return {
       code: 200,
@@ -778,7 +769,6 @@ export class MachineService {
       throw new Error(`重置机器状态失败: ${statusError.message}`);
     }
     
-    console.log(`[resetMachine] ${machine.machine_no} 重置完成: 结束${endedCount}条操作记录`);
     
     return {
       code: 200,

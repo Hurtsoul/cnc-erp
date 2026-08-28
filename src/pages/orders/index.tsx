@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, X, SlidersHorizontal } from 'lucide-react-taro'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -13,8 +13,10 @@ import {
   OrderFormDialog,
   TextImportDialog,
   ProcessActionDialog,
+  OrderTimeline,
+  OrderKanban,
 } from '@/components/orders'
-import type { Order, Process, ProcessActionData } from '@/components/orders/types'
+import type { Order, Process, ProcessActionData, TimelineEvent } from '@/components/orders/types'
 
 // 状态筛选映射
 const STATUS_TAB_MAP: Record<string, string | null> = {
@@ -30,6 +32,11 @@ const OrdersPage = () => {
   const [allOrders, setAllOrders] = useState<Order[]>([]) // 保存全部订单用于筛选
   const [loading, setLoading] = useState(true)
   const [canManage, setCanManage] = useState(false)
+
+  // 视图模式：list（列表）或 timeline（时间线）
+  const [viewMode, setViewMode] = useState<'list' | 'timeline' | 'kanban'>('list')
+  const [timelineEvents, setTimelineEvents] = useState<TimelineEvent[]>([])
+  const [timelineLoading, setTimelineLoading] = useState(false)
 
   // 统计和筛选状态
   const [stats, setStats] = useState({
@@ -61,6 +68,9 @@ const OrdersPage = () => {
   const [showProcessActionDialog, setShowProcessActionDialog] = useState(false)
   const [currentProcess, setCurrentProcess] = useState<Process | null>(null)
   const [processAction, setProcessAction] = useState<'start' | 'output' | 'complete' | 'exception' | null>(null)
+
+  // 扫码高亮订单ID
+  const [highlightedOrderId, setHighlightedOrderId] = useState<number | null>(null)
 
   // 表单状态
   const [formData, setFormData] = useState({
@@ -131,6 +141,25 @@ const OrdersPage = () => {
       console.error('获取订单失败:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 获取时间线事件
+  const loadTimeline = async () => {
+    try {
+      setTimelineLoading(true)
+      const res = await Network.request({
+        url: '/api/orders/timeline',
+        method: 'GET',
+        data: { limit: 50 },
+      })
+      if (res.data?.data) {
+        setTimelineEvents(res.data.data)
+      }
+    } catch (error) {
+      console.error('获取时间线失败:', error)
+    } finally {
+      setTimelineLoading(false)
     }
   }
 
@@ -419,16 +448,36 @@ const OrdersPage = () => {
 
   const handleExportOrders = async () => {
     const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+    
+    // 构建导出URL，支持批量导出选中的订单
+    let exportUrl = '/api/orders/export'
+    if (selectedOrders.length > 0) {
+      const ids = selectedOrders.join(',')
+      exportUrl += `?ids=${ids}`
+    } else if (activeTab !== 'all') {
+      // 按当前筛选状态导出
+      const statusMap: Record<string, string> = {
+        'pending': 'pending',
+        'in_progress': 'in_progress',
+        'completed': 'completed',
+        'closed': 'closed',
+      }
+      const status = statusMap[activeTab]
+      if (status) {
+        exportUrl += `?status=${status}`
+      }
+    }
+    
     if (isH5) {
       if (typeof window !== 'undefined') {
-        window.open('/api/orders/export', '_blank')
+        window.open(exportUrl, '_blank')
       }
       return
     }
 
     try {
       Taro.showLoading({ title: '导出中...' })
-      const res = await Network.downloadFile({ url: '/api/orders/export' })
+      const res = await Network.downloadFile({ url: exportUrl })
       Taro.hideLoading()
       if (res.statusCode === 200 && res.tempFilePath) {
         await Taro.openDocument({
@@ -517,6 +566,68 @@ const OrdersPage = () => {
     }
   }
 
+  // 扫码查询
+  const handleScanQuery = async () => {
+    // 检查是否在小程序环境
+    const env = Taro.getEnv()
+    if (env !== Taro.ENV_TYPE.WEAPP && env !== Taro.ENV_TYPE.TT) {
+      Taro.showToast({ title: '扫码功能仅在小程序中可用', icon: 'none' })
+      return
+    }
+
+    try {
+      const res = await Taro.scanCode({
+        onlyFromCamera: false,
+        scanType: ['qrCode', 'barCode'],
+      })
+      
+      if (res.result) {
+        // 尝试解析跟踪码（格式：MT-YYYYMMDD-XXXX）
+        const trackingMatch = res.result.match(/MT-\d{8}-\d{4}/)
+        if (trackingMatch) {
+          const trackingNo = trackingMatch[0]
+          // 查询跟踪码
+          const queryRes = await Network.request({
+            url: `/api/orders/tracking/${trackingNo}`,
+            method: 'GET',
+          })
+          
+          if (queryRes.data?.code === 200 && queryRes.data?.data) {
+            const orderData = queryRes.data.data
+            // 找到对应订单并展开
+            const targetOrder = allOrders.find(o => o.id === orderData.order.id)
+            if (targetOrder) {
+              // 切换到全部标签以显示该订单
+              setActiveTab('all')
+              setOrders(allOrders)
+              // 设置搜索关键词高亮显示
+              setSearchKeyword(trackingNo)
+              // 高亮该订单
+              setHighlightedOrderId(targetOrder.id)
+              // 3秒后取消高亮
+              setTimeout(() => setHighlightedOrderId(null), 3000)
+              Taro.showToast({ title: `找到订单: ${orderData.order.order_no}`, icon: 'success' })
+            } else {
+              Taro.showToast({ title: '订单不在当前列表中', icon: 'none' })
+            }
+          } else {
+            Taro.showToast({ title: '未找到该跟踪码对应的订单', icon: 'none' })
+          }
+        } else {
+          // 尝试作为订单号搜索
+          setSearchKeyword(res.result)
+          handleSearch(res.result)
+        }
+      }
+    } catch (error: any) {
+      // 用户取消扫码不提示错误
+      if (error?.errMsg?.includes('cancel')) {
+        return
+      }
+      Taro.showToast({ title: '扫码失败', icon: 'none' })
+    }
+  }
+
   return (
     <View className="min-h-screen bg-background">
       {/* 顶部 Header */}
@@ -524,6 +635,40 @@ const OrdersPage = () => {
         <View className="flex items-center justify-between px-4 py-3">
           <Text className="text-lg font-bold text-foreground">订单管理</Text>
           <View className="flex items-center gap-2">
+            {/* 视图切换按钮 */}
+            <View className="flex items-center bg-surface-container rounded-lg p-1">
+              <Button 
+                size="sm" 
+                variant={viewMode === 'list' ? 'default' : 'ghost'}
+                className="h-7 px-2"
+                onClick={() => setViewMode('list')}
+              >
+                <List size={14} color={viewMode === 'list' ? '#fff' : '#6B7280'} />
+              </Button>
+              <Button 
+                size="sm" 
+                variant={viewMode === 'timeline' ? 'default' : 'ghost'}
+                className="h-7 px-2"
+                onClick={() => {
+                  setViewMode('timeline')
+                  if (timelineEvents.length === 0) loadTimeline()
+                }}
+              >
+                <Clock size={14} color={viewMode === 'timeline' ? '#fff' : '#6B7280'} />
+              </Button>
+              <Button 
+                size="sm" 
+                variant={viewMode === 'kanban' ? 'default' : 'ghost'}
+                className="h-7 px-2"
+                onClick={() => setViewMode('kanban')}
+              >
+                <LayoutGrid size={14} color={viewMode === 'kanban' ? '#fff' : '#6B7280'} />
+              </Button>
+            </View>
+            {/* 扫码查询按钮 */}
+            <Button size="sm" variant="ghost" onClick={handleScanQuery}>
+              <ScanLine size={18} color="#4B5563" />
+            </Button>
             {canManage && (
               <>
                 <Button size="sm" variant="ghost" onClick={handleExportOrders}>
@@ -634,58 +779,95 @@ const OrdersPage = () => {
         </View>
       )}
 
-      {/* 订单列表 */}
+      {/* 订单列表 / 时间线视图 / 看板视图 */}
       <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 220px)' }}>
-        {loading ? (
-          <View className="flex items-center justify-center py-20">
-            <Text className="text-sm text-muted-foreground">加载中...</Text>
-          </View>
-        ) : orders.length === 0 ? (
-          <View className="flex flex-col items-center justify-center py-20">
-            <Text className="text-4xl mb-4">📋</Text>
-            <Text className="text-base text-muted-foreground mb-4">暂无订单</Text>
-            {canManage && (
-              <Button onClick={handleCreate}>
-                <Plus size={16} color="#fff" />
-                <Text className="ml-1 text-white">新建订单</Text>
-              </Button>
-            )}
-          </View>
+        {viewMode === 'timeline' ? (
+          // 时间线视图
+          timelineLoading ? (
+            <View className="flex items-center justify-center py-20">
+              <Text className="text-sm text-muted-foreground">加载时间线...</Text>
+            </View>
+          ) : (
+            <OrderTimeline 
+              events={timelineEvents}
+              onOrderClick={(order) => {
+                setViewMode('list')
+                setSearchKeyword(order.order_no)
+                handleSearch(order.order_no)
+              }}
+            />
+          )
+        ) : viewMode === 'kanban' ? (
+          // 看板视图
+          loading ? (
+            <View className="flex items-center justify-center py-20">
+              <Text className="text-sm text-muted-foreground">加载中...</Text>
+            </View>
+          ) : (
+            <OrderKanban 
+              orders={orders}
+              onOrderClick={(order) => {
+                // 在看板中点击订单，切换到列表视图并高亮该订单
+                setViewMode('list')
+                setHighlightedOrderId(order.id)
+                setTimeout(() => setHighlightedOrderId(null), 3000)
+              }}
+            />
+          )
         ) : (
-          <View className="flex flex-col gap-3">
-            {orders.map(order => (
-              <OrderCard
-                key={order.id}
-                order={{
-                  id: order.id,
-                  order_no: order.order_no,
-                  customer_name: order.customer_name,
-                  product_name: order.product_name || '',
-                  part_number: order.part_number || '',
-                  quantity: order.quantity,
-                  priority: order.priority,
-                  status: order.status,
-                  deadline: order.deadline || '',
-                  progress: getProgress(order),
-                  processes: order.processes || [],
-                  created_at: order.created_at || '',
-                  updated_at: order.updated_at || '',
-                  tracking_no: order.tracking_no,
-                  material_status: order.material_status,
-                  arrival_date: order.arrival_date,
-                  completed_quantity: order.completed_quantity,
-                }}
-                batchMode={batchMode}
-                selected={selectedOrders.includes(order.id)}
-                onToggleSelect={() => handleToggleSelect(order.id)}
-                onLongPress={() => canManage && setBatchMode(true)}
-                onClick={() => !batchMode && handleEdit(order)}
-                onMoreClick={() => !batchMode && handleOpenAction(order)}
-                onProcessAction={canManage ? handleProcessAction : undefined}
-                onArriveConfirm={canManage ? handleArriveConfirm : undefined}
-              />
-            ))}
-          </View>
+          // 列表视图
+          loading ? (
+            <View className="flex items-center justify-center py-20">
+              <Text className="text-sm text-muted-foreground">加载中...</Text>
+            </View>
+          ) : orders.length === 0 ? (
+            <View className="flex flex-col items-center justify-center py-20">
+              <Text className="text-4xl mb-4">📋</Text>
+              <Text className="text-base text-muted-foreground mb-4">暂无订单</Text>
+              {canManage && (
+                <Button onClick={handleCreate}>
+                  <Plus size={16} color="#fff" />
+                  <Text className="ml-1 text-white">新建订单</Text>
+                </Button>
+              )}
+            </View>
+          ) : (
+            <View className="flex flex-col gap-3">
+              {orders.map(order => (
+                <OrderCard
+                  key={order.id}
+                  order={{
+                    id: order.id,
+                    order_no: order.order_no,
+                    customer_name: order.customer_name,
+                    product_name: order.product_name || '',
+                    part_number: order.part_number || '',
+                    quantity: order.quantity,
+                    priority: order.priority,
+                    status: order.status,
+                    deadline: order.deadline || '',
+                    progress: getProgress(order),
+                    processes: order.processes || [],
+                    created_at: order.created_at || '',
+                    updated_at: order.updated_at || '',
+                    tracking_no: order.tracking_no,
+                    material_status: order.material_status,
+                    arrival_date: order.arrival_date,
+                    completed_quantity: order.completed_quantity,
+                  }}
+                  batchMode={batchMode}
+                  selected={selectedOrders.includes(order.id)}
+                  highlighted={highlightedOrderId === order.id}
+                  onToggleSelect={() => handleToggleSelect(order.id)}
+                  onLongPress={() => canManage && setBatchMode(true)}
+                  onClick={() => !batchMode && handleEdit(order)}
+                  onMoreClick={() => !batchMode && handleOpenAction(order)}
+                  onProcessAction={canManage ? handleProcessAction : undefined}
+                  onArriveConfirm={canManage ? handleArriveConfirm : undefined}
+                />
+              ))}
+            </View>
+          )
         )}
       </ScrollView>
 

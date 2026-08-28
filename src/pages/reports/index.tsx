@@ -155,7 +155,6 @@ export default function ReportsPage() {
         method: 'POST',
         data: { date: selectedDate, shift: selectedShift, dimension: 'all' }
       })
-      console.log('生产日报数据:', res.data)
       const data = res.data || {}
       setProductionStats(data.stats || null)
     } catch (error) {
@@ -171,7 +170,6 @@ export default function ReportsPage() {
         method: 'POST',
         data: { team: selectedTeam, startDate: selectedDate, endDate: selectedDate }
       })
-      console.log('人员考勤数据:', res.data)
       const data = res.data || {}
       setAttendanceSummary(data.summary || null)
     } catch (error) {
@@ -187,7 +185,6 @@ export default function ReportsPage() {
         method: 'POST',
         data: { date: selectedDate }
       })
-      console.log('物料台账数据:', res.data)
       const data = res.data || {}
       setMaterialSummary(data.summary || null)
     } catch (error) {
@@ -206,7 +203,6 @@ export default function ReportsPage() {
           endDate: selectedDate
         }
       })
-      console.log('装夹时间数据:', res.data)
       const data = res.data || {}
       // 后端返回的是 dailyData 和 employeeSummary，需要适配
       const dailyData = data.dailyData || []
@@ -252,7 +248,6 @@ export default function ReportsPage() {
         method: 'GET',
         data: { days: 30 }
       })
-      console.log('装夹时间排行:', res.data)
       const d = res.data?.data || res.data || {}
       setSetupRanking(d.ranking || [])
       setSetupRankingSummary(d.summary || null)
@@ -331,21 +326,17 @@ export default function ReportsPage() {
     
     Taro.showLoading({ title: '导出中...' })
     try {
-      console.log('开始下载文件:', exportUrl)
       const result = await Network.downloadFile({ url: exportUrl })
-      console.log('下载结果:', result)
       
       // Taro.downloadFile 返回的是 tempFilePath
       const filePath = result.tempFilePath || result.filePath
       
       if (result.statusCode === 200 && filePath) {
-        console.log('文件路径:', filePath)
         await Taro.openDocument({
           filePath: filePath,
           fileType: 'xlsx',
           showMenu: true,
           success: () => {
-            console.log('打开文档成功')
             Taro.showToast({ title: '导出成功', icon: 'success' })
           },
           fail: (err) => {

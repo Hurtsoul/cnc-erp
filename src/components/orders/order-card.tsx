@@ -10,6 +10,7 @@ interface OrderCardProps {
   order: Order
   selected?: boolean
   batchMode?: boolean
+  highlighted?: boolean
   onClick?: () => void
   onLongPress?: () => void
   onToggleSelect?: () => void
@@ -72,6 +73,7 @@ export function OrderCard({
   order, 
   selected = false, 
   batchMode = false, 
+  highlighted = false,
   onClick, 
   onLongPress, 
   onMoreClick,
@@ -119,7 +121,7 @@ export function OrderCard({
 
   return (
     <View
-      className={`flex flex-col bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'items-center' : ''}`}
+      className={`flex flex-col bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'items-center' : ''} ${highlighted ? 'ring-2 ring-primary animate-pulse' : ''}`}
       style={{ borderLeft: `4px solid ${borderColor}` }}
       onClick={onClick}
       onLongPress={handleLongPress}
@@ -228,6 +230,29 @@ export function OrderCard({
         {/* 展开态：工序流程时间线 */}
         {expanded && (
           <View className="mt-2 pt-3" style={{ borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
+            {/* 进度条 */}
+            {processes.length > 0 && (
+              <View className="mb-4 p-3" style={{ backgroundColor: 'rgba(148, 163, 184, 0.05)', borderRadius: '8px' }}>
+                <View className="flex items-center justify-between mb-2">
+                  <Text className="text-xs font-medium text-on-surface">工序进度</Text>
+                  <Text className="text-xs font-semibold text-primary">
+                    {completedProcesses}/{processes.length} ({processes.length > 0 ? Math.round((completedProcesses / processes.length) * 100) : 0}%)
+                  </Text>
+                </View>
+                <View className="w-full" style={{ height: '6px', backgroundColor: 'rgba(148, 163, 184, 0.2)', borderRadius: '3px', overflow: 'hidden' }}>
+                  <View 
+                    style={{ 
+                      width: `${processes.length > 0 ? (completedProcesses / processes.length) * 100 : 0}%`, 
+                      height: '100%', 
+                      backgroundColor: completedProcesses === processes.length ? '#16A37B' : '#2F6BFF',
+                      borderRadius: '3px',
+                      transition: 'width 0.3s ease'
+                    }} 
+                  />
+                </View>
+              </View>
+            )}
+
             {processes.length === 0 ? (
               <View className="flex items-center justify-center py-4">
                 <Text className="text-sm text-on-surface-variant">暂无工序信息</Text>
@@ -302,6 +327,28 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
     return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
   }
 
+  // 计算工序耗时
+  const calculateDuration = () => {
+    if (!process.start_time) return null
+    
+    const start = new Date(process.start_time).getTime()
+    const end = process.end_time ? new Date(process.end_time).getTime() : Date.now()
+    const durationMs = end - start
+    
+    if (durationMs < 0) return null
+    
+    const hours = Math.floor(durationMs / (1000 * 60 * 60))
+    const minutes = Math.floor((durationMs % (1000 * 60 * 60)) / (1000 * 60))
+    
+    if (hours > 0) {
+      return `${hours}h ${minutes}m`
+    }
+    return `${minutes}m`
+  }
+
+  const duration = calculateDuration()
+  const isRunning = process.status === 'in_progress' && process.start_time && !process.end_time
+
   return (
     <View className="flex" style={{ minHeight: '72px' }}>
       {/* 左侧时间线 */}
@@ -359,12 +406,50 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
           </Text>
         )}
 
-        {/* 时间 */}
+        {/* 时间 - 手机端友好的紧凑显示 */}
         {(process.start_time || process.end_time) && (
-          <Text className="text-xs text-on-surface-variant block">
-            {process.end_time ? `${formatTime(process.end_time)} 完成` : 
-             process.start_time ? `${formatTime(process.start_time)} 开始` : ''}
-          </Text>
+          <View className="flex items-center mt-1 flex-wrap" style={{ gap: '4px' }}>
+            <View
+              style={{
+                backgroundColor: process.end_time ? 'rgba(22, 163, 123, 0.08)' : 'rgba(47, 107, 255, 0.08)',
+                borderRadius: '4px',
+                padding: '2px 6px'
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: '11px',
+                  color: process.end_time ? '#16A37B' : '#2F6BFF',
+                  fontWeight: 500
+                }}
+              >
+                {process.end_time ? formatTime(process.end_time) : formatTime(process.start_time)}
+              </Text>
+            </View>
+            <Text style={{ fontSize: '11px', color: '#94A3B8' }}>
+              {process.end_time ? '完成' : '开始'}
+            </Text>
+            {/* 耗时统计 */}
+            {duration && (
+              <View
+                style={{
+                  backgroundColor: isRunning ? 'rgba(245, 158, 11, 0.08)' : 'rgba(148, 163, 184, 0.08)',
+                  borderRadius: '4px',
+                  padding: '2px 6px'
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: '11px',
+                    color: isRunning ? '#F59E0B' : '#64748B',
+                    fontWeight: 500
+                  }}
+                >
+                  {isRunning ? '进行中 ' : ''}{duration}
+                </Text>
+              </View>
+            )}
+          </View>
         )}
 
         {/* 异常备注 */}

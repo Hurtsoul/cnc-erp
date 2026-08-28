@@ -109,7 +109,6 @@ export default function ProductionReportPage() {
         method: 'POST',
         data: { date: selectedDate, shift: shiftParam, dimension }
       })
-      console.log('生产日报响应:', res.data)
       if (res.data) {
         const data = res.data as any
         setStats(data.stats || null)
@@ -174,23 +173,19 @@ export default function ProductionReportPage() {
     Taro.showLoading({ title: '导出中...' })
     try {
       const shiftParam = selectedShift === '白班' ? 'day' : selectedShift === '夜班' ? 'night' : 'all'
-      console.log('开始下载生产报表:', `/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`)
       const result = await Network.downloadFile({
         url: `/api/reports/export/production?date=${selectedDate}&shift=${shiftParam}`
       })
-      console.log('下载结果:', result)
       
       // Taro.downloadFile 返回的是 tempFilePath
       const filePath = result.tempFilePath || result.filePath
       
       if (result.statusCode === 200 && filePath) {
-        console.log('文件路径:', filePath)
         await Taro.openDocument({
           filePath: filePath,
           fileType: 'xlsx',
           showMenu: true,
           success: () => {
-            console.log('打开文档成功')
             Taro.showToast({ title: '导出成功', icon: 'success' })
           },
           fail: (err) => {

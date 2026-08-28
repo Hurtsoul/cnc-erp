@@ -52,10 +52,6 @@ export class AttendanceController {
   async clockIn(
     @Body() body: { employee_id: number; date: string; note?: string }
   ) {
-      employee_id: body.employee_id, 
-      date: body.date,
-      note: body.note 
-    });
     return await this.attendanceService.clockIn(
       body.employee_id,
       body.date,
@@ -68,9 +64,6 @@ export class AttendanceController {
   async clockOut(
     @Body() body: { employee_id: number; date: string }
   ) {
-      employee_id: body.employee_id, 
-      date: body.date 
-    });
     return await this.attendanceService.clockOut(
       body.employee_id,
       body.date

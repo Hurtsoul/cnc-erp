@@ -197,21 +197,12 @@ export class MachineService {
       .from('machine_production_info')
       .select('*');
 
-      total: productionInfo?.length,
-      error: prodError?.message,
-      sample: productionInfo?.[0]
-    });
-
     // 3. 获取当前正在操作机器的员工（从employee_machines表）
     const { data: activeOperations, error: opError } = await client
       .from('employee_machines')
       .select('id, machine_id, employee_id, start_time, end_time')
       .eq('status', 'active')
       .is('end_time', null);
-
-      total: activeOperations?.length,
-      error: opError?.message
-    });
 
     // 4. 获取相关员工信息
     const employeeIds = activeOperations?.map(op => op.employee_id).filter(Boolean) || [];

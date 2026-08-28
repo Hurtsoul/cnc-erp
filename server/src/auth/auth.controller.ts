@@ -12,12 +12,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: { employee_no: string; password: string }) {
-    
     const result = await this.authService.login(body.employee_no, body.password)
-    
-      employee_id: result.employee.id,
-      employee_name: result.employee.name 
-    })
     
     return {
       code: 200,
@@ -46,11 +41,6 @@ export class AuthController {
         body.phone?.trim(),
         body.position?.trim()
       )
-      
-        employee_id: result.employee.id,
-        employee_no: result.employee_no,
-        password: result.password
-      })
       
       return {
         code: 200,
@@ -85,11 +75,6 @@ export class AuthController {
       body.phone,
       body.position
     )
-    
-      employee_id: result.employee.id,
-      employee_name: result.employee.name,
-      employee_no: result.employee_no
-    })
     
     return {
       code: 200,

@@ -1,0 +1,309 @@
+import { useState } from 'react'
+import { View, Text } from '@tarojs/components'
+import Taro, { useDidShow } from '@tarojs/taro'
+import { WebLayout } from '@/web/layout'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Network } from '@/network'
+import { Search } from 'lucide-react-taro'
+import type { Order, Process } from '@/components/orders/types'
+
+const STATUS_MAP: Record<string, { label: string; color: string }> = {
+  pending: { label: '待处理', color: '#F59E0B' },
+  in_progress: { label: '进行中', color: '#2F6BFF' },
+  completed: { label: '已完成', color: '#16A37B' },
+  exception: { label: '异常', color: '#EF4444' },
+}
+
+export default function WebProcessPage() {
+  const [orders, setOrders] = useState<Order[]>([])
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [processes, setProcesses] = useState<Process[]>([])
+  const [loading, setLoading] = useState(false)
+  const [searchKeyword, setSearchKeyword] = useState('')
+
+  // Action dialog
+  const [showActionDialog, setShowActionDialog] = useState(false)
+  const [actionType, setActionType] = useState<'start' | 'complete' | 'output' | 'exception'>('start')
+  const [currentProcess, setCurrentProcess] = useState<Process | null>(null)
+  const [actionData, setActionData] = useState({ machineId: '', employeeId: '', outputQuantity: '', notes: '' })
+
+  useDidShow(() => {
+    fetchOrders()
+  })
+
+  const fetchOrders = async () => {
+    try {
+      const res = await Network.request({ url: '/api/orders', method: 'GET' })
+      const data: Order[] = res.data?.data || res.data || []
+      setOrders(data)
+    } catch (err) {
+      console.error('[工序] 加载订单失败:', err)
+    }
+  }
+
+  const handleSelectOrder = async (order: Order) => {
+    setSelectedOrder(order)
+    setLoading(true)
+    try {
+      const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })
+      console.log('[工序列表]', res.data)
+      setProcesses(res.data?.data || res.data || [])
+    } catch (err) {
+      console.error('[工序] 加载失败:', err)
+      setProcesses([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleAction = (process_: Process, type: 'start' | 'complete' | 'output' | 'exception') => {
+    setCurrentProcess(process_)
+    setActionType(type)
+    setActionData({ machineId: '', employeeId: '', outputQuantity: '', notes: '' })
+    setShowActionDialog(true)
+  }
+
+  const handleConfirmAction = async () => {
+    if (!currentProcess) return
+    try {
+      const urlMap = {
+        start: `/api/processes/${currentProcess.id}/start`,
+        complete: `/api/processes/${currentProcess.id}/complete`,
+        output: `/api/processes/${currentProcess.id}/report`,
+        exception: `/api/processes/${currentProcess.id}/report`,
+      }
+      const dataMap = {
+        start: { machineId: Number(actionData.machineId), employeeId: Number(actionData.employeeId) },
+        complete: { outputQuantity: Number(actionData.outputQuantity) },
+        output: { report_type: 'OUTPUT', quantity: Number(actionData.outputQuantity), notes: actionData.notes },
+        exception: { report_type: 'EXCEPTION', notes: actionData.notes },
+      }
+      await Network.request({
+        url: urlMap[actionType],
+        method: 'POST',
+        data: dataMap[actionType],
+      })
+      setShowActionDialog(false)
+      // Refresh processes
+      if (selectedOrder) {
+        const res = await Network.request({ url: `/api/processes/order/${selectedOrder.id}`, method: 'GET' })
+        setProcesses(res.data?.data || res.data || [])
+      }
+      Taro.showToast({ title: '操作成功', icon: 'success' })
+    } catch (err) {
+      console.error('[工序操作] 失败:', err)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
+  }
+
+  const filteredOrders = searchKeyword
+    ? orders.filter((o) => o.order_no?.toLowerCase().includes(searchKeyword.toLowerCase()) || o.customer_name?.toLowerCase().includes(searchKeyword.toLowerCase()))
+    : orders
+
+  const getActionButtons = (proc: Process) => {
+    const buttons: { label: string; type: 'start' | 'complete' | 'output' | 'exception'; color: string }[] = []
+    if (proc.status === 'pending') {
+      buttons.push({ label: '开始', type: 'start', color: '#2F6BFF' })
+    }
+    if (proc.status === 'in_progress') {
+      buttons.push({ label: '记录产出', type: 'output', color: '#16A37B' })
+      buttons.push({ label: '完成', type: 'complete', color: '#16A37B' })
+    }
+    buttons.push({ label: '异常', type: 'exception', color: '#EF4444' })
+    return buttons
+  }
+
+  return (
+    <WebLayout title="工序管理">
+      <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {/* Order selector */}
+        <Card>
+          <CardContent style={{ padding: '16px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
+              <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033', whiteSpace: 'nowrap' }}>选择订单</Text>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', backgroundColor: '#F6F8FB', borderRadius: '8px', padding: '0 12px', border: '1px solid #E6EAF2', flex: 1, maxWidth: '360px' }}>
+                <Search size={16} color="#637089" />
+                <Input
+                  className="w-full bg-transparent border-none"
+                  style={{ width: '100%', fontSize: '13px' }}
+                  placeholder="搜索订单号或客户名..."
+                  value={searchKeyword}
+                  onInput={(e) => setSearchKeyword(e.detail.value)}
+                />
+              </View>
+              {selectedOrder && (
+                <Badge>
+                  <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>
+                    已选: {selectedOrder.order_no}
+                  </Text>
+                </Badge>
+              )}
+            </View>
+            {/* Order list dropdown */}
+            {searchKeyword && filteredOrders.length > 0 && (
+              <View style={{ marginTop: '8px', maxHeight: '200px', overflow: 'auto', border: '1px solid #E6EAF2', borderRadius: '8px' }}>
+                {filteredOrders.slice(0, 10).map((order) => (
+                  <View
+                    key={order.id}
+                    onClick={() => { handleSelectOrder(order); setSearchKeyword('') }}
+                    style={{
+                      padding: '10px 12px',
+                      borderBottom: '1px solid #F0F3F7',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      backgroundColor: selectedOrder?.id === order.id ? '#F0F3F7' : 'transparent',
+                    }}
+                  >
+                    <View>
+                      <Text style={{ fontSize: '13px', fontWeight: 500, color: '#2F6BFF' }}>{order.order_no}</Text>
+                      <Text style={{ fontSize: '12px', color: '#637089', marginLeft: '8px' }}>{order.customer_name}</Text>
+                    </View>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>数量: {order.quantity}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Process table */}
+        {!selectedOrder ? (
+          <Card>
+            <CardContent style={{ padding: '60px', textAlign: 'center' }}>
+              <Text style={{ fontSize: '14px', color: '#637089' }}>请先选择一个订单查看工序</Text>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent style={{ padding: '0' }}>
+              <View
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
+                  padding: '12px 16px',
+                  backgroundColor: '#F6F8FB',
+                  borderBottom: '1px solid #E6EAF2',
+                  gap: '8px',
+                }}
+              >
+                {['序号', '工序名', '状态', '机台', '操作人', '产出/计划', '开始时间', '完成时间', '异常备注', '操作'].map((h) => (
+                  <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{h}</Text>
+                ))}
+              </View>
+              {loading ? (
+                <View style={{ padding: '40px', textAlign: 'center' }}>
+                  <Text style={{ fontSize: '13px', color: '#637089' }}>加载中...</Text>
+                </View>
+              ) : processes.length === 0 ? (
+                <View style={{ padding: '40px', textAlign: 'center' }}>
+                  <Text style={{ fontSize: '13px', color: '#637089' }}>该订单暂无工序数据</Text>
+                </View>
+              ) : (
+                processes.map((proc, idx) => {
+                  const sInfo = STATUS_MAP[proc.status] || STATUS_MAP.pending
+                  const actions = getActionButtons(proc)
+                  return (
+                    <View
+                      key={proc.id}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
+                        padding: '12px 16px',
+                        borderBottom: '1px solid #F0F3F7',
+                        gap: '8px',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: '13px', color: '#637089' }}>{idx + 1}</Text>
+                      <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033' }}>{proc.process_name}</Text>
+                      <Badge variant="outline" style={{ borderColor: sInfo.color, justifyContent: 'center' }}>
+                        <Text style={{ fontSize: '11px', color: sInfo.color }}>{sInfo.label}</Text>
+                      </Badge>
+                      <Text style={{ fontSize: '12px', color: '#152033' }}>{proc.machine_name || '-'}</Text>
+                      <Text style={{ fontSize: '12px', color: '#152033' }}>{proc.operator_name || '-'}</Text>
+                      <Text style={{ fontSize: '12px', color: '#152033' }}>{proc.output_quantity || 0}/{proc.planned_quantity || 0}</Text>
+                      <Text style={{ fontSize: '11px', color: '#637089' }}>
+                        {proc.start_time ? new Date(proc.start_time).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
+                      </Text>
+                      <Text style={{ fontSize: '11px', color: '#637089' }}>
+                        {proc.end_time ? new Date(proc.end_time).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
+                      </Text>
+                      <Text style={{ fontSize: '11px', color: proc.exception_note ? '#EF4444' : '#637089' }} numberOfLines={1}>
+                        {proc.exception_note || '-'}
+                      </Text>
+                      <View style={{ display: 'flex', flexDirection: 'row', gap: '4px', flexWrap: 'wrap' }}>
+                        {actions.map((btn) => (
+                          <View
+                            key={btn.type}
+                            onClick={() => handleAction(proc, btn.type)}
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              backgroundColor: btn.color + '15',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Text style={{ fontSize: '11px', color: btn.color }}>{btn.label}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  )
+                })
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </View>
+
+      {/* Action Dialog */}
+      <Dialog open={showActionDialog} onOpenChange={setShowActionDialog}>
+        <DialogContent style={{ maxWidth: '400px' }}>
+          <DialogHeader>
+            <DialogTitle>
+              {actionType === 'start' ? '开始加工' : actionType === 'complete' ? '完成工序' : actionType === 'output' ? '记录产出' : '标记异常'}
+              {' - '}{currentProcess?.process_name}
+            </DialogTitle>
+          </DialogHeader>
+          <View style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '8px 0' }}>
+            {actionType === 'start' && (
+              <>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>机台ID</Text>
+                  <Input className="w-full" style={{ fontSize: '13px' }} placeholder="机台ID" type="number" value={actionData.machineId} onInput={(e) => setActionData({ ...actionData, machineId: e.detail.value })} />
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>操作人ID</Text>
+                  <Input className="w-full" style={{ fontSize: '13px' }} placeholder="操作人ID" type="number" value={actionData.employeeId} onInput={(e) => setActionData({ ...actionData, employeeId: e.detail.value })} />
+                </View>
+              </>
+            )}
+            {(actionType === 'complete' || actionType === 'output') && (
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>产出数量</Text>
+                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="0" type="number" value={actionData.outputQuantity} onInput={(e) => setActionData({ ...actionData, outputQuantity: e.detail.value })} />
+              </View>
+            )}
+            {(actionType === 'output' || actionType === 'exception') && (
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>{actionType === 'exception' ? '异常描述 *' : '备注'}</Text>
+                <Input className="w-full" style={{ fontSize: '13px' }} placeholder={actionType === 'exception' ? '请描述异常情况' : '可选'} value={actionData.notes} onInput={(e) => setActionData({ ...actionData, notes: e.detail.value })} />
+              </View>
+            )}
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowActionDialog(false)}><Text>取消</Text></Button>
+            <Button onClick={handleConfirmAction}><Text style={{ color: '#FFFFFF' }}>确认</Text></Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </WebLayout>
+  )
+}

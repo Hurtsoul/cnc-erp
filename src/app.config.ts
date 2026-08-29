@@ -12,7 +12,14 @@ export default defineAppConfig({
     'pages/production-report/index',
     'pages/attendance-report/index',
     'pages/material-report/index',
-    'pages/equipment-report/index'
+    'pages/equipment-report/index',
+    // Web 管理后台页面
+    'pages/web-login/index',
+    'pages/web-dashboard/index',
+    'pages/web-orders/index',
+    'pages/web-schedule/index',
+    'pages/web-process/index',
+    'pages/web-reports/index',
   ],
   window: {
     backgroundTextStyle: 'light',

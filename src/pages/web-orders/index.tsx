@@ -1,0 +1,502 @@
+import { useState, useEffect } from 'react'
+import { View, Text } from '@tarojs/components'
+import Taro, { useDidShow } from '@tarojs/taro'
+import { WebLayout } from '@/web/layout'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Network } from '@/network'
+import { Plus, Search, FileDown, Eye, Pencil } from 'lucide-react-taro'
+import type { Order, Process } from '@/components/orders/types'
+
+const STATUS_MAP: Record<string, { label: string; color: string }> = {
+  pending: { label: '待处理', color: '#F59E0B' },
+  in_progress: { label: '生产中', color: '#2F6BFF' },
+  completed: { label: '已完成', color: '#16A37B' },
+  cancelled: { label: '已取消', color: '#637089' },
+  overdue: { label: '已逾期', color: '#EF4444' },
+}
+
+const PRIORITY_MAP: Record<number, { label: string; color: string }> = {
+  1: { label: '紧急', color: '#EF4444' },
+  2: { label: '高', color: '#F59E0B' },
+  3: { label: '中', color: '#2F6BFF' },
+  4: { label: '低', color: '#637089' },
+}
+
+export default function WebOrdersPage() {
+  const [orders, setOrders] = useState<Order[]>([])
+  const [loading, setLoading] = useState(true)
+  const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState('all')
+
+  // Dialog states
+  const [showFormDialog, setShowFormDialog] = useState(false)
+  const [showDetailSheet, setShowDetailSheet] = useState(false)
+  const [currentOrder, setCurrentOrder] = useState<Order | null>(null)
+  const [isEditMode, setIsEditMode] = useState(false)
+  const [orderProcesses, setOrderProcesses] = useState<Process[]>([])
+
+  // Form state
+  const [formData, setFormData] = useState({
+    order_no: '',
+    customer_name: '',
+    product_name: '',
+    part_number: '',
+    quantity: '',
+    priority: '3',
+    deadline: '',
+    description: '',
+  })
+
+  useDidShow(() => {
+    fetchOrders()
+  })
+
+  useEffect(() => {
+    const timer = setTimeout(() => fetchOrders(), 300)
+    return () => clearTimeout(timer)
+  }, [keyword, statusFilter, priorityFilter])
+
+  const fetchOrders = async () => {
+    setLoading(true)
+    try {
+      let url = '/api/orders'
+      const params: string[] = []
+      if (statusFilter !== 'all') params.push(`status=${statusFilter}`)
+      if (params.length) url += `?${params.join('&')}`
+
+      const res = await Network.request({ url, method: 'GET' })
+      console.log('[Web订单响应]', res.data)
+      let data: Order[] = res.data?.data || res.data || []
+
+      // Client-side filtering for keyword and priority
+      if (keyword) {
+        const kw = keyword.toLowerCase()
+        data = data.filter(
+          (o) =>
+            o.order_no?.toLowerCase().includes(kw) ||
+            o.customer_name?.toLowerCase().includes(kw) ||
+            o.part_number?.toLowerCase().includes(kw) ||
+            o.product_name?.toLowerCase().includes(kw)
+        )
+      }
+      if (priorityFilter !== 'all') {
+        data = data.filter((o) => o.priority === Number(priorityFilter))
+      }
+      setOrders(data)
+    } catch (err) {
+      console.error('[Web订单] 加载失败:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleCreate = () => {
+    setIsEditMode(false)
+    setCurrentOrder(null)
+    setFormData({ order_no: '', customer_name: '', product_name: '', part_number: '', quantity: '', priority: '3', deadline: '', description: '' })
+    setShowFormDialog(true)
+  }
+
+  const handleEdit = (order: Order) => {
+    setIsEditMode(true)
+    setCurrentOrder(order)
+    setFormData({
+      order_no: order.order_no || '',
+      customer_name: order.customer_name || '',
+      product_name: order.product_name || '',
+      part_number: order.part_number || '',
+      quantity: String(order.quantity || ''),
+      priority: String(order.priority || 3),
+      deadline: order.deadline || '',
+      description: order.description || '',
+    })
+    setShowFormDialog(true)
+  }
+
+  const handleViewDetail = async (order: Order) => {
+    setCurrentOrder(order)
+    setShowDetailSheet(true)
+    try {
+      const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })
+      console.log('[工序数据]', res.data)
+      setOrderProcesses(res.data?.data || res.data || [])
+    } catch (err) {
+      console.error('[工序] 加载失败:', err)
+      setOrderProcesses([])
+    }
+  }
+
+  const handleSaveOrder = async () => {
+    if (!formData.order_no || !formData.customer_name) {
+      Taro.showToast({ title: '请填写订单号和客户名称', icon: 'none' })
+      return
+    }
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      const payload = {
+        ...formData,
+        quantity: Number(formData.quantity) || 0,
+        priority: Number(formData.priority) || 3,
+        operator_id: userInfo?.id,
+      }
+      if (isEditMode && currentOrder) {
+        await Network.request({ url: `/api/orders/${currentOrder.id}`, method: 'PUT', data: payload })
+      } else {
+        await Network.request({ url: '/api/orders', method: 'POST', data: payload })
+      }
+      setShowFormDialog(false)
+      fetchOrders()
+      Taro.showToast({ title: '保存成功', icon: 'success' })
+    } catch (err) {
+      console.error('[保存订单] 失败:', err)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    }
+  }
+
+  const handleExport = async () => {
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      const url = `/api/orders/export?operator_id=${userInfo?.id || ''}`
+      if (typeof window !== 'undefined') {
+        window.open(url, '_blank')
+      }
+    } catch (err) {
+      console.error('[导出] 失败:', err)
+    }
+  }
+
+  return (
+    <WebLayout title="订单管理">
+      <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {/* Filter bar */}
+        <Card>
+          <CardContent style={{ padding: '16px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', backgroundColor: '#F6F8FB', borderRadius: '8px', padding: '0 12px', border: '1px solid #E6EAF2', minWidth: '240px' }}>
+                <Search size={16} color="#637089" />
+                <Input
+                  className="w-full bg-transparent border-none"
+                  style={{ width: '100%', fontSize: '13px' }}
+                  placeholder="搜索订单号、客户、料号..."
+                  value={keyword}
+                  onInput={(e) => setKeyword(e.detail.value)}
+                />
+              </View>
+
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger style={{ width: '120px' }}>
+                  <SelectValue placeholder="状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部状态</SelectItem>
+                  <SelectItem value="pending">待处理</SelectItem>
+                  <SelectItem value="in_progress">生产中</SelectItem>
+                  <SelectItem value="completed">已完成</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                <SelectTrigger style={{ width: '120px' }}>
+                  <SelectValue placeholder="优先级" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部优先级</SelectItem>
+                  <SelectItem value="1">紧急</SelectItem>
+                  <SelectItem value="2">高</SelectItem>
+                  <SelectItem value="3">中</SelectItem>
+                  <SelectItem value="4">低</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <View style={{ flex: 1 }} />
+
+              <Button onClick={handleCreate} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={14} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>新建订单</Text>
+                </View>
+              </Button>
+              <Button variant="outline" onClick={handleExport} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <FileDown size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>导出</Text>
+                </View>
+              </Button>
+            </View>
+          </CardContent>
+        </Card>
+
+        {/* Orders table */}
+        <Card>
+          <CardContent style={{ padding: '0' }}>
+            {/* Table header */}
+            <View
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                padding: '12px 16px',
+                backgroundColor: '#F6F8FB',
+                borderBottom: '1px solid #E6EAF2',
+                gap: '8px',
+              }}
+            >
+              {['订单号', '客户', '产品/料号', '数量', '优先级', '状态', '进度', '交期', '操作'].map((h) => (
+                <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
+                  {h}
+                </Text>
+              ))}
+            </View>
+
+            {/* Table body */}
+            {loading ? (
+              <View style={{ padding: '40px', textAlign: 'center' }}>
+                <Text style={{ fontSize: '13px', color: '#637089' }}>加载中...</Text>
+              </View>
+            ) : orders.length === 0 ? (
+              <View style={{ padding: '40px', textAlign: 'center' }}>
+                <Text style={{ fontSize: '13px', color: '#637089' }}>暂无订单数据</Text>
+              </View>
+            ) : (
+              orders.map((order) => {
+                const statusInfo = STATUS_MAP[order.status] || STATUS_MAP.pending
+                const priorityInfo = PRIORITY_MAP[order.priority] || PRIORITY_MAP[3]
+                const progress = order.progress || 0
+                return (
+                  <View
+                    key={order.id}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                      padding: '12px 16px',
+                      borderBottom: '1px solid #F0F3F7',
+                      gap: '8px',
+                      alignItems: 'center',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.1s',
+                    }}
+                    onClick={() => handleViewDetail(order)}
+                  >
+                    <Text style={{ fontSize: '13px', fontWeight: 500, color: '#2F6BFF' }}>{order.order_no}</Text>
+                    <Text style={{ fontSize: '13px', color: '#152033' }} numberOfLines={1}>{order.customer_name}</Text>
+                    <View>
+                      <Text style={{ fontSize: '13px', color: '#152033' }} numberOfLines={1}>{order.product_name || '-'}</Text>
+                      <Text style={{ fontSize: '11px', color: '#637089' }}>{order.part_number || '-'}</Text>
+                    </View>
+                    <Text style={{ fontSize: '13px', color: '#152033' }}>{order.quantity}</Text>
+                    <Badge variant="outline" style={{ borderColor: priorityInfo.color, justifyContent: 'center' }}>
+                      <Text style={{ fontSize: '11px', color: priorityInfo.color }}>{priorityInfo.label}</Text>
+                    </Badge>
+                    <Badge variant="outline" style={{ borderColor: statusInfo.color, justifyContent: 'center' }}>
+                      <Text style={{ fontSize: '11px', color: statusInfo.color }}>{statusInfo.label}</Text>
+                    </Badge>
+                    <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                      <View style={{ flex: 1, height: '4px', backgroundColor: '#F0F3F7', borderRadius: '2px', overflow: 'hidden' }}>
+                        <View style={{ width: `${progress}%`, height: '100%', backgroundColor: '#2F6BFF', borderRadius: '2px' }} />
+                      </View>
+                      <Text style={{ fontSize: '11px', color: '#637089' }}>{progress}%</Text>
+                    </View>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>
+                      {order.deadline ? new Date(order.deadline).toLocaleDateString('zh-CN') : '-'}
+                    </Text>
+                    <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
+                      <View onClick={(e) => { e.stopPropagation(); handleViewDetail(order) }} style={{ padding: '4px', cursor: 'pointer' }}>
+                        <Eye size={14} color="#2F6BFF" />
+                      </View>
+                      <View onClick={(e) => { e.stopPropagation(); handleEdit(order) }} style={{ padding: '4px', cursor: 'pointer' }}>
+                        <Pencil size={14} color="#637089" />
+                      </View>
+                    </View>
+                  </View>
+                )
+              })
+            )}
+          </CardContent>
+        </Card>
+      </View>
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={showFormDialog} onOpenChange={setShowFormDialog}>
+        <DialogContent style={{ maxWidth: '520px' }}>
+          <DialogHeader>
+            <DialogTitle>{isEditMode ? '编辑订单' : '新建订单'}</DialogTitle>
+          </DialogHeader>
+          <View style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '8px 0' }}>
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>订单号 *</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="如：PO-20250115-001"
+                  value={formData.order_no}
+                  onInput={(e) => setFormData({ ...formData, order_no: e.detail.value })}
+                />
+              </View>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>客户名称 *</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="客户名称"
+                  value={formData.customer_name}
+                  onInput={(e) => setFormData({ ...formData, customer_name: e.detail.value })}
+                />
+              </View>
+            </View>
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>产品名称</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="产品名称"
+                  value={formData.product_name}
+                  onInput={(e) => setFormData({ ...formData, product_name: e.detail.value })}
+                />
+              </View>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>料号</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="零件料号"
+                  value={formData.part_number}
+                  onInput={(e) => setFormData({ ...formData, part_number: e.detail.value })}
+                />
+              </View>
+            </View>
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>数量</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="0"
+                  type="number"
+                  value={formData.quantity}
+                  onInput={(e) => setFormData({ ...formData, quantity: e.detail.value })}
+                />
+              </View>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>优先级</Text>
+                <Select value={formData.priority} onValueChange={(v) => setFormData({ ...formData, priority: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">紧急</SelectItem>
+                    <SelectItem value="2">高</SelectItem>
+                    <SelectItem value="3">中</SelectItem>
+                    <SelectItem value="4">低</SelectItem>
+                  </SelectContent>
+                </Select>
+              </View>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>交期</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="2025-01-20"
+                  value={formData.deadline}
+                  onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
+                />
+              </View>
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowFormDialog(false)}>
+              <Text>取消</Text>
+            </Button>
+            <Button onClick={handleSaveOrder}>
+              <Text style={{ color: '#FFFFFF' }}>保存</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Detail Sheet */}
+      <Sheet open={showDetailSheet} onOpenChange={setShowDetailSheet}>
+        <SheetContent style={{ width: '480px', maxWidth: '90vw' }}>
+          <SheetHeader>
+            <SheetTitle>订单详情 - {currentOrder?.order_no}</SheetTitle>
+          </SheetHeader>
+          {currentOrder && (
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px 0' }}>
+              {/* Basic info */}
+              <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {[
+                  { label: '客户', value: currentOrder.customer_name },
+                  { label: '产品', value: currentOrder.product_name || '-' },
+                  { label: '料号', value: currentOrder.part_number || '-' },
+                  { label: '数量', value: String(currentOrder.quantity) },
+                  { label: '优先级', value: PRIORITY_MAP[currentOrder.priority]?.label || '中' },
+                  { label: '状态', value: STATUS_MAP[currentOrder.status]?.label || '未知' },
+                  { label: '交期', value: currentOrder.deadline ? new Date(currentOrder.deadline).toLocaleDateString('zh-CN') : '-' },
+                  { label: '跟踪码', value: currentOrder.tracking_no || '-' },
+                ].map((item) => (
+                  <View key={item.label} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>{item.label}</Text>
+                    <Text style={{ fontSize: '13px', color: '#152033', fontWeight: 500 }}>{item.value}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Process list */}
+              <View style={{ borderTop: '1px solid #E6EAF2', paddingTop: '16px' }}>
+                <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033', display: 'block', marginBottom: '12px' }}>
+                  工序列表
+                </Text>
+                {orderProcesses.length === 0 ? (
+                  <Text style={{ fontSize: '13px', color: '#637089' }}>暂无工序数据</Text>
+                ) : (
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {orderProcesses.map((proc, idx) => {
+                      const pStatus = STATUS_MAP[proc.status] || STATUS_MAP.pending
+                      return (
+                        <View
+                          key={proc.id}
+                          style={{
+                            padding: '12px',
+                            borderRadius: '8px',
+                            backgroundColor: '#F6F8FB',
+                            border: '1px solid #E6EAF2',
+                          }}
+                        >
+                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                              <Text style={{ fontSize: '12px', color: '#637089' }}>#{idx + 1}</Text>
+                              <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033' }}>{proc.process_name}</Text>
+                            </View>
+                            <Badge variant="outline" style={{ borderColor: pStatus.color }}>
+                              <Text style={{ fontSize: '11px', color: pStatus.color }}>{pStatus.label}</Text>
+                            </Badge>
+                          </View>
+                          <View style={{ display: 'flex', flexDirection: 'row', gap: '16px' }}>
+                            <Text style={{ fontSize: '11px', color: '#637089' }}>
+                              产出: {proc.output_quantity || 0}/{proc.planned_quantity || 0}
+                            </Text>
+                            {proc.operator_name ? (
+                              <Text style={{ fontSize: '11px', color: '#637089' }}>操作人: {proc.operator_name}</Text>
+                            ) : null}
+                            {proc.machine_name ? (
+                              <Text style={{ fontSize: '11px', color: '#637089' }}>机台: {proc.machine_name}</Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      )
+                    })}
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+        </SheetContent>
+      </Sheet>
+    </WebLayout>
+  )
+}

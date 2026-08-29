@@ -9,6 +9,8 @@ import {
   ChartColumn,
   LogOut,
   Factory,
+  Users,
+  UserCog,
 } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 
@@ -16,6 +18,7 @@ interface NavItem {
   label: string
   path: string
   icon: typeof LayoutDashboard
+  adminOnly?: boolean
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -23,7 +26,9 @@ const NAV_ITEMS: NavItem[] = [
   { label: '订单管理', path: '/pages/web-orders/index', icon: ClipboardList },
   { label: '排程管理', path: '/pages/web-schedule/index', icon: CalendarDays },
   { label: '工序管理', path: '/pages/web-process/index', icon: GitBranch },
+  { label: '客户管理', path: '/pages/web-customers/index', icon: Users },
   { label: '报表统计', path: '/pages/web-reports/index', icon: ChartColumn },
+  { label: '员工管理', path: '/pages/web-employees/index', icon: UserCog, adminOnly: true },
 ]
 
 interface WebLayoutProps {
@@ -34,6 +39,7 @@ interface WebLayoutProps {
 export function WebLayout({ children, title }: WebLayoutProps) {
   const [activePath, setActivePath] = useState('')
   const [userName, setUserName] = useState('')
+  const [userRole, setUserRole] = useState('')
 
   useDidShow(() => {
     const pages = Taro.getCurrentPages()
@@ -41,6 +47,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
     setActivePath('/' + currentPage)
     const userInfo = Taro.getStorageSync('userInfo')
     setUserName(userInfo?.name || '')
+    setUserRole(userInfo?.role || 'employee')
   })
 
   useEffect(() => {
@@ -49,8 +56,12 @@ export function WebLayout({ children, title }: WebLayoutProps) {
       Taro.redirectTo({ url: '/pages/web-login/index' })
     } else {
       setUserName(userInfo.name || '')
+      setUserRole(userInfo.role || 'employee')
     }
   }, [])
+
+  const isAdmin = userRole === 'admin'
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin)
 
   const handleNav = (path: string) => {
     if (path === activePath) return
@@ -93,7 +104,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
 
         {/* Navigation */}
         <View style={{ flex: 1, padding: '8px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive = activePath === item.path
             return (
               <View
@@ -178,7 +189,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
           }}
         >
           <Text style={{ fontSize: '16px', fontWeight: 600, color: '#152033' }}>
-            {title || NAV_ITEMS.find((i) => i.path === activePath)?.label || 'CNC 工厂管理'}
+            {title || visibleNavItems.find((i) => i.path === activePath)?.label || 'CNC 工厂管理'}
           </Text>
           <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
             <Text style={{ fontSize: '13px', color: '#637089' }}>

@@ -299,4 +299,52 @@ export class AuthController {
       data: result,
     }
   }
+
+  /**
+   * 停用员工（仅管理员）
+   * POST /api/auth/deactivate
+   */
+  @Post('deactivate')
+  @HttpCode(HttpStatus.OK)
+  async deactivateEmployee(
+    @Body() body: { admin_id: number; employee_id: number }
+  ) {
+    const admin = await this.authService.getCurrentEmployee(body.admin_id)
+    if (!admin || admin.role !== 'admin') {
+      return { code: 403, msg: '权限不足' }
+    }
+    const supabase = (await import('../storage/database/supabase-client')).getSupabaseClient()
+    const { data, error } = await supabase
+      .from('employees')
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq('id', body.employee_id)
+      .select('id, name, is_active')
+      .single()
+    if (error) return { code: 500, msg: error.message }
+    return { code: 200, msg: '已停用', data }
+  }
+
+  /**
+   * 启用员工（仅管理员）
+   * POST /api/auth/activate
+   */
+  @Post('activate')
+  @HttpCode(HttpStatus.OK)
+  async activateEmployee(
+    @Body() body: { admin_id: number; employee_id: number }
+  ) {
+    const admin = await this.authService.getCurrentEmployee(body.admin_id)
+    if (!admin || admin.role !== 'admin') {
+      return { code: 403, msg: '权限不足' }
+    }
+    const supabase = (await import('../storage/database/supabase-client')).getSupabaseClient()
+    const { data, error } = await supabase
+      .from('employees')
+      .update({ is_active: true, updated_at: new Date().toISOString() })
+      .eq('id', body.employee_id)
+      .select('id, name, is_active')
+      .single()
+    if (error) return { code: 500, msg: error.message }
+    return { code: 200, msg: '已启用', data }
+  }
 }

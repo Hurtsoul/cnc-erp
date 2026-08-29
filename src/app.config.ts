@@ -20,6 +20,8 @@ export default defineAppConfig({
     'pages/web-schedule/index',
     'pages/web-process/index',
     'pages/web-reports/index',
+    'pages/web-customers/index',
+    'pages/web-employees/index',
   ],
   window: {
     backgroundTextStyle: 'light',

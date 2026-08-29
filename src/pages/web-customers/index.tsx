@@ -1,0 +1,256 @@
+import { useState } from 'react'
+import { View, Text } from '@tarojs/components'
+import Taro, { useDidShow } from '@tarojs/taro'
+import { WebLayout } from '@/web/layout'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Network } from '@/network'
+import { Plus, Search, Pencil, Trash2, Phone, MapPin, User } from 'lucide-react-taro'
+
+interface Customer {
+  id: number
+  name: string
+  contact_person?: string
+  phone?: string
+  email?: string
+  address?: string
+  remark?: string
+  is_active: boolean
+  created_at: string
+}
+
+export default function WebCustomersPage() {
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [loading, setLoading] = useState(true)
+  const [keyword, setKeyword] = useState('')
+
+  const [showFormDialog, setShowFormDialog] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [currentCustomer, setCurrentCustomer] = useState<Customer | null>(null)
+  const [isEditMode, setIsEditMode] = useState(false)
+
+  const [formData, setFormData] = useState({
+    name: '',
+    contact_person: '',
+    phone: '',
+    email: '',
+    address: '',
+    remark: '',
+  })
+
+  useDidShow(() => {
+    fetchCustomers()
+  })
+
+  const fetchCustomers = async () => {
+    setLoading(true)
+    try {
+      const res = await Network.request({ url: '/api/customers', method: 'GET' })
+      console.log('[客户列表]', res.data)
+      const data: Customer[] = res.data?.data || res.data || []
+      setCustomers(data)
+    } catch (err) {
+      console.error('[客户] 加载失败:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const filteredCustomers = keyword
+    ? customers.filter((c) => c.name.toLowerCase().includes(keyword.toLowerCase()) || c.contact_person?.toLowerCase().includes(keyword.toLowerCase()) || c.phone?.includes(keyword))
+    : customers
+
+  const handleCreate = () => {
+    setIsEditMode(false)
+    setCurrentCustomer(null)
+    setFormData({ name: '', contact_person: '', phone: '', email: '', address: '', remark: '' })
+    setShowFormDialog(true)
+  }
+
+  const handleEdit = (customer: Customer) => {
+    setIsEditMode(true)
+    setCurrentCustomer(customer)
+    setFormData({
+      name: customer.name || '',
+      contact_person: customer.contact_person || '',
+      phone: customer.phone || '',
+      email: customer.email || '',
+      address: customer.address || '',
+      remark: customer.remark || '',
+    })
+    setShowFormDialog(true)
+  }
+
+  const handleDelete = (customer: Customer) => {
+    setCurrentCustomer(customer)
+    setShowDeleteDialog(true)
+  }
+
+  const handleSave = async () => {
+    if (!formData.name.trim()) {
+      Taro.showToast({ title: '请输入客户名称', icon: 'none' })
+      return
+    }
+    try {
+      if (isEditMode && currentCustomer) {
+        await Network.request({ url: `/api/customers/${currentCustomer.id}`, method: 'PUT', data: formData })
+      } else {
+        await Network.request({ url: '/api/customers', method: 'POST', data: formData })
+      }
+      setShowFormDialog(false)
+      fetchCustomers()
+      Taro.showToast({ title: '保存成功', icon: 'success' })
+    } catch (err) {
+      console.error('[保存客户] 失败:', err)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!currentCustomer) return
+    try {
+      await Network.request({ url: `/api/customers/${currentCustomer.id}`, method: 'DELETE' })
+      setShowDeleteDialog(false)
+      fetchCustomers()
+      Taro.showToast({ title: '删除成功', icon: 'success' })
+    } catch (err) {
+      console.error('[删除客户] 失败:', err)
+      Taro.showToast({ title: '删除失败', icon: 'none' })
+    }
+  }
+
+  return (
+    <WebLayout title="客户管理">
+      <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {/* Filter bar */}
+        <Card>
+          <CardContent style={{ padding: '16px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', backgroundColor: '#F6F8FB', borderRadius: '8px', padding: '0 12px', border: '1px solid #E6EAF2', flex: 1, maxWidth: '320px' }}>
+                <Search size={16} color="#637089" />
+                <Input className="w-full bg-transparent border-none" style={{ width: '100%', fontSize: '13px' }} placeholder="搜索客户名、联系人、电话..." value={keyword} onInput={(e) => setKeyword(e.detail.value)} />
+              </View>
+              <View style={{ flex: 1 }} />
+              <Button onClick={handleCreate} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={14} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>新增客户</Text>
+                </View>
+              </Button>
+            </View>
+          </CardContent>
+        </Card>
+
+        {/* Customer cards grid */}
+        {loading ? (
+          <View style={{ padding: '40px', textAlign: 'center' }}><Text style={{ fontSize: '13px', color: '#637089' }}>加载中...</Text></View>
+        ) : filteredCustomers.length === 0 ? (
+          <Card><CardContent style={{ padding: '40px', textAlign: 'center' }}><Text style={{ fontSize: '13px', color: '#637089' }}>暂无客户数据</Text></CardContent></Card>
+        ) : (
+          <View style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+            {filteredCustomers.map((customer) => (
+              <Card key={customer.id} style={{ cursor: 'pointer' }}>
+                <CardContent style={{ padding: '20px' }}>
+                  <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+                    <View>
+                      <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033', display: 'block' }}>{customer.name}</Text>
+                      {customer.remark ? (
+                        <Badge variant="outline" style={{ marginTop: '4px', borderColor: '#2F6BFF' }}>
+                          <Text style={{ fontSize: '10px', color: '#2F6BFF' }}>{customer.remark}</Text>
+                        </Badge>
+                      ) : null}
+                    </View>
+                    <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
+                      <View onClick={() => handleEdit(customer)} style={{ padding: '4px', cursor: 'pointer' }}>
+                        <Pencil size={14} color="#2F6BFF" />
+                      </View>
+                      <View onClick={() => handleDelete(customer)} style={{ padding: '4px', cursor: 'pointer' }}>
+                        <Trash2 size={14} color="#EF4444" />
+                      </View>
+                    </View>
+                  </View>
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {customer.contact_person ? (
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                        <User size={12} color="#637089" />
+                        <Text style={{ fontSize: '12px', color: '#637089' }}>{customer.contact_person}</Text>
+                      </View>
+                    ) : null}
+                    {customer.phone ? (
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                        <Phone size={12} color="#637089" />
+                        <Text style={{ fontSize: '12px', color: '#637089' }}>{customer.phone}</Text>
+                      </View>
+                    ) : null}
+                    {customer.address ? (
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                        <MapPin size={12} color="#637089" />
+                        <Text style={{ fontSize: '12px', color: '#637089' }} numberOfLines={1}>{customer.address}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </CardContent>
+              </Card>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={showFormDialog} onOpenChange={setShowFormDialog}>
+        <DialogContent style={{ maxWidth: '480px' }}>
+          <DialogHeader>
+            <DialogTitle>{isEditMode ? '编辑客户' : '新增客户'}</DialogTitle>
+          </DialogHeader>
+          <View style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '8px 0' }}>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>客户名称 *</Text>
+              <Input className="w-full" style={{ fontSize: '13px' }} placeholder="公司/个人名称" value={formData.name} onInput={(e) => setFormData({ ...formData, name: e.detail.value })} />
+            </View>
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>联系人</Text>
+                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="联系人姓名" value={formData.contact_person} onInput={(e) => setFormData({ ...formData, contact_person: e.detail.value })} />
+              </View>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>电话</Text>
+                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="联系电话" value={formData.phone} onInput={(e) => setFormData({ ...formData, phone: e.detail.value })} />
+              </View>
+            </View>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>邮箱</Text>
+              <Input className="w-full" style={{ fontSize: '13px' }} placeholder="电子邮箱" value={formData.email} onInput={(e) => setFormData({ ...formData, email: e.detail.value })} />
+            </View>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>地址</Text>
+              <Input className="w-full" style={{ fontSize: '13px' }} placeholder="详细地址" value={formData.address} onInput={(e) => setFormData({ ...formData, address: e.detail.value })} />
+            </View>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>备注</Text>
+              <Input className="w-full" style={{ fontSize: '13px' }} placeholder="如：VIP客户、长期合作等" value={formData.remark} onInput={(e) => setFormData({ ...formData, remark: e.detail.value })} />
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowFormDialog(false)}><Text>取消</Text></Button>
+            <Button onClick={handleSave}><Text style={{ color: '#FFFFFF' }}>保存</Text></Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirm */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent style={{ maxWidth: '360px' }}>
+          <DialogHeader><DialogTitle>确认删除</DialogTitle></DialogHeader>
+          <Text style={{ fontSize: '14px', color: '#637089', padding: '8px 0' }}>确认删除客户「{currentCustomer?.name}」？此操作不可撤销。</Text>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}><Text>取消</Text></Button>
+            <Button variant="destructive" onClick={confirmDelete}><Text style={{ color: '#FFFFFF' }}>删除</Text></Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </WebLayout>
+  )
+}

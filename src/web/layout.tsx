@@ -11,6 +11,8 @@ import {
   Factory,
   Users,
   UserCog,
+  Workflow,
+  PackageSearch,
 } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 
@@ -23,9 +25,11 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: '看板', path: '/pages/web-dashboard/index', icon: LayoutDashboard },
+  { label: '全流程', path: '/pages/web-pipeline/index', icon: Workflow },
   { label: '订单管理', path: '/pages/web-orders/index', icon: ClipboardList },
   { label: '排程管理', path: '/pages/web-schedule/index', icon: CalendarDays },
   { label: '工序管理', path: '/pages/web-process/index', icon: GitBranch },
+  { label: '物料跟踪', path: '/pages/web-tracking/index', icon: PackageSearch },
   { label: '客户管理', path: '/pages/web-customers/index', icon: Users },
   { label: '报表统计', path: '/pages/web-reports/index', icon: ChartColumn },
   { label: '员工管理', path: '/pages/web-employees/index', icon: UserCog, adminOnly: true },

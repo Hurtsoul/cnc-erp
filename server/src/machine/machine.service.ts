@@ -706,6 +706,105 @@ export class MachineService {
     };
   }
 
+  // 管理员直接上机（为指定机器分配操作员）
+  async assignOperator(machineId: number, employeeId: number, adminId: number) {
+    const client = getSupabaseClient();
+    
+    // 1. 验证机器存在
+    const { data: machine, error: machineError } = await client
+      .from('cnc_machines')
+      .select('id, machine_no, name')
+      .eq('id', machineId)
+      .single();
+    
+    if (machineError || !machine) {
+      throw new NotFoundException(`机器ID ${machineId} 不存在`);
+    }
+    
+    // 2. 验证员工存在
+    const { data: employee, error: employeeError } = await client
+      .from('employees')
+      .select('id, name, employee_no')
+      .eq('id', employeeId)
+      .single();
+    
+    if (employeeError || !employee) {
+      throw new NotFoundException(`员工ID ${employeeId} 不存在`);
+    }
+    
+    // 3. 检查该员工是否已在其他机器上机（同一时间只能在一台机器上）
+    const { data: existingActive } = await client
+      .from('employee_machines')
+      .select('id, machine_id')
+      .eq('employee_id', employeeId)
+      .is('end_time', null)
+      .eq('status', 'active')
+      .single();
+    
+    if (existingActive) {
+      // 先结束之前的上机记录
+      await client
+        .from('employee_machines')
+        .update({
+          status: 'ended',
+          end_time: new Date().toISOString()
+        })
+        .eq('id', existingActive.id);
+    }
+    
+    // 4. 检查该机器是否已有操作员（如果有，先结束）
+    const { data: existingOperator } = await client
+      .from('employee_machines')
+      .select('id, employee_id')
+      .eq('machine_id', machineId)
+      .is('end_time', null)
+      .eq('status', 'active')
+      .single();
+    
+    if (existingOperator) {
+      // 结束之前的操作员记录
+      await client
+        .from('employee_machines')
+        .update({
+          status: 'ended',
+          end_time: new Date().toISOString()
+        })
+        .eq('id', existingOperator.id);
+    }
+    
+    // 5. 创建新的上机记录
+    const { data: newRecord, error: insertError } = await client
+      .from('employee_machines')
+      .insert({
+        employee_id: employeeId,
+        machine_id: machineId,
+        start_time: new Date().toISOString(),
+        status: 'active'
+      })
+      .select()
+      .single();
+    
+    if (insertError) {
+      throw new Error(`上机失败: ${insertError.message}`);
+    }
+    
+    // 6. 更新机器状态为运行中
+    await client
+      .from('cnc_machines')
+      .update({ status: 'running' })
+      .eq('id', machineId);
+    
+    return {
+      code: 200,
+      msg: '上机成功',
+      data: {
+        record: newRecord,
+        machine: machine,
+        employee: employee
+      }
+    };
+  }
+
   // 强制重置单台机器状态
   async resetMachine(machineId: number) {
     const client = getSupabaseClient();

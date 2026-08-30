@@ -22,6 +22,8 @@ export default defineAppConfig({
     'pages/web-reports/index',
     'pages/web-customers/index',
     'pages/web-employees/index',
+    'pages/web-pipeline/index',
+    'pages/web-tracking/index',
   ],
   window: {
     backgroundTextStyle: 'light',

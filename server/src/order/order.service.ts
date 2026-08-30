@@ -1401,4 +1401,107 @@ export class OrderService {
     events.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
     return events.slice(0, limit);
   }
+
+  // 订单生命周期阶段定义
+  private readonly LIFECYCLE_STAGES = [
+    { key: 'pending', label: '待接单' },
+    { key: 'review', label: '评审中' },
+    { key: 'scheduled', label: '已排产' },
+    { key: 'in_progress', label: '生产中' },
+    { key: 'qc', label: '质检中' },
+    { key: 'shipped', label: '已出货' },
+    { key: 'completed', label: '已完成' },
+  ]
+
+  /**
+   * 获取订单生命周期信息
+   */
+  async getLifecycle(orderId: number) {
+    const client = getSupabaseClient()
+
+    const { data: order, error } = await client
+      .from('orders')
+      .select('id, order_no, status, tracking_no, material_status, created_at, deadline')
+      .eq('id', orderId)
+      .single()
+
+    if (error || !order) throw new Error('订单不存在')
+
+    // 获取状态变更历史
+    const { data: logs } = await client
+      .from('order_status_log')
+      .select('*')
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: true })
+
+    const currentIdx = this.LIFECYCLE_STAGES.findIndex((s) => s.key === order.status)
+
+    return {
+      stages: this.LIFECYCLE_STAGES.map((s, idx) => ({
+        ...s,
+        completed: idx < currentIdx || order.status === 'completed',
+        current: s.key === order.status,
+      })),
+      currentStage: order.status,
+      currentIndex: currentIdx >= 0 ? currentIdx : 0,
+      statusLogs: logs || [],
+      tracking_no: order.tracking_no,
+      material_status: order.material_status,
+    }
+  }
+
+  /**
+   * 推进订单到下一生命周期阶段
+   */
+  async advanceLifecycle(orderId: number, targetStatus: string, operatorName?: string, operatorId?: number, remark?: string) {
+    const client = getSupabaseClient()
+
+    const { data: order, error } = await client
+      .from('orders')
+      .select('id, status')
+      .eq('id', orderId)
+      .single()
+
+    if (error || !order) throw new Error('订单不存在')
+
+    const fromStatus = order.status
+    const validTransitions: Record<string, string[]> = {
+      pending: ['review', 'cancelled'],
+      review: ['scheduled', 'pending', 'cancelled'],
+      scheduled: ['in_progress', 'review'],
+      in_progress: ['qc', 'scheduled'],
+      qc: ['shipped', 'in_progress'],
+      shipped: ['completed'],
+      completed: [],
+      cancelled: ['pending'],
+    }
+
+    const allowed = validTransitions[fromStatus] || []
+    if (!allowed.includes(targetStatus)) {
+      throw new Error(`不能从「${fromStatus}」转换到「${targetStatus}」，允许的目标状态: ${allowed.join(', ') || '无'}`)
+    }
+
+    // 更新订单状态
+    const { data, error: updateError } = await client
+      .from('orders')
+      .update({ status: targetStatus, updated_at: new Date().toISOString() })
+      .eq('id', orderId)
+      .select()
+      .single()
+
+    if (updateError) throw new Error(`更新失败: ${updateError.message}`)
+
+    // 记录状态变更日志
+    await client.from('order_status_log').insert({
+      order_id: orderId,
+      from_status: fromStatus,
+      to_status: targetStatus,
+      operator_name: operatorName || null,
+      operator_id: operatorId || null,
+      remark: remark || null,
+      created_at: new Date().toISOString(),
+    })
+
+    return { code: 200, msg: '状态已更新', data: { order: data, from: fromStatus, to: targetStatus } }
+  }
 }

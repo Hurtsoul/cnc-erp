@@ -121,6 +121,22 @@ export class MachineController {
   }
 
   /**
+   * 管理员直接上机（为指定机器分配操作员）
+   */
+  @Post(':id/assign-operator')
+  async assignOperator(
+    @Param('id') id: string,
+    @Body() body: { employee_id: number; admin_id: number }
+  ) {
+    // 权限验证 - 只有管理员可以执行
+    const permission = await this.authService.checkManagePermission(body.admin_id);
+    if (!permission.canManage) {
+      throw new ForbiddenException('只有管理员可以执行此操作');
+    }
+    return await this.machineService.assignOperator(parseInt(id), body.employee_id, body.admin_id);
+  }
+
+  /**
    * 重置单台机器状态（管理员权限）
    */
   @Post('reset/:machineId')

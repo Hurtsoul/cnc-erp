@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpException, HttpStatus, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpCode, HttpException, HttpStatus, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OrderService } from './order.service';
 import { AuthService } from '../auth/auth.service';
@@ -87,6 +87,34 @@ export class OrderController {
   @Get(':id/production-records')
   async getOrderProductionRecords(@Param('id') id: string) {
     return await this.orderService.getProductionByOrderId(parseInt(id));
+  }
+
+  // 获取订单生命周期
+  @Get(':id/lifecycle')
+  async getLifecycle(@Param('id') id: string) {
+    const data = await this.orderService.getLifecycle(parseInt(id))
+    return { code: 200, msg: 'success', data }
+  }
+
+  // 推进订单生命周期
+  @Post(':id/advance')
+  @HttpCode(HttpStatus.OK)
+  async advanceLifecycle(
+    @Param('id') id: string,
+    @Body() body: { target_status: string; operator_name?: string; operator_id?: number; remark?: string }
+  ) {
+    try {
+      const data = await this.orderService.advanceLifecycle(
+        parseInt(id),
+        body.target_status,
+        body.operator_name,
+        body.operator_id,
+        body.remark,
+      )
+      return data
+    } catch (err: any) {
+      return { code: 400, msg: err.message }
+    }
   }
 
   @Post()

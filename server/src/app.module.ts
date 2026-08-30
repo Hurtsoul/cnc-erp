@@ -15,6 +15,7 @@ import { NotificationModule } from '@/notification/notification.module';
 import { ProcessModule } from '@/process/process.module';
 import { ReportsModule } from '@/reports/reports.module';
 import { CustomerModule } from '@/customer/customer.module';
+import { WorkflowModule } from '@/workflow/workflow.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { CustomerModule } from '@/customer/customer.module';
     ProcessModule,
     ReportsModule,
     CustomerModule,
+    WorkflowModule,
   ],
   controllers: [AppController],
   providers: [AppService],

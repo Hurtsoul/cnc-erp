@@ -10,15 +10,41 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, Eye, Pencil } from 'lucide-react-taro'
+import { Plus, Search, FileDown, Eye, Pencil, ArrowRight, CheckCircle2 } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  pending: { label: '待处理', color: '#F59E0B' },
-  in_progress: { label: '生产中', color: '#2F6BFF' },
+  pending: { label: '待接单', color: '#F59E0B' },
+  review: { label: '评审中', color: '#8B5CF6' },
+  scheduled: { label: '已排产', color: '#2F6BFF' },
+  in_progress: { label: '生产中', color: '#3B82F6' },
+  qc: { label: '质检中', color: '#F59E0B' },
+  shipped: { label: '已出货', color: '#16A37B' },
   completed: { label: '已完成', color: '#16A37B' },
   cancelled: { label: '已取消', color: '#637089' },
   overdue: { label: '已逾期', color: '#EF4444' },
+}
+
+const LIFECYCLE_STAGES = [
+  { key: 'pending', label: '待接单' },
+  { key: 'review', label: '评审' },
+  { key: 'scheduled', label: '排产' },
+  { key: 'in_progress', label: '生产' },
+  { key: 'qc', label: '质检' },
+  { key: 'shipped', label: '出货' },
+  { key: 'completed', label: '完成' },
+]
+
+// 每个阶段可以推进到的下一个状态
+const NEXT_STATUS: Record<string, { key: string; label: string }[]> = {
+  pending: [{ key: 'review', label: '进入评审' }],
+  review: [{ key: 'scheduled', label: '确认排产' }, { key: 'pending', label: '退回待接' }],
+  scheduled: [{ key: 'in_progress', label: '开始生产' }],
+  in_progress: [{ key: 'qc', label: '提交质检' }],
+  qc: [{ key: 'shipped', label: '确认出货' }],
+  shipped: [{ key: 'completed', label: '标记完成' }],
+  completed: [],
+  cancelled: [],
 }
 
 const PRIORITY_MAP: Record<number, { label: string; color: string }> = {
@@ -41,6 +67,9 @@ export default function WebOrdersPage() {
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null)
   const [isEditMode, setIsEditMode] = useState(false)
   const [orderProcesses, setOrderProcesses] = useState<Process[]>([])
+
+  // Lifecycle state
+  const [lifecycleData, setLifecycleData] = useState<any>(null)
 
   // Form state
   const [formData, setFormData] = useState({
@@ -124,12 +153,45 @@ export default function WebOrdersPage() {
     setCurrentOrder(order)
     setShowDetailSheet(true)
     try {
-      const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })
-      console.log('[工序数据]', res.data)
-      setOrderProcesses(res.data?.data || res.data || [])
+      const [procRes, lcRes] = await Promise.allSettled([
+        Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' }),
+        Network.request({ url: `/api/orders/${order.id}/lifecycle`, method: 'GET' }),
+      ])
+      setOrderProcesses(procRes.status === 'fulfilled' ? (procRes.value.data?.data || procRes.value.data || []) : [])
+      setLifecycleData(lcRes.status === 'fulfilled' ? (lcRes.value.data?.data || null) : null)
     } catch (err) {
-      console.error('[工序] 加载失败:', err)
+      console.error('[详情] 加载失败:', err)
       setOrderProcesses([])
+      setLifecycleData(null)
+    }
+  }
+
+  const handleAdvance = async (target: { key: string; label: string }) => {
+    if (!currentOrder) return
+    const userInfo = Taro.getStorageSync('userInfo')
+    try {
+      const res = await Network.request({
+        url: `/api/orders/${currentOrder.id}/advance`,
+        method: 'POST',
+        data: {
+          target_status: target.key,
+          operator_name: userInfo?.name,
+          operator_id: userInfo?.id,
+          remark: '',
+        },
+      })
+      console.log('[推进状态]', res.data)
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: `已推进到「${target.label}」`, icon: 'none' })
+        fetchOrders()
+        const lcRes = await Network.request({ url: `/api/orders/${currentOrder.id}/lifecycle` })
+        setLifecycleData(lcRes.data?.data || null)
+      } else {
+        Taro.showToast({ title: res.data?.msg || '推进失败', icon: 'none' })
+      }
+    } catch (err) {
+      console.error('[推进状态失败]', err)
+      Taro.showToast({ title: '推进失败', icon: 'none' })
     }
   }
 
@@ -444,6 +506,71 @@ export default function WebOrdersPage() {
                     <Text style={{ fontSize: '13px', color: '#152033', fontWeight: 500 }}>{item.value}</Text>
                   </View>
                 ))}
+              </View>
+
+              {/* Lifecycle progress */}
+              <View style={{ borderTop: '1px solid #E6EAF2', paddingTop: '16px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>全流程进度</Text>
+                  {lifecycleData?.currentStage && (NEXT_STATUS[lifecycleData.currentStage]?.length || 0) > 0 && (
+                    <View style={{ display: 'flex', flexDirection: 'row', gap: '6px' }}>
+                      {NEXT_STATUS[lifecycleData.currentStage]?.map((next) => (
+                        <View
+                          key={next.key}
+                          onClick={() => handleAdvance(next)}
+                          style={{
+                            padding: '4px 10px', borderRadius: '6px', backgroundColor: '#2F6BFF',
+                            cursor: 'pointer', display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px',
+                          }}
+                        >
+                          <ArrowRight size={12} color="#FFFFFF" />
+                          <Text style={{ fontSize: '11px', color: '#FFFFFF', fontWeight: 500 }}>{next.label}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start' }}>
+                  {LIFECYCLE_STAGES.map((stage, idx) => {
+                    const stageData = lifecycleData?.stages?.[idx]
+                    const isDone = stageData?.completed || false
+                    const isCurrent = stageData?.current || false
+                    return (
+                      <View key={stage.key} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flex: 1 }}>
+                          <View style={{
+                            width: '20px', height: '20px', borderRadius: '50%',
+                            backgroundColor: isDone || isCurrent ? '#2F6BFF' : '#F0F3F7',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          }}
+                          >
+                            {isDone ? <CheckCircle2 size={12} color="#FFFFFF" /> : (
+                              <Text style={{ fontSize: '9px', color: isCurrent ? '#FFFFFF' : '#637089', fontWeight: 600 }}>{idx + 1}</Text>
+                            )}
+                          </View>
+                          <Text style={{ fontSize: '9px', color: isCurrent ? '#2F6BFF' : isDone ? '#16A37B' : '#637089', textAlign: 'center', fontWeight: isCurrent ? 600 : 400 }}>
+                            {stage.label}
+                          </Text>
+                        </View>
+                        {idx < LIFECYCLE_STAGES.length - 1 ? (
+                          <View style={{ flex: 0.3, height: '2px', backgroundColor: isDone ? '#2F6BFF' : '#E6EAF2', marginBottom: '18px' }} />
+                        ) : null}
+                      </View>
+                    )
+                  })}
+                </View>
+                {/* Status log */}
+                {lifecycleData?.statusLogs?.length > 0 && (
+                  <View style={{ marginTop: '12px', padding: '8px 12px', backgroundColor: '#F6F8FB', borderRadius: '8px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089', display: 'block', marginBottom: '4px' }}>状态变更记录</Text>
+                    {lifecycleData.statusLogs.slice(-3).map((log: any, i: number) => (
+                      <Text key={i} style={{ fontSize: '11px', color: '#637089', display: 'block' }}>
+                        {log.operator_name || '系统'} {log.from_status ? `${STATUS_MAP[log.from_status]?.label || log.from_status} → ` : ''}{STATUS_MAP[log.to_status]?.label || log.to_status}
+                        {log.remark ? ` (${log.remark})` : ''} - {new Date(log.created_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                      </Text>
+                    ))}
+                  </View>
+                )}
               </View>
 
               {/* Process list */}

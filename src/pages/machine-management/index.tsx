@@ -4,7 +4,7 @@ import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { RefreshCw, Power, TriangleAlert } from 'lucide-react-taro';
+import { RefreshCw, Power, TriangleAlert, UserPlus } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Machine {
@@ -20,12 +20,22 @@ interface Machine {
   };
 }
 
+interface Employee {
+  id: number;
+  name: string;
+  employee_no: string;
+}
+
 export default function MachineManagement() {
   const [machines, setMachines] = useState<Machine[]>([]);
   const [loading, setLoading] = useState(true);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
+  const [assigning, setAssigning] = useState(false);
 
   useEffect(() => {
     fetchMachines();
@@ -58,6 +68,65 @@ export default function MachineManagement() {
   const handleResetClick = (machine: Machine) => {
     setSelectedMachine(machine);
     setResetDialogOpen(true);
+  };
+
+  const handleAssignClick = async (machine: Machine) => {
+    setSelectedMachine(machine);
+    setSelectedEmployeeId(null);
+    setAssignDialogOpen(true);
+    // 获取员工列表
+    await fetchEmployees();
+  };
+
+  const fetchEmployees = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/auth/employees',
+        method: 'GET'
+      });
+      if (res.data?.code === 200 && res.data?.data) {
+        // 过滤掉管理员（假设employee_no包含"admin"或name包含"管理员"的为管理员）
+        const filteredEmployees = res.data.data.filter((emp: Employee) => 
+          !emp.employee_no?.toLowerCase().includes('admin') && 
+          !emp.name?.includes('管理员')
+        );
+        setEmployees(filteredEmployees);
+      }
+    } catch (error) {
+      console.error('获取员工列表失败:', error);
+    }
+  };
+
+  const handleConfirmAssign = async () => {
+    if (!selectedMachine || !selectedEmployeeId) return;
+    
+    setAssigning(true);
+    try {
+      const userInfo = Taro.getStorageSync('userInfo');
+      const adminId = userInfo?.id || 7;
+      
+      const res = await Network.request({
+        url: `/api/machines/${selectedMachine.id}/assign-operator`,
+        method: 'POST',
+        data: { 
+          employee_id: selectedEmployeeId,
+          admin_id: adminId 
+        }
+      });
+      
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '上机成功', icon: 'success' });
+        setAssignDialogOpen(false);
+        fetchMachines();
+      } else {
+        Taro.showToast({ title: res.data?.msg || '上机失败', icon: 'error' });
+      }
+    } catch (error) {
+      console.error('上机失败:', error);
+      Taro.showToast({ title: '上机失败', icon: 'error' });
+    } finally {
+      setAssigning(false);
+    }
   };
 
   const handleConfirmReset = async () => {
@@ -166,15 +235,29 @@ export default function MachineManagement() {
                 )}
               </View>
 
-              {/* 右侧：重置按钮 */}
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-red-300 text-red-600 hover:bg-red-50"
-                onClick={() => handleResetClick(machine)}
-              >
-                <Text>重置</Text>
-              </Button>
+              {/* 右侧：操作按钮 */}
+              <View className="flex gap-2">
+                {/* 空闲状态显示上机按钮 */}
+                {machine.status !== 'running' && (
+                  <Button
+                    size="sm"
+                    className="bg-blue-500 text-white hover:bg-blue-600"
+                    onClick={() => handleAssignClick(machine)}
+                  >
+                    <UserPlus size={14} color="#ffffff" className="mr-1" />
+                    <Text>上机</Text>
+                  </Button>
+                )}
+                {/* 重置按钮 */}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-red-300 text-red-600 hover:bg-red-50"
+                  onClick={() => handleResetClick(machine)}
+                >
+                  <Text>重置</Text>
+                </Button>
+              </View>
             </View>
           </View>
         ))}
@@ -228,6 +311,72 @@ export default function MachineManagement() {
                 disabled={resetting}
               >
                 <Text>{resetting ? '重置中...' : '确认重置'}</Text>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 上机弹窗 */}
+      {assignDialogOpen && selectedMachine && (
+        <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center">
+                <UserPlus size={20} color="#3b82f6" className="mr-2" />
+                <Text>管理员上机 - {selectedMachine.machine_no}</Text>
+              </DialogTitle>
+            </DialogHeader>
+            
+            <View className="py-4">
+              <Text className="block text-sm text-gray-600 mb-3">
+                选择要上机的员工：
+              </Text>
+              
+              {/* 员工列表 */}
+              <View className="max-h-64 overflow-y-auto space-y-2">
+                {employees.length === 0 ? (
+                  <View className="py-8 text-center">
+                    <Text className="text-sm text-gray-400">暂无可用员工</Text>
+                  </View>
+                ) : (
+                  employees.map(emp => (
+                    <View
+                      key={emp.id}
+                      className={`p-3 rounded-lg border cursor-pointer transition-colors ${
+                        selectedEmployeeId === emp.id
+                          ? 'border-blue-500 bg-blue-50'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                      onClick={() => setSelectedEmployeeId(emp.id)}
+                    >
+                      <View className="flex items-center justify-between">
+                        <View>
+                          <Text className="block text-sm font-medium">{emp.name}</Text>
+                          <Text className="block text-xs text-gray-500">{emp.employee_no}</Text>
+                        </View>
+                        {selectedEmployeeId === emp.id && (
+                          <View className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center">
+                            <Text className="text-white text-xs">✓</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
+            </View>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setAssignDialogOpen(false)}>
+                <Text>取消</Text>
+              </Button>
+              <Button 
+                className="bg-blue-500 text-white hover:bg-blue-600" 
+                onClick={handleConfirmAssign}
+                disabled={assigning || !selectedEmployeeId}
+              >
+                <Text>{assigning ? '上机中...' : '确认上机'}</Text>
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, Eye, Pencil, ArrowRight, CheckCircle2 } from 'lucide-react-taro'
+import { Plus, Search, FileDown, Eye, Pencil, ArrowRight, CircleCheck } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -544,7 +544,7 @@ export default function WebOrdersPage() {
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                           }}
                           >
-                            {isDone ? <CheckCircle2 size={12} color="#FFFFFF" /> : (
+                            {isDone ? <CircleCheck size={12} color="#FFFFFF" /> : (
                               <Text style={{ fontSize: '9px', color: isCurrent ? '#FFFFFF' : '#637089', fontWeight: 600 }}>{idx + 1}</Text>
                             )}
                           </View>

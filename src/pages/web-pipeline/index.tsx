@@ -143,7 +143,7 @@ export default function WebPipelinePage() {
         ) : (
           <ScrollView scrollX style={{ whiteSpace: 'nowrap' }}>
             <View style={{ display: 'flex', flexDirection: 'row', gap: '12px', paddingBottom: '8px', minWidth: '1200px' }}>
-              {LIFECYCLE_ORDER.map((status, colIdx) => {
+              {LIFECYCLE_ORDER.map((status) => {
                 const orders = data?.pipeline?.[status] || []
                 const colors = STATUS_COLORS[status]
                 return (

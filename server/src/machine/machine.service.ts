@@ -773,12 +773,15 @@ export class MachineService {
     }
     
     // 5. 创建新的上机记录
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
     const { data: newRecord, error: insertError } = await client
       .from('employee_machines')
       .insert({
         employee_id: employeeId,
         machine_id: machineId,
-        start_time: new Date().toISOString(),
+        date: dateStr,
+        start_time: now.toISOString(),
         status: 'active'
       })
       .select()

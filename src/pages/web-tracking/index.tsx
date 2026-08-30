@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Network } from '@/network'
-import { Search, Package, ArrowRight, CheckCircle2, Circle, Clock } from 'lucide-react-taro'
+import { Search, Package, ArrowRight, CircleCheck, Circle, Clock } from 'lucide-react-taro'
 
 const LIFECYCLE_LABELS: Record<string, string> = {
   pending: '待接单', confirmed: '已确认', in_production: '生产中',
@@ -139,7 +139,7 @@ export default function WebTrackingPage() {
                           }}
                           >
                             {isCompleted ? (
-                              <CheckCircle2 size={14} color="#FFFFFF" />
+                              <CircleCheck size={14} color="#FFFFFF" />
                             ) : (
                               <Circle size={14} color="#637089" />
                             )}

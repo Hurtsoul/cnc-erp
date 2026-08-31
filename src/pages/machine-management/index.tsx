@@ -4,7 +4,7 @@ import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { RefreshCw, Power, TriangleAlert, UserPlus } from 'lucide-react-taro';
+import { RefreshCw, Power, TriangleAlert, UserPlus, Check } from 'lucide-react-taro';
 import { Network } from '@/network';
 
 interface Machine {
@@ -37,6 +37,10 @@ export default function MachineManagement() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
   const [assigning, setAssigning] = useState(false);
+  // 批量上机模式
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedMachineIds, setSelectedMachineIds] = useState<Set<number>>(new Set());
+  const [batchAssignDialogOpen, setBatchAssignDialogOpen] = useState(false);
 
   useEffect(() => {
     fetchMachines();
@@ -130,6 +134,92 @@ export default function MachineManagement() {
     }
   };
 
+  // 批量上机处理
+  const handleBatchAssignClick = async () => {
+    if (selectedMachineIds.size === 0) {
+      Taro.showToast({ title: '请选择至少一台机器', icon: 'none' });
+      return;
+    }
+    await fetchEmployees();
+    setSelectedEmployeeId(null);
+    setBatchAssignDialogOpen(true);
+  };
+
+  const handleConfirmBatchAssign = async () => {
+    if (!selectedEmployeeId || selectedMachineIds.size === 0) return;
+    
+    setAssigning(true);
+    try {
+      const userInfo = Taro.getStorageSync('userInfo');
+      const adminId = userInfo?.id || 7;
+      
+      // 逐个上机
+      const machineIds = Array.from(selectedMachineIds);
+      let successCount = 0;
+      let failCount = 0;
+      
+      for (const machineId of machineIds) {
+        try {
+          const res = await Network.request({
+            url: `/api/machines/${machineId}/assign-operator`,
+            method: 'POST',
+            data: { 
+              employee_id: selectedEmployeeId,
+              admin_id: adminId 
+            }
+          });
+          
+          if (res.data?.code === 200) {
+            successCount++;
+          } else {
+            failCount++;
+          }
+        } catch {
+          failCount++;
+        }
+      }
+      
+      if (successCount > 0) {
+        Taro.showToast({ 
+          title: `成功上机 ${successCount} 台${failCount > 0 ? `，失败 ${failCount} 台` : ''}`, 
+          icon: 'none' 
+        });
+        setBatchAssignDialogOpen(false);
+        setBatchMode(false);
+        setSelectedMachineIds(new Set());
+        fetchMachines();
+      } else {
+        Taro.showToast({ title: '上机失败', icon: 'error' });
+      }
+    } catch (error) {
+      console.error('批量上机失败:', error);
+      Taro.showToast({ title: '上机失败', icon: 'error' });
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  // 切换机器选择状态
+  const toggleMachineSelection = (machineId: number) => {
+    const newSelected = new Set(selectedMachineIds);
+    if (newSelected.has(machineId)) {
+      newSelected.delete(machineId);
+    } else {
+      newSelected.add(machineId);
+    }
+    setSelectedMachineIds(newSelected);
+  };
+
+  // 全选/取消全选空闲机器
+  const toggleSelectAllIdle = () => {
+    const idleMachineIds = machines.filter(m => !m.isRunning).map(m => m.id);
+    if (selectedMachineIds.size === idleMachineIds.length) {
+      setSelectedMachineIds(new Set());
+    } else {
+      setSelectedMachineIds(new Set(idleMachineIds));
+    }
+  };
+
   const handleConfirmReset = async () => {
     if (!selectedMachine) return;
     
@@ -189,11 +279,47 @@ export default function MachineManagement() {
           <Power size={20} color="#1890ff" className="mr-2" />
           <Text className="text-lg font-semibold">机台状态管理</Text>
         </View>
-        <Button size="sm" variant="outline" onClick={fetchMachines}>
-          <RefreshCw size={16} color="#6B7280" className="mr-1" />
-          <Text>刷新</Text>
-        </Button>
+        <View className="flex gap-2">
+          <Button 
+            size="sm" 
+            variant={batchMode ? "default" : "outline"}
+            onClick={() => {
+              setBatchMode(!batchMode);
+              setSelectedMachineIds(new Set());
+            }}
+          >
+            <Text>{batchMode ? '取消批量' : '批量上机'}</Text>
+          </Button>
+          <Button size="sm" variant="outline" onClick={fetchMachines}>
+            <RefreshCw size={16} color="#6B7280" className="mr-1" />
+            <Text>刷新</Text>
+          </Button>
+        </View>
       </View>
+
+      {/* 批量模式操作栏 */}
+      {batchMode && (
+        <View className="bg-blue-50 rounded-lg p-3 mb-4 border border-blue-200">
+          <View className="flex items-center justify-between">
+            <View className="flex items-center gap-3">
+              <Button size="sm" variant="outline" onClick={toggleSelectAllIdle}>
+                <Text>全选空闲</Text>
+              </Button>
+              <Text className="text-sm text-gray-600">
+                已选 <Text className="text-blue-600 font-semibold">{selectedMachineIds.size}</Text> 台
+              </Text>
+            </View>
+            <Button 
+              size="sm" 
+              disabled={selectedMachineIds.size === 0}
+              onClick={handleBatchAssignClick}
+            >
+              <UserPlus size={14} color="#fff" className="mr-1" />
+              <Text>分配操作员</Text>
+            </Button>
+          </View>
+        </View>
+      )}
 
       {/* 统计信息 */}
       <View className="flex gap-4 mb-4">
@@ -212,9 +338,28 @@ export default function MachineManagement() {
         {machines.map(machine => (
           <View 
             key={machine.id}
-            className="bg-white rounded-lg p-4 shadow-sm border border-gray-100"
+            className={`bg-white rounded-lg p-4 shadow-sm border ${
+              batchMode && selectedMachineIds.has(machine.id) 
+                ? 'border-blue-500 ring-2 ring-blue-200' 
+                : 'border-gray-100'
+            }`}
+            onClick={() => batchMode && !machine.isRunning && toggleMachineSelection(machine.id)}
           >
             <View className="flex items-center justify-between">
+              {/* 批量模式选择框 */}
+              {batchMode && !machine.isRunning && (
+                <View
+                  className={`w-6 h-6 rounded border-2 flex items-center justify-center mr-3 ${
+                    selectedMachineIds.has(machine.id)
+                      ? 'bg-blue-500 border-blue-500'
+                      : 'border-gray-300'
+                  }`}
+                >
+                  {selectedMachineIds.has(machine.id) && (
+                    <Check size={14} color="#fff" />
+                  )}
+                </View>
+              )}
               {/* 左侧：机器信息 */}
               <View className="flex-1">
                 <View className="flex items-center mb-2">
@@ -378,6 +523,62 @@ export default function MachineManagement() {
                 disabled={assigning || !selectedEmployeeId}
               >
                 <Text>{assigning ? '上机中...' : '确认上机'}</Text>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 批量上机弹窗 */}
+      {batchAssignDialogOpen && (
+        <Dialog open={batchAssignDialogOpen} onOpenChange={setBatchAssignDialogOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center">
+                <UserPlus size={20} color="#3b82f6" className="mr-2" />
+                <Text>批量上机 - 已选 {selectedMachineIds.size} 台</Text>
+              </DialogTitle>
+            </DialogHeader>
+            
+            <View className="py-4">
+              <Text className="block text-sm text-gray-600 mb-3">
+                选择操作员（将分配到所有选中的机器）：
+              </Text>
+              
+              {/* 员工列表 */}
+              <View className="max-h-64 overflow-y-auto space-y-2">
+                {employees.length === 0 ? (
+                  <View className="py-8 text-center">
+                    <Text className="text-sm text-gray-400">暂无可用员工</Text>
+                  </View>
+                ) : (
+                  employees.map(emp => (
+                    <View
+                      key={emp.id}
+                      className={`p-3 rounded-lg border-2 cursor-pointer ${
+                        selectedEmployeeId === emp.id
+                          ? 'border-blue-500 bg-blue-50'
+                          : 'border-gray-200'
+                      }`}
+                      onClick={() => setSelectedEmployeeId(emp.id)}
+                    >
+                      <Text className="text-sm font-medium">{emp.name}</Text>
+                      <Text className="text-xs text-gray-500 ml-2">{emp.employee_no}</Text>
+                    </View>
+                  ))
+                )}
+              </View>
+            </View>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setBatchAssignDialogOpen(false)}>
+                <Text>取消</Text>
+              </Button>
+              <Button 
+                onClick={handleConfirmBatchAssign}
+                disabled={assigning || !selectedEmployeeId}
+              >
+                <Text>{assigning ? '上机中...' : `确认上机 ${selectedMachineIds.size} 台`}</Text>
               </Button>
             </DialogFooter>
           </DialogContent>

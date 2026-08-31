@@ -24,6 +24,7 @@ export default defineAppConfig({
     'pages/web-employees/index',
     'pages/web-pipeline/index',
     'pages/web-tracking/index',
+    'pages/web-shipments/index',
   ],
   window: {
     backgroundTextStyle: 'light',

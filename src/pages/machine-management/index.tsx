@@ -12,12 +12,13 @@ interface Machine {
   machine_no: string;
   name: string;
   status: string;
-  active_operator?: {
-    employee_id: number;
-    employee_no: string;
-    employee_name: string;
-    start_time: string;
-  };
+  isRunning: boolean;
+  currentOperator?: {
+    employeeId: number;
+    employeeNo: string;
+    employeeName: string;
+    startTime: string;
+  } | null;
 }
 
 interface Employee {
@@ -159,8 +160,8 @@ export default function MachineManagement() {
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    if (status === 'running') {
+  const getStatusBadge = (machine: Machine) => {
+    if (machine.isRunning) {
       return <Badge className="bg-green-500 text-white">运行中</Badge>;
     }
     return <Badge className="bg-gray-400 text-white">空闲</Badge>;
@@ -198,11 +199,11 @@ export default function MachineManagement() {
       <View className="flex gap-4 mb-4">
         <View className="flex items-center">
           <Badge className="bg-green-500 text-white mr-1">运行中</Badge>
-          <Text className="text-sm">{machines.filter(m => m.status === 'running').length}台</Text>
+          <Text className="text-sm">{machines.filter(m => m.isRunning).length}台</Text>
         </View>
         <View className="flex items-center">
           <Badge className="bg-gray-400 text-white mr-1">空闲</Badge>
-          <Text className="text-sm">{machines.filter(m => m.status === 'idle').length}台</Text>
+          <Text className="text-sm">{machines.filter(m => !m.isRunning).length}台</Text>
         </View>
       </View>
 
@@ -218,18 +219,18 @@ export default function MachineManagement() {
               <View className="flex-1">
                 <View className="flex items-center mb-2">
                   <Text className="text-base font-semibold mr-2">{machine.machine_no}</Text>
-                  {getStatusBadge(machine.status)}
+                  {getStatusBadge(machine)}
                 </View>
                 <Text className="text-sm text-gray-500">{machine.name || 'CNC加工中心'}</Text>
                 
                 {/* 操作员信息 */}
-                {machine.active_operator && (
+                {machine.currentOperator && (
                   <View className="mt-2 pt-2 border-t border-gray-100">
                     <Text className="text-xs text-gray-500">
-                      操作员: {machine.active_operator.employee_no} {machine.active_operator.employee_name}
+                      操作员: {machine.currentOperator.employeeNo} {machine.currentOperator.employeeName}
                     </Text>
                     <Text className="text-xs text-gray-500">
-                      上机时间: {formatTime(machine.active_operator.start_time)}
+                      上机时间: {formatTime(machine.currentOperator.startTime)}
                     </Text>
                   </View>
                 )}
@@ -238,7 +239,7 @@ export default function MachineManagement() {
               {/* 右侧：操作按钮 */}
               <View className="flex gap-2">
                 {/* 空闲状态显示上机按钮 */}
-                {machine.status !== 'running' && (
+                {!machine.isRunning && (
                   <Button
                     size="sm"
                     className="bg-blue-500 text-white hover:bg-blue-600"
@@ -280,11 +281,11 @@ export default function MachineManagement() {
                   机台: {selectedMachine.machine_no}
                 </Text>
                 <Text className="block text-sm text-red-600">
-                  当前状态: {selectedMachine.status === 'running' ? '运行中' : '空闲'}
+                  当前状态: {selectedMachine.isRunning ? '运行中' : '空闲'}
                 </Text>
-                {selectedMachine.active_operator && (
+                {selectedMachine.currentOperator && (
                   <Text className="block text-sm text-red-600 mt-1">
-                    操作员: {selectedMachine.active_operator.employee_name}
+                    操作员: {selectedMachine.currentOperator.employeeName}
                   </Text>
                 )}
               </View>
@@ -295,7 +296,7 @@ export default function MachineManagement() {
               <View className="text-sm text-gray-500 space-y-1">
                 <Text className="block">• 结束当前所有操作记录</Text>
                 <Text className="block">• 机台状态设为空闲</Text>
-                {selectedMachine.status === 'running' && (
+                {selectedMachine.isRunning && (
                   <Text className="block text-red-500">• 操作员将强制下机</Text>
                 )}
               </View>

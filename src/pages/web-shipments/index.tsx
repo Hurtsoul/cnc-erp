@@ -1,0 +1,490 @@
+import { useState, useCallback } from 'react'
+import Taro from '@tarojs/taro'
+import { View, Text } from '@tarojs/components'
+import { Network } from '@/network'
+import { WebSidebar } from '@/web/layout'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Badge } from '@/components/ui/badge'
+import { Truck, Plus, Search, PackageCheck, ClipboardList } from 'lucide-react-taro'
+
+const STATUS_MAP: Record<string, { label: string; color: string }> = {
+  pending: { label: '待发货', color: 'bg-gray-100 text-gray-700' },
+  shipped: { label: '已发货', color: 'bg-blue-100 text-blue-700' },
+  delivered: { label: '已送达', color: 'bg-amber-100 text-amber-700' },
+  signed: { label: '已签收', color: 'bg-green-100 text-green-700' },
+}
+
+interface Shipment {
+  id: number
+  order_id: number
+  shipment_no: string
+  shipment_date: string
+  quantity: number
+  logistics_company: string | null
+  tracking_number: string | null
+  recipient: string | null
+  recipient_phone: string | null
+  shipping_address: string | null
+  status: string
+  remark: string | null
+  created_at: string
+  order: { id: number; order_no: string; product_name: string | null; customer_name: string } | null
+}
+
+export default function WebShipments() {
+  const [list, setList] = useState<Shipment[]>([])
+  const [loading, setLoading] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [showCreate, setShowCreate] = useState(false)
+  const [detailItem, setDetailItem] = useState<Shipment | null>(null)
+  const [showDetail, setShowDetail] = useState(false)
+
+  const [orderId, setOrderId] = useState('')
+  const [shipmentDate, setShipmentDate] = useState(new Date().toISOString().slice(0, 10))
+  const [quantity, setQuantity] = useState('')
+  const [logisticsCompany, setLogisticsCompany] = useState('')
+  const [trackingNo, setTrackingNo] = useState('')
+  const [recipient, setRecipient] = useState('')
+  const [recipientPhone, setRecipientPhone] = useState('')
+  const [shippingAddress, setShippingAddress] = useState('')
+  const [remark, setRemark] = useState('')
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params: Record<string, string> = {}
+      if (statusFilter !== 'all') params.status = statusFilter
+      if (keyword) params.keyword = keyword
+      const query = Object.entries(params)
+        .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+        .join('&')
+      const res = await Network.request({ url: `/api/shipments${query ? '?' + query : ''}` })
+      console.log('shipments response:', res.data)
+      setList(res.data?.data || [])
+    } catch (err) {
+      console.error('fetch shipments failed:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [keyword, statusFilter])
+
+  const handleSearch = () => fetchData()
+
+  const handleCreate = async () => {
+    if (!orderId || !shipmentDate) {
+      Taro.showToast({ title: '请填写订单号和出货日期', icon: 'none' })
+      return
+    }
+    try {
+      await Network.request({
+        url: '/api/shipments',
+        method: 'POST',
+        data: {
+          order_id: Number(orderId),
+          shipment_date: shipmentDate,
+          quantity: quantity ? Number(quantity) : 0,
+          logistics_company: logisticsCompany,
+          tracking_number: trackingNo,
+          recipient,
+          recipient_phone: recipientPhone,
+          shipping_address: shippingAddress,
+          remark,
+        },
+      })
+      Taro.showToast({ title: '出货单已创建', icon: 'success' })
+      setShowCreate(false)
+      setOrderId('')
+      setQuantity('')
+      setLogisticsCompany('')
+      setTrackingNo('')
+      setRecipient('')
+      setRecipientPhone('')
+      setShippingAddress('')
+      setRemark('')
+      fetchData()
+    } catch (err) {
+      console.error('create shipment failed:', err)
+      Taro.showToast({ title: '创建失败', icon: 'none' })
+    }
+  }
+
+  const handleShip = async (id: number) => {
+    try {
+      await Network.request({
+        url: `/api/shipments/${id}/ship`,
+        method: 'POST',
+        data: { operator_name: '管理员' },
+      })
+      Taro.showToast({ title: '已确认发货', icon: 'success' })
+      setShowDetail(false)
+      fetchData()
+    } catch (err) {
+      console.error('ship failed:', err)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
+  }
+
+  const handleSign = async (id: number) => {
+    try {
+      await Network.request({
+        url: `/api/shipments/${id}/sign`,
+        method: 'POST',
+      })
+      Taro.showToast({ title: '已确认签收', icon: 'success' })
+      setShowDetail(false)
+      fetchData()
+    } catch (err) {
+      console.error('sign failed:', err)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
+  }
+
+  const handleViewDetail = (item: Shipment) => {
+    setDetailItem(item)
+    setShowDetail(true)
+  }
+
+  const stats = {
+    total: list.length,
+    pending: list.filter((s) => s.status === 'pending').length,
+    shipped: list.filter((s) => s.status === 'shipped').length,
+    signed: list.filter((s) => s.status === 'signed').length,
+  }
+
+  return (
+    <View className="min-h-screen bg-gray-50 flex">
+      <WebSidebar currentPage="web-shipments" />
+      <View className="flex-1 p-6 overflow-auto">
+        <View className="mb-6">
+          <Text className="block text-2xl font-bold text-gray-800 mb-2">出货管理</Text>
+          <Text className="block text-sm text-gray-500">管理出货单，关联订单全流程，从发货到签收全程追踪</Text>
+        </View>
+
+        {/* Stats Cards */}
+        <View className="grid grid-cols-4 gap-4 mb-6">
+          <Card>
+            <CardContent className="p-4">
+              <Text className="block text-sm text-gray-500 mb-1">出货单总数</Text>
+              <Text className="block text-2xl font-bold text-gray-800">{stats.total}</Text>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <Text className="block text-sm text-gray-500 mb-1">待发货</Text>
+              <Text className="block text-2xl font-bold text-gray-600">{stats.pending}</Text>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <Text className="block text-sm text-gray-500 mb-1">运输中</Text>
+              <Text className="block text-2xl font-bold text-blue-600">{stats.shipped}</Text>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <Text className="block text-sm text-gray-500 mb-1">已签收</Text>
+              <Text className="block text-2xl font-bold text-green-600">{stats.signed}</Text>
+            </CardContent>
+          </Card>
+        </View>
+
+        {/* Toolbar */}
+        <View className="flex items-center gap-3 mb-4">
+          <View className="flex items-center gap-2 flex-1">
+            <View className="relative flex-1 max-w-md">
+              <View className="absolute left-3 top-1/2 -translate-y-1/2">
+                <Search size={16} color="#9ca3af" />
+              </View>
+              <Input
+                className="pl-10"
+                placeholder="搜索出货单号 / 物流单号 / 收货人"
+                value={keyword}
+                onInput={(e) => setKeyword(e.detail.value)}
+              />
+            </View>
+            <Button variant="outline" size="sm" onClick={handleSearch}>
+              <Text>搜索</Text>
+            </Button>
+          </View>
+          <View className="flex items-center gap-2">
+            {['all', 'pending', 'shipped', 'signed'].map((s) => (
+              <Button
+                key={s}
+                size="sm"
+                variant={statusFilter === s ? 'default' : 'outline'}
+                onClick={() => {
+                  setStatusFilter(s)
+                  setTimeout(() => fetchData(), 0)
+                }}
+              >
+                <Text>{s === 'all' ? '全部' : STATUS_MAP[s]?.label}</Text>
+              </Button>
+            ))}
+          </View>
+          <Button size="sm" onClick={() => setShowCreate(true)}>
+            <Plus size={16} color="#fff" className="mr-1" />
+            <Text>新建出货单</Text>
+          </Button>
+        </View>
+
+        {/* Table */}
+        <Card>
+          <CardContent className="p-0">
+            {loading ? (
+              <View className="p-8 text-center">
+                <Text className="text-gray-400">加载中...</Text>
+              </View>
+            ) : list.length === 0 ? (
+              <View className="p-8 text-center">
+                <PackageCheck size={48} color="#d1d5db" className="mx-auto mb-2" />
+                <Text className="block text-gray-400">暂无出货单</Text>
+              </View>
+            ) : (
+              <View className="overflow-x-auto">
+                <View className="grid grid-cols-7 gap-2 px-4 py-3 border-b bg-gray-50">
+                  <Text className="text-xs font-semibold text-gray-500">出货单号</Text>
+                  <Text className="text-xs font-semibold text-gray-500">订单号</Text>
+                  <Text className="text-xs font-semibold text-gray-500">出货日期</Text>
+                  <Text className="text-xs font-semibold text-gray-500">数量</Text>
+                  <Text className="text-xs font-semibold text-gray-500">物流</Text>
+                  <Text className="text-xs font-semibold text-gray-500">状态</Text>
+                  <Text className="text-xs font-semibold text-gray-500 text-right">操作</Text>
+                </View>
+                {list.map((item) => (
+                  <View
+                    key={item.id}
+                    className="grid grid-cols-7 gap-2 px-4 py-3 border-b last:border-0 hover:bg-gray-50 cursor-pointer items-center"
+                    onClick={() => handleViewDetail(item)}
+                  >
+                    <Text className="text-sm font-medium text-gray-800">{item.shipment_no}</Text>
+                    <Text className="text-sm text-gray-600">{item.order?.order_no || '-'}</Text>
+                    <Text className="text-sm text-gray-600">{item.shipment_date}</Text>
+                    <Text className="text-sm text-gray-600">{item.quantity}</Text>
+                    <Text className="text-sm text-gray-600 truncate">{item.logistics_company || '-'}</Text>
+                    <View>
+                      <Badge variant="secondary" className={STATUS_MAP[item.status]?.color}>
+                        {STATUS_MAP[item.status]?.label || item.status}
+                      </Badge>
+                    </View>
+                    <View className="text-right" onClick={(e) => e.stopPropagation()}>
+                      {item.status === 'pending' && (
+                        <Button size="sm" variant="default" onClick={() => handleShip(item.id)}>
+                          <Text>发货</Text>
+                        </Button>
+                      )}
+                      {item.status === 'shipped' && (
+                        <Button size="sm" variant="outline" onClick={() => handleSign(item.id)}>
+                          <Text>签收</Text>
+                        </Button>
+                      )}
+                      {(item.status === 'signed' || item.status === 'delivered') && (
+                        <Text className="text-xs text-gray-400">已完成</Text>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+          </CardContent>
+        </Card>
+      </View>
+
+      {/* Create Dialog */}
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>新建出货单</DialogTitle>
+          </DialogHeader>
+          <View className="space-y-3 max-h-[60vh] overflow-y-auto">
+            <View>
+              <Label>关联订单 ID</Label>
+              <Input
+                placeholder="输入订单 ID"
+                value={orderId}
+                onInput={(e) => setOrderId(e.detail.value)}
+                type="number"
+              />
+            </View>
+            <View>
+              <Label>出货日期</Label>
+              <Input
+                placeholder="2025-08-31"
+                value={shipmentDate}
+                onInput={(e) => setShipmentDate(e.detail.value)}
+              />
+            </View>
+            <View>
+              <Label>出货数量</Label>
+              <Input
+                placeholder="数量"
+                value={quantity}
+                onInput={(e) => setQuantity(e.detail.value)}
+                type="number"
+              />
+            </View>
+            <View>
+              <Label>物流公司</Label>
+              <Input
+                placeholder="如：顺丰快递"
+                value={logisticsCompany}
+                onInput={(e) => setLogisticsCompany(e.detail.value)}
+              />
+            </View>
+            <View>
+              <Label>物流单号</Label>
+              <Input
+                placeholder="物流跟踪号"
+                value={trackingNo}
+                onInput={(e) => setTrackingNo(e.detail.value)}
+              />
+            </View>
+            <View>
+              <Label>收货人</Label>
+              <Input
+                placeholder="收货人姓名"
+                value={recipient}
+                onInput={(e) => setRecipient(e.detail.value)}
+              />
+            </View>
+            <View>
+              <Label>收货电话</Label>
+              <Input
+                placeholder="收货人电话"
+                value={recipientPhone}
+                onInput={(e) => setRecipientPhone(e.detail.value)}
+              />
+            </View>
+            <View>
+              <Label>收货地址</Label>
+              <Textarea
+                style={{ width: '100%', minHeight: '60px', backgroundColor: 'transparent' }}
+                placeholder="详细收货地址"
+                value={shippingAddress}
+                onInput={(e) => setShippingAddress(e.detail.value)}
+              />
+            </View>
+            <View>
+              <Label>备注</Label>
+              <Input
+                placeholder="备注信息"
+                value={remark}
+                onInput={(e) => setRemark(e.detail.value)}
+              />
+            </View>
+          </View>
+          <View className="flex gap-3 pt-2">
+            <Button className="flex-1" onClick={handleCreate}>
+              <Text>创建出货单</Text>
+            </Button>
+            <Button variant="outline" onClick={() => setShowCreate(false)}>
+              <Text>取消</Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      {/* Detail Sheet */}
+      <Sheet open={showDetail} onOpenChange={setShowDetail}>
+        <SheetContent className="max-w-lg">
+          <SheetHeader>
+            <SheetTitle>出货单详情</SheetTitle>
+          </SheetHeader>
+          {detailItem && (
+            <View className="space-y-3">
+              <View className="flex items-center justify-between">
+                <Text className="text-lg font-bold text-gray-800">{detailItem.shipment_no}</Text>
+                <Badge variant="secondary" className={STATUS_MAP[detailItem.status]?.color}>
+                  {STATUS_MAP[detailItem.status]?.label}
+                </Badge>
+              </View>
+              <View className="grid grid-cols-2 gap-3">
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">关联订单</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.order?.order_no || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">产品名称</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.order?.product_name || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">客户</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.order?.customer_name || detailItem.recipient || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">出货日期</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.shipment_date}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">出货数量</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.quantity}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">物流公司</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.logistics_company || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">物流单号</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.tracking_number || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">收货人</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.recipient || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-gray-400 mb-1">收货电话</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.recipient_phone || '-'}</Text>
+                </View>
+                <View className="col-span-2">
+                  <Text className="block text-xs text-gray-400 mb-1">收货地址</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.shipping_address || '-'}</Text>
+                </View>
+                <View className="col-span-2">
+                  <Text className="block text-xs text-gray-400 mb-1">备注</Text>
+                  <Text className="text-sm text-gray-700">{detailItem.remark || '-'}</Text>
+                </View>
+              </View>
+              <View className="flex gap-3 pt-2">
+                {detailItem.status === 'pending' && (
+                  <Button className="flex-1" onClick={() => handleShip(detailItem.id)}>
+                    <Truck size={16} color="#fff" className="mr-1" />
+                    <Text>确认发货</Text>
+                  </Button>
+                )}
+                {detailItem.status === 'shipped' && (
+                  <Button className="flex-1" onClick={() => handleSign(detailItem.id)}>
+                    <ClipboardList size={16} color="#fff" className="mr-1" />
+                    <Text>确认签收</Text>
+                  </Button>
+                )}
+                {(detailItem.status === 'signed' || detailItem.status === 'delivered') && (
+                  <View className="flex-1 text-center py-2">
+                    <PackageCheck size={24} color="#22c55e" className="mx-auto mb-1" />
+                    <Text className="text-sm text-gray-500">该出货单已完成签收</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+        </SheetContent>
+      </Sheet>
+    </View>
+  )
+}

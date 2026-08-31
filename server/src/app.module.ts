@@ -16,6 +16,7 @@ import { ProcessModule } from '@/process/process.module';
 import { ReportsModule } from '@/reports/reports.module';
 import { CustomerModule } from '@/customer/customer.module';
 import { WorkflowModule } from '@/workflow/workflow.module';
+import { ShipmentModule } from '@/shipment/shipment.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { WorkflowModule } from '@/workflow/workflow.module';
     ReportsModule,
     CustomerModule,
     WorkflowModule,
+    ShipmentModule,
   ],
   controllers: [AppController],
   providers: [AppService],

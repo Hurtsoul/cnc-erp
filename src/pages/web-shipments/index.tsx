@@ -2,9 +2,9 @@ import { useState, useCallback } from 'react'
 import Taro from '@tarojs/taro'
 import { View, Text } from '@tarojs/components'
 import { Network } from '@/network'
-import { WebSidebar } from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,7 +13,6 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from '@/components/ui/sheet'
 import {
   Dialog,
@@ -170,9 +169,7 @@ export default function WebShipments() {
   }
 
   return (
-    <View className="min-h-screen bg-gray-50 flex">
-      <WebSidebar currentPage="web-shipments" />
-      <View className="flex-1 p-6 overflow-auto">
+    <WebLayout title="出货管理">
         <View className="mb-6">
           <Text className="block text-2xl font-bold text-gray-800 mb-2">出货管理</Text>
           <Text className="block text-sm text-gray-500">管理出货单，关联订单全流程，从发货到签收全程追踪</Text>
@@ -305,7 +302,6 @@ export default function WebShipments() {
             )}
           </CardContent>
         </Card>
-      </View>
 
       {/* Create Dialog */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
@@ -485,6 +481,6 @@ export default function WebShipments() {
           )}
         </SheetContent>
       </Sheet>
-    </View>
+    </WebLayout>
   )
 }

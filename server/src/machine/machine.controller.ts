@@ -126,14 +126,14 @@ export class MachineController {
   @Post(':id/assign-operator')
   async assignOperator(
     @Param('id') id: string,
-    @Body() body: { employee_id: number; admin_id: number }
+    @Body() body: { employee_id: number; admin_id: number; skip_end_previous?: boolean }
   ) {
     // 权限验证 - 只有管理员可以执行
     const permission = await this.authService.checkManagePermission(body.admin_id);
     if (!permission.canManage) {
       throw new ForbiddenException('只有管理员可以执行此操作');
     }
-    return await this.machineService.assignOperator(parseInt(id), body.employee_id, body.admin_id);
+    return await this.machineService.assignOperator(parseInt(id), body.employee_id, body.admin_id, body.skip_end_previous || false);
   }
 
   /**

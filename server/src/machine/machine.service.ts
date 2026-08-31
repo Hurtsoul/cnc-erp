@@ -707,7 +707,7 @@ export class MachineService {
   }
 
   // 管理员直接上机（为指定机器分配操作员）
-  async assignOperator(machineId: number, employeeId: number, adminId: number) {
+  async assignOperator(machineId: number, employeeId: number, adminId: number, skipEndPrevious: boolean = false) {
     const client = getSupabaseClient();
     
     // 1. 验证机器存在
@@ -762,24 +762,26 @@ export class MachineService {
       autoClockIn = true;
     }
     
-    // 4. 检查该员工是否已在其他机器上机（同一时间只能在一台机器上）
-    const { data: existingActive } = await client
-      .from('employee_machines')
-      .select('id, machine_id')
-      .eq('employee_id', employeeId)
-      .is('end_time', null)
-      .eq('status', 'active')
-      .single();
-    
-    if (existingActive) {
-      // 先结束之前的上机记录
-      await client
+    // 4. 检查该员工是否已在其他机器上机（同一时间只能在一台机器上，批量模式跳过）
+    if (!skipEndPrevious) {
+      const { data: existingActive } = await client
         .from('employee_machines')
-        .update({
-          status: 'ended',
-          end_time: new Date().toISOString()
-        })
-        .eq('id', existingActive.id);
+        .select('id, machine_id')
+        .eq('employee_id', employeeId)
+        .is('end_time', null)
+        .eq('status', 'active')
+        .single();
+      
+      if (existingActive) {
+        // 先结束之前的上机记录
+        await client
+          .from('employee_machines')
+          .update({
+            status: 'ended',
+            end_time: new Date().toISOString()
+          })
+          .eq('id', existingActive.id);
+      }
     }
     
     // 5. 检查该机器是否已有操作员（如果有，先结束）

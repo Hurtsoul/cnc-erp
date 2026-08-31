@@ -165,7 +165,8 @@ export default function MachineManagement() {
             method: 'POST',
             data: { 
               employee_id: selectedEmployeeId,
-              admin_id: adminId 
+              admin_id: adminId,
+              skip_end_previous: true  // 批量上机时不结束之前的记录
             }
           });
           

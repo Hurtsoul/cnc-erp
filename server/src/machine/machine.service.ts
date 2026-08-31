@@ -732,7 +732,37 @@ export class MachineService {
       throw new NotFoundException(`员工ID ${employeeId} 不存在`);
     }
     
-    // 3. 检查该员工是否已在其他机器上机（同一时间只能在一台机器上）
+    // 3. 检查员工今日是否已上班打卡，如果没有则自动打卡
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    let autoClockIn = false;
+    
+    const { data: activeAttendance } = await client
+      .from('attendance_records')
+      .select('id')
+      .eq('employee_id', employeeId)
+      .eq('date', dateStr)
+      .is('clock_out_time', null)
+      .single();
+    
+    if (!activeAttendance) {
+      // 员工今日未打卡，自动上班打卡
+      const { error: clockInError } = await client
+        .from('attendance_records')
+        .insert({
+          employee_id: employeeId,
+          date: dateStr,
+          clock_in_time: now.toISOString()
+        });
+      
+      if (clockInError) {
+        console.error('自动上班打卡失败:', clockInError);
+        throw new Error('上机失败: 员工未上班打卡，且自动打卡失败');
+      }
+      autoClockIn = true;
+    }
+    
+    // 4. 检查该员工是否已在其他机器上机（同一时间只能在一台机器上）
     const { data: existingActive } = await client
       .from('employee_machines')
       .select('id, machine_id')
@@ -752,7 +782,7 @@ export class MachineService {
         .eq('id', existingActive.id);
     }
     
-    // 4. 检查该机器是否已有操作员（如果有，先结束）
+    // 5. 检查该机器是否已有操作员（如果有，先结束）
     const { data: existingOperator } = await client
       .from('employee_machines')
       .select('id, employee_id')
@@ -772,9 +802,7 @@ export class MachineService {
         .eq('id', existingOperator.id);
     }
     
-    // 5. 创建新的上机记录
-    const now = new Date();
-    const dateStr = now.toISOString().split('T')[0];
+    // 6. 创建新的上机记录
     const { data: newRecord, error: insertError } = await client
       .from('employee_machines')
       .insert({
@@ -791,7 +819,7 @@ export class MachineService {
       throw new Error(`上机失败: ${insertError.message}`);
     }
     
-    // 6. 更新机器状态为运行中
+    // 7. 更新机器状态为运行中
     await client
       .from('cnc_machines')
       .update({ status: 'running' })
@@ -799,11 +827,12 @@ export class MachineService {
     
     return {
       code: 200,
-      msg: '上机成功',
+      msg: autoClockIn ? '已自动上班打卡并上机成功' : '上机成功',
       data: {
         record: newRecord,
         machine: machine,
-        employee: employee
+        employee: employee,
+        auto_clock_in: autoClockIn
       }
     };
   }

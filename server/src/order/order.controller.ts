@@ -78,6 +78,15 @@ export class OrderController {
     return await this.orderService.getTimeline(limit ? parseInt(limit) : 50);
   }
 
+  /**
+   * 交期预警
+   * GET /api/orders/delivery-warning?days=7
+   */
+  @Get('delivery-warning')
+  async getDeliveryWarning(@Query('days') days?: string) {
+    return this.orderService.getDeliveryWarning(days ? parseInt(days) : 7);
+  }
+
   @Get(':id')
   async getOrder(@Param('id') id: string) {
     return await this.orderService.getOrderById(parseInt(id));

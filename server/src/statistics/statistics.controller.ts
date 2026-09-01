@@ -79,4 +79,13 @@ export class StatisticsController {
   async getGanttData(@Query('date') date: string) {
     return this.statisticsService.getGanttData(date);
   }
+
+  /**
+   * 获取近 N 天趋势数据
+   * GET /api/statistics/trend?days=7
+   */
+  @Get('trend')
+  async getTrend(@Query('days') days?: string) {
+    return this.statisticsService.getTrend(days ? parseInt(days) : 7);
+  }
 }

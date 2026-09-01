@@ -627,4 +627,63 @@ export class StatisticsService {
       ganttData,
     };
   }
+
+  /**
+   * 获取近 N 天趋势数据
+   */
+  async getTrend(days: number = 7) {
+    const supabase = this.getClient();
+    const today = new Date();
+    const dates: { date: string; label: string; orders: number; output: number; attendance: number }[] = [];
+
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+      const label = `${d.getMonth() + 1}/${d.getDate()}`;
+      dates.push({ date: dateStr, label, orders: 0, output: 0, attendance: 0 });
+    }
+
+    // 订单趋势
+    const { data: orderData } = await supabase
+      .from('orders')
+      .select('created_at')
+      .gte('created_at', dates[0].date + 'T00:00:00')
+      .lte('created_at', dates[dates.length - 1].date + 'T23:59:59');
+
+    orderData?.forEach((o: any) => {
+      const date = (o.created_at || '').split('T')[0];
+      const entry = dates.find(d => d.date === date);
+      if (entry) entry.orders++;
+    });
+
+    // 产出趋势
+    const { data: outputData } = await supabase
+      .from('machine_usage_records')
+      .select('start_time, parts_completed')
+      .gte('start_time', dates[0].date + 'T00:00:00')
+      .lte('start_time', dates[dates.length - 1].date + 'T23:59:59');
+
+    outputData?.forEach((r: any) => {
+      const date = (r.start_time || '').split('T')[0];
+      const entry = dates.find(d => d.date === date);
+      if (entry) entry.output += (r.parts_completed || 0);
+    });
+
+    // 考勤趋势
+    for (const entry of dates) {
+      const { count } = await supabase
+        .from('attendance_records')
+        .select('id', { count: 'exact', head: true })
+        .eq('date', entry.date);
+      entry.attendance = count || 0;
+    }
+
+    return {
+      labels: dates.map(d => d.label),
+      orders: dates.map(d => d.orders),
+      output: dates.map(d => d.output),
+      attendance: dates.map(d => d.attendance),
+    };
+  }
 }

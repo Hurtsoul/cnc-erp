@@ -1504,4 +1504,41 @@ export class OrderService {
 
     return { code: 200, msg: '状态已更新', data: { order: data, from: fromStatus, to: targetStatus } }
   }
+
+  /**
+   * 获取交期预警订单（未出货且临近交期）
+   */
+  async getDeliveryWarning(daysAhead: number = 7) {
+    const supabase = getSupabaseClient();
+    const today = new Date();
+    const deadline = new Date(today);
+    deadline.setDate(deadline.getDate() + daysAhead);
+
+    const todayStr = today.toISOString().split('T')[0];
+    const deadlineStr = deadline.toISOString().split('T')[0];
+
+    const { data, error } = await supabase
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, quantity, deadline, status, tracking_no')
+      .not('status', 'in', '(shipped,completed)')
+      .not('deadline', 'is', null)
+      .gte('deadline', todayStr)
+      .lte('deadline', deadlineStr)
+      .order('deadline', { ascending: true });
+
+    if (error) throw error;
+
+    // 计算紧急程度
+    const warnings = (data || []).map((order: any) => {
+      const dl = new Date(order.deadline);
+      const diffDays = Math.ceil((dl.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      return {
+        ...order,
+        daysLeft: diffDays,
+        urgency: diffDays <= 1 ? 'critical' : diffDays <= 3 ? 'urgent' : 'normal',
+      };
+    });
+
+    return { code: 200, msg: 'success', data: warnings };
+  }
 }

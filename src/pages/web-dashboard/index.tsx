@@ -4,7 +4,7 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Network } from '@/network'
-import { ClipboardList, Users, Factory, TrendingUp } from 'lucide-react-taro'
+import { ClipboardList, Users, Factory, TrendingUp, TriangleAlert, Truck, Clock, CalendarClock } from 'lucide-react-taro'
 
 interface DashboardStats {
   inProductionOrders: number
@@ -21,6 +21,26 @@ interface OrderOverview {
   overdue: number
 }
 
+interface TrendData {
+  labels: string[]
+  orders: number[]
+  output: number[]
+  attendance: number[]
+}
+
+interface DeliveryWarning {
+  id: number
+  order_no: string
+  customer_name: string
+  product_name: string
+  quantity: number
+  deadline: string
+  status: string
+  tracking_no: string
+  daysLeft: number
+  urgency: 'critical' | 'urgent' | 'normal'
+}
+
 export default function WebDashboardPage() {
   const [stats, setStats] = useState<DashboardStats>({
     inProductionOrders: 0,
@@ -35,6 +55,8 @@ export default function WebDashboardPage() {
     completed: 0,
     overdue: 0,
   })
+  const [trend, setTrend] = useState<TrendData>({ labels: [], orders: [], output: [], attendance: [] })
+  const [warnings, setWarnings] = useState<DeliveryWarning[]>([])
   const [loading, setLoading] = useState(true)
   const [currentDate] = useState(() => {
     const d = new Date()
@@ -48,10 +70,17 @@ export default function WebDashboardPage() {
   const fetchData = async () => {
     setLoading(true)
     try {
-      const [statsRes, overviewRes] = await Promise.allSettled([
+      const [statsRes, overviewRes, trendRes, warningRes] = await Promise.allSettled([
         Network.request({ url: `/api/statistics/report?date=${currentDate}`, method: 'GET' }),
         Network.request({ url: '/api/orders/overview', method: 'GET' }),
+        Network.request({ url: '/api/statistics/trend?days=7', method: 'GET' }),
+        Network.request({ url: '/api/orders/delivery-warning?days=7', method: 'GET' }),
       ])
+
+      console.log('[Dashboard] stats:', statsRes)
+      console.log('[Dashboard] overview:', overviewRes)
+      console.log('[Dashboard] trend:', trendRes)
+      console.log('[Dashboard] warnings:', warningRes)
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.data?.data) {
         const d = statsRes.value.data.data
@@ -72,6 +101,14 @@ export default function WebDashboardPage() {
           completed: d.completed || 0,
           overdue: d.overdue || 0,
         })
+      }
+
+      if (trendRes.status === 'fulfilled' && trendRes.value?.data?.data) {
+        setTrend(trendRes.value.data.data)
+      }
+
+      if (warningRes.status === 'fulfilled' && warningRes.value?.data?.data) {
+        setWarnings(warningRes.value.data.data)
       }
     } catch (err) {
       console.error('[Dashboard] 数据加载失败:', err)
@@ -122,17 +159,19 @@ export default function WebDashboardPage() {
     { label: '已逾期', count: orderOverview.overdue, color: '#EF4444', status: 'overdue' },
   ]
 
+  const maxOutput = Math.max(...trend.output, 1)
+  const maxOrders = Math.max(...trend.orders, 1)
+  const urgencyConfig = {
+    critical: { color: '#EF4444', bg: '#FEE2E2', label: '紧急', icon: TriangleAlert },
+    urgent: { color: '#F59E0B', bg: '#FEF3C7', label: '关注', icon: Clock },
+    normal: { color: '#2F6BFF', bg: '#E8F0FF', label: '正常', icon: CalendarClock },
+  }
+
   return (
     <WebLayout title="数据看板">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         {/* Metric cards */}
-        <View
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '16px',
-          }}
-        >
+        <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
           {metricCards.map((card) => (
             <Card
               key={card.title}
@@ -142,17 +181,7 @@ export default function WebDashboardPage() {
               <CardContent style={{ padding: '20px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
                   <Text style={{ fontSize: '13px', color: '#637089', fontWeight: 500 }}>{card.title}</Text>
-                  <View
-                    style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '8px',
-                      backgroundColor: card.bgColor,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
+                  <View style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: card.bgColor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <card.icon size={18} color={card.color} />
                   </View>
                 </View>
@@ -164,8 +193,61 @@ export default function WebDashboardPage() {
           ))}
         </View>
 
-        {/* Order overview */}
+        {/* Delivery warning + Order overview */}
         <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          {/* Delivery Warning */}
+          <Card>
+            <CardContent style={{ padding: '20px' }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                  <TriangleAlert size={18} color="#EF4444" />
+                  <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033' }}>交期预警</Text>
+                </View>
+                <Text style={{ fontSize: '12px', color: '#637089' }}>7天内到期</Text>
+              </View>
+
+              {loading ? (
+                <Text style={{ fontSize: '13px', color: '#637089' }}>加载中...</Text>
+              ) : warnings.length === 0 ? (
+                <View style={{ padding: '20px', textAlign: 'center' as const }}>
+                  <Text style={{ fontSize: '13px', color: '#9CA3AF' }}>暂无交期预警</Text>
+                </View>
+              ) : (
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {warnings.map((w) => {
+                    const cfg = urgencyConfig[w.urgency]
+                    return (
+                      <View
+                        key={w.id}
+                        onClick={() => Taro.redirectTo({ url: `/pages/web-orders/index?id=${w.id}` })}
+                        style={{
+                          display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+                          padding: '10px 12px', borderRadius: '8px', backgroundColor: cfg.bg, cursor: 'pointer',
+                        }}
+                      >
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>
+                            {w.order_no} - {w.product_name}
+                          </Text>
+                          <Text style={{ fontSize: '11px', color: '#637089' }}>
+                            {w.customer_name} | {w.quantity}件 | 交期 {w.deadline}
+                          </Text>
+                        </View>
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '8px' }}>
+                          <cfg.icon size={14} color={cfg.color} />
+                          <Text style={{ fontSize: '12px', fontWeight: 600, color: cfg.color }}>
+                            {w.daysLeft <= 0 ? '今日' : `${w.daysLeft}天`}
+                          </Text>
+                        </View>
+                      </View>
+                    )
+                  })}
+                </View>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Order overview */}
           <Card>
             <CardContent style={{ padding: '20px' }}>
               <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033', marginBottom: '16px', display: 'block' }}>
@@ -183,15 +265,7 @@ export default function WebDashboardPage() {
                     >
                       <Text style={{ fontSize: '13px', color: '#637089', width: '56px' }}>{item.label}</Text>
                       <View style={{ flex: 1, height: '8px', backgroundColor: '#F0F3F7', borderRadius: '4px', overflow: 'hidden' }}>
-                        <View
-                          style={{
-                            width: `${pct}%`,
-                            height: '100%',
-                            backgroundColor: item.color,
-                            borderRadius: '4px',
-                            transition: 'width 0.3s',
-                          }}
-                        />
+                        <View style={{ width: `${pct}%`, height: '100%', backgroundColor: item.color, borderRadius: '4px', transition: 'width 0.3s' }} />
                       </View>
                       <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033', width: '32px', textAlign: 'right' }}>
                         {item.count}
@@ -202,53 +276,104 @@ export default function WebDashboardPage() {
               </View>
               <View style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #E6EAF2' }}>
                 <Text style={{ fontSize: '13px', color: '#637089' }}>
-                  总订单数：
-                  <Text style={{ fontWeight: 600, color: '#152033' }}>{loading ? '--' : orderOverview.total}</Text>
+                  总订单数：<Text style={{ fontWeight: 600, color: '#152033' }}>{loading ? '--' : orderOverview.total}</Text>
                 </Text>
               </View>
             </CardContent>
           </Card>
+        </View>
 
-          {/* Quick actions */}
-          <Card>
-            <CardContent style={{ padding: '20px' }}>
-              <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033', marginBottom: '16px', display: 'block' }}>
-                快捷操作
-              </Text>
-              <View style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {[
-                  { label: '新建订单', desc: '创建新的生产订单', path: '/pages/web-orders/index' },
-                  { label: '查看排程', desc: '管理生产排程计划', path: '/pages/web-schedule/index' },
-                  { label: '工序管理', desc: '查看和管理工序进度', path: '/pages/web-process/index' },
-                  { label: '生产报表', desc: '查看生产统计数据', path: '/pages/web-reports/index' },
-                ].map((action) => (
-                  <View
-                    key={action.label}
-                    onClick={() => Taro.redirectTo({ url: action.path })}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '12px',
-                      borderRadius: '8px',
-                      backgroundColor: '#F6F8FB',
-                      cursor: 'pointer',
-                      transition: 'background-color 0.15s',
-                    }}
-                  >
-                    <View>
-                      <Text style={{ fontSize: '14px', fontWeight: 500, color: '#152033', display: 'block' }}>
-                        {action.label}
-                      </Text>
-                      <Text style={{ fontSize: '12px', color: '#637089' }}>{action.desc}</Text>
+        {/* 7-day trend chart */}
+        <Card>
+          <CardContent style={{ padding: '20px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+              <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033' }}>近7天趋势</Text>
+              <View style={{ display: 'flex', flexDirection: 'row', gap: '16px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <View style={{ width: '10px', height: '10px', borderRadius: '2px', backgroundColor: '#2F6BFF' }} />
+                  <Text style={{ fontSize: '12px', color: '#637089' }}>订单</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <View style={{ width: '10px', height: '10px', borderRadius: '2px', backgroundColor: '#16A37B' }} />
+                  <Text style={{ fontSize: '12px', color: '#637089' }}>产出</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <View style={{ width: '10px', height: '10px', borderRadius: '2px', backgroundColor: '#F59E0B' }} />
+                  <Text style={{ fontSize: '12px', color: '#637089' }}>出勤</Text>
+                </View>
+              </View>
+            </View>
+
+            {trend.labels.length === 0 ? (
+              <Text style={{ fontSize: '13px', color: '#9CA3AF' }}>暂无趋势数据</Text>
+            ) : (
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', height: '200px', paddingBottom: '24px', position: 'relative' }}>
+                {trend.labels.map((label, i) => (
+                  <View key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flex: 1, height: '100%', justifyContent: 'flex-end' }}>
+                    <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: '3px', height: '160px' }}>
+                      <View
+                        style={{
+                          width: '16px',
+                          height: `${(trend.orders[i] / maxOrders) * 100}%`,
+                          minHeight: trend.orders[i] > 0 ? '4px' : '0',
+                          backgroundColor: '#2F6BFF',
+                          borderRadius: '3px 3px 0 0',
+                          transition: 'height 0.3s',
+                        }}
+                      />
+                      <View
+                        style={{
+                          width: '16px',
+                          height: `${(trend.output[i] / maxOutput) * 100}%`,
+                          minHeight: trend.output[i] > 0 ? '4px' : '0',
+                          backgroundColor: '#16A37B',
+                          borderRadius: '3px 3px 0 0',
+                          transition: 'height 0.3s',
+                        }}
+                      />
+                      <View
+                        style={{
+                          width: '16px',
+                          height: `${(trend.attendance[i] / Math.max(...trend.attendance, 1)) * 100}%`,
+                          minHeight: trend.attendance[i] > 0 ? '4px' : '0',
+                          backgroundColor: '#F59E0B',
+                          borderRadius: '3px 3px 0 0',
+                          transition: 'height 0.3s',
+                        }}
+                      />
                     </View>
-                    <Text style={{ fontSize: '13px', color: '#2F6BFF' }}>前往 →</Text>
+                    <Text style={{ fontSize: '11px', color: '#637089', position: 'absolute', bottom: '0' }}>{label}</Text>
                   </View>
                 ))}
               </View>
-            </CardContent>
-          </Card>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Quick actions */}
+        <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+          {[
+            { label: '新建订单', desc: '创建生产订单', path: '/pages/web-orders/index', icon: ClipboardList, color: '#2F6BFF' },
+            { label: '出货管理', desc: '发货与签收', path: '/pages/web-shipments/index', icon: Truck, color: '#16A37B' },
+            { label: '工序管理', desc: '生产进度追踪', path: '/pages/web-process/index', icon: TrendingUp, color: '#F59E0B' },
+            { label: '生产报表', desc: '统计分析数据', path: '/pages/web-reports/index', icon: Factory, color: '#8B5CF6' },
+          ].map((action) => (
+            <Card
+              key={action.label}
+              style={{ cursor: 'pointer', transition: 'box-shadow 0.15s' }}
+              onClick={() => Taro.redirectTo({ url: action.path })}
+            >
+              <CardContent style={{ padding: '16px', display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
+                <View style={{ width: '40px', height: '40px', borderRadius: '10px', backgroundColor: action.color + '15', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <action.icon size={20} color={action.color} />
+                </View>
+                <View style={{ minWidth: 0 }}>
+                  <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033', display: 'block' }}>{action.label}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089' }}>{action.desc}</Text>
+                </View>
+              </CardContent>
+            </Card>
+          ))}
         </View>
       </View>
     </WebLayout>

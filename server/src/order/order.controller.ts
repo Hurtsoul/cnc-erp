@@ -62,20 +62,23 @@ export class OrderController {
     res.end(buffer, 'binary');
   }
 
-  // 模板下载路由必须放在 :id 之前，否则会被 :id 匹配
-  @Get('template')
-  async downloadTemplate(@Res() res: Response) {
-    const buffer = await this.orderService.downloadTemplate();
-    
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=order_template.xlsx');
-    res.setHeader('Content-Length', buffer.length);
-    res.end(buffer, 'binary');
-  }
-
   @Get('timeline')
   async getTimeline(@Query('limit') limit?: string) {
     return await this.orderService.getTimeline(limit ? parseInt(limit) : 50);
+  }
+
+  /**
+   * 下载导入模板
+   * GET /api/orders/template
+   */
+  @Get('template')
+  async downloadTemplate(@Res() res: Response) {
+    const buffer = this.orderService.generateTemplate();
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': 'attachment; filename=order-import-template.xlsx',
+    });
+    res.send(buffer);
   }
 
   /**

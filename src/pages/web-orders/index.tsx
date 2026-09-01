@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, Eye, Pencil, ArrowRight, CircleCheck } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -70,6 +70,13 @@ export default function WebOrdersPage() {
 
   // Lifecycle state
   const [lifecycleData, setLifecycleData] = useState<any>(null)
+
+  // Import state
+  const [showImportDialog, setShowImportDialog] = useState(false)
+  const [importMode, setImportMode] = useState<'file' | 'text'>('file')
+  const [importText, setImportText] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importResult, setImportResult] = useState<any>(null)
 
   // Form state
   const [formData, setFormData] = useState({
@@ -234,6 +241,63 @@ export default function WebOrdersPage() {
     }
   }
 
+  // 下载导入模板
+  const handleDownloadTemplate = () => {
+    window.open('/api/orders/template', '_blank')
+  }
+
+  // 文件导入
+  const handleFileImport = async (file: File) => {
+    setImporting(true)
+    setImportResult(null)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/orders/import', {
+        method: 'POST',
+        body: fd,
+      })
+      const data = await res.json()
+      console.log('[导入结果]', data)
+      setImportResult(data)
+      if (data.code === 200) {
+        fetchOrders()
+      }
+    } catch (err) {
+      console.error('[导入失败]', err)
+      setImportResult({ code: 500, msg: '导入失败，请检查文件格式' })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  // 文本导入
+  const handleTextImport = async () => {
+    if (!importText.trim()) {
+      Taro.showToast({ title: '请输入订单内容', icon: 'none' })
+      return
+    }
+    setImporting(true)
+    setImportResult(null)
+    try {
+      const res = await Network.request({
+        url: '/api/orders/import-text',
+        method: 'POST',
+        data: { text: importText },
+      })
+      console.log('[文本导入结果]', res.data)
+      setImportResult(res.data)
+      if (res.data?.code === 200) {
+        fetchOrders()
+      }
+    } catch (err) {
+      console.error('[文本导入失败]', err)
+      setImportResult({ code: 500, msg: '导入失败' })
+    } finally {
+      setImporting(false)
+    }
+  }
+
   return (
     <WebLayout title="订单管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -283,6 +347,12 @@ export default function WebOrdersPage() {
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <Plus size={14} color="#FFFFFF" />
                   <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>新建订单</Text>
+                </View>
+              </Button>
+              <Button variant="outline" onClick={() => setShowImportDialog(true)} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <FileUp size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>导入</Text>
                 </View>
               </Button>
               <Button variant="outline" onClick={handleExport} style={{ height: '36px' }}>
@@ -624,6 +694,126 @@ export default function WebOrdersPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Import Dialog */}
+      <Dialog open={showImportDialog} onOpenChange={setShowImportDialog}>
+        <DialogContent style={{ maxWidth: '560px' }}>
+          <DialogHeader>
+            <DialogTitle>
+              <Text style={{ fontSize: '16px', fontWeight: 600 }}>批量导入订单</Text>
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* Template download */}
+          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '12px', backgroundColor: '#F6F8FB', borderRadius: '8px' }}>
+            <FileDown size={16} color="#2F6BFF" />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: '13px', color: '#152033', display: 'block' }}>下载 Excel 导入模板</Text>
+              <Text style={{ fontSize: '11px', color: '#637089' }}>填写订单号、客户名称、产品名称等字段</Text>
+            </View>
+            <Button variant="outline" onClick={handleDownloadTemplate} style={{ height: '32px' }}>
+              <Text style={{ fontSize: '12px' }}>下载模板</Text>
+            </Button>
+          </View>
+
+          {/* Mode switch */}
+          <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', marginTop: '12px' }}>
+            <Button
+              variant={importMode === 'file' ? 'default' : 'outline'}
+              onClick={() => setImportMode('file')}
+              style={{ flex: 1, height: '36px' }}
+            >
+              <Text style={{ fontSize: '13px', color: importMode === 'file' ? '#FFFFFF' : '#637089' }}>Excel 导入</Text>
+            </Button>
+            <Button
+              variant={importMode === 'text' ? 'default' : 'outline'}
+              onClick={() => setImportMode('text')}
+              style={{ flex: 1, height: '36px' }}
+            >
+              <Text style={{ fontSize: '13px', color: importMode === 'text' ? '#FFFFFF' : '#637089' }}>文本导入</Text>
+            </Button>
+          </View>
+
+          {/* Import content */}
+          {importMode === 'file' ? (
+            <View style={{ marginTop: '12px' }}>
+              <input
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) handleFileImport(file)
+                }}
+                style={{
+                  width: '100%',
+                  padding: '20px',
+                  border: '2px dashed #D6DBE3',
+                  borderRadius: '8px',
+                  backgroundColor: '#FAFBFC',
+                  fontSize: '13px',
+                  color: '#637089',
+                  cursor: 'pointer',
+                }}
+              />
+              <Text style={{ fontSize: '11px', color: '#637089', display: 'block', marginTop: '4px' }}>
+                支持 .xlsx / .xls 格式，点击选择文件即可导入
+              </Text>
+            </View>
+          ) : (
+            <View style={{ marginTop: '12px' }}>
+              <View style={{ padding: '8px', borderRadius: '8px', border: '1px solid #D6DBE3' }}>
+                <textarea
+                  placeholder={'每行一条订单，字段用逗号分隔\n格式: 订单号,客户名称,产品名称,料号,数量,优先级,截止日期\n示例: ORD-001,客户A,产品B,P001,100,1,2025-09-30'}
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  style={{
+                    width: '100%',
+                    minHeight: '120px',
+                    border: 'none',
+                    outline: 'none',
+                    resize: 'vertical',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                  }}
+                />
+              </View>
+              <Button onClick={handleTextImport} disabled={importing} style={{ height: '36px', marginTop: '8px', width: '100%' }}>
+                <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>{importing ? '导入中...' : '开始导入'}</Text>
+              </Button>
+            </View>
+          )}
+
+          {/* Import result */}
+          {importResult && (
+            <View style={{ padding: '12px', borderRadius: '8px', marginTop: '12px', backgroundColor: importResult.code === 200 ? '#F0FDF4' : '#FEF2F2', border: `1px solid ${importResult.code === 200 ? '#BBF7D0' : '#FECACA'}` }}>
+              <Text style={{ fontSize: '13px', color: importResult.code === 200 ? '#15803D' : '#DC2626', display: 'block', fontWeight: 600 }}>
+                {importResult.code === 200 ? '导入成功' : '导入失败'}
+              </Text>
+              {importResult.data && (
+                <View style={{ marginTop: '4px' }}>
+                  <Text style={{ fontSize: '12px', color: '#152033', display: 'block' }}>总计 {importResult.data.total} 条，新增 {importResult.data.created} 条，更新 {importResult.data.updated} 条，失败 {importResult.data.failed} 条</Text>
+                  {importResult.data.errors?.length > 0 && (
+                    <View style={{ marginTop: '4px' }}>
+                      {importResult.data.errors.slice(0, 5).map((err: string, i: number) => (
+                        <Text key={i} style={{ fontSize: '11px', color: '#DC2626', display: 'block' }}>{err}</Text>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+              {!importResult.data && importResult.msg && (
+                <Text style={{ fontSize: '12px', color: '#DC2626', display: 'block', marginTop: '2px' }}>{importResult.msg}</Text>
+              )}
+            </View>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowImportDialog(false); setImportResult(null); setImportText('') }}>
+              <Text>关闭</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </WebLayout>
   )
 }

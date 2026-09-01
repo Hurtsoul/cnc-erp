@@ -1541,4 +1541,32 @@ export class OrderService {
 
     return { code: 200, msg: 'success', data: warnings };
   }
+
+  /**
+   * 生成订单导入模板 (Excel)
+   */
+  generateTemplate(): Buffer {
+    const templateData = [
+      {
+        '订单号': 'ORD-2025-001',
+        '客户名称': '示例客户',
+        '产品名称': '精密法兰盘',
+        '料号': 'C012582-M0101',
+        '数量': 100,
+        '优先级': 1,
+        '截止日期': '2025-09-30',
+      },
+    ];
+
+    const ws = xlsx.utils.json_to_sheet(templateData);
+    // 设置列宽
+    ws['!cols'] = [
+      { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 18 },
+      { wch: 8 }, { wch: 8 }, { wch: 14 },
+    ];
+
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, ws, '订单导入');
+    return xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  }
 }

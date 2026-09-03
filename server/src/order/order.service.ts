@@ -147,7 +147,11 @@ export class OrderService {
       .single();
 
     if (error || !order) {
-      throw new Error('跟踪码不存在或订单未找到');
+      return {
+        code: 404,
+        msg: '跟踪码不存在或订单未找到',
+        data: null
+      };
     }
 
     // 查询工序

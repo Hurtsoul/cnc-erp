@@ -30,8 +30,8 @@ export function OrderActionDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent>
-      <View className="px-4 pt-2" style={{ paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
+      <DrawerContent className="max-h-[85vh]">
+      <View className="px-4 pt-2 pb-6" style={{ paddingBottom: 'calc(32px + env(safe-area-inset-bottom))' }}>
         {/* 订单摘要 */}
         <View className="bg-surface-container rounded-xl p-3 mb-4">
           <Text className="block text-sm font-semibold text-on-surface mb-1">{order.order_no}</Text>

@@ -780,7 +780,7 @@ const OrdersPage = () => {
       )}
 
       {/* 订单列表 / 时间线视图 / 看板视图 */}
-      <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 220px)' }}>
+      <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 280px)', minHeight: '400px' }}>
         {viewMode === 'timeline' ? (
           // 时间线视图
           timelineLoading ? (

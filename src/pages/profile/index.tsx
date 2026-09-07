@@ -442,7 +442,7 @@ const ProfilePage = () => {
       icon: <Monitor size={24} color="#DC2626" />,
       title: '机台管理',
       subtitle: '查看机台状态，单独重置异常机台',
-      adminOnly: true,
+      manageRequired: true,
       path: '/pages/machine-management/index'
     },
     {

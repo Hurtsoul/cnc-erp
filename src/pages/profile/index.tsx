@@ -161,36 +161,36 @@ const ProfilePage = () => {
     setIsAdmin(userInfo.role === 'admin')
     fetchAttendanceHistory(userInfo.id)
     fetchPersonalWorkStats(userInfo.id)
-    if (userInfo.role === 'admin') {
+    const hasManagePermission = userInfo.role === 'admin' || userInfo.can_manage === true
+    if (hasManagePermission) {
       fetchAllEmployees()
     }
-    
-    // 如果本地没有 role 字段，从服务器刷新
-    if (!userInfo.role) {
-      const refreshUserRole = async () => {
-        try {
-          const res = await Network.request({
-            url: `/api/auth/check-admin?employee_id=${userInfo.id}`
-          })
-          if (res.data?.data) {
-            const { isAdmin: isAdminResult, role } = res.data.data
-            const newRole = role || (isAdminResult ? 'admin' : 'employee')
-            // 更新本地存储
-            const updatedUserInfo = { ...userInfo, role: newRole }
-            Taro.setStorageSync('userInfo', updatedUserInfo)
-            setEmployee(updatedUserInfo)
-            setIsAdmin(newRole === 'admin')
-            // 如果是管理员，获取员工列表
-            if (newRole === 'admin') {
-              fetchAllEmployees()
-            }
+
+    // 始终从服务器刷新最新权限（role / can_manage），避免本地缓存过期
+    const refreshUserRole = async () => {
+      try {
+        const res = await Network.request({
+          url: `/api/auth/check-admin?employee_id=${userInfo.id}`
+        })
+        if (res.data?.data) {
+          const { isAdmin: isAdminResult, role } = res.data.data
+          const canManage = res.data.data.canManage === true || res.data.data.can_manage === true
+          const newRole = role || (isAdminResult ? 'admin' : 'employee')
+          // 更新本地存储（同步 role 与 can_manage）
+          const updatedUserInfo = { ...userInfo, role: newRole, can_manage: canManage }
+          Taro.setStorageSync('userInfo', updatedUserInfo)
+          setEmployee(updatedUserInfo)
+          setIsAdmin(newRole === 'admin')
+          // 管理员或被授权员工，获取员工列表
+          if (newRole === 'admin' || canManage) {
+            fetchAllEmployees()
           }
-        } catch (error) {
-          console.error('[个人中心] 获取权限失败:', error)
         }
+      } catch (error) {
+        console.error('[个人中心] 获取权限失败:', error)
       }
-      refreshUserRole()
     }
+    refreshUserRole()
   }, [])
 
   // 下拉刷新

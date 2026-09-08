@@ -157,6 +157,7 @@ export default function MachineManagement() {
       const machineIds = Array.from(selectedMachineIds);
       let successCount = 0;
       let failCount = 0;
+      let failMsg = '';
       
       for (const machineId of machineIds) {
         try {
@@ -174,9 +175,11 @@ export default function MachineManagement() {
             successCount++;
           } else {
             failCount++;
+            if (!failMsg) failMsg = res.data?.msg || '';
           }
-        } catch {
+        } catch (e: any) {
           failCount++;
+          if (!failMsg) failMsg = e?.response?.data?.msg || e?.response?.data?.message || e?.message || '';
         }
       }
       
@@ -190,7 +193,12 @@ export default function MachineManagement() {
         setSelectedMachineIds(new Set());
         fetchMachines();
       } else {
-        Taro.showToast({ title: '上机失败', icon: 'error' });
+        // 全部失败时展示具体原因（如未打卡）
+        Taro.showToast({ 
+          title: failMsg || '上机失败', 
+          icon: 'none',
+          duration: 2500
+        });
       }
     } catch (error) {
       console.error('批量上机失败:', error);

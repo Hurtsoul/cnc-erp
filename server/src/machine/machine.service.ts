@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { NotificationService } from '../notification/notification.service';
 
@@ -732,7 +732,7 @@ export class MachineService {
       throw new NotFoundException(`员工ID ${employeeId} 不存在`);
     }
     
-    // 3. 检查员工今日是否已上班打卡，如果没有则自动打卡
+    // 3. 检查员工今日是否已上班打卡，未打卡则无法上机
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
     let autoClockIn = false;
@@ -746,20 +746,7 @@ export class MachineService {
       .single();
     
     if (!activeAttendance) {
-      // 员工今日未打卡，自动上班打卡
-      const { error: clockInError } = await client
-        .from('attendance_records')
-        .insert({
-          employee_id: employeeId,
-          date: dateStr,
-          clock_in_time: now.toISOString()
-        });
-      
-      if (clockInError) {
-        console.error('自动上班打卡失败:', clockInError);
-        throw new Error('上机失败: 员工未上班打卡，且自动打卡失败');
-      }
-      autoClockIn = true;
+      throw new BadRequestException('员工今日未上班打卡，无法上机，请先让员工打卡');
     }
     
     // 4. 检查该员工是否已在其他机器上机（同一时间只能在一台机器上，批量模式跳过）
@@ -829,12 +816,12 @@ export class MachineService {
     
     return {
       code: 200,
-      msg: autoClockIn ? '已自动上班打卡并上机成功' : '上机成功',
+      msg: '上机成功',
       data: {
         record: newRecord,
         machine: machine,
         employee: employee,
-        auto_clock_in: autoClockIn
+        auto_clock_in: false
       }
     };
   }

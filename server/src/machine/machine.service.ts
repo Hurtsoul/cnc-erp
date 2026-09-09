@@ -791,7 +791,7 @@ export class MachineService {
         .eq('id', existingOperator.id);
     }
     
-    // 6. 创建新的上机记录
+    // 6. 创建新的上机记录（与扫码上机保持一致，写入 machine_status）
     const { data: newRecord, error: insertError } = await client
       .from('employee_machines')
       .insert({
@@ -799,7 +799,8 @@ export class MachineService {
         machine_id: machineId,
         date: dateStr,
         start_time: now.toISOString(),
-        status: 'active'
+        status: 'active',
+        machine_status: '开机'
       })
       .select()
       .single();
@@ -808,10 +809,10 @@ export class MachineService {
       throw new Error(`上机失败: ${insertError.message}`);
     }
     
-    // 7. 更新机器状态为运行中
+    // 7. 更新机器状态为运行中，机器状态为开机（与扫码上机保持一致）
     await client
       .from('cnc_machines')
-      .update({ status: 'running' })
+      .update({ status: 'running', machine_status: '开机' })
       .eq('id', machineId);
     
     return {

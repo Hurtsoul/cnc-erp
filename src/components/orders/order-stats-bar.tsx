@@ -34,28 +34,24 @@ export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStat
   }
 
   return (
-    <View 
-      className="mx-4 mt-3 mb-3 rounded-2xl"
-      style={{
-        backgroundColor: '#FFFFFF',
-        padding: '16px 12px',
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)',
-      }}
+    <View className="mx-4 mt-3 mb-3 rounded-2xl bg-white px-3 pt-4 pb-3"
+      style={{ boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)' }}
     >
       {/* 标题行 */}
-      <View className="flex items-center mb-3" style={{ gap: '8px' }}>
-        <View 
+      <View className="flex items-center mb-4" style={{ gap: '8px' }}>
+        <View
+          className="rounded-sm"
           style={{
             width: '4px',
-            height: '16px',
+            height: '18px',
             backgroundColor: '#2F6BFF',
             borderRadius: '2px',
           }}
         />
-        <Text style={{ fontSize: '14px', fontWeight: 600, color: '#1E293B' }}>
+        <Text className="text-base font-semibold" style={{ color: '#1E293B' }}>
           订单概览
         </Text>
-        <Text style={{ fontSize: '12px', color: '#94A3B8', marginLeft: 'auto' }}>
+        <Text className="text-sm" style={{ color: '#94A3B8', marginLeft: 'auto' }}>
           共 {stats.total} 个订单
         </Text>
       </View>
@@ -69,10 +65,9 @@ export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStat
           return (
             <View
               key={filter.key}
-              className="flex flex-col items-center rounded-xl"
+              className="flex flex-col items-center rounded-xl py-3 px-1"
               style={{
                 flex: 1,
-                padding: '12px 4px',
                 backgroundColor: isActive ? `${filter.color}15` : '#F8FAFC',
                 borderWidth: '1px',
                 borderStyle: 'solid',
@@ -82,14 +77,14 @@ export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStat
             >
               <Icon size={20} color={isActive ? filter.color : '#94A3B8'} />
               <Text
-                className="font-bold mt-1 leading-tight"
-                style={{ fontSize: '20px', color: isActive ? filter.color : '#1E293B' }}
+                className="font-bold mt-1 leading-tight text-xl"
+                style={{ color: isActive ? filter.color : '#1E293B' }}
               >
                 {count}
               </Text>
               <Text
-                className="font-medium mt-1"
-                style={{ fontSize: '11px', color: isActive ? filter.color : '#64748B' }}
+                className="font-medium mt-1 text-sm whitespace-nowrap"
+                style={{ color: isActive ? filter.color : '#64748B' }}
               >
                 {filter.label}
               </Text>

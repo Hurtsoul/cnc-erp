@@ -129,14 +129,14 @@ export function OrderCard({
       {batchMode && (
         <View className="flex items-center justify-center w-10 flex-shrink-0 pl-2">
           <View className={`w-5 h-5 rounded border-2 flex items-center justify-center ${selected ? 'bg-primary border-primary' : 'border-outline'}`}>
-            {selected && <Text className="text-on-primary text-xs">✓</Text>}
+            {selected && <Text className="text-on-primary text-sm">✓</Text>}
           </View>
         </View>
       )}
       <View className="flex-1 p-4 overflow-hidden" style={{ minWidth: 0 }}>
         {/* 顶部：订单号 + 状态 + 更多按钮 */}
         <View className="flex items-center mb-3" style={{ gap: '8px' }}>
-          <Text className="text-base font-semibold text-on-surface truncate" style={{ flex: 1, minWidth: 0 }}>
+          <Text className="text-lg font-semibold text-on-surface truncate" style={{ flex: 1, minWidth: 0 }}>
             {order.order_no}
           </Text>
           <View className="flex items-center flex-shrink-0" style={{ gap: '8px' }}>
@@ -154,14 +154,14 @@ export function OrderCard({
         {/* 中部：料号 + 客户 + 数量 + 优先级 */}
         <View className="flex items-center mb-3" style={{ gap: '8px', flexWrap: 'wrap' }}>
           {order.part_number ? (
-            <Text className="text-sm text-on-surface-variant truncate" style={{ maxWidth: '40%' }}>{order.part_number}</Text>
+            <Text className="text-base text-on-surface-variant truncate" style={{ maxWidth: '40%' }}>{order.part_number}</Text>
           ) : null}
           {order.customer_name ? (
-            <Text className="text-sm text-on-surface-variant truncate" style={{ maxWidth: '35%' }}>{order.customer_name}</Text>
+            <Text className="text-base text-on-surface-variant truncate" style={{ maxWidth: '35%' }}>{order.customer_name}</Text>
           ) : null}
-          <Text className="text-sm text-on-surface-variant flex-shrink-0">{order.quantity}件</Text>
+          <Text className="text-base text-on-surface-variant flex-shrink-0">{order.quantity}件</Text>
           <View className="flex-shrink-0" style={{ backgroundColor: PRIORITY_STYLES[priorityLabel]?.backgroundColor || PRIORITY_STYLES.P3.backgroundColor, borderRadius: '4px', paddingLeft: '8px', paddingRight: '8px', paddingTop: '2px', paddingBottom: '2px' }}>
-            <Text style={{ fontSize: '12px', fontWeight: 500, color: PRIORITY_STYLES[priorityLabel]?.color || PRIORITY_STYLES.P3.color }}>{priorityLabel}</Text>
+            <Text style={{ fontSize: '14px', fontWeight: 500, color: PRIORITY_STYLES[priorityLabel]?.color || PRIORITY_STYLES.P3.color }}>{priorityLabel}</Text>
           </View>
         </View>
 
@@ -170,7 +170,7 @@ export function OrderCard({
           <View className="flex-1" style={{ minWidth: 0 }}>
             <Progress value={progress} className="h-2" />
           </View>
-          <Text className="text-sm text-on-surface-variant flex-shrink-0">
+          <Text className="text-base text-on-surface-variant flex-shrink-0">
             {completedProcesses}/{totalProcesses}
           </Text>
           <Text className={`text-sm flex-shrink-0 ${order.status === 'overdue' ? 'text-error font-medium' : 'text-on-surface-variant'}`}>
@@ -183,7 +183,7 @@ export function OrderCard({
           {order.tracking_no ? (
             <View className="flex items-center flex-1" style={{ gap: '6px', backgroundColor: 'rgba(47, 107, 255, 0.05)', borderRadius: '6px', padding: '6px 10px' }}>
               <Package size={14} color="#2F6BFF" />
-              <Text className="text-xs font-mono text-primary" style={{ fontFamily: 'monospace' }}>
+              <Text className="text-sm font-mono text-primary" style={{ fontFamily: 'monospace' }}>
                 {order.tracking_no}
               </Text>
             </View>
@@ -193,7 +193,7 @@ export function OrderCard({
                 size="sm" 
                 variant="outline" 
                 onClick={handleArriveConfirm}
-                className="text-xs h-7"
+                className="text-sm h-7"
               >
                 确认到料
               </Button>
@@ -209,7 +209,7 @@ export function OrderCard({
             }}
           >
             <View style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: materialInfo.color }} />
-            <Text style={{ fontSize: '11px', color: materialInfo.color, fontWeight: 500 }}>
+            <Text style={{ fontSize: '14px', color: materialInfo.color, fontWeight: 500 }}>
               {materialInfo.label}
             </Text>
           </View>
@@ -221,7 +221,7 @@ export function OrderCard({
           onClick={handleExpandToggle}
           style={{ padding: '8px', cursor: 'pointer' }}
         >
-          <Text className="text-xs text-on-surface-variant mr-2">
+          <Text className="text-base text-on-surface-variant mr-2">
             {expanded ? '收起工序' : '查看工序流程'}
           </Text>
           {expanded ? <ChevronUp size={16} color="#94A3B8" /> : <ChevronDown size={16} color="#94A3B8" />}
@@ -234,8 +234,8 @@ export function OrderCard({
             {processes.length > 0 && (
               <View className="mb-4 p-3" style={{ backgroundColor: 'rgba(148, 163, 184, 0.05)', borderRadius: '8px' }}>
                 <View className="flex items-center justify-between mb-2">
-                  <Text className="text-xs font-medium text-on-surface">工序进度</Text>
-                  <Text className="text-xs font-semibold text-primary">
+                  <Text className="text-sm font-medium text-on-surface">工序进度</Text>
+                  <Text className="text-sm font-semibold text-primary">
                     {completedProcesses}/{processes.length} ({processes.length > 0 ? Math.round((completedProcesses / processes.length) * 100) : 0}%)
                   </Text>
                 </View>
@@ -255,7 +255,7 @@ export function OrderCard({
 
             {processes.length === 0 ? (
               <View className="flex items-center justify-center py-4">
-                <Text className="text-sm text-on-surface-variant">暂无工序信息</Text>
+                <Text className="text-base text-on-surface-variant">暂无工序信息</Text>
               </View>
             ) : (
               <View className="flex flex-col" style={{ gap: '0' }}>
@@ -275,10 +275,10 @@ export function OrderCard({
               <View className="mt-4 p-3" style={{ backgroundColor: 'rgba(47, 107, 255, 0.03)', borderRadius: '8px' }}>
                 <View className="flex items-center mb-2" style={{ gap: '6px' }}>
                   <Package size={14} color="#2F6BFF" />
-                  <Text className="text-xs font-medium text-on-surface">物料跟踪信息</Text>
+                  <Text className="text-sm font-medium text-on-surface">物料跟踪信息</Text>
                 </View>
                 <View className="flex items-center" style={{ gap: '12px' }}>
-                  <Text className="text-sm font-mono text-primary" style={{ fontFamily: 'monospace' }}>
+                  <Text className="text-base font-mono text-primary" style={{ fontFamily: 'monospace' }}>
                     {order.tracking_no}
                   </Text>
                   <View 
@@ -291,13 +291,13 @@ export function OrderCard({
                     }}
                   >
                     <View style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: materialInfo.color }} />
-                    <Text style={{ fontSize: '11px', color: materialInfo.color }}>
+                    <Text style={{ fontSize: '14px', color: materialInfo.color }}>
                       {materialInfo.label}
                     </Text>
                   </View>
                 </View>
                 {order.arrival_date && (
-                  <Text className="text-xs text-on-surface-variant mt-1 block">
+                  <Text className="text-base text-on-surface-variant mt-1 block">
                     到料时间：{order.arrival_date}
                   </Text>
                 )}
@@ -383,24 +383,24 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
       {/* 右侧内容 */}
       <View className="flex-1 pb-4" style={{ minWidth: 0, paddingLeft: '8px' }}>
         <View className="flex items-center mb-1" style={{ gap: '8px' }}>
-          <Text className="text-sm font-medium text-on-surface">
+          <Text className="text-base font-medium text-on-surface">
             {process.process_name}
           </Text>
-          <Text style={{ fontSize: '11px', color: config.color, fontWeight: 500 }}>
+          <Text style={{ fontSize: '14px', color: config.color, fontWeight: 500 }}>
             {config.label}
           </Text>
         </View>
 
         {/* 操作人和设备 */}
         {(process.operator_name || process.machine_id) && (
-          <Text className="text-xs text-on-surface-variant block mb-1">
+          <Text className="text-base text-on-surface-variant block mb-1">
             {[process.operator_name, process.machine_id ? `设备-${process.machine_id}` : ''].filter(Boolean).join(' · ')}
           </Text>
         )}
 
         {/* 产出信息 */}
         {process.output_quantity > 0 && (
-          <Text className="text-xs text-on-surface-variant block mb-1">
+          <Text className="text-base text-on-surface-variant block mb-1">
             产出: {process.output_quantity}
             {process.exception_quantity ? ` / 不良: ${process.exception_quantity}` : ''}
           </Text>
@@ -418,7 +418,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
             >
               <Text
                 style={{
-                  fontSize: '11px',
+                  fontSize: '14px',
                   color: process.end_time ? '#16A37B' : '#2F6BFF',
                   fontWeight: 500
                 }}
@@ -426,7 +426,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
                 {process.end_time ? formatTime(process.end_time) : formatTime(process.start_time)}
               </Text>
             </View>
-            <Text style={{ fontSize: '11px', color: '#94A3B8' }}>
+            <Text style={{ fontSize: '14px', color: '#94A3B8' }}>
               {process.end_time ? '完成' : '开始'}
             </Text>
             {/* 耗时统计 */}
@@ -440,7 +440,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
               >
                 <Text
                   style={{
-                    fontSize: '11px',
+                    fontSize: '14px',
                     color: isRunning ? '#F59E0B' : '#64748B',
                     fontWeight: 500
                   }}
@@ -456,7 +456,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
         {process.exception_note && (
           <View className="flex items-center mt-1" style={{ gap: '4px' }}>
             <TriangleAlert size={12} color="#EF4444" />
-            <Text className="text-xs text-error">{process.exception_note}</Text>
+            <Text className="text-sm text-error">{process.exception_note}</Text>
           </View>
         )}
 
@@ -468,7 +468,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
                 size="sm" 
                 variant="outline" 
                 onClick={(e) => onAction(e, process, 'start')}
-                className="text-xs h-6 px-2"
+                className="text-sm h-6 px-2"
               >
                 <Play size={12} color="#8B5CF6" className="mr-1" />
                 开始
@@ -480,7 +480,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
                   size="sm" 
                   variant="outline" 
                   onClick={(e) => onAction(e, process, 'output')}
-                  className="text-xs h-6 px-2"
+                  className="text-sm h-6 px-2"
                 >
                   <FileText size={12} color="#2F6BFF" className="mr-1" />
                   记录产出
@@ -489,7 +489,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
                   size="sm" 
                   variant="default" 
                   onClick={(e) => onAction(e, process, 'complete')}
-                  className="text-xs h-6 px-2"
+                  className="text-sm h-6 px-2"
                 >
                   <CircleCheck size={12} color="#16A37B" className="mr-1" />
                   完成
@@ -500,7 +500,7 @@ function ProcessTimelineItem({ process, isLast, onAction }: ProcessTimelineItemP
               size="sm" 
               variant="destructive" 
               onClick={(e) => onAction(e, process, 'exception')}
-              className="text-xs h-6 px-2"
+              className="text-sm h-6 px-2"
             >
               <TriangleAlert size={12} color="#EF4444" className="mr-1" />
               异常

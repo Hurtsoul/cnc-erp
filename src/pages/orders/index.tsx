@@ -716,7 +716,7 @@ const OrdersPage = () => {
         {showFilters && (
           <View className="mt-3 p-3 bg-surface-container rounded-lg">
             <View className="mb-3">
-              <Text className="block text-xs text-muted-foreground mb-1">料号</Text>
+              <Text className="block text-sm text-muted-foreground mb-1">料号</Text>
               <Input
                 className="w-full px-3 py-2 text-sm bg-background rounded-md"
                 placeholder="输入料号筛选"
@@ -725,7 +725,7 @@ const OrdersPage = () => {
               />
             </View>
             <View className="mb-3">
-              <Text className="block text-xs text-muted-foreground mb-1">客户</Text>
+              <Text className="block text-sm text-muted-foreground mb-1">客户</Text>
               <Input
                 className="w-full px-3 py-2 text-sm bg-background rounded-md"
                 placeholder="输入客户名称筛选"
@@ -734,7 +734,7 @@ const OrdersPage = () => {
               />
             </View>
             <View className="mb-3">
-              <Text className="block text-xs text-muted-foreground mb-1">优先级</Text>
+              <Text className="block text-sm text-muted-foreground mb-1">优先级</Text>
               <View className="flex gap-2">
                 {[
                   { value: null, label: '全部' },
@@ -749,7 +749,7 @@ const OrdersPage = () => {
                     variant={filterPriority === item.value ? 'default' : 'outline'}
                     onClick={() => setFilterPriority(item.value)}
                   >
-                    <Text className="text-xs">{item.label}</Text>
+                    <Text className="text-sm">{item.label}</Text>
                   </Button>
                 ))}
               </View>

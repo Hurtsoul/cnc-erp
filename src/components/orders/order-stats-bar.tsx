@@ -48,10 +48,10 @@ export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStat
             borderRadius: '2px',
           }}
         />
-        <Text className="text-base font-semibold" style={{ color: '#1E293B' }}>
+        <Text className="text-lg font-semibold" style={{ color: '#1E293B' }}>
           订单概览
         </Text>
-        <Text className="text-sm" style={{ color: '#94A3B8', marginLeft: 'auto' }}>
+        <Text className="text-base" style={{ color: '#94A3B8', marginLeft: 'auto' }}>
           共 {stats.total} 个订单
         </Text>
       </View>
@@ -75,15 +75,15 @@ export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStat
               }}
               onClick={() => onFilterChange(filter.key)}
             >
-              <Icon size={20} color={isActive ? filter.color : '#94A3B8'} />
+              <Icon size={24} color={isActive ? filter.color : '#94A3B8'} />
               <Text
-                className="font-bold mt-1 leading-tight text-xl"
+                className="font-bold mt-1 leading-tight text-2xl"
                 style={{ color: isActive ? filter.color : '#1E293B' }}
               >
                 {count}
               </Text>
               <Text
-                className="font-medium mt-1 text-sm whitespace-nowrap"
+                className="font-medium mt-1 text-base whitespace-nowrap"
                 style={{ color: isActive ? filter.color : '#64748B' }}
               >
                 {filter.label}

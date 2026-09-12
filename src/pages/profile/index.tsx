@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp, ShieldAlert, UserCog } from 'lucide-react-taro';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp, ShieldAlert, UserCog, ClipboardList } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 
@@ -375,6 +375,12 @@ const ProfilePage = () => {
   };
 
   const allMenuItems: MenuItem[] = [
+    {
+      icon: <ClipboardList size={24} color="#D97706" />,
+      title: '生产日报',
+      subtitle: '填写并提交当天生产日报',
+      path: '/pages/production-report/index'
+    },
     {
       icon: <ChartBar size={24} color="#1E40AF" />,
       title: '统计报表',

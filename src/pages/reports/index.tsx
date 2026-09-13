@@ -2,20 +2,8 @@ import { useState, useEffect } from 'react'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
-import { CalendarDays, ChevronDown, User, Factory, Users, Package, Activity, Target, Clock, TrendingUp, CircleCheck, Sun, Moon } from 'lucide-react-taro'
+import { CalendarDays, ChevronDown, User, Users, Package, Activity, Target, Clock, CircleCheck, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
-
-interface ProductionStats {
-  startupRate: number
-  activeMachines: number
-  totalMachines: number
-  totalOutput: number
-  totalHours: number
-  effectiveHours: number
-  employeeCount: number
-  partNumberCount: number
-  recordCount: number
-}
 
 interface ActiveEmployee {
   employeeName: string
@@ -114,12 +102,8 @@ const dateDisplayList = generateDateDisplayList()
 
 export default function ReportsPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
-  const [activeTab, setActiveTab] = useState('production')
+  const [activeTab, setActiveTab] = useState('attendance')
   const [selectedTeam, setSelectedTeam] = useState('全部班组')
-  const [selectedShift, setSelectedShift] = useState('全天')
-  
-  // 生产日报数据
-  const [productionStats, setProductionStats] = useState<ProductionStats | null>(null)
   
   // 人员考勤数据
   const [attendanceSummary, setAttendanceSummary] = useState<AttendanceSummary | null>(null)
@@ -145,21 +129,6 @@ export default function ReportsPage() {
   function formatDateDisplay(dateStr: string): string {
     const date = new Date(dateStr)
     return `${date.getMonth() + 1}月${date.getDate()}日`
-  }
-
-  // 加载生产日报数据
-  const loadProductionData = async () => {
-    try {
-      const res = await Network.request({
-        url: '/api/reports/production',
-        method: 'POST',
-        data: { date: selectedDate, shift: selectedShift, dimension: 'all' }
-      })
-      const data = res.data || {}
-      setProductionStats(data.stats || null)
-    } catch (error) {
-      console.error('加载生产日报失败:', error)
-    }
   }
 
   // 加载人员考勤数据
@@ -260,9 +229,6 @@ export default function ReportsPage() {
   const loadData = async () => {
     setLoading(true)
     switch (activeTab) {
-      case 'production':
-        await loadProductionData()
-        break
       case 'attendance':
         await loadAttendanceData()
         break
@@ -280,7 +246,7 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadData()
-  }, [selectedDate, activeTab, selectedTeam, selectedShift])
+  }, [selectedDate, activeTab, selectedTeam])
 
   // 下拉刷新
   usePullDownRefresh(() => {
@@ -305,9 +271,6 @@ export default function ReportsPage() {
     
     let exportUrl = ''
     switch (activeTab) {
-      case 'production':
-        exportUrl = `/api/reports/export/daily-summary?date=${selectedDate}`
-        break
       case 'attendance':
         exportUrl = `/api/reports/export/attendance?startDate=${selectedDate}&endDate=${selectedDate}&team=${selectedTeam}`
         break
@@ -357,7 +320,6 @@ export default function ReportsPage() {
   }
 
   const tabOptions = [
-    { key: 'production', label: '生产日报', icon: Factory },
     { key: 'attendance', label: '人员考勤', icon: Users },
     { key: 'material', label: '物料台账', icon: Package },
     { key: 'setupTime', label: '装夹时间', icon: Clock },
@@ -390,19 +352,6 @@ export default function ReportsPage() {
               </View>
             </Picker>
           </View>
-          
-          {/* 班次筛选（仅生产日报Tab显示） */}
-          {activeTab === 'production' && (
-            <View style={{ flex: 1 }}>
-              <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>选择班次</Text>
-              <Picker mode="selector" range={['全天', '白班', '夜班']} value={['全天', '白班', '夜班'].indexOf(selectedShift)} onChange={(e) => setSelectedShift(['全天', '白班', '夜班'][e.detail.value])}>
-                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F0F3F7', borderRadius: '12px', padding: '8px 12px' }}>
-                  <Text style={{ display: 'block', fontSize: '14px', color: '#152033' }}>{selectedShift}</Text>
-                  <ChevronDown size={14} color="#637089" />
-                </View>
-              </Picker>
-            </View>
-          )}
           
           {/* 班组筛选（仅人员考勤Tab显示） */}
           {activeTab === 'attendance' && (
@@ -459,78 +408,6 @@ export default function ReportsPage() {
           <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
             <Text style={{ display: 'block', color: '#637089' }}>加载中...</Text>
           </View>
-        )}
-
-        {/* 生产日报概览 */}
-        {!loading && activeTab === 'production' && productionStats && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block', marginBottom: '12px' }}>生产日报概览</Text>
-              <View style={{ display: 'flex', justifyContent: 'space-around', padding: '16px 0' }}>
-                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(47,107,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                    <Activity size={20} color="#2F6BFF" />
-                  </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#2F6BFF', display: 'block' }}>{productionStats.startupRate}%</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>开机率</Text>
-                </View>
-                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(22,163,123,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                    <Factory size={20} color="#16A37B" />
-                  </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#16A37B', display: 'block' }}>{productionStats.activeMachines}</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>活动机台</Text>
-                </View>
-                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                    <Clock size={20} color="#F59E0B" />
-                  </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#F59E0B', display: 'block' }}>{productionStats.totalHours}h</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>生产时间</Text>
-                </View>
-                <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <View style={{ width: '48px', height: '48px', borderRadius: '24px', backgroundColor: 'rgba(239,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '8px' }}>
-                    <Target size={20} color="#EF4444" />
-                  </View>
-                  <Text style={{ fontSize: '20px', fontWeight: '700', color: '#EF4444', display: 'block' }}>{productionStats.totalOutput}</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>总产量</Text>
-                </View>
-              </View>
-              
-              {/* 补充统计 */}
-              <View style={{ paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}>
-                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <User size={14} color="#637089" />
-                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>参与员工</Text>
-                  </View>
-                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{productionStats.employeeCount} 人</Text>
-                </View>
-                <View style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Package size={14} color="#637089" />
-                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>生产料号</Text>
-                  </View>
-                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{productionStats.partNumberCount} 种</Text>
-                </View>
-                <View style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <View style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <TrendingUp size={14} color="#637089" />
-                    <Text style={{ fontSize: '14px', color: '#637089', display: 'block' }}>记录数</Text>
-                  </View>
-                  <Text style={{ fontSize: '14px', fontWeight: '600', color: '#152033', display: 'block' }}>{productionStats.recordCount} 条</Text>
-                </View>
-              </View>
-
-              {/* 查看详情 */}
-              <View 
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '16px', borderTop: '1px solid #E6EAF2' }}
-                onClick={() => Taro.navigateTo({ url: `/pages/production-report/index?date=${selectedDate}` })}
-              >
-                <Text style={{ fontSize: '13px', color: '#2F6BFF', display: 'block' }}>查看详细报表</Text>
-              </View>
-            </CardContent>
-          </Card>
         )}
 
         {/* 人员考勤概览 */}

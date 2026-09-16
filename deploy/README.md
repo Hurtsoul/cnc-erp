@@ -21,7 +21,7 @@
 cd /opt/cnc-erp
 
 # 修改域名
-sed -i 's/erp.你的域名.com/erp.你的实际域名.com/g' deploy/deploy.sh
+sed -i 's/erp.humcolor.com/erp.你的实际域名.com/g' deploy/deploy.sh
 
 # 执行部署脚本
 bash deploy/deploy.sh
@@ -41,7 +41,7 @@ bash deploy/deploy.sh
 
 2. WordPress后台添加菜单链接：
    - 外观 → 菜单 → 自定义链接
-   - URL：`https://erp.你的域名.com`
+   - URL：`https://erp.humcolor.com`
    - 文本：`ERP管理`
    - 勾选「在新窗口打开链接」
 

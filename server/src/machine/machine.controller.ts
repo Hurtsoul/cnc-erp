@@ -96,6 +96,7 @@ export class MachineController {
       order_no?: string;
       process_id?: number;
       process_ids?: number[]; // 多选工序ID列表
+      setup_person?: string;
       updated_by?: number;
     }
   ) {

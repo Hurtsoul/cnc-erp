@@ -235,7 +235,8 @@ export class MachineService {
             productionTime: info.production_time,
             orderId: info.order_id,
             orderNo: info.order_no,
-            processId: info.process_id
+            processId: info.process_id,
+            setupPerson: info.setup_person
           },
           operator: null
         });
@@ -299,6 +300,7 @@ export class MachineService {
     order_no?: string;
     process_id?: number;
     process_ids?: number[];
+    setup_person?: string;
     updated_by?: number;
   }) {
     const client = getSupabaseClient();
@@ -321,6 +323,7 @@ export class MachineService {
     if (data.order_id !== undefined) updateData.order_id = data.order_id;
     if (data.order_no !== undefined) updateData.order_no = data.order_no;
     if (data.process_id !== undefined) updateData.process_id = data.process_id;
+    if (data.setup_person !== undefined) updateData.setup_person = data.setup_person;
     if (data.updated_by !== undefined) updateData.updated_by = data.updated_by;
     
     const { data: result, error } = await client
@@ -345,6 +348,7 @@ export class MachineService {
     if (data.setup_time !== undefined) employeeMachineUpdateData.setup_time = data.setup_time;
     if (data.output_quantity !== undefined) employeeMachineUpdateData.output_quantity = data.output_quantity;
     if (data.production_time !== undefined) employeeMachineUpdateData.production_time = data.production_time;
+    if (data.setup_person !== undefined) employeeMachineUpdateData.setup_person = data.setup_person;
     if (data.updated_by !== undefined) employeeMachineUpdateData.updated_by = data.updated_by;
 
     if (Object.keys(employeeMachineUpdateData).length > 0) {

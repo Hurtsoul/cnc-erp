@@ -16,7 +16,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         // 替换为你的实际域名
-        PROJECT_DOMAIN: 'https://erp.你的域名.com',
+        PROJECT_DOMAIN: 'https://erp.humcolor.com',
         // Supabase 配置（与开发环境一致）
         // SUPABASE_URL: '',
         // SUPABASE_ANON_KEY: '',

@@ -29,6 +29,7 @@ interface OperationRecord {
   outputQuantity: number | null
   productionTime: number | null
   submitter: string | null
+  setupPerson?: string | null
   startTime: string
   endTime: string | null
   workHours: number
@@ -484,6 +485,14 @@ export default function EquipmentReportPage() {
                           {record.operatorName} ({record.employeeNo || '-'})
                         </Text>
                       </View>
+                      {record.setupPerson && (
+                        <View style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                          <Wrench size={12} color="#F59E0B" />
+                          <Text style={{ fontSize: '12px', color: '#F59E0B', display: 'block' }}>
+                            调机员: {record.setupPerson}
+                          </Text>
+                        </View>
+                      )}
                       {record.partNumber && (
                         <View style={{ marginBottom: '4px' }}>
                           <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>

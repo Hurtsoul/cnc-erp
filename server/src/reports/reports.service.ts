@@ -976,6 +976,7 @@ export class ReportsService {
         outputQuantity: op.output_quantity || 0,
         productionTime: op.production_time || 0,
         submitter: op.updated_by || '',
+        setupPerson: op.setup_person || '',
         startTime: formatDateTime(op.start_time),
         endTime: formatDateTime(op.end_time),
         workHours: Math.round(workHours * 1000) / 1000
@@ -1602,6 +1603,7 @@ export class ReportsService {
         note,
         machine_status,
         production_info_saved_at,
+        setup_person,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)
@@ -1630,6 +1632,7 @@ export class ReportsService {
         note,
         machine_status,
         production_info_saved_at,
+        setup_person,
         cnc_machines!employee_machines_machine_id_cnc_machines_id_fk(machine_no, name, machine_status),
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)
@@ -1659,12 +1662,12 @@ export class ReportsService {
     // 使用所有记录进行后续处理
     const machineIds = recordsList.map((r: any) => r.machine_id);
     
-    // 批量查询 machine_production_info 表中的 updated_by
-    let productionUpdaters: Record<number, { updater_id: number; updater_name: string }> = {};
+    // 批量查询 machine_production_info 表中的 updated_by 与调机员
+    let productionUpdaters: Record<number, { updater_id: number; updater_name: string; setup_person: string }> = {};
     if (machineIds.length > 0) {
       const { data: productionInfo } = await client
         .from('machine_production_info')
-        .select('machine_id, updated_by, updater:employees!machine_production_info_updated_by_fkey(name)')
+        .select('machine_id, updated_by, setup_person, updater:employees!machine_production_info_updated_by_fkey(name)')
         .in('machine_id', machineIds)
         .not('updated_by', 'is', null);
       
@@ -1673,7 +1676,8 @@ export class ReportsService {
           if (pi.updated_by && !productionUpdaters[pi.machine_id]) {
             productionUpdaters[pi.machine_id] = {
               updater_id: pi.updated_by,
-              updater_name: (pi.updater as any)?.name || ''
+              updater_name: (pi.updater as any)?.name || '',
+              setup_person: pi.setup_person || ''
             };
           }
         }
@@ -1695,8 +1699,8 @@ export class ReportsService {
     // 使用去重后的数据，避免同一员工同一机器重复统计
     if (recordsList && recordsList.length > 0) {
       const detailData = [
-        ['=== 基础信息 ===', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '', '=== 产量数据 ===', '', '', '=== 其他信息 ===', '', '', '', '', ''],
-        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(秒)', '填写人员', '保存时间', '备注']
+        ['=== 基础信息 ===', '', '', '', '', '', '=== 生产核心 ===', '', '', '=== 时间数据 ===', '', '', '=== 产量数据 ===', '', '=== 其他信息 ===', '', '', '', '', '', ''],
+        ['机器编号', '设备名称', '机器状态', '上机人员', '班组', '调机员', '料号', '工序', '一模出(个)', '装夹时间(秒)', '装夹时间总和(秒)', '生产时间(秒)', '生产时间总和(秒)', '当班产量(模)', '真实个数(个)', '开始时间', '结束时间', '工时(秒)', '填写人员', '保存时间', '备注']
       ];
       
       for (const record of recordsList) {
@@ -1708,6 +1712,12 @@ export class ReportsService {
         let updaterName = updater.name || '';
         if (!updaterName && record.machine_id && productionUpdaters[record.machine_id]) {
           updaterName = productionUpdaters[record.machine_id].updater_name;
+        }
+        
+        // 调机员：优先记录上的 setup_person，否则从 machine_production_info 获取
+        let setupPerson = (record as any).setup_person || '';
+        if (!setupPerson && record.machine_id && productionUpdaters[record.machine_id]) {
+          setupPerson = productionUpdaters[record.machine_id].setup_person;
         }
         
         // 计算工时（扣除休息时段）
@@ -1761,6 +1771,7 @@ export class ReportsService {
           machineStatus,
           employee.name || '',
           record.shift || '', // 班组（夜班/白班）
+          setupPerson, // 调机员
           // 生产核心
           record.part_number || '',
           record.process_name || '',
@@ -1786,19 +1797,19 @@ export class ReportsService {
       const ws2 = XLSX.utils.aoa_to_sheet(detailData);
       // 合并标题行单元格
       ws2['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },  // 基础信息
-        { s: { r: 0, c: 5 }, e: { r: 0, c: 7 } },  // 生产核心
-        { s: { r: 0, c: 8 }, e: { r: 0, c: 11 } },  // 时间数据
-        { s: { r: 0, c: 12 }, e: { r: 0, c: 13 } },  // 产量数据（当班产量+真实个数）
-        { s: { r: 0, c: 14 }, e: { r: 0, c: 18 } }, // 其他信息
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },  // 基础信息（含调机员）
+        { s: { r: 0, c: 6 }, e: { r: 0, c: 8 } },  // 生产核心
+        { s: { r: 0, c: 9 }, e: { r: 0, c: 12 } },  // 时间数据
+        { s: { r: 0, c: 13 }, e: { r: 0, c: 14 } },  // 产量数据（当班产量+真实个数）
+        { s: { r: 0, c: 15 }, e: { r: 0, c: 20 } }, // 其他信息
       ];
       // 设置列宽
       ws2['!cols'] = [
-        { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
+        { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 12 },
         { wch: 14 }, { wch: 12 }, { wch: 10 },
         { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 },
         { wch: 10 }, { wch: 12 },
-        { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 20 }
+        { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 20 }, { wch: 20 }
       ];
       XLSX.utils.book_append_sheet(wb, ws2, '设备明细');
       
@@ -2120,13 +2131,14 @@ export class ReportsService {
         ['运行率(%)', Math.round((runningCount / totalEquipment) * 100)],
         [],
         ['=== 设备明细 ==='],
-        ['序号', '机器编号', '设备名称', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
+        ['序号', '机器编号', '设备名称', '调机员', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
       ];
       
       // 使用当天数据计算设备效率
       const deviceSummaryFull: Record<string, {
         machine_no: string;
         machine_name: string;
+        setup_person: string;
         total_output: number;
         total_production_time: number;
         total_production_time_sum: number;
@@ -2147,9 +2159,11 @@ export class ReportsService {
         const setupTime = Number(record.setup_time) || 0;
         
         if (!deviceSummaryFull[machineNo]) {
+          const machineSetupPerson = (record as any).setup_person || (record.machine_id && productionUpdaters[record.machine_id]?.setup_person) || '';
           deviceSummaryFull[machineNo] = {
             machine_no: machineNo,
             machine_name: machine.name || '',
+            setup_person: machineSetupPerson,
             total_output: 0,
             total_production_time: 0,
             total_production_time_sum: 0,
@@ -2159,6 +2173,8 @@ export class ReportsService {
             efficiency: 0,
             utilization_rate: 0
           };
+        } else if (!deviceSummaryFull[machineNo].setup_person) {
+          deviceSummaryFull[machineNo].setup_person = (record as any).setup_person || (record.machine_id && productionUpdaters[record.machine_id]?.setup_person) || '';
         }
         
         deviceSummaryFull[machineNo].total_output += outputQty;
@@ -2186,6 +2202,7 @@ export class ReportsService {
           String(deviceIndex++),
           d.machine_no,
           d.machine_name,
+          d.setup_person || '',
           String(d.total_output),
           String(Math.round(d.total_production_time / 36) / 100),
           String(Math.round(d.total_production_time_sum / 36) / 100),
@@ -2210,12 +2227,12 @@ export class ReportsService {
         : 0;
       
       deviceSummaryData.push([]);
-      deviceSummaryData.push(['合计', '', '', String(totalOutput), String(Math.round(totalProdTime / 36) / 100), String(Math.round(totalProdTimeSum / 36) / 100), String(totalSetupTime), String(totalSetupTimeSum), String(Math.round(totalIdleTime / 36) / 100), String(avgEfficiency), String(avgUtilization)]);
+      deviceSummaryData.push(['合计', '', '', '', String(totalOutput), String(Math.round(totalProdTime / 36) / 100), String(Math.round(totalProdTimeSum / 36) / 100), String(totalSetupTime), String(totalSetupTimeSum), String(Math.round(totalIdleTime / 36) / 100), String(avgEfficiency), String(avgUtilization)]);
       
       const wsDeviceEfficiency = XLSX.utils.aoa_to_sheet(deviceSummaryData);
       wsDeviceEfficiency['!cols'] = [
         { wch: 6 }, { wch: 10 }, { wch: 14 },
-        { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
+        { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
       ];
       XLSX.utils.book_append_sheet(wb, wsDeviceEfficiency, '设备效率统计');
     } else {

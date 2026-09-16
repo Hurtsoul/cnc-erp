@@ -61,6 +61,7 @@ interface ProductionInfo {
   orderId?: number
   orderNo?: string
   processId?: number
+  setupPerson?: string
 }
 
 interface EditingInfo {
@@ -70,6 +71,7 @@ interface EditingInfo {
   setupTime: string
   outputQuantity: string
   productionTime: string
+  setupPerson: string
   orderId?: number
   orderNo?: string
   processId?: number
@@ -97,6 +99,7 @@ export default function SchedulePage() {
     setupTime: '0',
     outputQuantity: '0',
     productionTime: '0',
+    setupPerson: '',
     orderId: undefined,
     orderNo: undefined,
     selectedProcessIds: [],
@@ -159,6 +162,7 @@ export default function SchedulePage() {
     setupTime: '0',
     outputQuantity: '0',
     productionTime: '0',
+    setupPerson: '',
     orderId: undefined,
     orderNo: undefined,
     selectedProcessIds: [],
@@ -397,6 +401,7 @@ export default function SchedulePage() {
       setupTime: String(pInfo.setupTime || 0),
       outputQuantity: String(pInfo.outputQuantity || 0),
       productionTime: String(pInfo.productionTime || 0),
+      setupPerson: pInfo.setupPerson || '',
       orderId: pInfo.orderId,
       orderNo: pInfo.orderNo,
       selectedProcessIds: [],
@@ -414,6 +419,7 @@ export default function SchedulePage() {
           initInfo.setupTime = String(lastData.setupTime || 0)
           initInfo.outputQuantity = String(lastData.outputQuantity || 0)
           initInfo.productionTime = String(lastData.productionTime || 0)
+          initInfo.setupPerson = lastData.setupPerson || ''
           initInfo.orderId = undefined
           initInfo.orderNo = undefined
         }
@@ -446,6 +452,7 @@ export default function SchedulePage() {
           setup_time: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : undefined,
           output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined,
           production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined,
+          setup_person: editingInfo.setupPerson || undefined,
           order_id: editingInfo.orderId || undefined,
           order_no: editingInfo.orderNo || undefined,
           process_id: editingInfo.processId || undefined,
@@ -460,7 +467,8 @@ export default function SchedulePage() {
         cavityCount: editingInfo.cavityCount,
         setupTime: editingInfo.setupTime,
         outputQuantity: editingInfo.outputQuantity,
-        productionTime: editingInfo.productionTime
+        productionTime: editingInfo.productionTime,
+        setupPerson: editingInfo.setupPerson
       })
 
       // 根据是否关联订单显示不同的提示
@@ -997,6 +1005,18 @@ export default function SchedulePage() {
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">秒</Text>
                               </View>
+                              <View className="flex flex-row items-center">
+                                <Text className="text-slate-600 text-sm w-20">调机员:</Text>
+                                <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
+                                  <Input
+                                    placeholder="请输入调机员姓名"
+                                    placeholderClass="text-slate-400"
+                                    className="text-slate-800 text-sm"
+                                    value={editingInfoRef.current.setupPerson}
+                                    onInput={(e) => updateEditingInfoDebounced('setupPerson', e.detail.value)}
+                                  />
+                                </View>
+                              </View>
                             </View>
                           </View>
                           
@@ -1215,6 +1235,18 @@ export default function SchedulePage() {
                                   />
                                 </View>
                                 <Text className="text-slate-400 text-sm ml-2">秒</Text>
+                              </View>
+                              <View className="flex flex-row items-center">
+                                <Text className="text-slate-600 text-sm w-20">调机员:</Text>
+                                <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
+                                  <Input
+                                    placeholder="请输入调机员姓名"
+                                    placeholderClass="text-slate-400"
+                                    className="text-slate-800 text-sm"
+                                    value={editingInfoRef.current.setupPerson}
+                                    onInput={(e) => updateEditingInfoDebounced('setupPerson', e.detail.value)}
+                                  />
+                                </View>
                               </View>
                             </View>
                           </View>

@@ -6,7 +6,7 @@
 set -e
 
 # ===== 配置项（修改这里） =====
-DOMAIN="erp.你的域名.com"
+DOMAIN="erp.humcolor.com"
 PROJECT_DIR="/opt/cnc-erp"      # 项目代码目录
 WEB_DIR="/var/www/erp"          # 前端静态文件目录
 # ================================
@@ -43,7 +43,7 @@ sudo cp -r dist-web/* $WEB_DIR/
 # 7. 配置 Nginx
 echo "[7/8] 配置 Nginx..."
 sudo cp deploy/nginx.conf /etc/nginx/sites-available/erp.conf
-sudo sed -i "s/erp.你的域名.com/$DOMAIN/g" /etc/nginx/sites-available/erp.conf
+sudo sed -i "s/erp.humcolor.com/$DOMAIN/g" /etc/nginx/sites-available/erp.conf
 sudo ln -sf /etc/nginx/sites-available/erp.conf /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
@@ -51,7 +51,7 @@ sudo systemctl restart nginx
 
 # 8. 启动后端
 echo "[8/8] 启动后端..."
-sed -i "s/erp.你的域名.com/$DOMAIN/g" deploy/ecosystem.config.js
+sed -i "s/erp.humcolor.com/$DOMAIN/g" deploy/ecosystem.config.js
 sed -i "s|/opt/cnc-erp|$PROJECT_DIR|g" deploy/ecosystem.config.js
 pm2 start deploy/ecosystem.config.js
 pm2 save

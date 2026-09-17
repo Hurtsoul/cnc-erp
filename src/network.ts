@@ -30,24 +30,70 @@ export namespace Network {
         return `${domain}${url}`
     }
 
-    export const request: typeof Taro.request = option => {
-        return Taro.request({
-            ...option,
-            url: createUrl(option.url),
+    // 请求日志：便于开发调试时查看每次请求与响应
+    const logRequest = (method: string | undefined, url: string, data: unknown, header: unknown, tag: string) => {
+      try {
+        console.log(`[HTTP] ${tag} -> ${method || 'GET'} ${url}`, {
+          url,
+          method: method || 'GET',
+          params: data,
+          header,
         })
+      } catch {
+        /* 日志异常不影响主流程 */
+      }
+    }
+
+    const logResponse = (tag: string, res: { statusCode?: number; data?: unknown }) => {
+      try {
+        console.log(`[HTTP] ${tag} <- ${res?.statusCode}`, {
+          statusCode: res?.statusCode,
+          data: res?.data,
+        })
+      } catch {
+        /* 日志异常不影响主流程 */
+      }
+    }
+
+    export const request: typeof Taro.request = option => {
+        const url = createUrl(option.url)
+        logRequest(option.method, url, option.data, option.header, 'REQUEST')
+        const success = (res: any) => {
+            logResponse('RESPONSE', res)
+            option.success?.(res)
+        }
+        const fail = (err: any) => {
+            console.error('[HTTP] REQUEST ERROR', url, err)
+            option.fail?.(err)
+        }
+        return Taro.request({ ...option, url, success, fail })
     }
 
     export const uploadFile: typeof Taro.uploadFile = option => {
-        return Taro.uploadFile({
-            ...option,
-            url: createUrl(option.url),
-        })
+        const url = createUrl(option.url)
+        logRequest('UPLOAD', url, option.formData, option.header, 'UPLOAD')
+        const success = (res: any) => {
+            logResponse('UPLOAD', res)
+            option.success?.(res)
+        }
+        const fail = (err: any) => {
+            console.error('[HTTP] UPLOAD ERROR', url, err)
+            option.fail?.(err)
+        }
+        return Taro.uploadFile({ ...option, url, success, fail })
     }
 
     export const downloadFile: typeof Taro.downloadFile = option => {
-        return Taro.downloadFile({
-            ...option,
-            url: createUrl(option.url),
-        })
+        const url = createUrl(option.url)
+        logRequest('DOWNLOAD', url, undefined, option.header, 'DOWNLOAD')
+        const success = (res: any) => {
+            logResponse('DOWNLOAD', res)
+            option.success?.(res)
+        }
+        const fail = (err: any) => {
+            console.error('[HTTP] DOWNLOAD ERROR', url, err)
+            option.fail?.(err)
+        }
+        return Taro.downloadFile({ ...option, url, success, fail })
     }
 }

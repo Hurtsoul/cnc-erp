@@ -1,6 +1,6 @@
 import { View, Text, Image } from '@tarojs/components';
 import { useState, useEffect } from 'react';
-import Taro from '@tarojs/taro';
+import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { Network } from '@/network';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -111,6 +111,12 @@ const QrcodePage = () => {
   useEffect(() => {
     loadAllQrcodes();
   }, []);
+
+  // 下拉刷新
+  usePullDownRefresh(async () => {
+    await loadAllQrcodes();
+    Taro.stopPullDownRefresh();
+  });
 
   const loadAllQrcodes = async () => {
     setIsLoading(true);

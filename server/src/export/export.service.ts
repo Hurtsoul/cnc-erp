@@ -170,10 +170,19 @@ export class ExportService {
     let totalWorkHours = 0;
     let activeMachines = 0;
 
+    // 一次性按 machine_id 分组，避免对每台机器做全量 filter（O(N²) -> O(N)）
+    const recordsByMachine = new Map<number, any[]>();
+    for (const record of filteredRecords || []) {
+      const list = recordsByMachine.get(record.machine_id);
+      if (list) {
+        list.push(record);
+      } else {
+        recordsByMachine.set(record.machine_id, [record]);
+      }
+    }
+
     for (const machine of machines || []) {
-      const records = filteredRecords.filter(
-        r => r.machine_id === machine.id
-      );
+      const records = recordsByMachine.get(machine.id) || [];
 
       if (records.length > 0) {
         activeMachines++;

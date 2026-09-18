@@ -551,6 +551,8 @@ export class MachineService {
         // 获取料号和工序
         const partNumber = data.part_number || '';
         const processName = data.process_name || '';
+        // 调机员
+        const setupPerson = data.setup_person || '';
 
         // 计算装夹时间和生产时间
         const setupTime = data.setup_time;
@@ -583,6 +585,7 @@ export class MachineService {
 
         const messageContent = `## 📋 生产信息提交通知\n\n` +
           `**机台号**: ${machineInfo?.machine_no || '未知'}\n\n` +
+          `**调机员**: ${setupPerson || '无'}\n\n` +
           `**操作员**: ${operatorName} (${operatorNo})\n\n` +
           `**料号**: ${partNumber || '无'}\n\n` +
           `**装夹时间和**: ${totalSetupHours} 小时\n\n` +

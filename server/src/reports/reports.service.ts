@@ -2466,10 +2466,13 @@ export class ReportsService {
     const activeMachineIds = new Set<number>();
     const runningMachineIds = new Set<number>();
     const setupMachineIds = new Set<number>();
+    // 建立机器 id -> machine 的 Map 索引，避免对每条操作全量 find（O(N²) -> O(N)）
+    const machineMap = new Map<number, any>();
+    (machines || []).forEach((m: any) => machineMap.set(m.id, m));
     (machineOperations || []).forEach((op: any) => {
       if (op.machine_id && op.status === 'active') {
         activeMachineIds.add(op.machine_id);
-        const machine = (machines || []).find((m: any) => m.id === op.machine_id);
+        const machine = machineMap.get(op.machine_id);
         if (machine?.machine_status === '调机') {
           setupMachineIds.add(op.machine_id);
         } else {
@@ -2490,8 +2493,20 @@ export class ReportsService {
     const repairEquipmentCount = repairMachineIds.size;
     const idleEquipmentCount = totalEquipmentCount - runningEquipmentCount - setupEquipmentCount - repairEquipmentCount;
 
+    // 一次性按 machine_id 分组操作记录，避免每台机对全量 operations filter（O(N²) -> O(N)）
+    const operationsByMachine = new Map<number, any[]>();
+    (machineOperations || []).forEach((op: any) => {
+      if (!op.machine_id) return;
+      const list = operationsByMachine.get(op.machine_id);
+      if (list) {
+        list.push(op);
+      } else {
+        operationsByMachine.set(op.machine_id, [op]);
+      }
+    });
+
     const equipment = (machines || []).map((machine: any) => {
-      const operations = (machineOperations || []).filter((op: any) => op.machine_id === machine.id);
+      const operations = operationsByMachine.get(machine.id) || [];
       const lastOp = operations[operations.length - 1] as any;
       
       // 状态判断：优先用运行状态，否则用 machine_status

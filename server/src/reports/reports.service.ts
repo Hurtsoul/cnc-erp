@@ -872,7 +872,7 @@ export class ReportsService {
   }
 
   // 获取设备运行报表 - 返回所有操作记录
-  async getEquipmentReport(date: string, machine: string) {
+  async getEquipmentReport(date: string, machine: string, operatorNo?: string, operatorName?: string) {
     const client = getSupabaseClient();
 
     // 获取机器操作数据
@@ -1035,6 +1035,14 @@ export class ReportsService {
       completedRecords: completedCount
     };
 
+    // 统计留痕：记录本次设备运行报表统计访问（不阻塞主流程）
+    void this.logReportAccess(
+      'equipment',
+      operatorNo,
+      operatorName,
+      { date, machine: machine ?? null },
+      { ...summary, suggestedDate: suggestedDate ?? null }
+    ).catch(err => console.error('统计留痕写入失败:', err));
 
     return {
       summary,
@@ -2608,7 +2616,7 @@ export class ReportsService {
 
   // 获取装夹时间统计报表
   // 计算公式：员工每天装夹时间总和 = Σ(output_quantity × setup_time) 秒
-  async getSetupTimeReport(startDate: string, endDate: string, employeeId?: number) {
+  async getSetupTimeReport(startDate: string, endDate: string, employeeId?: number, operatorNo?: string, operatorName?: string) {
     const client = getSupabaseClient();
 
     // 使用北京时间（UTC+8）进行查询
@@ -2792,6 +2800,15 @@ export class ReportsService {
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
+    // 统计留痕：记录本次装夹时间统计访问（不阻塞主流程）
+    void this.logReportAccess(
+      'setup-time',
+      operatorNo,
+      operatorName,
+      { startDate, endDate, employeeId: employeeId ?? null },
+      { totalSetupTimeHours, uniqueEmployees, uniqueMachines, uniqueDays }
+    ).catch(err => console.error('统计留痕写入失败:', err));
+
     return {
       dailyData,       // 每位员工每天的装夹时间明细
       employeeSummary: employeeSummaryList, // 按员工汇总
@@ -2811,7 +2828,7 @@ export class ReportsService {
   /**
    * 获取员工装夹时间排行（近N天）
    */
-  async getSetupTimeRanking(days: number = 30) {
+  async getSetupTimeRanking(days: number = 30, operatorNo?: string, operatorName?: string) {
     // 计算日期范围（北京时间）
     const now = new Date();
     const bjOffset = 8 * 60 * 60 * 1000; // +08:00
@@ -2898,6 +2915,15 @@ export class ReportsService {
     const totalSetupTime = ranking.reduce((sum, e) => sum + e.totalSetupTimeSeconds, 0);
     const avgSetupTime = ranking.length > 0 ? totalSetupTime / ranking.length : 0;
 
+    // 统计留痕：记录本次装夹排行统计访问（不阻塞主流程）
+    void this.logReportAccess(
+      'setup-ranking',
+      operatorNo,
+      operatorName,
+      { days, startDate: startDateStr, endDate: endDateStr },
+      { totalEmployees: ranking.length, totalSetupTimeSeconds: totalSetupTime, avgSetupTimeSeconds: avgSetupTime }
+    ).catch(err => console.error('统计留痕写入失败:', err));
+
     return {
       days,
       startDate: startDateStr,
@@ -2910,5 +2936,31 @@ export class ReportsService {
       },
       ranking,
     };
+  }
+
+  /**
+   * 统计留痕：记录每次数据统计访问
+   * 用于审计"谁在何时查看了哪个统计报表"，保证数据统计可追溯
+   */
+  private async logReportAccess(
+    reportType: string,
+    operatorNo?: string,
+    operatorName?: string,
+    params?: Record<string, unknown>,
+    resultSummary?: Record<string, unknown>
+  ) {
+    try {
+      const client = getSupabaseClient();
+      await client.from('report_access_log').insert({
+        report_type: reportType,
+        operator_no: operatorNo || null,
+        operator_name: operatorName || null,
+        query_params: params || {},
+        result_summary: resultSummary || {},
+      });
+    } catch (err) {
+      // 留痕失败不影响主流程，仅记录错误
+      console.error('[report-log] 统计留痕写入失败', reportType, err);
+    }
   }
 }

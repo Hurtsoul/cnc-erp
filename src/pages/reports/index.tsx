@@ -164,12 +164,15 @@ export default function ReportsPage() {
   // 加载装夹时间数据
   const loadSetupTimeData = async () => {
     try {
+      const userInfo = Taro.getStorageSync('userInfo') || {}
       const res = await Network.request({
         url: '/api/reports/setup-time',
         method: 'GET',
         data: {
           startDate: selectedDate,
-          endDate: selectedDate
+          endDate: selectedDate,
+          operatorNo: userInfo.employee_no || '',
+          operatorName: userInfo.name || ''
         }
       })
       const data = res.data || {}
@@ -211,10 +214,15 @@ export default function ReportsPage() {
   // 加载30天装夹时间排行
   const loadSetupRanking = async () => {
     try {
+      const userInfo = Taro.getStorageSync('userInfo') || {}
       const res = await Network.request({
         url: '/api/reports/setup-time-ranking',
         method: 'GET',
-        data: { days: 30 }
+        data: {
+          days: 30,
+          operatorNo: userInfo.employee_no || '',
+          operatorName: userInfo.name || ''
+        }
       })
       const d = res.data?.data || res.data || {}
       setSetupRanking(d.ranking || [])
@@ -236,7 +244,6 @@ export default function ReportsPage() {
         break
       case 'setupTime':
         await loadSetupTimeData()
-        await loadSetupRanking()
         await loadSetupRanking()
         break
     }

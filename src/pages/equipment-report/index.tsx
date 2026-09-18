@@ -87,6 +87,19 @@ function formatBeijingTime(timeStr: string | null): string {
   return `${hours}:${minutes}`
 }
 
+// 获取当前操作者信息（用于统计留痕）
+function getOperatorInfo() {
+  try {
+    const userInfo = Taro.getStorageSync('userInfo')
+    if (userInfo && userInfo.employee_no) {
+      return { operatorNo: userInfo.employee_no, operatorName: userInfo.name || userInfo.employee_no }
+    }
+  } catch (e) {
+    // ignore
+  }
+  return {}
+}
+
 export default function EquipmentReportPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [selectedStatus, setSelectedStatus] = useState('all')
@@ -113,7 +126,7 @@ export default function EquipmentReportPage() {
       const res = await Network.request({
         url: '/api/reports/equipment',
         method: 'POST',
-        data: { date: selectedDate, machine: '' }
+        data: { date: selectedDate, machine: '', machineId: '', ...getOperatorInfo() }
       })
       const data = res.data || {}
       setEquipment(data.equipment || [])

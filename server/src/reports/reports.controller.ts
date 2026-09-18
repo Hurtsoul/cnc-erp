@@ -28,8 +28,8 @@ export class ReportsController {
   }
 
   @Post('equipment')
-  async getEquipmentReport(@Body() body: { date: string; machineId: string }) {
-    return this.reportsService.getEquipmentReport(body.date, body.machineId)
+  async getEquipmentReport(@Body() body: { date: string; machineId: string; operatorNo?: string; operatorName?: string }) {
+    return this.reportsService.getEquipmentReport(body.date, body.machineId, body.operatorNo ?? undefined, body.operatorName ?? undefined)
   }
 
   // 获取所有员工班次安排
@@ -316,21 +316,25 @@ export class ReportsController {
   async getSetupTimeReport(
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
-    @Query('employeeId') employeeId?: string
+    @Query('employeeId') employeeId?: string,
+    @Query('operatorNo') operatorNo?: string,
+    @Query('operatorName') operatorName?: string
   ) {
     // 参数校验：startDate 和 endDate 必填
     if (!startDate || !endDate) {
       return { dailyData: [], summary: {}, trendData: [] };
     }
     const employeeIdNum = employeeId ? parseInt(employeeId, 10) : undefined;
-    return this.reportsService.getSetupTimeReport(startDate, endDate, employeeIdNum);
+    return this.reportsService.getSetupTimeReport(startDate, endDate, employeeIdNum, operatorNo, operatorName);
   }
 
   @Get('setup-time-ranking')
   async getSetupTimeRanking(
-    @Query('days') days?: string
+    @Query('days') days?: string,
+    @Query('operatorNo') operatorNo?: string,
+    @Query('operatorName') operatorName?: string
   ) {
     const daysNum = days ? parseInt(days, 10) : 30;
-    return this.reportsService.getSetupTimeRanking(daysNum);
+    return this.reportsService.getSetupTimeRanking(daysNum, operatorNo ?? undefined, operatorName ?? undefined);
   }
 }

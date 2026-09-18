@@ -440,7 +440,8 @@ export default function SchedulePage() {
 
     // 必填校验：所有生产信息字段必须填写完整，否则不允许录入（保证报表数据完整）
     const trim = (v: string) => (v === undefined || v === null ? '' : String(v).trim())
-    const info = editingInfo
+    // 使用 ref 获取最新输入值，避免防抖期间 state 未更新导致提交旧数据/丢失输入
+    const info = editingInfoRef.current || editingInfo
     // 文本字段：只作非空校验；数字字段：非空且需要是有效数字
     const textKeys = ['partNumber', 'processName', 'setupPerson']
     const requiredChecks: Array<{ key: string; label: string; value: string }> = [
@@ -488,35 +489,35 @@ export default function SchedulePage() {
         url: `/api/machines/${machine.id}/production-info`,
         method: 'POST',
         data: {
-          part_number: editingInfo.partNumber || undefined,
-          process_name: editingInfo.processName || undefined,
-          cavity_count: editingInfo.cavityCount ? parseInt(editingInfo.cavityCount) : undefined,
-          setup_time: editingInfo.setupTime ? parseInt(editingInfo.setupTime) : undefined,
-          output_quantity: editingInfo.outputQuantity ? parseInt(editingInfo.outputQuantity) : undefined,
-          production_time: editingInfo.productionTime ? parseInt(editingInfo.productionTime) : undefined,
-          setup_person: editingInfo.setupPerson || undefined,
-          order_id: editingInfo.orderId || undefined,
-          order_no: editingInfo.orderNo || undefined,
-          process_id: editingInfo.processId || undefined,
-          process_ids: editingInfo.selectedProcessIds || undefined, // 多选工序ID列表
+          part_number: info.partNumber || undefined,
+          process_name: info.processName || undefined,
+          cavity_count: info.cavityCount ? parseInt(info.cavityCount) : undefined,
+          setup_time: info.setupTime ? parseInt(info.setupTime) : undefined,
+          output_quantity: info.outputQuantity ? parseInt(info.outputQuantity) : undefined,
+          production_time: info.productionTime ? parseInt(info.productionTime) : undefined,
+          setup_person: info.setupPerson || undefined,
+          order_id: info.orderId || undefined,
+          order_no: info.orderNo || undefined,
+          process_id: info.processId || undefined,
+          process_ids: info.selectedProcessIds || undefined, // 多选工序ID列表
           updated_by: userId
         }
       })
 
       Taro.setStorageSync('schedule_last_input', {
-        partNumber: editingInfo.partNumber,
-        processName: editingInfo.processName,
-        cavityCount: editingInfo.cavityCount,
-        setupTime: editingInfo.setupTime,
-        outputQuantity: editingInfo.outputQuantity,
-        productionTime: editingInfo.productionTime,
-        setupPerson: editingInfo.setupPerson
+        partNumber: info.partNumber,
+        processName: info.processName,
+        cavityCount: info.cavityCount,
+        setupTime: info.setupTime,
+        outputQuantity: info.outputQuantity,
+        productionTime: info.productionTime,
+        setupPerson: info.setupPerson
       })
 
       // 根据是否关联订单显示不同的提示
-      if (editingInfo.orderId && editingInfo.outputQuantity) {
+      if (info.orderId && info.outputQuantity) {
         Taro.showToast({ 
-          title: `已记录${editingInfo.outputQuantity}件到订单`, 
+          title: `已记录${info.outputQuantity}件到订单`, 
           icon: 'success' 
         })
       } else {

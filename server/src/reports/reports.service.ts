@@ -937,19 +937,26 @@ export class ReportsService {
         workHours = Math.min(workHours, 24); // 限制最大24小时
       }
 
-      // 确定记录状态
+      // 确定记录状态（基于机器状态判定，而非上下机会话状态）
+      // 机器状态语义：开机→运行中、调机→调机中、修机/维修→修机、其他→停机
       let recordStatus: string;
-      if (op.status === 'active') {
-        if (machineData?.machine_status === '调机') {
-          recordStatus = '调机中';
-          setupCount++;
-        } else {
+      switch (machineData?.machine_status) {
+        case '开机':
           recordStatus = '运行中';
           runningCount++;
-        }
-      } else {
-        recordStatus = '修机';
-        completedCount++;
+          break;
+        case '调机':
+          recordStatus = '调机中';
+          setupCount++;
+          break;
+        case '修机':
+        case '维修':
+          recordStatus = '修机';
+          completedCount++;
+          break;
+        default:
+          recordStatus = '停机';
+          completedCount++;
       }
       
       machineSet.add(op.machine_id);
@@ -983,42 +990,37 @@ export class ReportsService {
       };
     }) || [];
 
-    // 统计当天活动的机器（仅统计当前仍在运行的记录）
+    // 统计设备状态（基于机器状态 machine_status 判定，与设备列表口径一致）
+    // 机器状态语义：开机→运行中、调机→调机中、修机/维修→修机、其他→停机/空闲
     const totalEquipment = machines?.length || 40;
-    const activeMachineIds = new Set<number>();
-    const runningMachineIds = new Set<number>();  // 正在运行（active状态）
+    const runningMachineIds = new Set<number>();  // 开机（运行中）
     const setupMachineIds = new Set<number>();  // 调机中
-    const repairMachineIds = new Set<number>();  // 修机中
-    
-    // 遍历原始操作记录，统计每台机器的状态（仅active状态的记录）
-    machineOps?.forEach(op => {
-      if (op.machine_id && op.status === 'active') {
-        activeMachineIds.add(op.machine_id);
-        // 检查机器是否是调机状态
-        const machineData = machines?.find(m => m.id === op.machine_id);
-        if (machineData?.machine_status === '调机') {
-          setupMachineIds.add(op.machine_id);
-        } else {
-          runningMachineIds.add(op.machine_id);
-        }
+    const repairMachineIds = new Set<number>();  // 修机/维修
+    const idleMachineIds = new Set<number>();  // 停机/空闲
+
+    machines?.forEach(m => {
+      switch (m.machine_status) {
+        case '开机':
+          runningMachineIds.add(m.id);
+          break;
+        case '调机':
+          setupMachineIds.add(m.id);
+          break;
+        case '修机':
+        case '维修':
+          repairMachineIds.add(m.id);
+          break;
+        default:
+          idleMachineIds.add(m.id);
       }
     });
 
-    // 统计数据库中标记为修机状态的机器
-    machines?.forEach(m => {
-      if (m.machine_status === '修机' || m.machine_status === '维修') {
-        repairMachineIds.add(m.id);
-      }
-    });
-    
-    // 运行设备：当天有active状态记录且机器状态不是调机的机器
-    // 调机设备：当天有active状态记录且机器状态是调机的机器
-    // 修机设备：数据库中machine_status为修机/维修的机器
-    // 停机/空闲设备：其余设备（没有active记录且不在修机状态）
+    // 运行设备：开机状态机器；调机设备：调机状态机器
+    // 修机设备：修机/维修状态机器；停机/空闲设备：其余设备
     const runningEquipment = runningMachineIds.size;
     const setupEquipment = setupMachineIds.size;
     const repairEquipment = repairMachineIds.size;
-    const idleEquipment = totalEquipment - runningEquipment - setupEquipment - repairEquipment;
+    const idleEquipment = idleMachineIds.size;
 
     const runningRate = totalEquipment > 0 ? Math.round(((runningEquipment + setupEquipment) / totalEquipment) * 100) : 0;
 
@@ -2470,29 +2472,22 @@ export class ReportsService {
       console.error('查询机器操作记录失败:', operationsError);
     }
 
-    // 处理设备数据 - 使用与设备报表相同的逻辑
-    const activeMachineIds = new Set<number>();
-    const runningMachineIds = new Set<number>();
-    const setupMachineIds = new Set<number>();
-    // 建立机器 id -> machine 的 Map 索引，避免对每条操作全量 find（O(N²) -> O(N)）
-    const machineMap = new Map<number, any>();
-    (machines || []).forEach((m: any) => machineMap.set(m.id, m));
-    (machineOperations || []).forEach((op: any) => {
-      if (op.machine_id && op.status === 'active') {
-        activeMachineIds.add(op.machine_id);
-        const machine = machineMap.get(op.machine_id);
-        if (machine?.machine_status === '调机') {
-          setupMachineIds.add(op.machine_id);
-        } else {
-          runningMachineIds.add(op.machine_id);
-        }
-      }
-    });
-    // 修机：machine_status 为 '修机' 或 '维修'
-    const repairMachineIds = new Set<number>();
+    // 处理设备数据 - 使用与设备报表相同的逻辑（基于机器状态 machine_status 判定）
+    const runningMachineIds = new Set<number>();  // 开机（运行中）
+    const setupMachineIds = new Set<number>();  // 调机中
+    const repairMachineIds = new Set<number>();  // 修机/维修
     (machines || []).forEach((m: any) => {
-      if (m.machine_status === '修机' || m.machine_status === '维修') {
-        repairMachineIds.add(m.id);
+      switch (m.machine_status) {
+        case '开机':
+          runningMachineIds.add(m.id);
+          break;
+        case '调机':
+          setupMachineIds.add(m.id);
+          break;
+        case '修机':
+        case '维修':
+          repairMachineIds.add(m.id);
+          break;
       }
     });
     const totalEquipmentCount = (machines || []).length;

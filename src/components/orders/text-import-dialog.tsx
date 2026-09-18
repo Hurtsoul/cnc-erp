@@ -1,186 +1,286 @@
 import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
-import { FileText, CircleCheck, CircleAlert } from 'lucide-react-taro'
+import { Network } from '@/network'
+import { FileText, FileSpreadsheet, CircleCheck, CircleAlert, LoaderCircle } from 'lucide-react-taro'
 
-interface ParsedOrder {
-  order_no: string
-  part_no?: string
-  customer?: string
-  quantity?: number
-  priority?: string
-  due_date?: string
-  valid: boolean
-  error?: string
+interface ImportResult {
+  code: number
+  msg: string
+  data?: {
+    total?: number
+    created?: number
+    updated?: number
+    failed?: number
+    skipped?: number
+    errors?: string[]
+  }
 }
 
 interface TextImportDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onImport: (orders: ParsedOrder[]) => void
-  onSuccess?: () => void
+  onImport: (result: ImportResult) => void
 }
 
-const DEFAULT_TEMPLATE = `PO-C1309826-707708,Xometry,Straight…,786090,3000,2026-08-30\nPO-20240101,客户A,料号001,100,P1,2026-08-15`
+const DEFAULT_TEMPLATE = `PO-C1309826-707708,Xometry,Straight,786090,3000,P2,2026-08-30`
+const TEXT_PLACEHOLDER = `每行一条订单，字段用逗号分隔\n订单号,客户名称,产品名称,料号,数量,优先级,截止日期\n示例：\n${DEFAULT_TEMPLATE}`
 
-export function TextImportDialog({ open, onOpenChange, onImport, onSuccess }: TextImportDialogProps) {
-  const [step, setStep] = useState(1)
+// 平台检测：小程序(微信/抖音)与 H5
+const isMiniApp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP || Taro.getEnv() === Taro.ENV_TYPE.TT
+
+export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDialogProps) {
+  // mode: 'excel' | 'text'
+  const [mode, setMode] = useState<'excel' | 'text'>('excel')
   const [text, setText] = useState('')
-  const [parsedOrders, setParsedOrders] = useState<ParsedOrder[]>([])
-
-  const validCount = parsedOrders.filter(o => o.valid).length
-  const invalidCount = parsedOrders.filter(o => !o.valid).length
+  const [importing, setImporting] = useState(false)
+  const [result, setResult] = useState<ImportResult | null>(null)
 
   const resetState = () => {
-    setStep(1)
+    setMode('excel')
     setText('')
-    setParsedOrders([])
+    setImporting(false)
+    setResult(null)
     onOpenChange(false)
   }
 
-  const parseText = () => {
-    const lines = text.split('\n').filter(l => l.trim())
-    const parsed: ParsedOrder[] = lines.map(line => {
-      const parts = line.split(/[,，\t]/).map(p => p.trim())
-      if (parts.length < 2) {
-        return { order_no: '', valid: false, error: '格式错误，至少需要订单号和料号' }
-      }
-      return {
-        order_no: parts[0] || '',
-        part_no: parts[1] || '',
-        customer: parts[2] || '',
-        quantity: parts[3] ? parseInt(parts[3]) || 0 : 0,
-        priority: parts[4] || 'P2',
-        due_date: parts[5] || '',
-        valid: !!parts[0],
-      }
-    })
-    setParsedOrders(parsed)
-    setStep(2)
+  // 文本导入：调用后端 /api/orders/import-text
+  const handleTextImport = async () => {
+    if (!text.trim()) {
+      Taro.showToast({ title: '请输入订单内容', icon: 'none' })
+      return
+    }
+    setImporting(true)
+    setResult(null)
+    try {
+      const res = await Network.request({
+        url: '/api/orders/import-text',
+        method: 'POST',
+        data: { text },
+      })
+      const r = res.data as ImportResult
+      console.log('[文本导入结果]', r)
+      setResult(r)
+      if (r?.code === 200) onImport(r)
+    } catch (err: any) {
+      console.error('[文本导入失败]', err)
+      const r = { code: 500, msg: '导入失败: ' + (err?.message || '网络异常') }
+      setResult(r)
+    } finally {
+      setImporting(false)
+    }
   }
 
-  const handleImport = () => {
-    const validOrders = parsedOrders.filter(o => o.valid)
-    onImport(validOrders)
-    if (onSuccess) onSuccess()
-    resetState()
+  // 小程序端选择文件
+  const pickExcelInMiniApp = () => {
+    try {
+      Taro.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['.xlsx', '.xls'],
+        success: async (r) => {
+          const file = r?.tempFiles?.[0]
+          if (file) await uploadExcel(file)
+        },
+        fail: () => {
+          Taro.showToast({ title: '未选择文件', icon: 'none' })
+        },
+      })
+    } catch (e) {
+      Taro.showToast({ title: '当前环境不支持选择文件', icon: 'none' })
+    }
+  }
+
+  // H5 端文件选择触发
+  const onFileChange = async (e: any) => {
+    const file = e?.target?.files?.[0]
+    if (file) await uploadExcel(file)
+  }
+
+  // Excel 上传导入：调用后端 /api/orders/import
+  const uploadExcel = async (file: any) => {
+    setImporting(true)
+    setResult(null)
+    try {
+      let res: any
+      if (isMiniApp) {
+        // 小程序使用 Network.uploadFile（需 tempFilePath）
+        const fp = file?.path || file?.tempFilePath
+        res = await Network.uploadFile({
+          url: '/api/orders/import',
+          filePath: fp,
+          name: 'file',
+        })
+      } else {
+        // H5 使用 FormData + fetch，确保 Content-Type 由浏览器自动填充 boundary
+        const fd = new FormData()
+        fd.append('file', file as Blob)
+        const r = await fetch('/api/orders/import', {
+          method: 'POST',
+          body: fd,
+        })
+        res = { data: await r.json() }
+      }
+      const r = res.data as ImportResult
+      console.log('[Excel导入结果]', r)
+      setResult(r)
+      if (r?.code === 200) onImport(r)
+    } catch (err: any) {
+      console.error('[Excel导入失败]', err)
+      const r = { code: 500, msg: '导入失败: ' + (err?.message || '网络异常') }
+      setResult(r)
+    } finally {
+      setImporting(false)
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>文本导入订单</DialogTitle>
+          <DialogTitle>导入订单</DialogTitle>
         </DialogHeader>
 
-        {/* Step 1: 输入文本 */}
-        {step === 1 && (
+        {/* 模式切换 */}
+        <View className="flex flex-row gap-2">
+          <Button
+            variant={mode === 'excel' ? 'default' : 'outline'}
+            size="sm"
+            className="flex-1"
+            onClick={() => { setMode('excel'); setResult(null) }}
+          >
+            <FileSpreadsheet size={14} color={mode === 'excel' ? '#fff' : 'var(--muted-foreground)'} className="mr-1" />
+            <Text className="text-sm">表格导入</Text>
+          </Button>
+          <Button
+            variant={mode === 'text' ? 'default' : 'outline'}
+            size="sm"
+            className="flex-1"
+            onClick={() => { setMode('text'); setResult(null) }}
+          >
+            <FileText size={14} color={mode === 'text' ? '#fff' : 'var(--muted-foreground)'} className="mr-1" />
+            <Text className="text-sm">文本导入</Text>
+          </Button>
+        </View>
+
+        {/* Excel 表格导入 */}
+        {mode === 'excel' && (
           <View className="flex flex-col gap-3 py-2">
             <Text className="text-xs text-on-surface-variant">
-              每行一条订单，字段顺序：订单号, 料号, 客户, 数量, 优先级, 交期
+              下载 Excel 模板填写后上传，支持新增与更新订单。
             </Text>
+            <Button variant="outline" size="sm" onClick={() => { if (typeof window !== 'undefined') window.open('/api/orders/template', '_blank') }}>
+              <FileSpreadsheet size={14} color="var(--muted-foreground)" className="mr-1" />
+              <Text className="text-sm">下载模板</Text>
+            </Button>
+
+            {isMiniApp ? (
+              <Button variant="outline" size="sm" className="w-full" onClick={pickExcelInMiniApp} disabled={importing}>
+                <FileSpreadsheet size={14} color="var(--muted-foreground)" className="mr-1" />
+                <Text className="text-sm">{importing ? '导入中...' : '选择 Excel 文件'}</Text>
+              </Button>
+            ) : (
+              <View className="bg-surface-container rounded-xl p-1">
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  disabled={importing}
+                  onChange={onFileChange}
+                  style={{
+                    width: '100%',
+                    padding: '14px',
+                    boxSizing: 'border-box',
+                    fontSize: '13px',
+                    color: 'var(--on-surface)',
+                    backgroundColor: 'transparent',
+                  }}
+                />
+              </View>
+            )}
+            <Text className="text-xs text-on-surface-variant">
+              支持 .xlsx / .xls，表头需包含：订单号、客户名称、产品名称、料号、数量、优先级、截止日期、工序
+            </Text>
+          </View>
+        )}
+
+        {/* 文本导入 */}
+        {mode === 'text' && (
+          <View className="flex flex-col gap-3 py-2">
             <View className="bg-surface-container rounded-xl p-1">
               <Textarea
                 className="w-full bg-transparent border-none p-2 text-sm text-on-surface min-h-32"
-                placeholder={DEFAULT_TEMPLATE}
+                placeholder={TEXT_PLACEHOLDER}
                 value={text}
+                disabled={importing}
                 onInput={(e) => setText(e.detail.value)}
               />
             </View>
-            <View className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => setText(DEFAULT_TEMPLATE)}>
-                <FileText size={14} color="var(--muted-foreground)" className="mr-1" />
-                <Text>使用模板</Text>
-              </Button>
-            </View>
+            <Button variant="outline" size="sm" className="self-end" onClick={() => setText(text ? text + '\n' + DEFAULT_TEMPLATE : DEFAULT_TEMPLATE)}>
+              <FileText size={14} color="var(--muted-foreground)" className="mr-1" />
+              <Text className="text-sm">填充示例</Text>
+            </Button>
           </View>
         )}
 
-        {/* Step 2: 校验预览 */}
-        {step === 2 && (
-          <View className="flex flex-col gap-3 py-2">
+        {/* 导入结果 */}
+        {result && (
+          <View
+            className="flex flex-col gap-2 rounded-xl p-3"
+            style={{
+              backgroundColor: result.code === 200 ? 'var(--success-container, #ECFDF3)' : 'var(--error-container)',
+              border: `1px solid ${result.code === 200 ? 'var(--success)' : 'var(--error)'}`,
+            }}
+          >
             <View className="flex items-center gap-2">
-              <Badge variant="default" className="text-xs">
-                <CircleCheck size={10} color="var(--primary)" className="mr-1" />
-                有效 {validCount} 条
-              </Badge>
-              {invalidCount > 0 && (
-                <Badge variant="destructive" className="text-xs">
-                  <CircleAlert size={10} color="var(--error)" className="mr-1" />
-                  无效 {invalidCount} 条
-                </Badge>
+              {result.code === 200 ? (
+                <CircleCheck size={16} color="var(--success)" />
+              ) : (
+                <CircleAlert size={16} color="var(--error)" />
               )}
+              <Text className="text-sm font-medium" style={{ color: result.code === 200 ? 'var(--success)' : 'var(--error)' }}>
+                {result.code === 200 ? '导入成功' : '导入失败'}
+              </Text>
             </View>
-            <View className="max-h-52 overflow-y-auto bg-surface-container rounded-xl p-2">
-              {parsedOrders.map((order, idx) => (
-                <View
-                  key={idx}
-                  className={`flex items-center gap-2 p-2 rounded-lg mb-1 ${order.valid ? 'bg-surface-container-low' : 'bg-error-container'}`}
-                >
-                  {order.valid ? (
-                    <CircleCheck size={14} color="var(--success)" />
-                  ) : (
-                    <CircleAlert size={14} color="var(--error)" />
-                  )}
-                  <View className="flex-1 min-w-0">
-                    <Text className="text-xs text-on-surface truncate block">{order.order_no}</Text>
-                    {!order.valid && (
-                      <Text className="text-xs text-error">{order.error}</Text>
-                    )}
-                  </View>
-                  {order.valid && (
-                    <Text className="text-xs text-on-surface-variant">
-                      {order.part_no} {order.quantity ? `· ${order.quantity}件` : ''}
-                    </Text>
-                  )}
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Step 3: 确认导入 */}
-        {step === 3 && (
-          <View className="flex flex-col items-center gap-3 py-6">
-            <CircleCheck size={48} color="var(--success)" />
-            <Text className="text-sm text-on-surface font-medium">准备导入 {validCount} 条订单</Text>
-            <Text className="text-xs text-on-surface-variant">导入后将自动创建工序 0-5</Text>
+            {result.data && (
+              <Text className="text-xs" style={{ color: 'var(--on-surface)' }}>
+                总计 {result.data.total ?? 0} 条 · 新增 {result.data.created ?? 0} · 更新 {result.data.updated ?? 0} · 失败 {result.data.failed ?? 0}
+              </Text>
+            )}
+            {!result.data && result.msg && (
+              <Text className="text-xs" style={{ color: 'var(--on-surface)' }}>{result.msg}</Text>
+            )}
+            {result.data?.errors && result.data.errors.length > 0 && (
+              <View className="max-h-24 overflow-y-auto flex flex-col gap-1">
+                {result.data.errors.slice(0, 5).map((err, i) => (
+                  <Text key={i} className="text-xs" style={{ color: 'var(--error)' }}>· {err}</Text>
+                ))}
+              </View>
+            )}
           </View>
         )}
 
         <DialogFooter className="gap-2">
-          {step === 1 && (
+          {mode === 'text' ? (
             <>
               <Button variant="outline" className="flex-1" onClick={resetState}>
-                <Text>取消</Text>
+                <Text className="text-sm">取消</Text>
               </Button>
-              <Button className="flex-1" onClick={parseText} disabled={!text.trim()}>
-                <Text className="text-on-primary">下一步</Text>
-              </Button>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <Button variant="outline" className="flex-1" onClick={() => setStep(1)}>
-                <Text>返回</Text>
-              </Button>
-              <Button className="flex-1" onClick={() => setStep(3)} disabled={validCount === 0}>
-                <Text className="text-on-primary">下一步</Text>
+              <Button className="flex-1" onClick={handleTextImport} disabled={!text.trim() || importing}>
+                {importing ? <LoaderCircle size={14} color="#fff" /> : null}
+                <Text className="text-sm ml-1">{importing ? '导入中...' : '开始导入'}</Text>
               </Button>
             </>
-          )}
-          {step === 3 && (
-            <>
-              <Button variant="outline" className="flex-1" onClick={() => setStep(2)}>
-                <Text>返回</Text>
-              </Button>
-              <Button className="flex-1" onClick={handleImport}>
-                <Text className="text-on-primary">确认导入</Text>
-              </Button>
-            </>
+          ) : isMiniApp ? (
+            <Button variant="outline" className="flex-1" onClick={resetState}>
+              <Text className="text-sm">关闭</Text>
+            </Button>
+          ) : (
+            <Button variant="outline" className="flex-1" onClick={resetState}>
+              <Text className="text-sm">关闭</Text>
+            </Button>
           )}
         </DialogFooter>
       </DialogContent>

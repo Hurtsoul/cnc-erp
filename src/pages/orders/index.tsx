@@ -495,10 +495,12 @@ const OrdersPage = () => {
     }
   }
 
-  // 文本导入成功回调
-  const handleImportSuccess = () => {
-    setShowTextImport(false)
-    fetchOrders()
+  // 导入成功回调（excel / 文本）
+  const handleImportSuccess = (res: any) => {
+    if (res?.code === 200) {
+      Taro.showToast({ title: `导入成功：新增${res.data?.created ?? 0}条`, icon: 'success' })
+      fetchOrders()
+    }
   }
 
   // 分享

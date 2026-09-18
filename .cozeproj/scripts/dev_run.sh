@@ -67,7 +67,8 @@ cleanup_previous_run() {
         "pnpm dev"
         "concurrently.*dev:web.*dev:server"
         "nest start --watch"
-        "taro build --type h5 --watch"
+        "taro build --type weapp --watch"
+        "scripts/health-server.cjs"
         "node --enable-source-maps.*/workspace/projects/server/dist/main"
         "esbuild --service.*--ping"
     )
@@ -130,8 +131,8 @@ start_service() {
         echo "⚠️  警告: COZE_PROJECT_DOMAIN_DEFAULT 未设置，使用 .env.local 中的配置"
     fi
 
-    # 启动 Taro H5 和 NestJS Server
-    echo "Starting Taro H5 Dev Server and NestJS Server..."
+    # 启动 Taro 微信小程序编译(watch)、NestJS Server 与 5000 端口健康检查服务
+    echo "Starting Taro WEAPP watch, NestJS Server and health server..."
 
     export PORT=${DEPLOY_RUN_PORT}
     rm -f /tmp/coze-logs/dev.log

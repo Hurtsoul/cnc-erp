@@ -441,6 +441,8 @@ export default function SchedulePage() {
     // 必填校验：所有生产信息字段必须填写完整，否则不允许录入（保证报表数据完整）
     const trim = (v: string) => (v === undefined || v === null ? '' : String(v).trim())
     const info = editingInfo
+    // 文本字段：只作非空校验；数字字段：非空且需要是有效数字
+    const textKeys = ['partNumber', 'processName', 'setupPerson']
     const requiredChecks: Array<{ key: string; label: string; value: string }> = [
       { key: 'partNumber', label: '产品型号', value: trim(info.partNumber) },
       { key: 'processName', label: '工序名称', value: trim(info.processName) },
@@ -451,7 +453,11 @@ export default function SchedulePage() {
       { key: 'setupPerson', label: '调机员', value: trim(info.setupPerson) }
     ]
     const missing = requiredChecks
-      .filter(item => item.value === '' || Number.isNaN(Number(item.value)))
+      .filter(item => {
+        if (item.value === '') return true // 空值必缺
+        if (textKeys.includes(item.key)) return false // 文本字段非空即通过
+        return Number.isNaN(Number(item.value)) // 数字字段需为有效数字
+      })
       .map(item => item.label)
 
     // 数字字段需为非负数（允许填 0）

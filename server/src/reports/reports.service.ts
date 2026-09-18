@@ -2688,7 +2688,10 @@ export class ReportsService {
         existing.totalSetupTimeSeconds += record.totalSetupTimeSeconds;
         existing.totalSetupTimeHours += record.totalSetupTimeHours;
         existing.recordCount += 1;
-        existing.machines.push(record.machineName);
+        // 同一台设备当天多次上机（如中途休息返回）去重，避免重复计数
+        if (!existing.machines.includes(record.machineName)) {
+          existing.machines.push(record.machineName);
+        }
       } else {
         employeeDailyMap.set(key, {
           employeeId: record.employeeId,
@@ -2720,6 +2723,10 @@ export class ReportsService {
     const totalSetupTimeHours = Math.round((totalSetupTimeSeconds / 3600) * 1000) / 1000;
     const uniqueEmployees = new Set(dailyData.map(item => item.employeeId)).size;
     const uniqueDays = new Set(dailyData.map(item => item.date)).size;
+    // 当日(按天)去重后的涉及机台数：同一台设备当天多次上机(如中途休息返回)只计一次
+    const uniqueMachines = new Set(
+      recordsWithSetupTime.map(record => record.machineId)
+    ).size;
     const avgSetupTimePerEmployee = uniqueEmployees > 0 ? Math.round((totalSetupTimeHours / uniqueEmployees) * 1000) / 1000 : 0;
     const avgSetupTimePerDay = uniqueDays > 0 ? Math.round((totalSetupTimeHours / uniqueDays) * 1000) / 1000 : 0;
 
@@ -2779,6 +2786,7 @@ export class ReportsService {
         totalSetupTimeSeconds,
         uniqueEmployees,
         uniqueDays,
+        uniqueMachines,
         avgSetupTimePerEmployee,
         avgSetupTimePerDay
       }

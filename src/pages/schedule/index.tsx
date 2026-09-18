@@ -437,7 +437,43 @@ export default function SchedulePage() {
   const handleSaveInfo = async (machine: Machine) => {
     const userInfo = Taro.getStorageSync('userInfo')
     const userId = userInfo?.id
-    
+
+    // 必填校验：所有生产信息字段必须填写完整，否则不允许录入（保证报表数据完整）
+    const trim = (v: string) => (v === undefined || v === null ? '' : String(v).trim())
+    const info = editingInfo
+    const requiredChecks: Array<{ key: string; label: string; value: string }> = [
+      { key: 'partNumber', label: '产品型号', value: trim(info.partNumber) },
+      { key: 'processName', label: '工序名称', value: trim(info.processName) },
+      { key: 'cavityCount', label: '模具腔数', value: trim(info.cavityCount) },
+      { key: 'setupTime', label: '调机时间', value: trim(info.setupTime) },
+      { key: 'outputQuantity', label: '班产数量', value: trim(info.outputQuantity) },
+      { key: 'productionTime', label: '生产时间', value: trim(info.productionTime) },
+      { key: 'setupPerson', label: '调机员', value: trim(info.setupPerson) }
+    ]
+    const missing = requiredChecks
+      .filter(item => item.value === '' || Number.isNaN(Number(item.value)))
+      .map(item => item.label)
+
+    // 数字字段需为非负数（允许填 0）
+    const numericKeys = ['cavityCount', 'setupTime', 'outputQuantity', 'productionTime']
+    const negativeField = requiredChecks
+      .filter(item => numericKeys.includes(item.key) && item.value !== '' && Number(item.value) < 0)
+      .map(item => item.label)
+
+    if (missing.length > 0) {
+      Taro.showModal({
+        title: '生产信息未填全',
+        content: `以下信息未填写或格式不正确，无法录入：\n${missing.join('、')}\n\n请填写完整后再提交。`,
+        showCancel: false,
+        confirmText: '去填写'
+      })
+      return
+    }
+    if (negativeField.length > 0) {
+      Taro.showToast({ title: `${negativeField[0]}不能为负数`, icon: 'none' })
+      return
+    }
+
     // 先保存当前编辑的机器ID，用于滚动定位
     const currentEditingMachine = editingMachine
 

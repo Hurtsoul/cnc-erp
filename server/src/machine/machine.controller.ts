@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { MachineService } from './machine.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -107,6 +107,38 @@ export class MachineController {
         throw new ForbiddenException('您没有权限修改生产信息，请联系管理员或授权人员')
       }
     }
+
+    // 必填校验：生产信息必须填写完整，否则不允许录入（保证报表数据完整）
+    const isBlank = (v: unknown) =>
+      v === undefined || v === null || (typeof v === 'string' && v.trim() === '')
+    const requiredFields: Array<{ key: keyof typeof body; label: string }> = [
+      { key: 'part_number', label: '产品型号' },
+      { key: 'process_name', label: '工序名称' },
+      { key: 'cavity_count', label: '模具腔数' },
+      { key: 'setup_time', label: '调机时间' },
+      { key: 'output_quantity', label: '班产数量' },
+      { key: 'production_time', label: '生产时间' },
+      { key: 'setup_person', label: '调机员' }
+    ]
+    const missing = requiredFields
+      .filter(f => isBlank(body[f.key] as unknown))
+      .map(f => f.label)
+    if (missing.length > 0) {
+      throw new BadRequestException(`生产信息未填全，无法录入，请补充：${missing.join('、')}`)
+    }
+    const numericFields: Array<{ key: keyof typeof body; label: string }> = [
+      { key: 'cavity_count', label: '模具腔数' },
+      { key: 'setup_time', label: '调机时间' },
+      { key: 'output_quantity', label: '班产数量' },
+      { key: 'production_time', label: '生产时间' }
+    ]
+    const invalidNumber = numericFields
+      .filter(f => body[f.key] !== undefined && (Number.isNaN(Number(body[f.key])) || Number(body[f.key]) < 0))
+      .map(f => f.label)
+    if (invalidNumber.length > 0) {
+      throw new BadRequestException(`${invalidNumber[0]}必须为不小于 0 的数字`)
+    }
+
     return await this.machineService.updateProductionInfo(parseInt(id), body);
   }
 

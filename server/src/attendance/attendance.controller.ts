@@ -1,9 +1,18 @@
-import { Controller, Get, Post, Body, Query, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, Param, BadRequestException } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
 
 @Controller('attendance')
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
+
+  // 解析并校验员工ID，非法时抛 400，避免 NaN 流入数据库导致 500
+  private parseEmployeeId(employeeId: string): number {
+    const id = parseInt(employeeId, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new BadRequestException('employee_id 参数无效');
+    }
+    return id;
+  }
 
   // 获取今日打卡记录和当前操作的机器
   @Get('today')
@@ -12,7 +21,7 @@ export class AttendanceController {
     @Query('date') date: string
   ) {
     return await this.attendanceService.getTodayRecord(
-      parseInt(employeeId),
+      this.parseEmployeeId(employeeId),
       date
     );
   }
@@ -24,7 +33,7 @@ export class AttendanceController {
     @Query('date') date: string
   ) {
     return await this.attendanceService.getEmployeeMachines(
-      parseInt(employeeId),
+      this.parseEmployeeId(employeeId),
       date
     );
   }
@@ -42,7 +51,7 @@ export class AttendanceController {
     @Query('date') date: string
   ) {
     return await this.attendanceService.getEmployeeMachineHistory(
-      parseInt(employeeId),
+      this.parseEmployeeId(employeeId),
       date
     );
   }
@@ -125,7 +134,7 @@ export class AttendanceController {
   // 获取员工历史操作过的机台
   @Get('history-machines')
   async getHistoryMachines(@Query('employee_id') employeeId: string) {
-    return await this.attendanceService.getHistoryMachines(parseInt(employeeId));
+    return await this.attendanceService.getHistoryMachines(this.parseEmployeeId(employeeId));
   }
 
   // 获取员工打卡记录历史
@@ -135,7 +144,7 @@ export class AttendanceController {
     @Query('limit') limit?: string
   ) {
     return await this.attendanceService.getAttendanceHistory(
-      parseInt(employeeId),
+      this.parseEmployeeId(employeeId),
       limit ? parseInt(limit) : 30
     );
   }
@@ -149,7 +158,7 @@ export class AttendanceController {
   // 获取个人工作统计（7天趋势）
   @Get('personal-stats')
   async getPersonalWorkStats(@Query('employee_id') employeeId: string) {
-    return await this.attendanceService.getPersonalWorkStats(parseInt(employeeId));
+    return await this.attendanceService.getPersonalWorkStats(this.parseEmployeeId(employeeId));
   }
 
   // 获取今日工作统计
@@ -158,6 +167,6 @@ export class AttendanceController {
     @Query('employee_id') employeeId: string,
     @Query('date') date: string
   ) {
-    return await this.attendanceService.getTodayWorkStats(parseInt(employeeId), date);
+    return await this.attendanceService.getTodayWorkStats(this.parseEmployeeId(employeeId), date);
   }
 }

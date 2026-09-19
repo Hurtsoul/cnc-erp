@@ -1421,4 +1421,43 @@ CNC工厂设备运行日报
 
     return { data: mappedData, total: mappedData.length };
   }
+
+  /**
+   * 批量保存前端埋点（性能 + 用户行为）。
+   * 静默写入、限长、字段白名单，绝不抛错影响调用方。
+   */
+  async saveTrackEvents(events: Array<Record<string, unknown>>): Promise<number> {
+    try {
+      const ALLOWED_TYPES = new Set(['performance', 'behavior', 'page_view']);
+      const rows = events
+        .filter((e) => e && typeof e.eventName === 'string' && ALLOWED_TYPES.has(e.eventType as string))
+        .slice(0, 50)
+        .map((e) => ({
+          event_type: e.eventType,
+          event_name: String(e.eventName).slice(0, 60),
+          page_path: typeof e.pagePath === 'string' ? e.pagePath.slice(0, 200) : null,
+          platform: typeof e.platform === 'string' ? e.platform.slice(0, 30) : null,
+          app_version: typeof e.appVersion === 'string' ? e.appVersion.slice(0, 30) : null,
+          duration_ms: typeof e.durationMs === 'number' && Number.isFinite(e.durationMs)
+            ? Math.max(0, Math.round(e.durationMs))
+            : null,
+          payload: e.payload && typeof e.payload === 'object' ? e.payload : null,
+          created_at: typeof e.timestamp === 'string' ? new Date(e.timestamp).toISOString() : new Date().toISOString(),
+        }));
+
+      if (rows.length === 0) return 0;
+
+      const { error } = await getSupabaseClient()
+        .from('app_event_logs')
+        .insert(rows);
+      if (error) {
+        console.error('[track] 保存埋点失败:', error.message);
+        return 0;
+      }
+      return rows.length;
+    } catch (err) {
+      console.error('[track] 保存埋点异常:', (err as Error)?.message);
+      return 0;
+    }
+  }
 }

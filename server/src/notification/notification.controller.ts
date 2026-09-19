@@ -73,4 +73,15 @@ export class NotificationController {
       limit ? parseInt(limit) : 50,
     );
   }
+
+  // 小程序埋点批量上报（性能 + 用户行为），静默接收，失败不影响业务
+  @Post('track')
+  async trackEvents(@Body() body: { events?: Array<Record<string, unknown>> }) {
+    const events = Array.isArray(body?.events) ? body.events.slice(0, 50) : [];
+    if (events.length === 0) {
+      return { success: true, saved: 0 };
+    }
+    const saved = await this.notificationService.saveTrackEvents(events);
+    return { success: true, saved };
+  }
 }

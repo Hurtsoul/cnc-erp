@@ -2,6 +2,7 @@ import { useEffect, PropsWithChildren } from 'react';
 import Taro from '@tarojs/taro';
 import { LucideTaroProvider } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { initAnalytics, track } from '@/utils/analytics';
 import '@/app.css';
 import { Toaster } from '@/components/ui/toast';
 import { Preset } from './presets';
@@ -34,10 +35,15 @@ function reportCrash(errorType: string, errorMessage: string, errorStack?: strin
 
 const App = ({ children }: PropsWithChildren) => {
   useEffect(() => {
+    // 初始化轻量埋点（性能 + 用户行为，失败静默）
+    initAnalytics();
+
     // 监听小程序全局错误
     Taro.onError((error) => {
       console.error('[全局错误]', error);
-      reportCrash('AppError', typeof error === 'string' ? error : error?.message || String(error));
+      const msg = typeof error === 'string' ? error : error?.message || String(error);
+      track('behavior', 'app_error', { payload: { errorType: 'AppError' } });
+      reportCrash('AppError', msg);
     });
 
     // 监听未处理的Promise拒绝
@@ -46,6 +52,7 @@ const App = ({ children }: PropsWithChildren) => {
       const reason = res?.reason;
       const errMsg = typeof reason === 'object' && reason !== null ? (reason as Error).message || String(reason) : String(reason);
       const errStack = typeof reason === 'object' && reason !== null ? (reason as Error).stack : undefined;
+      track('behavior', 'app_error', { payload: { errorType: 'UnhandledRejection' } });
       reportCrash(
         'UnhandledRejection',
         errMsg,

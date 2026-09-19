@@ -1,6 +1,6 @@
 import { View, Text, ScrollView } from '@tarojs/components';
 import { useState, useEffect, useCallback } from 'react';
-import Taro, { usePullDownRefresh } from '@tarojs/taro';
+import Taro, { usePullDownRefresh, useShareAppMessage } from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -88,7 +88,12 @@ const ProfilePage = () => {
   const [showNotifyDialog, setShowNotifyDialog] = useState(false);
   const [notifySettings, setNotifySettings] = useState<NotificationSettings | null>(null);
   const [savingNotify, setSavingNotify] = useState(false);
-  
+
+  useShareAppMessage(() => ({
+    title: 'CNC 生产管理',
+    path: '/pages/index/index',
+  }));
+
   // 个人工作统计
   const [personalStats, setPersonalStats] = useState<{
     lastMonth: {

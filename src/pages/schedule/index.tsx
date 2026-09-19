@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { View, Text, ScrollView, Image } from '@tarojs/components'
-import Taro, { usePullDownRefresh } from '@tarojs/taro'
+import Taro, { usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
 import { Network } from '@/network'
+import { trackAction, trackPerformance } from '@/utils/analytics'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -87,7 +88,12 @@ export default function SchedulePage() {
   const [editingMachine, setEditingMachine] = useState<number | null>(null)
   const [canManage, setCanManage] = useState(false) // 管理员或已授权用户
   const [scrollToId, setScrollToId] = useState<string>('') // 滚动位置记录
-  
+
+  useShareAppMessage(() => ({
+    title: 'CNC 排程管理',
+    path: '/pages/schedule/index',
+  }))
+
   // 防抖定时器引用
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // 输入值的临时存储，解决快速输入时文字回退问题
@@ -230,16 +236,18 @@ export default function SchedulePage() {
 
   const loadData = async () => {
     setIsLoading(true)
+    const startAt = Date.now()
     try {
       const machinesRes = await Network.request({
         url: '/api/machines/status/operators',
         method: 'GET'
       })
-      
-      
+
+
       if (machinesRes.data?.data) {
         setMachines(machinesRes.data.data as Machine[])
       }
+      trackPerformance('load_machines', Date.now() - startAt)
     } catch (error) {
       console.error('加载数据失败:', error)
     } finally {
@@ -513,6 +521,8 @@ export default function SchedulePage() {
         productionTime: info.productionTime,
         setupPerson: info.setupPerson
       })
+
+      trackAction('save_production_info', { hasOrder: Boolean(info.orderId) })
 
       // 根据是否关联订单显示不同的提示
       if (info.orderId && info.outputQuantity) {

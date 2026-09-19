@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { View, Text, ScrollView, Image } from '@tarojs/components'
-import Taro, { useRouter, usePullDownRefresh } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { trackAction } from '@/utils/analytics'
 import { formatTime } from '@/utils/time'
 
 interface Employee {
@@ -64,6 +65,11 @@ export default function Index() {
   const [todayData, setTodayData] = useState<TodayData | null>(null)
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null)
   const [loading, setLoading] = useState(false)
+
+  useShareAppMessage(() => ({
+    title: 'CNC 生产管理',
+    path: '/pages/index/index',
+  }))
 
   // 使用北京时间（UTC+8）
   const getTodayDate = () => {
@@ -282,6 +288,7 @@ export default function Index() {
         }
       })
       if (res.data.code === 200) {
+        trackAction('clock_in')
         Taro.showToast({ title: '上班打卡成功', icon: 'success' })
         fetchTodayData(employee.id)
       } else {
@@ -309,6 +316,7 @@ export default function Index() {
         }
       })
       if (res.data.code === 200) {
+        trackAction('clock_out')
         Taro.showToast({ title: '下班打卡成功', icon: 'success' })
         fetchTodayData(employee.id)
       } else {

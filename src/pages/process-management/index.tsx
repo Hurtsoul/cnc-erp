@@ -52,7 +52,7 @@ const ProcessManagementPage = () => {
     try {
       setLoading(true)
       const res = await Network.request({
-        url: `/api/orders/${orderId}/processes`,
+        url: `/api/processes/order/${orderId}`,
         method: 'GET',
       })
       setProcesses(res.data?.data || [])
@@ -99,7 +99,7 @@ const ProcessManagementPage = () => {
         Taro.showToast({ title: '修改成功', icon: 'success' })
       } else {
         await Network.request({
-          url: `/api/orders/${orderId}/processes`,
+          url: `/api/processes/order/${orderId}`,
           method: 'POST',
           data: formData,
         })

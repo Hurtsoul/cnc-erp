@@ -363,7 +363,14 @@ export class MachineService {
         employeeMachineUpdateData.machine_status = machineData.machine_status;
       }
       
-      // 查找当前活跃的上机记录（end_time 为 null）
+      // 定位该员工在该机器上的最新上机记录（含活跃或已结束），写入本次生产信息
+      // 支持多次上机下机：每次填写对应一条独立的上机记录，各自保留产量供报表统计
+      const saverId = data.updated_by;
+      
+      let targetRecordId: number | null = null;
+      let targetEmployeeId: number | null = null;
+      
+      // 1. 优先查找该员工在该机器上“当前活跃”的上机记录（end_time 为 null）
       const { data: activeRecords } = await client
         .from('employee_machines')
         .select('id, employee_id')
@@ -372,76 +379,61 @@ export class MachineService {
         .order('start_time', { ascending: false })
         .limit(1);
       
-      let targetRecordId: number | null = null;
-      let targetEmployeeId: number | null = null;
-      
       if (activeRecords && activeRecords.length > 0) {
         const activeOperatorId = activeRecords[0].employee_id;
-        const saverId = data.updated_by;
-        
-        // 关键检查：填写人是否是当前操作员
         if (saverId && activeOperatorId && saverId === activeOperatorId) {
-          // 填写人就是当前操作员 → 同步到其上机会话记录
+          // 填写人就是当前操作员 → 同步到其上机记录
           targetRecordId = activeRecords[0].id;
           targetEmployeeId = activeRecords[0].employee_id;
-          await client
-            .from('employee_machines')
-            .update(employeeMachineUpdateData)
-            .eq('id', targetRecordId);
-        } else {
-          // 填写人不是当前操作员（换班场景）→ 不同步到他人的上机记录
-          // 数据已保存到 machine_production_info，下次该操作员上机时会继承
         }
-      } else {
-        // 没有活跃记录，查找当天该机器的最新记录
+        // 填写人不是当前活跃操作员：不污染他人记录，下方按“填写人自己的记录”兜底
+      }
+      
+      // 2. 若未命中活跃记录，查找该员工在该机器上“当天最新”的上机记录
+      //    （员工下机后再次上机，形成新的独立记录，每次填写保存到最新一条）
+      if (!targetRecordId && saverId) {
         const today = new Date().toISOString().split('T')[0];
-        const { data: todayRecords } = await client
+        const { data: latestRecords } = await client
+          .from('employee_machines')
+          .select('id, employee_id')
+          .eq('machine_id', machineId)
+          .eq('employee_id', saverId)
+          .gte('start_time', `${today} 00:00:00`)
+          .order('start_time', { ascending: false })
+          .limit(1);
+        
+        if (latestRecords && latestRecords.length > 0) {
+          targetRecordId = latestRecords[0].id;
+          targetEmployeeId = latestRecords[0].employee_id;
+        }
+      }
+      
+      // 3. 若仍无记录，按“该机器当天最新记录”兜底（无员工纬度时）
+      if (!targetRecordId) {
+        const today = new Date().toISOString().split('T')[0];
+        const { data: fallbackRecords } = await client
           .from('employee_machines')
           .select('id, employee_id')
           .eq('machine_id', machineId)
           .gte('start_time', `${today} 00:00:00`)
-          .lte('start_time', `${today} 23:59:59`)
           .order('start_time', { ascending: false })
           .limit(1);
         
-        if (todayRecords && todayRecords.length > 0) {
-          const latestOperatorId = todayRecords[0].employee_id;
-          const saverId = data.updated_by;
-          
-          if (saverId && latestOperatorId && saverId === latestOperatorId) {
-            // 填写人就是该记录的操作员 → 同步
-            targetRecordId = todayRecords[0].id;
-            targetEmployeeId = todayRecords[0].employee_id;
-            await client
-              .from('employee_machines')
-              .update(employeeMachineUpdateData)
-              .eq('id', targetRecordId);
-          } else {
-          }
+        if (fallbackRecords && fallbackRecords.length > 0) {
+          targetRecordId = fallbackRecords[0].id;
+          targetEmployeeId = fallbackRecords[0].employee_id;
         }
       }
       
-      // 当更新了 output_quantity 时，清除该员工在该机器上当天其他记录的 output_quantity
-      // 确保同一个员工在同一天同一台机器上，只有一条记录有当班产量
-      if (data.output_quantity !== undefined && targetRecordId && targetEmployeeId) {
-        const today = new Date().toISOString().split('T')[0];
-        const { data: otherRecords } = await client
+      if (targetRecordId) {
+        await client
           .from('employee_machines')
-          .select('id')
-          .eq('machine_id', machineId)
-          .eq('employee_id', targetEmployeeId)
-          .gte('start_time', `${today} 00:00:00`)
-          .lte('start_time', `${today} 23:59:59`)
-          .neq('id', targetRecordId);
-        
-        if (otherRecords && otherRecords.length > 0) {
-          const otherIds = otherRecords.map(r => r.id);
-          await client
-            .from('employee_machines')
-            .update({ output_quantity: 0 })
-            .in('id', otherIds);
-        }
+          .update(employeeMachineUpdateData)
+          .eq('id', targetRecordId);
       }
+      
+      // 注意：不再清除该员工该机器当天其他记录的产量
+      // 员工多次上机下机的每次填写都应独立保留产量，由报表按机器聚合累加
     }
 
     // 同步更新订单工序信息

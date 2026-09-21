@@ -357,8 +357,10 @@ const OrdersPage = () => {
     setShowFormDialog(true)
   }
 
-  const handleSubmitForm = async () => {
-    if (!formData.order_no || !formData.customer_name || !formData.part_number) {
+  const handleSubmitForm = async (data?: Partial<Order>) => {
+    // 使用对话框传入的表单数据；无参数时兼容父级 formData（历史调用方）
+    const info = (data ?? formData) as any
+    if (!info.order_no || !info.customer_name || !info.part_number) {
       Taro.showToast({ title: '请填写订单号、客户名称和料号', icon: 'none' })
       return
     }
@@ -370,7 +372,7 @@ const OrdersPage = () => {
         await Network.request({
           url: `/api/orders/${currentOrder.id}`,
           method: 'PUT',
-          data: { ...formData, operator_id: userInfo?.id },
+          data: { ...info, product_name: currentOrder.product_name, operator_id: userInfo?.id },
         })
         Taro.showToast({ title: '修改成功', icon: 'success' })
       } else {
@@ -380,7 +382,7 @@ const OrdersPage = () => {
         await Network.request({
           url: '/api/orders',
           method: 'POST',
-          data: { ...formData, arrival_date: arrivalDate },
+          data: { ...info, arrival_date: arrivalDate },
         })
         Taro.showToast({ title: '创建成功', icon: 'success' })
       }

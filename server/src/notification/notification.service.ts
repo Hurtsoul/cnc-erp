@@ -581,9 +581,8 @@ ${tableRows || '| - | - | - | - | - |'}
   })
   async sendDailyReport() {
     try {
-      const config = await this.getEmailConfig();
-      
       // 获取配置的发送时间（格式：HH:MM）
+      const config = await this.getEmailConfig();
       const configTime = config?.send_time || '18:00';
       const configParts = configTime.split(':');
       const configHour = parseInt(configParts[0]);
@@ -595,9 +594,7 @@ ${tableRows || '| - | - | - | - | - |'}
       const currentHour = beijingTime.getUTCHours();
       const currentMinute = beijingTime.getUTCMinutes();
       
-      this.logger.log(`检查日报发送时间 - 配置时间: ${configTime}, 当前北京时间: ${currentHour}:${currentMinute.toString().padStart(2, '0')}`);
-      
-      // 只在配置的时间点触发（比较小时和分钟）
+      // 未到配置时间点则直接返回，不打日志
       if (currentHour !== configHour || currentMinute !== configMinute) {
         return;
       }
@@ -1178,9 +1175,7 @@ CNC工厂每日综合日报 - ${date}
       const currentHour = beijingTime.getUTCHours();
       const currentMinute = beijingTime.getUTCMinutes();
       
-      this.logger.log(`检查设备报表发送时间 - 配置时间: ${configTime}, 当前北京时间: ${currentHour}:${currentMinute.toString().padStart(2, '0')}`);
-      
-      // 只在配置的时间点触发（比较小时和分钟）
+      // 只在配置的时间点触发（比较小时和分钟），未到点直接返回
       if (currentHour !== configHour || currentMinute !== configMinute) {
         return;
       }

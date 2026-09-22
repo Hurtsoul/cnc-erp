@@ -1119,7 +1119,7 @@ export class ReportsService {
     const client = getSupabaseClient();
     const results: number[] = [];
     
-    for (const emp of employees) {
+    await Promise.all(employees.map(async (emp) => {
       const { error } = await client
         .from('employees')
         .update({ team: emp.team, shift: emp.shift })
@@ -1130,7 +1130,7 @@ export class ReportsService {
       } else {
         results.push(emp.id);
       }
-    }
+    }));
 
     return {
       success: true,

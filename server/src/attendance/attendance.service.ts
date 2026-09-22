@@ -507,16 +507,14 @@ export class AttendanceService {
 
     // 将这些机器的状态更新为空闲
     if (activeMachines && activeMachines.length > 0) {
-      const machineIds = activeMachines.map(m => m.machine_id);
-      for (const machineId of machineIds) {
-        if (machineId) {
-          const { error: statusError } = await client
-            .from('cnc_machines')
-            .update({ status: 'idle' })
-            .eq('id', machineId);
-          if (statusError) {
-            console.error(`更新机器${machineId}状态失败:`, statusError);
-          }
+      const machineIds = activeMachines.map(m => m.machine_id).filter(Boolean);
+      if (machineIds.length > 0) {
+        const { error: statusError } = await client
+          .from('cnc_machines')
+          .update({ status: 'idle' })
+          .in('id', machineIds);
+        if (statusError) {
+          console.error('批量更新机器状态为空闲失败:', statusError);
         }
       }
     }
@@ -773,11 +771,11 @@ export class AttendanceService {
 
     // 更新相关机台状态为 idle
     const machineIds = [...new Set(orphanRecords.map(r => r.machine_id))];
-    for (const machineId of machineIds) {
+    if (machineIds.length > 0) {
       await client
         .from('cnc_machines')
         .update({ status: 'idle' })
-        .eq('id', machineId);
+        .in('id', machineIds);
     }
 
     return {

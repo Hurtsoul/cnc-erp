@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@/app.module';
 import * as express from 'express';
 import { HttpStatusInterceptor } from '@/interceptors/http-status.interceptor';
+import { RequestLoggerMiddleware } from '@/middleware/request-logger.middleware';
 
 function parsePort(): number {
   const args = process.argv.slice(2);
@@ -23,6 +24,8 @@ async function bootstrap() {
     credentials: true,
   });
   app.setGlobalPrefix('api');
+  // 全局请求日志（method/path/status/耗时），生产排查必备
+  app.use(new RequestLoggerMiddleware().use);
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
 

@@ -1588,12 +1588,14 @@ export class ReportsService {
     }
 
 	    // ===== 直接查询当天记录（分夜班和白班）=====
-    // 夜班：当天20:00到次日08:00
-    const nextDate = new Date(date);
-    nextDate.setDate(nextDate.getDate() + 1);
-    const nextDateStr = nextDate.toISOString().split('T')[0];
+    // 生产日：前一天20:00到当天20:00，构成完整24小时
+    // 夜班：前一天20:00到当天08:00（隔夜夜班归属当天报表）
+    // 白班：当天08:00到当天20:00
+    const prevDate = new Date(date);
+    prevDate.setDate(prevDate.getDate() - 1);
+    const prevDateStr = prevDate.toISOString().split('T')[0];
     
-    // 夜班数据查询（当天20:00 ~ 次日08:00）
+    // 夜班数据查询（前一天20:00 ~ 当天08:00）
     const { data: nightRecords, error: nightError } = await client
       .from('employee_machines')
       .select(`
@@ -1618,8 +1620,8 @@ export class ReportsService {
         employees!employee_machines_employee_id_employees_id_fk(name, employee_no, team),
         updater:employees!employee_machines_updated_by_fkey(name)
       `)
-      .gte('start_time', `${date}T20:00:00`)
-      .lt('start_time', `${nextDateStr}T08:00:00`)
+      .gte('start_time', `${prevDateStr}T20:00:00`)
+      .lt('start_time', `${date}T08:00:00`)
       .order('machine_id', { ascending: true });
 
     // 白班数据查询

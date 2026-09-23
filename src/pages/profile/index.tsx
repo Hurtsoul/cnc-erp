@@ -501,10 +501,11 @@ const ProfilePage = () => {
   // 添加管理员
   const handleAddAdmin = async (empId: number) => {
     try {
+      const currentUserId = Taro.getStorageSync('userInfo')?.id;
       const res = await Network.request({
-        url: '/api/auth/employees/' + empId + '/role',
-        method: 'PUT',
-        data: { role: 'admin' }
+        url: '/api/auth/update-role',
+        method: 'POST',
+        data: { admin_id: currentUserId, employee_id: empId, role: 'admin' }
       });
       if (res.data) {
         Taro.showToast({ title: '已设为管理员', icon: 'success' });

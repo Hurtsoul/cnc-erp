@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
@@ -56,6 +56,9 @@ const OrdersPage = () => {
   // 批量选择状态
   const [batchMode, setBatchMode] = useState(false)
   const [selectedOrders, setSelectedOrders] = useState<number[]>([])
+
+  // 搜索/筛选防抖定时器（避免打字每键全量过滤重建列表导致卡顿）
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // 对话框状态
   const [showActionDrawer, setShowActionDrawer] = useState(false)
@@ -182,7 +185,12 @@ const OrdersPage = () => {
   }
 
   // 筛选订单
-  const filterOrders = (ordersData: Order[], tab: string, keyword: string) => {
+  const filterOrders = (
+    ordersData: Order[],
+    tab: string,
+    keyword: string,
+    overrides?: { partNumber?: string; customerName?: string; priority?: number | null },
+  ) => {
     let filtered = [...ordersData]
 
     // 状态筛选
@@ -211,18 +219,21 @@ const OrdersPage = () => {
     }
 
     // 料号筛选
-    if (filterPartNumber) {
-      filtered = filtered.filter(o => o.part_number?.toLowerCase().includes(filterPartNumber.toLowerCase()))
+    const partNo = overrides?.partNumber !== undefined ? overrides.partNumber : filterPartNumber
+    if (partNo) {
+      filtered = filtered.filter(o => o.part_number?.toLowerCase().includes(partNo.toLowerCase()))
     }
 
     // 客户筛选
-    if (filterCustomerName) {
-      filtered = filtered.filter(o => o.customer_name.toLowerCase().includes(filterCustomerName.toLowerCase()))
+    const custName = overrides?.customerName !== undefined ? overrides.customerName : filterCustomerName
+    if (custName) {
+      filtered = filtered.filter(o => o.customer_name.toLowerCase().includes(custName.toLowerCase()))
     }
 
     // 优先级筛选
-    if (filterPriority !== null) {
-      filtered = filtered.filter(o => o.priority === filterPriority)
+    const priority = overrides?.priority !== undefined ? overrides.priority : filterPriority
+    if (priority !== null) {
+      filtered = filtered.filter(o => o.priority === priority)
     }
 
     setOrders(filtered)
@@ -234,10 +245,13 @@ const OrdersPage = () => {
     filterOrders(allOrders, tab, searchKeyword)
   }
 
-  // 搜索
+  // 搜索（防抖过滤，避免打字每键全量重建列表）
   const handleSearch = useCallback((keyword: string) => {
     setSearchKeyword(keyword)
-    filterOrders(allOrders, activeTab, keyword)
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+    searchDebounceRef.current = setTimeout(() => {
+      filterOrders(allOrders, activeTab, keyword)
+    }, 250)
   }, [allOrders, activeTab, filterPartNumber, filterCustomerName, filterPriority])
 
   // 清除筛选
@@ -725,7 +739,13 @@ const OrdersPage = () => {
                 className="w-full px-3 py-2 text-sm bg-background rounded-md"
                 placeholder="输入料号筛选"
                 value={filterPartNumber}
-                onInput={(e) => setFilterPartNumber(e.detail.value)}
+                onInput={(e) => {
+                  setFilterPartNumber(e.detail.value)
+                  if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                  searchDebounceRef.current = setTimeout(() => {
+                    filterOrders(allOrders, activeTab, searchKeyword, { partNumber: e.detail.value })
+                  }, 250)
+                }}
               />
             </View>
             <View className="mb-3">
@@ -734,7 +754,13 @@ const OrdersPage = () => {
                 className="w-full px-3 py-2 text-sm bg-background rounded-md"
                 placeholder="输入客户名称筛选"
                 value={filterCustomerName}
-                onInput={(e) => setFilterCustomerName(e.detail.value)}
+                onInput={(e) => {
+                  setFilterCustomerName(e.detail.value)
+                  if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                  searchDebounceRef.current = setTimeout(() => {
+                    filterOrders(allOrders, activeTab, searchKeyword, { customerName: e.detail.value })
+                  }, 250)
+                }}
               />
             </View>
             <View className="mb-3">

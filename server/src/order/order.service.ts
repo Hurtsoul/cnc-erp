@@ -2,10 +2,29 @@ import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import * as xlsx from 'xlsx';
 
+// 将时间整理为北京时间 YYYY-MM-DD（固定 Asia/Shanghai，不受服务器/浏览器时区影响）
+function formatServerDate(value?: string | Date | null): string {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const map: Record<string, string> = {};
+  parts.forEach((p) => (map[p.type] = p.value));
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
 // Excel日期序列号转换函数
 function excelSerialToDate(serial: number | string): string | null {
   if (!serial) return null;
   
+  // 首次调用时检测服务器时区（运行期为准），仅取一次
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+
   // 如果已经是字符串格式的日期，直接返回
   const str = String(serial);
   if (str.includes('-') || str.includes('/') || str.includes('T')) {
@@ -13,7 +32,8 @@ function excelSerialToDate(serial: number | string): string | null {
     try {
       const date = new Date(str);
       if (!isNaN(date.getTime())) {
-        return date.toISOString().split('T')[0];
+        // 采用本地（北京时间）日期，避免 toISOString 的 UTC 偏差一天
+        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
       }
     } catch {
       return null;
@@ -29,7 +49,8 @@ function excelSerialToDate(serial: number | string): string | null {
   const excelEpoch = new Date(1899, 11, 30); // 1899年12月30日
   const date = new Date(excelEpoch.getTime() + num * 24 * 60 * 60 * 1000);
   
-  return date.toISOString().split('T')[0];
+  // 采用本地（北京时间）日期，避免 toISOString 的 UTC 偏差一天
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
 // 工序ID转换函数（如"1,2"转为"1序","2序"）
@@ -1211,7 +1232,7 @@ export class OrderService {
         '物料状态': materialStatusText,
         '跟踪码': order.tracking_no || '',
         '进度': `${progress}%`,
-        '截止日期': order.deadline ? new Date(order.deadline).toISOString().split('T')[0] : '',
+        '截止日期': order.deadline ? formatServerDate(order.deadline) : '',
         '到货日期': order.arrival_date ? new Date(order.arrival_date).toISOString().split('T')[0] : '',
         '工序': processStr,
         '创建时间': new Date(order.created_at).toISOString().split('T')[0]

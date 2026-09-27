@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Picker } from '@tarojs/components'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CalendarDays } from 'lucide-react-taro'
+import { normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
 import type { Order } from './types'
 
 interface OrderFormDialogProps {
@@ -33,7 +35,7 @@ export function OrderFormDialog({ open, onOpenChange, order, onSubmit }: OrderFo
         customer_name: order.customer_name || '',
         quantity: order.quantity,
         priority: order.priority ?? 2,
-        deadline: order.deadline || '',
+        deadline: normalizeBeijingDate(order.deadline),
       })
     } else {
       setFormData({
@@ -132,14 +134,20 @@ export function OrderFormDialog({ open, onOpenChange, order, onSubmit }: OrderFo
 
           <View className="flex flex-col gap-1">
             <Label className="text-xs text-on-surface-variant">交期</Label>
-            <View className="bg-surface-container rounded-lg px-3 py-2">
-              <Input
-                className="w-full bg-transparent border-none p-0 text-sm text-on-surface"
-                placeholder="YYYY-MM-DD"
-                value={formData.deadline}
-                onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
-              />
-            </View>
+            <Picker
+              mode="date"
+              start={todayBeijingDate()}
+              end="2100-12-31"
+              value={formData.deadline || todayBeijingDate()}
+              onChange={(e) => setFormData({ ...formData, deadline: e.detail.value })}
+            >
+              <View className="bg-surface-container rounded-lg px-3 py-2 flex flex-row items-center justify-between">
+                <Text className={`text-sm ${formData.deadline ? 'text-on-surface' : 'text-on-surface-variant'}`}>
+                  {formData.deadline || '请选择交期'}
+                </Text>
+                <CalendarDays size={16} color="#8b93a1" />
+              </View>
+            </Picker>
           </View>
         </View>
 

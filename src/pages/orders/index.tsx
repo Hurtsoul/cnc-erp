@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
+import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
 import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -168,9 +169,6 @@ const OrdersPage = () => {
 
   // 更新统计
   const updateStats = (ordersData: Order[]) => {
-    const now = new Date()
-    const today = now.toISOString().split('T')[0]
-
     const statsData = {
       total: ordersData.length,
       pending: ordersData.filter(o => o.status === 'pending').length,
@@ -178,7 +176,8 @@ const OrdersPage = () => {
       completed: ordersData.filter(o => o.status === 'completed').length,
       overdue: ordersData.filter(o => {
         if (o.status === 'completed' || !o.deadline) return false
-        return new Date(o.deadline) < now && o.deadline.split('T')[0] < today
+        // 以北京时间日期判断：交期早于今天则为逾期
+        return formatBeijingDate(o.deadline) < todayBeijingDate()
       }).length,
     }
     setStats(statsData)
@@ -197,11 +196,9 @@ const OrdersPage = () => {
     const statusFilter = STATUS_TAB_MAP[tab]
     if (statusFilter) {
       if (tab === 'overdue') {
-        const now = new Date()
-        const today = now.toISOString().split('T')[0]
         filtered = filtered.filter(o => {
           if (o.status === 'completed' || !o.deadline) return false
-          return new Date(o.deadline) < now && o.deadline.split('T')[0] < today
+          return formatBeijingDate(o.deadline) < todayBeijingDate()
         })
       } else {
         filtered = filtered.filter(o => o.status === statusFilter || (statusFilter === 'in_progress' && o.status === 'producing'))
@@ -351,7 +348,7 @@ const OrdersPage = () => {
       part_number: order.part_number || '',
       quantity: order.quantity,
       priority: order.priority,
-      deadline: order.deadline ? order.deadline.split('T')[0] : '',
+      deadline: order.deadline ? normalizeBeijingDate(order.deadline) : '',
     })
     setShowFormDialog(true)
   }

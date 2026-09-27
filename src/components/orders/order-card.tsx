@@ -3,6 +3,7 @@ import { View, Text } from '@tarojs/components'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
+import { formatBeijingDate } from '@/utils/date'
 import { Ellipsis, ChevronDown, ChevronUp, Package, CircleCheck, Clock, Circle, TriangleAlert, Play, FileText } from 'lucide-react-taro'
 import type { Order, Process } from './types'
 
@@ -174,7 +175,7 @@ export function OrderCard({
             {completedProcesses}/{totalProcesses}
           </Text>
           <Text className={`text-sm flex-shrink-0 ${order.status === 'overdue' ? 'text-error font-medium' : 'text-on-surface-variant'}`}>
-            交期 {order.deadline ? order.deadline.substring(0, 10) : '-'}
+            交期 {order.deadline ? formatBeijingDate(order.deadline) : '-'}
           </Text>
         </View>
 

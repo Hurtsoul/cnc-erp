@@ -1,16 +1,17 @@
 import { useState, useEffect } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { formatBeijingDate, todayBeijingDate } from '@/utils/date'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -435,7 +436,7 @@ export default function WebOrdersPage() {
                       <Text style={{ fontSize: '11px', color: '#637089' }}>{progress}%</Text>
                     </View>
                     <Text style={{ fontSize: '12px', color: '#637089' }}>
-                      {order.deadline ? new Date(order.deadline).toLocaleDateString('zh-CN') : '-'}
+                      {order.deadline ? formatBeijingDate(order.deadline) : '-'}
                     </Text>
                     <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
                       <View onClick={(e) => { e.stopPropagation(); handleViewDetail(order) }} style={{ padding: '4px', cursor: 'pointer' }}>
@@ -530,13 +531,20 @@ export default function WebOrdersPage() {
               </View>
               <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>交期</Text>
-                <Input
-                  className="w-full"
-                  style={{ fontSize: '13px' }}
-                  placeholder="2025-01-20"
-                  value={formData.deadline}
-                  onInput={(e) => setFormData({ ...formData, deadline: e.detail.value })}
-                />
+                <Picker
+                  mode="date"
+                  start={todayBeijingDate()}
+                  end="2100-12-31"
+                  value={formData.deadline || todayBeijingDate()}
+                  onChange={(e) => setFormData({ ...formData, deadline: e.detail.value })}
+                >
+                  <View style={{ width: '100%', border: '1px solid #E4E9F0', borderRadius: '8px', padding: '8px 12px', boxSizing: 'border-box', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: '13px', color: formData.deadline ? '#152033' : '#98A2B3' }}>
+                      {formData.deadline || '请选择交期'}
+                    </Text>
+                    <CalendarDays size={14} color="#98A2B3" />
+                  </View>
+                </Picker>
               </View>
             </View>
           </View>
@@ -568,7 +576,7 @@ export default function WebOrdersPage() {
                   { label: '数量', value: String(currentOrder.quantity) },
                   { label: '优先级', value: PRIORITY_MAP[currentOrder.priority]?.label || '中' },
                   { label: '状态', value: STATUS_MAP[currentOrder.status]?.label || '未知' },
-                  { label: '交期', value: currentOrder.deadline ? new Date(currentOrder.deadline).toLocaleDateString('zh-CN') : '-' },
+                  { label: '交期', value: currentOrder.deadline ? formatBeijingDate(currentOrder.deadline) : '-' },
                   { label: '跟踪码', value: currentOrder.tracking_no || '-' },
                 ].map((item) => (
                   <View key={item.label} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>

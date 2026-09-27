@@ -484,28 +484,26 @@ export class OrderService {
             continue;
           }
 
-          // 检查订单是否已存在（按订单号+客户名称+产品名称）
+          // 检查订单是否已存在（唯一约束只在 order_no 上，必须只按订单号匹配，
+          // 否则同订单号但客户/产品名不一致时会漏判，新增时撞 order_no 唯一约束）
           const { data: existingOrder } = await client
             .from('orders')
             .select('id, quantity')
             .eq('order_no', orderNo)
-            .eq('customer_name', customerName)
-            .eq('product_name', productName)
-            .single();
+            .maybeSingle();
 
           let orderId: number;
 
           if (existingOrder) {
             orderId = existingOrder.id;
-            // 更新现有订单，数量相加
-            const newQuantity = (existingOrder.quantity || 0) + (quantity || 1);
+            // 更新现有订单：以导入文件中的最新数据覆盖（不累加，避免重复导入数量翻倍）
             const { error } = await client
               .from('orders')
               .update({
                 customer_name: customerName,
                 product_name: productName,
                 part_number: partNumber,
-                quantity: newQuantity,
+                quantity: quantity || 1,
                 priority: priority || 3,
                 deadline: deadline || null,
                 arrival_date: arrivalDate
@@ -682,25 +680,22 @@ export class OrderService {
             continue;
           }
 
-          // 检查订单是否已存在（按订单号+客户名称+产品名称）
+          // 检查订单是否已存在（唯一约束只在 order_no 上，只按订单号匹配）
           const { data: existingOrder } = await client
             .from('orders')
             .select('id, quantity')
             .eq('order_no', orderNo)
-            .eq('customer_name', customerName)
-            .eq('product_name', productName)
-            .single();
+            .maybeSingle();
 
           if (existingOrder) {
-            // 更新现有订单，数量相加
-            const newQuantity = (existingOrder.quantity || 0) + (quantity || 1);
+            // 更新现有订单：以导入内容覆盖（不累加）
             const { error } = await client
               .from('orders')
               .update({
                 customer_name: customerName,
                 product_name: productName,
                 part_number: partNumber,
-                quantity: newQuantity,
+                quantity: quantity || 1,
                 priority: priority,
                 deadline: deadline || null,
               })

@@ -667,26 +667,34 @@ export class ReportsService {
         employeeNo: e.employee_no || `EMP${e.id}`,
         team: e.team || 'A班组',
         shift: shift, // 使用自动判断的班次
-        expectedDays: 22,
+        expectedDays: daysDiff,
         actualDays: actualDays || 0,
-        attendanceRate: actualDays > 0 ? Math.round((actualDays / 22) * 100) : 0,
+        attendanceRate: daysDiff > 0 ? Math.round((actualDays / daysDiff) * 100) : 0,
         lateCount: lateCount || 0,
         earlyLeaveCount: earlyLeaveCount || 0,
         totalHours: Math.round(totalHours * 10) / 10,
       };
     }) || [];
 
+    // 只保留所选日期范围内实际有出勤记录（actualDays > 0）的员工，
+    // 从而实现"按日期筛选出勤人员"
+    const filteredEmployeeList = employeeList.filter(e => e.actualDays > 0);
+
     // 统计白班和夜班人数（排除管理人员）
-    const dayShiftCount = employeeList.filter(e => e.shift === 'day' && e.team !== '管理').length;
-    const nightShiftCount = employeeList.filter(e => e.shift === 'night' && e.team !== '管理').length;
+    const dayShiftCount = filteredEmployeeList.filter(e => e.shift === 'day' && e.team !== '管理').length;
+    const nightShiftCount = filteredEmployeeList.filter(e => e.shift === 'night' && e.team !== '管理').length;
+
+    // 应出勤/实际出勤人数与出勤人员列表保持一致（仅统计范围内有出勤者）
+    const filteredEmployeeCount = filteredEmployeeList.length;
 
     return { 
       summary: {
         ...summary,
         dayShiftCount,
         nightShiftCount,
+        actualEmployees: filteredEmployeeCount,
       }, 
-      employees: employeeList 
+      employees: filteredEmployeeList 
     };
   }
 

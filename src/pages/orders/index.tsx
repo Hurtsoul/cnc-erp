@@ -257,7 +257,8 @@ const OrdersPage = () => {
     setFilterCustomerName('')
     setFilterPriority(null)
     setShowFilters(false)
-    filterOrders(allOrders, activeTab, searchKeyword)
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+    filterOrders(allOrders, activeTab, searchKeyword, { partNumber: '', customerName: '', priority: null })
   }
 
   // 批量选择
@@ -774,7 +775,11 @@ const OrdersPage = () => {
                     key={item.label}
                     size="sm"
                     variant={filterPriority === item.value ? 'default' : 'outline'}
-                    onClick={() => setFilterPriority(item.value)}
+                    onClick={() => {
+                      setFilterPriority(item.value)
+                      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                      filterOrders(allOrders, activeTab, searchKeyword, { priority: item.value })
+                    }}
                   >
                     <Text className="text-sm">{item.label}</Text>
                   </Button>

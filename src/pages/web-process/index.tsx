@@ -50,7 +50,6 @@ export default function WebProcessPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })
-      console.log('[工序列表]', res.data)
       setProcesses(res.data?.data || res.data || [])
     } catch (err) {
       console.error('[工序] 加载失败:', err)

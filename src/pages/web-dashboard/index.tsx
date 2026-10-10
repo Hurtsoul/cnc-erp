@@ -77,11 +77,6 @@ export default function WebDashboardPage() {
         Network.request({ url: '/api/orders/delivery-warning?days=7', method: 'GET' }),
       ])
 
-      console.log('[Dashboard] stats:', statsRes)
-      console.log('[Dashboard] overview:', overviewRes)
-      console.log('[Dashboard] trend:', trendRes)
-      console.log('[Dashboard] warnings:', warningRes)
-
       if (statsRes.status === 'fulfilled' && statsRes.value?.data?.data) {
         const d = statsRes.value.data.data
         setStats({

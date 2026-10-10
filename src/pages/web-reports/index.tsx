@@ -43,7 +43,6 @@ export default function WebReportsPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/production', method: 'POST', data: { date: prodDate, shift: prodShift, dimension: 'order' } })
-      console.log('[生产日报]', res.data)
       setProdData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
     } catch (err) { console.error('[生产日报] 失败:', err) }
     finally { setLoading(false) }
@@ -53,7 +52,6 @@ export default function WebReportsPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/attendance', method: 'POST', data: { team: attTeam, startDate: attStart, endDate: attEnd } })
-      console.log('[考勤报表]', res.data)
       setAttData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
     } catch (err) { console.error('[考勤报表] 失败:', err) }
     finally { setLoading(false) }
@@ -63,7 +61,6 @@ export default function WebReportsPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/material', method: 'POST', data: { date: matDate } })
-      console.log('[物料台账]', res.data)
       setMatData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
     } catch (err) { console.error('[物料台账] 失败:', err) }
     finally { setLoading(false) }
@@ -73,7 +70,6 @@ export default function WebReportsPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/equipment', method: 'POST', data: { date: eqDate, machineId: eqMachine === 'all' ? '' : eqMachine } })
-      console.log('[设备报表]', res.data)
       setEqData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
     } catch (err) { console.error('[设备报表] 失败:', err) }
     finally { setLoading(false) }

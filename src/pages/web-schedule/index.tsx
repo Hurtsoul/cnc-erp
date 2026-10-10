@@ -69,7 +69,6 @@ export default function WebSchedulePage() {
     try {
       const url = dateFilter ? `/api/schedules?date=${dateFilter}` : '/api/schedules'
       const res = await Network.request({ url, method: 'GET' })
-      console.log('[Web排程响应]', res.data)
       let data: ScheduleItem[] = res.data?.data || res.data || []
       if (statusFilter !== 'all') {
         data = data.filter((s) => s.status === statusFilter)

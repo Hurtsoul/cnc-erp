@@ -76,7 +76,6 @@ export default function WebShipments() {
         .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
         .join('&')
       const res = await Network.request({ url: `/api/shipments${query ? '?' + query : ''}` })
-      console.log('shipments response:', res.data)
       setList(res.data?.data || [])
     } catch (err) {
       console.error('fetch shipments failed:', err)

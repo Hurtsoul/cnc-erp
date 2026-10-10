@@ -37,7 +37,6 @@ export default function WebLoginPage() {
         method: 'POST',
         data: { employee_no: employeeNo, password },
       })
-      console.log('[Web登录响应]', res.data)
       if (res.data?.code === 200 && res.data?.data?.employee) {
         const { employee } = res.data.data
         Taro.setStorageSync('userInfo', employee)

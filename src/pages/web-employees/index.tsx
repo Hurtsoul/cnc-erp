@@ -48,7 +48,6 @@ export default function WebEmployeesPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/auth/employees', method: 'GET' })
-      console.log('[员工列表]', res.data)
       const data: Employee[] = res.data?.data || res.data || []
       setEmployees(data)
     } catch (err) {

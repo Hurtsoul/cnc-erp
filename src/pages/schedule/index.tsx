@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, ScrollView, Image } from '@tarojs/components'
+import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
 import { Network } from '@/network'
 import { trackAction, trackPerformance } from '@/utils/analytics'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks, Package } from 'lucide-react-taro'
 import { formatTime } from '@/utils/time'
+import ScheduleStatusHeader from '@/components/schedule/schedule-status-header'
 
 interface Order {
   id: number
@@ -611,139 +612,9 @@ export default function SchedulePage() {
     }
   }
 
-  // 统计各状态的机器数量
-  // 运行状态：有员工上机的机器（isRunning 为 true）
-  const runningCount = machines.filter(m => m.isRunning).length
-  // 空闲状态：没有员工上机且 machine_status 不是 '调机' 或 '修机'
-  const idleCount = machines.filter(m => !m.isRunning && m.machine_status !== '调机' && m.machine_status !== '修机').length
-  const adjustingCount = machines.filter(m => m.machine_status === '调机').length
-  const repairingCount = machines.filter(m => m.machine_status === '修机').length
-  
-  // 按照数字顺序排序所有机器
-  const sortedMachines = [...machines].sort((a, b) => {
-    const numA = parseInt(a.machine_no.replace('CNC-', ''))
-    const numB = parseInt(b.machine_no.replace('CNC-', ''))
-    return numA - numB
-  })
-
   return (
     <View className="min-h-screen bg-slate-100">
-      {/* 顶部标题栏 */}
-      <View className="bg-gradient-to-r from-slate-800 to-slate-700 px-4 py-5 shadow-lg">
-        <View className="flex flex-row items-center">
-          <Image 
-            src="https://code.coze.cn/api/sandbox/coze_coding/file/proxy?expire_time=-1&file_path=assets%2Flogohumcolor.png&nonce=08ff2509-8bf0-419c-bab3-7e546f3da335&project_id=7640453239866982454&sign=3fee1db69844434785875b0f40ebbdb0a5323e4c1b2f899edebfa4b43a06292f"
-            className="w-16 h-16 mr-3"
-            mode="aspectFit"
-          />
-          <View className="flex-1">
-            <Text className="block text-white text-xl font-bold">排程管理</Text>
-            <Text className="block text-slate-300 text-sm mt-1">{selectedDate}</Text>
-          </View>
-        </View>
-        
-        {/* 状态统计条 */}
-        <View className="flex flex-row mt-4 bg-slate-800 rounded-xl p-3">
-          <View className="flex-1 flex flex-row items-center justify-center">
-            <View className="w-3 h-3 rounded-full bg-emerald-400 mr-2" />
-            <Text className="text-slate-200 text-xs">运行</Text>
-            <Text className="text-emerald-400 font-bold text-base ml-1">{runningCount}</Text>
-          </View>
-          <View className="w-px bg-slate-600 mx-1" />
-          <View className="flex-1 flex flex-row items-center justify-center">
-            <View className="w-3 h-3 rounded-full bg-slate-400 mr-2" />
-            <Text className="text-slate-200 text-xs">空闲</Text>
-            <Text className="text-slate-300 font-bold text-base ml-1">{idleCount}</Text>
-          </View>
-          <View className="w-px bg-slate-600 mx-1" />
-          <View className="flex-1 flex flex-row items-center justify-center">
-            <View className="w-3 h-3 rounded-full bg-amber-400 mr-2" />
-            <Text className="text-slate-200 text-xs">调机</Text>
-            <Text className="text-amber-400 font-bold text-base ml-1">{adjustingCount}</Text>
-          </View>
-          <View className="w-px bg-slate-600 mx-1" />
-          <View className="flex-1 flex flex-row items-center justify-center">
-            <View className="w-3 h-3 rounded-full bg-red-400 mr-2" />
-            <Text className="text-slate-200 text-xs">修机</Text>
-            <Text className="text-red-400 font-bold text-base ml-1">{repairingCount}</Text>
-          </View>
-        </View>
-
-        {/* 3D方块机台状态展示 - 4行显示，按数字顺序排序 */}
-        <View className="mt-3 bg-slate-800 rounded-xl p-3">
-          <View className="flex flex-row flex-wrap" style={{ gap: '6px' }}>
-            {sortedMachines.map((machine) => {
-              // 提取数字部分，例如 "CNC-01" -> "01"
-              const machineNumber = machine.machine_no.replace('CNC-', '')
-              
-              // 根据机器状态确定颜色
-              // 优先根据 machine_status 判断（调机、修机），然后才根据 isRunning 判断
-              let bgColor, shadowColor
-              if (machine.machine_status === '调机') {
-                // 调机 - 黄色（管理员手动设置，不受上下机影响）
-                bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                shadowColor = 'rgba(245, 158, 11, 0.4)'
-              } else if (machine.machine_status === '修机') {
-                // 修机 - 红色（管理员手动设置，不受上下机影响）
-                bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
-                shadowColor = 'rgba(239, 68, 68, 0.4)'
-              } else if (machine.isRunning) {
-                // 有员工上机 - 绿色（运行）
-                bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
-                shadowColor = 'rgba(16, 185, 129, 0.4)'
-              } else {
-                // 空闲 - 灰色（无员工上机）
-                bgColor = 'linear-gradient(135deg, #64748b 0%, #475569 100%)'
-                shadowColor = 'rgba(100, 116, 139, 0.4)'
-              }
-              
-              return (
-                <View
-                  key={machine.id}
-                  style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '4px',
-                    background: bgColor,
-                    boxShadow: `0 2px 6px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.2)`,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    position: 'relative',
-                    transform: 'translateZ(0)',
-                  }}
-                >
-                  {/* 3D高光效果 */}
-                  <View style={{
-                    position: 'absolute',
-                    top: '2px',
-                    left: '2px',
-                    right: '2px',
-                    height: '50%',
-                    borderRadius: '2px 2px 50% 50%',
-                    background: 'linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%)',
-                    pointerEvents: 'none',
-                  }}
-                  />
-                  {/* 机台编号（只显示数字） */}
-                  <Text
-                    style={{
-                      color: '#ffffff',
-                      fontSize: '12px',
-                      fontWeight: 'bold',
-                      textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-                      zIndex: 1,
-                    }}
-                  >
-                    {machineNumber}
-                  </Text>
-                </View>
-              )
-            })}
-          </View>
-        </View>
-      </View>
+      <ScheduleStatusHeader selectedDate={selectedDate} machines={machines} />
 
       {/* 设备列表 */}
       <ScrollView 

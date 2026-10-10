@@ -62,7 +62,6 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
         data: { text },
       })
       const r = res.data as ImportResult
-      console.log('[文本导入结果]', r)
       setResult(r)
       if (r?.code === 200) onImport(r)
     } catch (err: any) {
@@ -125,7 +124,6 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
         res = { data: await r.json() }
       }
       const r = res.data as ImportResult
-      console.log('[Excel导入结果]', r)
       setResult(r)
       if (r?.code === 200) onImport(r)
     } catch (err: any) {

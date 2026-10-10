@@ -59,7 +59,6 @@ export default function WebPipelinePage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/workflow/pipeline', method: 'GET' })
-      console.log('[全流程看板]', res.data)
       setData(res.data?.data || res.data)
     } catch (err) {
       console.error('[全流程] 加载失败:', err)

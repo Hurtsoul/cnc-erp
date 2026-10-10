@@ -49,7 +49,6 @@ export default function WebCustomersPage() {
     setLoading(true)
     try {
       const res = await Network.request({ url: '/api/customers', method: 'GET' })
-      console.log('[客户列表]', res.data)
       const data: Customer[] = res.data?.data || res.data || []
       setCustomers(data)
     } catch (err) {

@@ -39,7 +39,6 @@ export default function WebTrackingPage() {
     setResult(null)
     try {
       const res = await Network.request({ url: `/api/workflow/track/${trackingNo.trim()}`, method: 'GET' })
-      console.log('[物料跟踪]', res.data)
       if (res.data?.code === 200 && res.data?.data) {
         setResult(res.data.data)
       } else {

@@ -109,7 +109,6 @@ export default function WebOrdersPage() {
       if (params.length) url += `?${params.join('&')}`
 
       const res = await Network.request({ url, method: 'GET' })
-      console.log('[Web订单响应]', res.data)
       let data: Order[] = res.data?.data || res.data || []
 
       // Client-side filtering for keyword and priority
@@ -188,7 +187,6 @@ export default function WebOrdersPage() {
           remark: '',
         },
       })
-      console.log('[推进状态]', res.data)
       if (res.data?.code === 200) {
         Taro.showToast({ title: `已推进到「${target.label}」`, icon: 'none' })
         fetchOrders()
@@ -259,7 +257,6 @@ export default function WebOrdersPage() {
         body: fd,
       })
       const data = await res.json()
-      console.log('[导入结果]', data)
       setImportResult(data)
       if (data.code === 200) {
         fetchOrders()
@@ -286,7 +283,6 @@ export default function WebOrdersPage() {
         method: 'POST',
         data: { text: importText },
       })
-      console.log('[文本导入结果]', res.data)
       setImportResult(res.data)
       if (res.data?.code === 200) {
         fetchOrders()

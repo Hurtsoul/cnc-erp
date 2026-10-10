@@ -26,7 +26,11 @@
     "preview:tt": "taro build --type tt --preview",
     "preview:weapp": "taro build --type weapp --preview",
     "tsc": "npx tsc --noEmit --skipLibCheck",
-    "validate": "pnpm exec concurrently --kill-others-on-fail --kill-signal SIGKILL -n lint,tsc -c red,blue \"pnpm lint:build\" \"pnpm tsc\""
+    "validate": "pnpm exec concurrently --kill-others-on-fail --kill-signal SIGKILL -n lint,tsc -c red,blue \"pnpm lint:build\" \"pnpm tsc\"",
+    "test": "pnpm test:front && pnpm test:server",
+    "test:front": "vitest run",
+    "test:front:watch": "vitest",
+    "test:server": "pnpm --filter server test"
   },
   "lint-staged": {
     "src/**/*.{js,jsx,ts,tsx,css}": [
@@ -95,6 +99,7 @@
     "tt-ide-cli": "^0.1.31",
     "typescript": "^5.4.5",
     "vite": "^4.2.0",
+    "vitest": "^1.6.1",
     "weapp-tailwindcss": "^4.10.3"
   },
   "packageManager": "pnpm@9.0.0",

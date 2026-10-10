@@ -2,6 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { calculateWorkingHours } from '../utils/time';
 
+/** 按出勤筛选员工：仅保留所选日期范围内实际有出勤记录（actualDays > 0）的员工 */
+export function filterAttendedEmployees<T extends { actualDays: number }>(list: T[]): T[] {
+  return list.filter((e) => e.actualDays > 0);
+}
+
+/** 计算生产日（前一天20:00 ~ 当天20:00）的日期窗口，返回前一天 YYYY-MM-DD */
+export function productionPrevDate(date: string): string {
+  const d = new Date(date);
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().split('T')[0];
+}
+
 // 格式化时间为 YYYY-MM-DD HH:mm:ss
 function formatDateTime(date: Date | string | null): string {
   if (!date) return '-';
@@ -678,7 +690,7 @@ export class ReportsService {
 
     // 只保留所选日期范围内实际有出勤记录（actualDays > 0）的员工，
     // 从而实现"按日期筛选出勤人员"
-    const filteredEmployeeList = employeeList.filter(e => e.actualDays > 0);
+    const filteredEmployeeList = filterAttendedEmployees(employeeList);
 
     // 统计白班和夜班人数（排除管理人员）
     const dayShiftCount = filteredEmployeeList.filter(e => e.shift === 'day' && e.team !== '管理').length;
@@ -1599,9 +1611,7 @@ export class ReportsService {
     // 生产日：前一天20:00到当天20:00，构成完整24小时
     // 夜班：前一天20:00到当天08:00（隔夜夜班归属当天报表）
     // 白班：当天08:00到当天20:00
-    const prevDate = new Date(date);
-    prevDate.setDate(prevDate.getDate() - 1);
-    const prevDateStr = prevDate.toISOString().split('T')[0];
+    const prevDateStr = productionPrevDate(date);
     
     // 夜班数据查询（前一天20:00 ~ 当天08:00）
     const { data: nightRecords, error: nightError } = await client

@@ -34,8 +34,9 @@ export function beijingDateToISO(dateStr?: string | null): string | null {
   if (!dateStr) return null
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr)
   if (!m) return null
-  const iso = new Date(`${dateStr}T00:00:00+08:00`).toISOString()
-  return Number.isNaN(new Date(iso).getTime()) ? null : iso
+  const d = new Date(`${dateStr}T00:00:00+08:00`)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toISOString()
 }
 
 /**

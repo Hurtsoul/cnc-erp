@@ -3,7 +3,7 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 import * as xlsx from 'xlsx';
 
 // 将时间整理为北京时间 YYYY-MM-DD（固定 Asia/Shanghai，不受服务器/浏览器时区影响）
-function formatServerDate(value?: string | Date | null): string {
+export function formatServerDate(value?: string | Date | null): string {
   if (!value) return '';
   const d = value instanceof Date ? value : new Date(value);
   if (isNaN(d.getTime())) return '';
@@ -19,7 +19,7 @@ function formatServerDate(value?: string | Date | null): string {
 }
 
 // Excel日期序列号转换函数
-function excelSerialToDate(serial: number | string): string | null {
+export function excelSerialToDate(serial: number | string): string | null {
   if (!serial) return null;
   
   // 首次调用时检测服务器时区（运行期为准），仅取一次

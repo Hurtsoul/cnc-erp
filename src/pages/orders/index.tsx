@@ -157,8 +157,12 @@ const OrdersPage = () => {
         method: 'GET',
         data: { limit: 50 },
       })
-      if (res.data?.data) {
-        setTimelineEvents(res.data.data)
+      const raw = res.data as unknown
+      // 后端 timeline 接口直接返回数组；使用信封 {data:[...]} 时也兼容
+      if (Array.isArray(raw)) {
+        setTimelineEvents(raw as TimelineEvent[])
+      } else if (Array.isArray((raw as { data?: unknown })?.data)) {
+        setTimelineEvents((raw as { data: TimelineEvent[] }).data)
       }
     } catch (error) {
       console.error('获取时间线失败:', error)

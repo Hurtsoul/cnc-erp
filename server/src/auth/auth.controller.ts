@@ -1,5 +1,6 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, HttpCode, HttpStatus } from '@nestjs/common'
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, HttpCode, HttpStatus, UseGuards, Req } from '@nestjs/common'
 import { AuthService } from './auth.service'
+import { JwtAuthGuard, RequireAdmin, AuthUser } from './auth.guard'
 
 @Controller('auth')
 export class AuthController {
@@ -84,14 +85,15 @@ export class AuthController {
   }
 
   /**
-   * 获取所有员工列表
-   * GET /api/auth/employees?include_password=true
+   * 获取所有员工列表（鉴权后可查看，安全脱敏，不含明文密码）
+   * GET /api/auth/employees
    */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
   @Get('employees')
-  async getAllEmployees(@Query('include_password') includePassword?: string) {
+  async getAllEmployees() {
     
-    const showPassword = includePassword === 'true'
-    const employees = await this.authService.getAllEmployees(showPassword)
+    const employees = await this.authService.getAllEmployees()
     
     return {
       code: 200,
@@ -101,13 +103,18 @@ export class AuthController {
   }
 
   /**
-   * 获取当前员工信息
-   * GET /api/auth/me?employee_id=1
+   * 获取当前登录员工信息（优先从 token 解析身份）
+   * GET /api/auth/me#employee_id=1
    */
+  @UseGuards(JwtAuthGuard)
   @Get('me')
-  async getCurrentEmployee(@Query('employee_id') employeeId: number) {
+  async getCurrentEmployee(@Req() req: any, @Query('employee_id') employeeId?: number) {
     
-    const employee = await this.authService.getCurrentEmployee(employeeId)
+    // 优先从已鉴权的 token 取身份
+    const authUser: AuthUser | undefined = req.user
+    const targetId = authUser?.employee_id || Number(employeeId)
+    
+    const employee = await this.authService.getCurrentEmployee(targetId)
     
     return {
       code: 200,
@@ -118,12 +125,16 @@ export class AuthController {
 
   /**
    * 检查用户是否为管理员
-   * GET /api/auth/check-admin?employee_id=1
+   * GET /api/auth/check-admin#employee_id=1
    */
+  @UseGuards(JwtAuthGuard)
   @Get('check-admin')
-  async checkAdmin(@Query('employee_id') employeeId: number) {
+  async checkAdmin(@Req() req: any, @Query('employee_id') employeeId?: number) {
     
-    const result = await this.authService.checkAdmin(employeeId)
+    const authUser: AuthUser | undefined = req.user
+    const targetId = authUser?.employee_id || Number(employeeId)
+    
+    const result = await this.authService.checkAdmin(targetId)
     
     return {
       code: 200,
@@ -133,9 +144,10 @@ export class AuthController {
   }
 
   /**
-   * 修改密码
+   * 修改密码（鉴权后操作）
    * POST /api/auth/change-password
    */
+  @UseGuards(JwtAuthGuard)
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   async changePassword(
@@ -156,24 +168,16 @@ export class AuthController {
   }
 
   /**
-   * 更新员工角色（仅管理员）
+   * 更新员工角色（仅管理员，由 JwtAuthGuard 校验）
    * POST /api/auth/update-role
    */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
   @Post('update-role')
   @HttpCode(HttpStatus.OK)
   async updateRole(
     @Body() body: { admin_id: number; employee_id: number; role: string }
   ) {
-    
-    // 验证操作者是否为管理员
-    const admin = await this.authService.getCurrentEmployee(body.admin_id)
-    if (!admin || admin.role !== 'admin') {
-      return {
-        code: 403,
-        msg: '权限不足，只有管理员才能执行此操作',
-        data: null,
-      }
-    }
     
     const result = await this.authService.updateEmployeeRole(body.employee_id, body.role)
     
@@ -185,24 +189,16 @@ export class AuthController {
   }
 
   /**
-   * 授权管理权限（仅管理员）
+   * 授权管理权限（仅管理员，由 JwtAuthGuard 校验）
    * POST /api/auth/grant-manage-permission
    */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
   @Post('grant-manage-permission')
   @HttpCode(HttpStatus.OK)
   async grantManagePermission(
     @Body() body: { admin_id: number; employee_id: number; can_manage: boolean }
   ) {
-    
-    // 验证操作者是否为管理员
-    const admin = await this.authService.getCurrentEmployee(body.admin_id)
-    if (!admin || admin.role !== 'admin') {
-      return {
-        code: 403,
-        msg: '权限不足，只有管理员才能执行此操作',
-        data: null,
-      }
-    }
     
     const result = await this.authService.setManagePermission(body.employee_id, body.can_manage)
     
@@ -214,13 +210,17 @@ export class AuthController {
   }
 
   /**
-   * 检查是否有管理权限（管理员或被授权人员）
-   * GET /api/auth/check-manage-permission?employee_id=1
+   * 检查是否有管理权限（鉴权后操作）
+   * GET /api/auth/check-manage-permission#employee_id=1
    */
+  @UseGuards(JwtAuthGuard)
   @Get('check-manage-permission')
-  async checkManagePermission(@Query('employee_id') employeeId: number) {
+  async checkManagePermission(@Req() req: any, @Query('employee_id') employeeId?: number) {
     
-    const result = await this.authService.checkManagePermission(employeeId)
+    const authUser: AuthUser | undefined = req.user
+    const targetId = authUser?.employee_id || Number(employeeId)
+    
+    const result = await this.authService.checkManagePermission(targetId)
     
     return {
       code: 200,
@@ -230,27 +230,23 @@ export class AuthController {
   }
 
   /**
-   * 删除用户（仅管理员）
+   * 删除用户（仅管理员，由 JwtAuthGuard 校验）
    * DELETE /api/auth/employee/:id
    */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
   @Delete('employee/:id')
   async deleteEmployee(
     @Param('id') employeeId: number,
-    @Query('admin_id') adminId: number
+    @Req() req: any,
+    @Query('admin_id') adminId?: number
   ) {
     
-    // 验证操作者是否为管理员
-    const admin = await this.authService.getCurrentEmployee(Number(adminId))
-    if (!admin || admin.role !== 'admin') {
-      return {
-        code: 403,
-        msg: '权限不足，只有管理员才能删除用户',
-        data: null,
-      }
-    }
+    const authUser: AuthUser | undefined = req.user
+    const operatorId = authUser?.employee_id || Number(adminId)
     
     // 禁止删除管理员自己
-    if (Number(employeeId) === Number(adminId)) {
+    if (Number(employeeId) === Number(operatorId)) {
       return {
         code: 400,
         msg: '不能删除自己的账户',
@@ -278,16 +274,21 @@ export class AuthController {
   }
 
   /**
-   * 更新个人资料（员工自己）
+   * 更新个人资料（员工自己，鉴权后操作）
    * PUT /api/auth/profile
    */
+  @UseGuards(JwtAuthGuard)
   @Put('profile')
   @HttpCode(HttpStatus.OK)
   async updateProfile(
+    @Req() req: any,
     @Body() body: { employee_id: number; name?: string; phone?: string; position?: string }
   ) {
     
-    const result = await this.authService.updateProfile(body.employee_id, {
+    const authUser: AuthUser | undefined = req.user
+    const targetId = authUser?.employee_id || body.employee_id
+    
+    const result = await this.authService.updateProfile(targetId, {
       name: body.name,
       phone: body.phone,
       position: body.position,
@@ -301,18 +302,17 @@ export class AuthController {
   }
 
   /**
-   * 停用员工（仅管理员）
+   * 停用员工（仅管理员，由 JwtAuthGuard 校验）
    * POST /api/auth/deactivate
    */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
   @Post('deactivate')
   @HttpCode(HttpStatus.OK)
   async deactivateEmployee(
     @Body() body: { admin_id: number; employee_id: number }
   ) {
-    const admin = await this.authService.getCurrentEmployee(body.admin_id)
-    if (!admin || admin.role !== 'admin') {
-      return { code: 403, msg: '权限不足' }
-    }
+    // 防止停用管理员自己，交由 service 层业务约束
     const supabase = (await import('../storage/database/supabase-client')).getSupabaseClient()
     const { data, error } = await supabase
       .from('employees')
@@ -325,18 +325,16 @@ export class AuthController {
   }
 
   /**
-   * 启用员工（仅管理员）
+   * 启用员工（仅管理员，由 JwtAuthGuard 校验）
    * POST /api/auth/activate
    */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
   @Post('activate')
   @HttpCode(HttpStatus.OK)
   async activateEmployee(
     @Body() body: { admin_id: number; employee_id: number }
   ) {
-    const admin = await this.authService.getCurrentEmployee(body.admin_id)
-    if (!admin || admin.role !== 'admin') {
-      return { code: 403, msg: '权限不足' }
-    }
     const supabase = (await import('../storage/database/supabase-client')).getSupabaseClient()
     const { data, error } = await supabase
       .from('employees')

@@ -1,19 +1,40 @@
+import * as bcrypt from 'bcryptjs'
 import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common'
 import { getSupabaseClient } from '../storage/database/supabase-client'
+import { JwtService } from './jwt.service'
+
+const BCRYPT_PREFIX = '$2'
+
+function isHash(value: string): boolean {
+  return typeof value === 'string' && value.startsWith(BCRYPT_PREFIX)
+}
+
+export interface PublicEmployee {
+  id: number
+  name: string
+  employee_no: string
+  position: string | null
+  phone: string | null
+  is_active: boolean
+  role: string
+  can_manage: boolean | null
+  has_password: boolean
+}
 
 @Injectable()
 export class AuthService {
+  constructor(private readonly jwtService: JwtService) {}
+
   /**
-   * 员工登录验证
+   * 员工登录验证（支持 bcrypt 哈希 + 兼容明文自动升级）
    */
   async login(employeeNo: string, password: string) {
     const supabase = getSupabaseClient()
-    
+
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, role, can_manage')
+      .select('id, name, employee_no, position, phone, is_active, role, can_manage, password')
       .eq('employee_no', employeeNo)
-      .eq('password', password)
       .eq('is_active', true)
       .single()
 
@@ -21,9 +42,43 @@ export class AuthService {
       throw new UnauthorizedException('工号或密码错误，或账号已停用')
     }
 
+    const storedPassword = employee.password || ''
+    const valid = isHash(storedPassword)
+      ? await bcrypt.compare(password, storedPassword)
+      : storedPassword === password
+
+    // 明文密码比对成功 → 无感升级为哈希存储
+    if (valid && !isHash(storedPassword)) {
+      const hashed = await bcrypt.hash(password, 10)
+      await supabase.from('employees').update({ password: hashed, updated_at: new Date().toISOString() }).eq('id', employee.id)
+    }
+
+    if (!valid) {
+      throw new UnauthorizedException('工号或密码错误，或账号已停用')
+    }
+
+    const token = this.jwtService.signAccess({
+      employee_id: employee.id,
+      employee_no: employee.employee_no,
+      role: employee.role || 'employee',
+      can_manage: !!employee.can_manage,
+    })
+
+    const safeEmployee: PublicEmployee = {
+      id: employee.id,
+      name: employee.name,
+      employee_no: employee.employee_no,
+      position: employee.position,
+      phone: employee.phone,
+      is_active: employee.is_active,
+      role: employee.role || 'employee',
+      can_manage: employee.can_manage,
+      has_password: true,
+    }
+
     return {
-      employee,
-      token: `emp_${employee.id}_${Date.now()}`, // 简单token，实际项目应使用JWT
+      employee: safeEmployee,
+      token,
     }
   }
 
@@ -80,12 +135,13 @@ export class AuthService {
     const password = this.generatePassword()
     
     // 创建新员工
+    const passwordHash = await bcrypt.hash(password, 10)
     const { data: newEmployee, error: createError } = await supabase
       .from('employees')
       .insert({
         name,
         employee_no: employeeNo,
-        password,
+        password: passwordHash,
         phone: phone || null,
         position: position || '操作员',
         is_active: true,
@@ -100,11 +156,18 @@ export class AuthService {
       throw new Error('注册失败，请稍后重试')
     }
 
+    const token = this.jwtService.signAccess({
+      employee_id: newEmployee.id,
+      employee_no: newEmployee.employee_no,
+      role: newEmployee.role || 'employee',
+      can_manage: false,
+    })
+
     return {
       employee: newEmployee,
       employee_no: employeeNo,
-      password, // 返回生成的密码，方便告知员工
-      token: `emp_${newEmployee.id}_${Date.now()}`,
+      password, // 仅注册成功时返回一次明文，便于告知员工初始密码
+      token,
     }
   }
 
@@ -115,7 +178,7 @@ export class AuthService {
     const supabase = getSupabaseClient()
     
     // 检查工号是否已存在
-    const { data: existingEmployee, error: checkError } = await supabase
+    const { data: existingEmployee } = await supabase
       .from('employees')
       .select('id')
       .eq('employee_no', employeeNo)
@@ -126,12 +189,13 @@ export class AuthService {
     }
 
     // 创建新员工
+    const passwordHash = await bcrypt.hash(password, 10)
     const { data: newEmployee, error: createError } = await supabase
       .from('employees')
       .insert({
         name,
         employee_no: employeeNo,
-        password,
+        password: passwordHash,
         phone: phone || null,
         position: position || '操作员',
         is_active: true,
@@ -146,25 +210,28 @@ export class AuthService {
       throw new Error('注册失败，请稍后重试')
     }
 
+    const token = this.jwtService.signAccess({
+      employee_id: newEmployee.id,
+      employee_no: newEmployee.employee_no,
+      role: newEmployee.role || 'employee',
+      can_manage: false,
+    })
+
     return {
       employee: newEmployee,
-      token: `emp_${newEmployee.id}_${Date.now()}`,
+      token,
     }
   }
 
   /**
-   * 获取所有员工列表（管理员可查看密码）
+   * 获取所有员工列表（安全脱敏，不返回明文密码）
    */
-  async getAllEmployees(includePassword = false) {
+  async getAllEmployees() {
     const supabase = getSupabaseClient()
-    
-    const selectFields = includePassword 
-      ? 'id, name, employee_no, password, position, phone, is_active, role, can_manage, created_at'
-      : 'id, name, employee_no, position, phone, is_active, role, can_manage, created_at'
     
     const { data: employees, error } = await supabase
       .from('employees')
-      .select(selectFields)
+      .select('id, name, employee_no, password, position, phone, is_active, role, can_manage, created_at')
       .order('created_at', { ascending: false })
 
     if (error) {
@@ -172,18 +239,31 @@ export class AuthService {
       throw new Error('获取员工列表失败')
     }
 
-    return employees
+    // 安全脱敏：不返回明文密码，仅返回是否已设置密码
+    return (employees || []).map((e: any) => ({
+      id: e.id,
+      name: e.name,
+      employee_no: e.employee_no,
+      position: e.position,
+      phone: e.phone,
+      is_active: e.is_active,
+      role: e.role || 'employee',
+      can_manage: e.can_manage,
+      created_at: e.created_at,
+      password: undefined,
+      has_password: !!e.password && isHash(e.password),
+    }))
   }
 
   /**
-   * 获取当前登录员工信息
+   * 获取当前登录员工信息（鉴权后由 token 定位，不再依赖明文）
    */
   async getCurrentEmployee(employeeId: number) {
     const supabase = getSupabaseClient()
     
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, role')
+      .select('id, name, employee_no, position, phone, is_active, role, can_manage')
       .eq('id', employeeId)
       .single()
 
@@ -195,27 +275,36 @@ export class AuthService {
   }
 
   /**
-   * 修改密码
+   * 修改密码（支持旧密码为哈希或明文，改后统一存哈希）
    */
   async changePassword(employeeId: number, oldPassword: string, newPassword: string) {
     const supabase = getSupabaseClient()
     
-    // 验证旧密码
+    // 获取存储的（可能为哈希的）密码用于安全比对
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id')
+      .select('id, password')
       .eq('id', employeeId)
-      .eq('password', oldPassword)
       .single()
 
     if (error || !employee) {
+      throw new UnauthorizedException('员工不存在')
+    }
+
+    const storedPassword = employee.password || ''
+    const valid = isHash(storedPassword)
+      ? await bcrypt.compare(oldPassword, storedPassword)
+      : storedPassword === oldPassword
+
+    if (!valid) {
       throw new UnauthorizedException('原密码错误')
     }
 
-    // 更新密码
+    // 更新密码（存储哈希）
+    const passwordHash = await bcrypt.hash(newPassword, 10)
     const { error: updateError } = await supabase
       .from('employees')
-      .update({ password: newPassword, updated_at: new Date().toISOString() })
+      .update({ password: passwordHash, updated_at: new Date().toISOString() })
       .eq('id', employeeId)
 
     if (updateError) {

@@ -31,7 +31,7 @@ interface AllEmployee {
   is_active: boolean;
   role?: string;
   can_manage?: boolean;
-  password?: string; // 仅管理员可见
+  has_password?: boolean; // 安全脱敏：仅表示是否已设置密码
   created_at: string;
 }
 
@@ -189,9 +189,9 @@ const ProfilePage = () => {
   const fetchAllEmployees = async () => {
     setLoadingEmployees(true);
     try {
-      // 管理员请求包含密码字段
+      // 获取所有员工（后端已安全脱敏，不再返回明文密码）
       const res = await Network.request({
-        url: '/api/auth/employees?include_password=true'
+        url: '/api/auth/employees'
       });
       if (res.data?.data) {
         // 过滤掉HM001-HM005管理员账号
@@ -832,7 +832,7 @@ const ProfilePage = () => {
                         </View>
                       </View>
                       
-                      {/* 登录信息 - 工号和密码 */}
+                      {/* 登录信息 - 工号和密码（安全脱敏，不展示明文） */}
                       <View className="bg-white rounded-lg p-3 mb-2 border border-gray-100">
                         <View className="flex items-center justify-between mb-2">
                           <Text className="text-sm text-gray-500">工号</Text>
@@ -840,7 +840,7 @@ const ProfilePage = () => {
                         </View>
                         <View className="flex items-center justify-between">
                           <Text className="text-sm text-gray-500">密码</Text>
-                          <Text className="text-sm font-bold text-orange-500">{emp.password || '未设置'}</Text>
+                          <Text className="text-sm font-bold text-gray-500">{emp.has_password ? '已设置' : '未设置'}</Text>
                         </View>
                       </View>
                       

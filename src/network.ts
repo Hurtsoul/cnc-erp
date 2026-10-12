@@ -30,6 +30,22 @@ export namespace Network {
         return `${domain}${url}`
     }
 
+    // 安全加固：从本地存储读取 token，并合并到请求头（自动携带鉴权）
+    const buildHeader = (header?: Record<string, string>): Record<string, string> => {
+        let merged: Record<string, string> = { ...(header || {}) }
+        if (typeof Taro !== 'undefined' && typeof Taro.getStorageSync === 'function') {
+            try {
+                const token = Taro.getStorageSync('token')
+                if (token) {
+                    merged = { ...merged, Authorization: `Bearer ${token}` }
+                }
+            } catch {
+                // 读取失败不阻塞请求
+            }
+        }
+        return merged
+    }
+
     // 请求日志：便于开发调试时查看每次请求与响应
     const logRequest = (method: string | undefined, url: string, data: unknown, header: unknown, tag: string) => {
       try {
@@ -57,7 +73,8 @@ export namespace Network {
 
     export const request: typeof Taro.request = option => {
         const url = createUrl(option.url)
-        logRequest(option.method, url, option.data, option.header, 'REQUEST')
+        const mergedHeader = buildHeader(option.header as Record<string, string> | undefined)
+        logRequest(option.method, url, option.data, mergedHeader, 'REQUEST')
         const success = (res: any) => {
             logResponse('RESPONSE', res)
             option.success?.(res)
@@ -66,12 +83,13 @@ export namespace Network {
             console.error('[HTTP] REQUEST ERROR', url, err)
             option.fail?.(err)
         }
-        return Taro.request({ ...option, url, success, fail })
+        return Taro.request({ ...option, url, header: mergedHeader, success, fail })
     }
 
     export const uploadFile: typeof Taro.uploadFile = option => {
         const url = createUrl(option.url)
-        logRequest('UPLOAD', url, option.formData, option.header, 'UPLOAD')
+        const mergedHeader = buildHeader(option.header as Record<string, string> | undefined)
+        logRequest('UPLOAD', url, option.formData, mergedHeader, 'UPLOAD')
         const success = (res: any) => {
             logResponse('UPLOAD', res)
             option.success?.(res)
@@ -80,12 +98,13 @@ export namespace Network {
             console.error('[HTTP] UPLOAD ERROR', url, err)
             option.fail?.(err)
         }
-        return Taro.uploadFile({ ...option, url, success, fail })
+        return Taro.uploadFile({ ...option, url, header: mergedHeader, success, fail })
     }
 
     export const downloadFile: typeof Taro.downloadFile = option => {
         const url = createUrl(option.url)
-        logRequest('DOWNLOAD', url, undefined, option.header, 'DOWNLOAD')
+        const mergedHeader = buildHeader(option.header as Record<string, string> | undefined)
+        logRequest('DOWNLOAD', url, undefined, mergedHeader, 'DOWNLOAD')
         const success = (res: any) => {
             logResponse('DOWNLOAD', res)
             option.success?.(res)
@@ -94,6 +113,6 @@ export namespace Network {
             console.error('[HTTP] DOWNLOAD ERROR', url, err)
             option.fail?.(err)
         }
-        return Taro.downloadFile({ ...option, url, success, fail })
+        return Taro.downloadFile({ ...option, url, header: mergedHeader, success, fail })
     }
 }

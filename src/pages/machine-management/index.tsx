@@ -96,12 +96,9 @@ export default function MachineManagement() {
         ? res.data
         : (res.data?.data || []);
       if (!Array.isArray(list)) return;
-      // 仅取在职的普通操作员（排除管理员），作为可分配的上机人员
+      // 仅取在职员工，作为可分配的上机人员（管理员也可上机）
       const filteredEmployees = list.filter((emp: Employee) =>
-        emp.is_active !== false &&
-        emp.role !== 'admin' &&
-        !emp.employee_no?.toLowerCase().includes('admin') &&
-        !emp.name?.includes('管理员')
+        emp.is_active !== false
       );
       setEmployees(filteredEmployees);
     } catch (error) {

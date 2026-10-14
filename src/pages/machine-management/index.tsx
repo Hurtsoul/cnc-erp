@@ -25,6 +25,8 @@ interface Employee {
   id: number;
   name: string;
   employee_no: string;
+  role?: string;
+  is_active?: boolean;
 }
 
 export default function MachineManagement() {
@@ -89,14 +91,19 @@ export default function MachineManagement() {
         url: '/api/auth/employees',
         method: 'GET'
       });
-      if (res.data?.code === 200 && res.data?.data) {
-        // 过滤掉管理员（假设employee_no包含"admin"或name包含"管理员"的为管理员）
-        const filteredEmployees = res.data.data.filter((emp: Employee) => 
-          !emp.employee_no?.toLowerCase().includes('admin') && 
-          !emp.name?.includes('管理员')
-        );
-        setEmployees(filteredEmployees);
-      }
+      // 兼容信封 {code,data:[]} 与直接数组两种返回结构
+      const list: Employee[] = Array.isArray(res.data)
+        ? res.data
+        : (res.data?.data || []);
+      if (!Array.isArray(list)) return;
+      // 仅取在职的普通操作员（排除管理员），作为可分配的上机人员
+      const filteredEmployees = list.filter((emp: Employee) =>
+        emp.is_active !== false &&
+        emp.role !== 'admin' &&
+        !emp.employee_no?.toLowerCase().includes('admin') &&
+        !emp.name?.includes('管理员')
+      );
+      setEmployees(filteredEmployees);
     } catch (error) {
       console.error('获取员工列表失败:', error);
     }

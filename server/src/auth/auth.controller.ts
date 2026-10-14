@@ -89,7 +89,6 @@ export class AuthController {
    * GET /api/auth/employees
    */
   @UseGuards(JwtAuthGuard)
-  @RequireAdmin()
   @Get('employees')
   async getAllEmployees() {
     

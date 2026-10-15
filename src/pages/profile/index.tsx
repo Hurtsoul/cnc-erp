@@ -356,7 +356,7 @@ const ProfilePage = () => {
       icon: <HandHelping size={24} color="#6B7280" />,
       title: '帮助与反馈',
       subtitle: '使用指南和意见反馈',
-      path: ''
+      path: '/pages/help-feedback/index'
     }
   ];
 

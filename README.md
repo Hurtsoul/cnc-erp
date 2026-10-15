@@ -12,6 +12,7 @@
 | 统计 | 生产/考勤/物料/设备报表 | 多维度统计，支持班次筛选（白班/夜班） |
 | 设备 | 机台管理、二维码生成 | 40台 CNC 设备管理，扫码上机 |
 | 通知 | 企业微信日报/周报 | 自动推送生产数据到企业微信 |
+| 帮助与反馈 | 操作指南、意见反馈 | 离线帮助手册；员工提交反馈、查看处理进度，管理员可回复 |
 
 ## 技术栈
 
@@ -49,6 +50,7 @@
 │       ├── schedule/         # 排程模块
 │       ├── reports/          # 报表模块
 │       ├── machine/          # 机台模块
+│       ├── feedback/         # 意见反馈模块（提交/查询/管理员回复）
 │       └── ...               # 其他模块
 ├── src/                      # 前端源码
 │   ├── pages/                # 页面组件
@@ -61,7 +63,7 @@
 │   │   ├── attendance-report/  # 考勤报表
 │   │   ├── material-report/    # 物料报表
 │   │   ├── equipment-report/   # 设备报表
-│   │   └── ...
+│   │   └── help-feedback/      # 帮助与反馈（操作指南 + 意见反馈）
 │   ├── components/
 │   │   ├── ui/               # 通用组件库（40+ 组件）
 │   │   └── orders/           # 订单专用组件
@@ -121,6 +123,27 @@ pnpm build:server # 仅构建后端
 ```bash
 pnpm validate     # TypeScript + ESLint 检查
 ```
+
+### 自动化测试
+
+```bash
+pnpm test          # 运行全部测试：前端 Vitest + 后端 Jest
+pnpm test:front    # 仅前端单元测试（Vitest，tests/ 目录）
+# 后端：cd server && pnpm test（Jest，server/test/ 目录）
+```
+
+测试覆盖：日期/工时等纯函数、考勤过滤纯逻辑、订单日期解析等。抽离到共享模块的纯函数保证前后端口径一致。
+
+### 帮助与反馈
+
+- 前端页面：`src/pages/help-feedback/`，入口为「我的 → 帮助与反馈」，全员可见。
+  - 使用帮助：静态内置的分组操作指南（`help-content.ts`），离线可读。
+  - 意见反馈：类型选择（功能建议/问题故障/数据问题/其他）+ 描述（必填，≤500字）+ 联系方式（选填），并展示本人历史反馈与回复。
+- 后端接口（`server/src/feedback/`，前缀 `/api/feedback`）：
+  - `POST /api/feedback`：登录员工提交（`employee_id` 以 JWT 为准，防止伪造）。
+  - `GET /api/feedback`：查询本人反馈；`GET /api/feedback?all=1` 仅管理员查全部。
+  - `POST /api/feedback/reply`：仅管理员回复。
+- 数据表：`user_feedback`（status: pending/processing/resolved/closed）。
 
 ### 预览小程序
 
@@ -187,4 +210,4 @@ pnpm preview:weapp # 构建并生成预览小程序二维码
 
 ---
 
-*CNC 工厂管理系统 v3.0 | 最后更新：2026-08-07*
+*CNC 工厂管理系统 v3.1 | 最后更新：2026-10-15*

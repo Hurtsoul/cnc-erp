@@ -17,6 +17,7 @@ import { ReportsModule } from '@/reports/reports.module';
 import { CustomerModule } from '@/customer/customer.module';
 import { WorkflowModule } from '@/workflow/workflow.module';
 import { ShipmentModule } from '@/shipment/shipment.module';
+import { FeedbackModule } from '@/feedback/feedback.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { ShipmentModule } from '@/shipment/shipment.module';
     CustomerModule,
     WorkflowModule,
     ShipmentModule,
+    FeedbackModule,
   ],
   controllers: [AppController],
   providers: [AppService],

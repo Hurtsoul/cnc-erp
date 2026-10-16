@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, UserPlus, Plus, ChevronDown, ChevronUp, ShieldAlert, UserCog, ClipboardList } from 'lucide-react-taro';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, UserCog, ClipboardList } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 import NotifySettingsDialog from '@/components/profile/notify-settings-dialog';
@@ -96,8 +96,7 @@ const ProfilePage = () => {
   } | null>(null);
   const [showWorkStats, setShowWorkStats] = useState(false);
   
-  const [showAddAdminDialog, setShowAddAdminDialog] = useState(false);
-  const [showAuthDialog, setShowAuthDialog] = useState(false);
+  const [showPermissionDialog, setShowPermissionDialog] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showCrashLogDialog, setShowCrashLogDialog] = useState(false);
   const [crashLogs, setCrashLogs] = useState<any[]>([]);
@@ -298,11 +297,14 @@ const ProfilePage = () => {
       manageRequired: true // 管理员和被授权员工可见
     },
     {
-      icon: <UserPlus size={24} color="#1E40AF" />,
-      title: '添加管理员',
-      subtitle: '将员工升级为管理员',
+      icon: <ShieldCheck size={24} color="#1E40AF" />,
+      title: '权限管理',
+      subtitle: '设置员工为管理员或授予管理权限',
       adminOnly: true,
-      onClick: () => setShowAddAdminDialog(true)
+      onClick: () => {
+        fetchAllEmployees();
+        setShowPermissionDialog(true);
+      }
     },
     {
       icon: <ShieldAlert size={24} color="#DC2626" />,
@@ -312,16 +314,6 @@ const ProfilePage = () => {
       onClick: () => {
         loadCrashLogs();
         setShowCrashLogDialog(true);
-      }
-    },
-    {
-      icon: <Users size={24} color="#1E40AF" />,
-      title: '授权管理',
-      subtitle: '授权员工修改排程和提交订单',
-      adminOnly: true,
-      onClick: () => {
-        fetchAllEmployees();
-        setShowAuthDialog(true);
       }
     },
     {
@@ -373,60 +365,74 @@ const ProfilePage = () => {
     return true;
   });
 
-  // 添加管理员
-  const handleAddAdmin = async (empId: number) => {
+  // 统一设置员工权限档位：'employee'(普通员工) | 'manage'(管理授权) | 'admin'(管理员)
+  const handleSetPermission = async (empId: number, level: 'employee' | 'manage' | 'admin') => {
     try {
       const currentUserId = Taro.getStorageSync('userInfo')?.id;
-      const res = await Network.request({
-        url: '/api/auth/update-role',
-        method: 'POST',
-        data: { admin_id: currentUserId, employee_id: empId, role: 'admin' }
-      });
-      if (res.data) {
-        Taro.showToast({ title: '已设为管理员', icon: 'success' });
-        setShowAddAdminDialog(false);
-        // 刷新员工列表
-        fetchAllEmployees();
+
+      if (level === 'admin') {
+        // 设为管理员：角色置 admin，同时清掉普通管理授权标记
+        await Network.request({
+          url: '/api/auth/update-role',
+          method: 'POST',
+          data: { admin_id: currentUserId, employee_id: empId, role: 'admin' }
+        });
+        await Network.request({
+          url: '/api/auth/grant-manage-permission',
+          method: 'POST',
+          data: { admin_id: currentUserId, employee_id: empId, can_manage: false }
+        });
+      } else {
+        // 普通员工或管理授权：角色均为 employee，再设置 can_manage
+        await Network.request({
+          url: '/api/auth/update-role',
+          method: 'POST',
+          data: { admin_id: currentUserId, employee_id: empId, role: 'employee' }
+        });
+        await Network.request({
+          url: '/api/auth/grant-manage-permission',
+          method: 'POST',
+          data: { admin_id: currentUserId, employee_id: empId, can_manage: level === 'manage' }
+        });
       }
+
+      const toastMsg = level === 'admin' ? '已设为管理员' : level === 'manage' ? '已授权管理权限' : '已设为普通员工';
+      Taro.showToast({ title: toastMsg, icon: 'success' });
+      fetchAllEmployees();
     } catch (error) {
+      console.error('设置权限失败:', error);
       Taro.showToast({ title: '操作失败', icon: 'none' });
     }
   };
 
-  // 授权管理权限
-  const handleGrantManagePermission = async (empId: number) => {
-    try {
-      const currentUserId = Taro.getStorageSync('userInfo')?.id;
-      const res = await Network.request({
-        url: '/api/auth/grant-manage-permission',
-        method: 'POST',
-        data: { admin_id: currentUserId, employee_id: empId, can_manage: true }
-      });
-      if (res.data) {
-        Taro.showToast({ title: '已授权管理权限', icon: 'success' });
-        fetchAllEmployees();
-      }
-    } catch (error) {
-      Taro.showToast({ title: '操作失败', icon: 'none' });
+  // 打开权限档位选择（ActionSheet，移动端友好）
+  const handleOpenPermissionSheet = (emp: AllEmployee) => {
+    // 当前登录管理员不可降级自己
+    if (emp.id === employee?.id) {
+      Taro.showToast({ title: '不能修改自己的权限', icon: 'none' });
+      return;
     }
-  };
-
-  // 取消管理权限
-  const handleRevokeManagePermission = async (empId: number) => {
-    try {
-      const currentUserId = Taro.getStorageSync('userInfo')?.id;
-      const res = await Network.request({
-        url: '/api/auth/grant-manage-permission',
-        method: 'POST',
-        data: { admin_id: currentUserId, employee_id: empId, can_manage: false }
-      });
-      if (res.data) {
-        Taro.showToast({ title: '已取消管理权限', icon: 'success' });
-        fetchAllEmployees();
+    const currentLevel = emp.role === 'admin' ? 'admin' : emp.can_manage ? 'manage' : 'employee';
+    Taro.showActionSheet({
+      itemList: ['设为普通员工', '授予管理权限', '设为管理员'],
+      success: (res) => {
+        const levelMap = ['employee', 'manage', 'admin'] as const;
+        const next = levelMap[res.tapIndex];
+        if (next === currentLevel) return;
+        // 降级管理员需二次确认
+        if (currentLevel === 'admin' && next !== 'admin') {
+          Taro.showModal({
+            title: '取消管理员',
+            content: `确定将"${emp.name}"降级为${next === 'manage' ? '授权员工' : '普通员工'}吗？`,
+            success: (m) => {
+              if (m.confirm) handleSetPermission(emp.id, next);
+            }
+          });
+          return;
+        }
+        handleSetPermission(emp.id, next);
       }
-    } catch (error) {
-      Taro.showToast({ title: '操作失败', icon: 'none' });
-    }
+    });
   };
 
   // 删除用户
@@ -845,15 +851,15 @@ const ProfilePage = () => {
                       </View>
                       
                       {/* 操作按钮 */}
-                      {isAdmin && emp.role !== 'admin' && emp.id !== employee?.id && (
+                      {isAdmin && emp.id !== employee?.id && (
                         <View className="flex gap-2">
                           <Button
                             size="sm"
                             variant="outline"
                             className="flex-1 text-xs py-2"
-                            onClick={() => emp.can_manage ? handleRevokeManagePermission(emp.id) : handleGrantManagePermission(emp.id)}
+                            onClick={() => handleOpenPermissionSheet(emp)}
                           >
-                            {emp.can_manage ? '取消授权' : '授权'}
+                            {emp.role === 'admin' ? '管理员' : emp.can_manage ? '已授权' : '设置权限'}
                           </Button>
                           <Button
                             size="sm"
@@ -915,119 +921,71 @@ const ProfilePage = () => {
       {/* 通知设置对话框 */}
       <NotifySettingsDialog open={showNotifyDialog} onOpenChange={setShowNotifyDialog} />
 
-      {/* 添加管理员对话框 */}
-      <Dialog open={showAddAdminDialog} onOpenChange={setShowAddAdminDialog}>
+      {/* 权限管理对话框（合并：添加管理员 + 授权管理） */}
+      <Dialog open={showPermissionDialog} onOpenChange={setShowPermissionDialog}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>添加管理员</DialogTitle>
+            <DialogTitle>权限管理</DialogTitle>
             <DialogDescription>
-              从现有员工中选择并设置为管理员
+              点击员工可在普通员工 / 管理授权 / 管理员之间切换
             </DialogDescription>
           </DialogHeader>
-          <View className="py-4">
-            <Text className="text-sm text-gray-500 mb-2">选择员工</Text>
-            <View className="bg-gray-50 rounded-lg max-h-60 overflow-y-auto">
-              {allEmployees.filter(e => e.role !== 'admin').map(emp => (
-                <View
-                  key={emp.id}
-                  className="flex flex-row items-center justify-between p-3 border-b border-gray-100 last:border-b-0"
-                  onClick={() => handleAddAdmin(emp.id)}
-                >
-                  <View className="flex flex-row items-center">
-                    <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
-                      <Text className="text-xs">{emp.name.charAt(0)}</Text>
-                    </View>
-                    <View>
-                      <Text className="text-sm font-medium">{emp.name}</Text>
-                      <Text className="text-xs text-gray-400">{emp.employee_no}</Text>
-                    </View>
-                  </View>
-                  <Plus size={18} color="#3b82f6" className="text-blue-500" />
-                </View>
-              ))}
-              {allEmployees.filter(e => e.role !== 'admin').length === 0 && (
-                <View className="p-4 text-center">
-                  <Text className="text-sm text-gray-400">没有可添加的员工</Text>
-                </View>
-              )}
+          <View className="py-3">
+            {/* 权限说明 */}
+            <View className="flex flex-row flex-wrap gap-2 mb-3">
+              <Badge variant="secondary" className="text-xs">普通员工</Badge>
+              <Badge variant="default" className="text-xs bg-emerald-500">管理授权：改排程/提交订单</Badge>
+              <Badge variant="default" className="text-xs bg-orange-500">管理员：全部权限</Badge>
             </View>
-          </View>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowAddAdminDialog(false)}>
-              <Text>关闭</Text>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* 授权管理对话框 */}
-      <Dialog open={showAuthDialog} onOpenChange={setShowAuthDialog}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>授权管理</DialogTitle>
-            <DialogDescription>
-              授权员工修改排程和提交订单的权限
-            </DialogDescription>
-          </DialogHeader>
-          <View className="py-4">
-            <Text className="text-sm text-gray-500 mb-2">员工列表</Text>
             <ScrollView scrollY className="bg-gray-50 rounded-lg max-h-80">
               {loadingEmployees ? (
                 <View className="p-4 text-center">
                   <Text className="text-sm text-gray-400">加载中...</Text>
                 </View>
+              ) : allEmployees.length === 0 ? (
+                <View className="p-4 text-center">
+                  <Text className="text-sm text-gray-400">暂无员工</Text>
+                </View>
               ) : (
-                allEmployees.map(emp => (
-                  <View
-                    key={emp.id}
-                    className="flex flex-row items-center justify-between p-3 border-b border-gray-100 last:border-b-0"
-                  >
-                    <View className="flex flex-row items-center">
-                      <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
-                        <Text className="text-xs">{emp.name.charAt(0)}</Text>
-                      </View>
-                      <View>
-                        <View className="flex flex-row items-center">
-                          <Text className="text-sm font-medium">{emp.name}</Text>
-                          {emp.role === 'admin' && (
-                            <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
-                          )}
-                          {emp.can_manage && emp.role !== 'admin' && (
-                            <Badge variant="default" className="ml-2 text-xs bg-emerald-500">已授权</Badge>
-                          )}
+                allEmployees.map(emp => {
+                  const isSelf = emp.id === employee?.id;
+                  return (
+                    <View
+                      key={emp.id}
+                      className={`flex flex-row items-center justify-between p-3 border-b border-gray-100 last:border-b-0 ${isSelf ? '' : 'active:bg-gray-100'}`}
+                      onClick={() => !isSelf && handleOpenPermissionSheet(emp)}
+                    >
+                      <View className="flex flex-row items-center flex-1 min-w-0">
+                        <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
+                          <Text className="text-xs">{emp.name.charAt(0)}</Text>
                         </View>
-                        <Text className="text-xs text-gray-400">{emp.employee_no}</Text>
+                        <View className="flex-1 min-w-0">
+                          <View className="flex flex-row items-center flex-wrap">
+                            <Text className="text-sm font-medium">{emp.name}</Text>
+                            {emp.role === 'admin' && (
+                              <Badge variant="default" className="ml-2 text-xs bg-orange-500">管理员</Badge>
+                            )}
+                            {emp.can_manage && emp.role !== 'admin' && (
+                              <Badge variant="default" className="ml-2 text-xs bg-emerald-500">已授权</Badge>
+                            )}
+                            {isSelf && (
+                              <Badge variant="default" className="ml-2 text-xs bg-blue-500">我</Badge>
+                            )}
+                          </View>
+                          <Text className="text-xs text-gray-400">{emp.employee_no}</Text>
+                        </View>
                       </View>
+                      {!isSelf && (
+                        <ChevronDown size={18} color="#9CA3AF" className="ml-2" />
+                      )}
                     </View>
-                    {/* 管理员可以授权普通员工 */}
-                    {emp.role !== 'admin' && (
-                      emp.can_manage ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs text-red-500 border-red-300"
-                          onClick={() => handleRevokeManagePermission(emp.id)}
-                        >
-                          取消授权
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs text-emerald-500 border-emerald-300"
-                          onClick={() => handleGrantManagePermission(emp.id)}
-                        >
-                          授权
-                        </Button>
-                      )
-                    )}
-                  </View>
-                ))
+                  );
+                })
               )}
             </ScrollView>
           </View>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowAuthDialog(false)}>
+            <Button variant="outline" onClick={() => setShowPermissionDialog(false)}>
               <Text>关闭</Text>
             </Button>
           </DialogFooter>

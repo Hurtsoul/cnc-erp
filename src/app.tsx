@@ -11,6 +11,20 @@ import { Preset } from './presets';
 let lastCrashAlertTime = 0;
 const CRASH_ALERT_INTERVAL = 60000; // 1分钟内只发一次
 
+// 这些属于用户主动操作或正常交互，并非程序崩溃，不应上报为异常
+const IGNORE_ERROR_PATTERNS = [
+  'fail cancel', // showActionSheet / chooseImage / scanCode 等用户点取消
+  'cancel auth deny', // 用户拒绝授权
+  'auth deny',
+  'request:fail', // 网络请求失败已由业务层提示
+];
+
+function shouldIgnoreError(message: string): boolean {
+  if (!message) return true;
+  const lower = String(message).toLowerCase();
+  return IGNORE_ERROR_PATTERNS.some((p) => lower.includes(p));
+}
+
 function reportCrash(errorType: string, errorMessage: string, errorStack?: string) {
   const now = Date.now();
   if (now - lastCrashAlertTime < CRASH_ALERT_INTERVAL) return;
@@ -42,6 +56,7 @@ const App = ({ children }: PropsWithChildren) => {
     Taro.onError((error) => {
       console.error('[全局错误]', error);
       const msg = typeof error === 'string' ? error : error?.message || String(error);
+      if (shouldIgnoreError(msg)) return;
       track('behavior', 'app_error', { payload: { errorType: 'AppError' } });
       reportCrash('AppError', msg);
     });
@@ -51,6 +66,7 @@ const App = ({ children }: PropsWithChildren) => {
       console.error('[未处理Promise拒绝]', res);
       const reason = res?.reason;
       const errMsg = typeof reason === 'object' && reason !== null ? (reason as Error).message || String(reason) : String(reason);
+      if (shouldIgnoreError(errMsg)) return;
       const errStack = typeof reason === 'object' && reason !== null ? (reason as Error).stack : undefined;
       track('behavior', 'app_error', { payload: { errorType: 'UnhandledRejection' } });
       reportCrash(
@@ -58,6 +74,13 @@ const App = ({ children }: PropsWithChildren) => {
         errMsg,
         errStack,
       );
+    });
+
+    // 页面不存在时兜底回首页，避免白屏
+    Taro.onPageNotFound?.(() => {
+      Taro.switchTab({ url: '/pages/index/index' }).catch(() => {
+        Taro.reLaunch({ url: '/pages/index/index' }).catch(() => {});
+      });
     });
   }, []);
 

@@ -151,6 +151,7 @@ const OrdersPage = () => {
       }
     } catch (error) {
       console.error('获取订单失败:', error)
+      Taro.showToast({ title: '加载失败，请检查网络', icon: 'none' })
     } finally {
       setLoading(false)
     }

@@ -290,13 +290,6 @@ const ProfilePage = () => {
       }
     },
     {
-      icon: <Monitor size={24} color="#1E40AF" />,
-      title: '设备管理',
-      subtitle: '管理CNC设备信息和排程',
-      path: '/pages/schedule/index',
-      manageRequired: true // 管理员和被授权员工可见
-    },
-    {
       icon: <ShieldCheck size={24} color="#1E40AF" />,
       title: '权限管理',
       subtitle: '设置员工为管理员或授予管理权限',

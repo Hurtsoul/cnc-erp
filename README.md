@@ -208,6 +208,11 @@ pnpm preview:weapp # 构建并生成预览小程序二维码
 6. 后端部署并确认 Cron 定时任务运行
 7. 测试企业微信 Webhook 通知
 
+> **后端构建注意事项**：`server/tsconfig.json` 中 `incremental` 必须为 `false`，且不保留
+> 根目录 `tsconfig.tsbuildinfo` 缓存。否则 `nest build` 的 `deleteOutDir` 清空 `dist` 后，
+> tsc 会因增量缓存判定源码未变而跳过编译，导致 `server/dist/main.js` 缺失、部署启动报
+> `Cannot find module .../server/dist/main.js`。已验证连续构建均稳定产出平铺产物（dist 根部 main.js）。
+
 ---
 
-*CNC 工厂管理系统 v3.1 | 最后更新：2026-10-15*
+*CNC 工厂管理系统 v3.2 | 最后更新：2026-10-16*

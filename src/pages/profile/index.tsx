@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, UserCog, ClipboardList } from 'lucide-react-taro';
+import { Switch } from '@/components/ui/switch';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ClipboardList } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 import NotifySettingsDialog from '@/components/profile/notify-settings-dialog';
@@ -113,9 +114,9 @@ const ProfilePage = () => {
   const [showAttendanceRecords, setShowAttendanceRecords] = useState(false);
   const [showEmployeeList, setShowEmployeeList] = useState(false);
   
-  // 账号设置相关状态
+  // 设置（应用偏好 + 账号设置）相关状态
   const [showAccountSettings, setShowAccountSettings] = useState(false);
-  const [accountTab, setAccountTab] = useState<'profile' | 'password'>('profile');
+  const [accountTab, setAccountTab] = useState<'preference' | 'profile' | 'password'>('preference');
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [oldPassword, setOldPassword] = useState('');
@@ -123,9 +124,31 @@ const ProfilePage = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // 应用偏好设置（本地持久化，key: app_preferences）
+  const APP_PREF_KEY = 'app_preferences';
+  const defaultPreferences = { soundEnabled: true, vibrateEnabled: true, confirmBeforeDelete: true };
+  const [preferences, setPreferences] = useState(defaultPreferences);
+
+  const loadPreferences = () => {
+    const saved = Taro.getStorageSync(APP_PREF_KEY);
+    if (saved && typeof saved === 'object') {
+      setPreferences({ ...defaultPreferences, ...saved });
+    }
+  };
+
+  const updatePreference = (key: keyof typeof defaultPreferences, value: boolean) => {
+    const next = { ...preferences, [key]: value };
+    setPreferences(next);
+    Taro.setStorageSync(APP_PREF_KEY, next);
+    if (value && key === 'vibrateEnabled') {
+      Taro.vibrateShort?.({ type: 'light' });
+    }
+  };
+
   // 检查登录状态并刷新权限
   useEffect(() => {
     let userInfo = Taro.getStorageSync('userInfo')
+    loadPreferences()
     
     if (!userInfo || !userInfo.id) {
       Taro.redirectTo({ url: '/pages/login/index' })
@@ -319,21 +342,15 @@ const ProfilePage = () => {
     {
       icon: <Settings2 size={24} color="#6B7280" />,
       title: '设置',
-      subtitle: '应用设置与偏好',
-      path: '',
-      adminOnly: true
-    },
-    {
-      icon: <UserCog size={24} color="#1E40AF" />,
-      title: '账号设置',
-      subtitle: '修改姓名、密码，查看权限',
+      subtitle: '应用偏好、个人资料与账号安全',
       onClick: () => {
+        loadPreferences();
         setEditName(employee?.name || '');
         setEditPhone(employee?.phone || '');
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        setAccountTab('profile');
+        setAccountTab('preference');
         setShowAccountSettings(true);
       }
     },
@@ -432,27 +449,35 @@ const ProfilePage = () => {
   };
 
   // 删除用户
-  const handleDeleteEmployee = async (empId: number, empName: string) => {
+  const doDeleteEmployee = async (empId: number) => {
+    try {
+      const response = await Network.request({
+        url: `/api/auth/employee/${empId}?admin_id=${employee?.id}`,
+        method: 'DELETE'
+      });
+      if (response.data?.success) {
+        Taro.showToast({ title: '已删除用户', icon: 'success' });
+        fetchAllEmployees();
+      } else {
+        Taro.showToast({ title: response.data?.msg || '删除失败', icon: 'none' });
+      }
+    } catch (error) {
+      console.error('删除用户失败:', error);
+      Taro.showToast({ title: '删除失败', icon: 'none' });
+    }
+  };
+
+  const handleDeleteEmployee = (empId: number, empName: string) => {
+    if (!preferences.confirmBeforeDelete) {
+      doDeleteEmployee(empId);
+      return;
+    }
     Taro.showModal({
       title: '删除用户',
       content: `确定要删除用户"${empName}"吗？此操作不可恢复。`,
-      success: async (res) => {
+      success: (res) => {
         if (res.confirm) {
-          try {
-            const response = await Network.request({
-              url: `/api/auth/employee/${empId}?admin_id=${employee?.id}`,
-              method: 'DELETE'
-            });
-            if (response.data?.success) {
-              Taro.showToast({ title: '已删除用户', icon: 'success' });
-              fetchAllEmployees();
-            } else {
-              Taro.showToast({ title: response.data?.msg || '删除失败', icon: 'none' });
-            }
-          } catch (error) {
-            console.error('删除用户失败:', error);
-            Taro.showToast({ title: '删除失败', icon: 'none' });
-          }
+          doDeleteEmployee(empId);
         }
       }
     });
@@ -1038,16 +1063,23 @@ const ProfilePage = () => {
         </Dialog>
       )}
 
-      {/* 账号设置对话框 */}
+      {/* 设置对话框：应用偏好 + 账号设置 */}
       <Dialog open={showAccountSettings} onOpenChange={setShowAccountSettings}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>账号设置</DialogTitle>
-            <DialogDescription>管理您的个人信息和账号安全</DialogDescription>
+            <DialogTitle>设置</DialogTitle>
+            <DialogDescription>应用偏好、个人信息与账号安全</DialogDescription>
           </DialogHeader>
 
           {/* Tab 切换 */}
           <View className="flex gap-2 mb-4">
+            <Button
+              variant={accountTab === 'preference' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setAccountTab('preference')}
+            >
+              <Text>偏好设置</Text>
+            </Button>
             <Button
               variant={accountTab === 'profile' ? 'default' : 'outline'}
               size="sm"
@@ -1064,7 +1096,51 @@ const ProfilePage = () => {
             </Button>
           </View>
 
-          {accountTab === 'profile' ? (
+          {accountTab === 'preference' ? (
+            <View className="space-y-2">
+              {/* 提示音 */}
+              <View className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-3">
+                <View className="flex-1 pr-3">
+                  <Text className="block text-sm font-medium text-gray-900">操作提示音</Text>
+                  <Text className="block text-xs text-gray-500 mt-1">操作成功或失败时播放提示音</Text>
+                </View>
+                <Switch
+                  checked={preferences.soundEnabled}
+                  onCheckedChange={(v) => updatePreference('soundEnabled', v)}
+                />
+              </View>
+
+              {/* 震动反馈 */}
+              <View className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-3">
+                <View className="flex-1 pr-3">
+                  <Text className="block text-sm font-medium text-gray-900">震动反馈</Text>
+                  <Text className="block text-xs text-gray-500 mt-1">关键操作时手机轻微震动</Text>
+                </View>
+                <Switch
+                  checked={preferences.vibrateEnabled}
+                  onCheckedChange={(v) => updatePreference('vibrateEnabled', v)}
+                />
+              </View>
+
+              {/* 删除二次确认 */}
+              <View className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-3">
+                <View className="flex-1 pr-3">
+                  <Text className="block text-sm font-medium text-gray-900">删除二次确认</Text>
+                  <Text className="block text-xs text-gray-500 mt-1">删除订单/记录前弹窗确认，防止误删</Text>
+                </View>
+                <Switch
+                  checked={preferences.confirmBeforeDelete}
+                  onCheckedChange={(v) => updatePreference('confirmBeforeDelete', v)}
+                />
+              </View>
+
+              <DialogFooter>
+                <Button onClick={() => setShowAccountSettings(false)}>
+                  <Text>完成</Text>
+                </Button>
+              </DialogFooter>
+            </View>
+          ) : accountTab === 'profile' ? (
             <View className="space-y-4">
               {/* 当前权限信息 */}
               <View className="bg-gray-50 rounded-lg p-3">

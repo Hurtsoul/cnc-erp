@@ -41,3 +41,6 @@ pnpm-debug.log*
 # key/
 .cozeproj/reduction
 .codegraph
+
+# TypeScript incremental build cache
+*.tsbuildinfo

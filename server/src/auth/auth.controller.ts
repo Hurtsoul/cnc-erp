@@ -1,6 +1,33 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, HttpCode, HttpStatus, UseGuards, Req } from '@nestjs/common'
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, HttpCode, HttpStatus, UseGuards, Req, UseInterceptors, UploadedFile, HttpException } from '@nestjs/common'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { memoryStorage } from 'multer'
+import { S3Storage } from 'coze-coding-dev-sdk'
+import * as fs from 'fs'
 import { AuthService } from './auth.service'
 import { JwtAuthGuard, RequireAdmin, AuthUser } from './auth.guard'
+
+const AVATAR_URL_EXPIRE = 7 * 24 * 3600
+
+let storageClient: S3Storage | null = null
+function getStorage(): S3Storage {
+  if (!storageClient) {
+    storageClient = new S3Storage({
+      endpointUrl: process.env.COZE_BUCKET_ENDPOINT_URL,
+      accessKey: '',
+      secretKey: '',
+      bucketName: process.env.COZE_BUCKET_NAME,
+      region: 'cn-beijing',
+    })
+  }
+  return storageClient
+}
+
+const ALLOWED_MIME: Record<string, { ext: string; contentType: string }> = {
+  'image/jpeg': { ext: 'jpg', contentType: 'image/jpeg' },
+  'image/png': { ext: 'png', contentType: 'image/png' },
+  'image/webp': { ext: 'webp', contentType: 'image/webp' },
+  'image/gif': { ext: 'gif', contentType: 'image/gif' },
+}
 
 @Controller('auth')
 export class AuthController {
@@ -343,5 +370,111 @@ export class AuthController {
       .single()
     if (error) return { code: 500, msg: error.message }
     return { code: 200, msg: '已启用', data }
+  }
+
+  /**
+   * 上传员工头像（本人或管理员），返回头像 key 与签名 URL
+   * POST /api/auth/avatar  multipart: file + employee_id? + target_id?
+   */
+  @UseGuards(JwtAuthGuard)
+  @Post('avatar')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }))
+  async uploadAvatar(
+    @Req() req: any,
+    @UploadedFile() file: any,
+    @Body() body: { employee_id?: string; target_id?: string }
+  ) {
+    const authUser: AuthUser | undefined = req.user
+    const operatorId = authUser?.employee_id || Number(body.employee_id)
+    const targetId = body.target_id ? Number(body.target_id) : operatorId
+
+    if (!file) throw new HttpException('未接收到图片文件', HttpStatus.BAD_REQUEST)
+
+    // 非本人需管理员权限
+    if (targetId !== operatorId) {
+      const check = await this.authService.checkAdmin(operatorId)
+      if (!check.isAdmin) throw new HttpException('无权修改他人头像', HttpStatus.FORBIDDEN)
+    }
+
+    const buffer: Buffer = file.path ? await fs.promises.readFile(file.path) : file.buffer
+    const meta = ALLOWED_MIME[file.mimetype]
+    if (!meta) throw new HttpException('仅支持 JPG/PNG/WEBP/GIF 图片', HttpStatus.BAD_REQUEST)
+
+    const key = await getStorage().uploadFile({
+      fileContent: buffer,
+      fileName: `avatars/employee_${targetId}_${Date.now()}.${meta.ext}`,
+      contentType: meta.contentType,
+    })
+    const updated = await this.authService.updateEmployeeAvatar(targetId, key)
+    const url = await getStorage().generatePresignedUrl({ key, expireTime: AVATAR_URL_EXPIRE })
+
+    return { code: 200, msg: '头像上传成功', data: { avatar_key: key, avatar_url: url, employee: updated } }
+  }
+
+  /**
+   * 上传公司 Logo（仅管理员），作为无头像员工的默认头像
+   * POST /api/auth/company-logo  multipart: file + admin_id
+   */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
+  @Post('company-logo')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }))
+  async uploadCompanyLogo(@Req() req: any, @UploadedFile() file: any, @Body() body: { admin_id?: string }) {
+    const authUser: AuthUser | undefined = req.user
+    const adminId = authUser?.employee_id || Number(body.admin_id)
+    const check = await this.authService.checkAdmin(adminId)
+    if (!check.isAdmin) throw new HttpException('仅管理员可配置公司 Logo', HttpStatus.FORBIDDEN)
+
+    if (!file) throw new HttpException('未接收到图片文件', HttpStatus.BAD_REQUEST)
+    const buffer: Buffer = file.path ? await fs.promises.readFile(file.path) : file.buffer
+    const meta = ALLOWED_MIME[file.mimetype]
+    if (!meta) throw new HttpException('仅支持 JPG/PNG/WEBP/GIF 图片', HttpStatus.BAD_REQUEST)
+
+    const key = await getStorage().uploadFile({
+      fileContent: buffer,
+      fileName: `company/logo_${Date.now()}.${meta.ext}`,
+      contentType: meta.contentType,
+    })
+    await this.authService.setAppSetting('company_logo_key', key)
+    const url = await getStorage().generatePresignedUrl({ key, expireTime: AVATAR_URL_EXPIRE })
+
+    return { code: 200, msg: '公司 Logo 已更新', data: { logo_key: key, logo_url: url } }
+  }
+
+  /**
+   * 获取公司 Logo 签名 URL（登录后即可访问，作为默认头像）
+   * GET /api/auth/company-logo
+   */
+  @UseGuards(JwtAuthGuard)
+  @Get('company-logo')
+  async getCompanyLogo() {
+    const key = await this.authService.getAppSetting('company_logo_key')
+    if (!key) return { code: 200, msg: 'success', data: { logo_key: null, logo_url: null } }
+    const url = await getStorage().generatePresignedUrl({ key, expireTime: AVATAR_URL_EXPIRE })
+    return { code: 200, msg: 'success', data: { logo_key: key, logo_url: url } }
+  }
+
+  /**
+   * 批量解析头像 key 为签名 URL（供员工列表渲染默认头像）
+   * POST /api/auth/avatar-urls { keys: string[] }
+   */
+  @UseGuards(JwtAuthGuard)
+  @Post('avatar-urls')
+  @HttpCode(HttpStatus.OK)
+  async getAvatarUrls(@Body() body: { keys?: string[] }) {
+    const keys = Array.from(new Set((body.keys || []).filter(Boolean)))
+    const entries = await Promise.all(
+      keys.map(async (key) => {
+        try {
+          const url = await getStorage().generatePresignedUrl({ key, expireTime: AVATAR_URL_EXPIRE })
+          return [key, url]
+        } catch {
+          return [key, null]
+        }
+      })
+    )
+    return { code: 200, msg: 'success', data: { url_map: Object.fromEntries(entries) } }
   }
 }

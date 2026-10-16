@@ -19,6 +19,7 @@ export interface PublicEmployee {
   role: string
   can_manage: boolean | null
   has_password: boolean
+  avatar_key?: string | null
 }
 
 @Injectable()
@@ -33,7 +34,7 @@ export class AuthService {
 
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, role, can_manage, password')
+      .select('id, name, employee_no, position, phone, is_active, role, can_manage, password, avatar_key')
       .eq('employee_no', employeeNo)
       .eq('is_active', true)
       .single()
@@ -74,6 +75,7 @@ export class AuthService {
       role: employee.role || 'employee',
       can_manage: employee.can_manage,
       has_password: true,
+      avatar_key: employee.avatar_key || null,
     }
 
     return {
@@ -231,7 +233,7 @@ export class AuthService {
     
     const { data: employees, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, password, position, phone, is_active, role, can_manage, created_at')
+      .select('id, name, employee_no, password, position, phone, is_active, role, can_manage, avatar_key, created_at')
       .order('created_at', { ascending: false })
 
     if (error) {
@@ -249,6 +251,7 @@ export class AuthService {
       is_active: e.is_active,
       role: e.role || 'employee',
       can_manage: e.can_manage,
+      avatar_key: e.avatar_key || null,
       created_at: e.created_at,
       password: undefined,
       has_password: !!e.password && isHash(e.password),
@@ -263,7 +266,7 @@ export class AuthService {
     
     const { data: employee, error } = await supabase
       .from('employees')
-      .select('id, name, employee_no, position, phone, is_active, role, can_manage')
+      .select('id, name, employee_no, position, phone, is_active, role, can_manage, avatar_key')
       .eq('id', employeeId)
       .single()
 
@@ -527,5 +530,65 @@ export class AuthService {
 
 
     return { success: true, message: '资料更新成功', employee: updatedEmployee }
+  }
+
+  /**
+   * 更新员工头像 key（头像文件由上传接口存入对象存储后回传 key）
+   */
+  async updateEmployeeAvatar(employeeId: number, avatarKey: string | null) {
+    const supabase = getSupabaseClient()
+
+    const { data, error } = await supabase
+      .from('employees')
+      .update({ avatar_key: avatarKey, updated_at: new Date().toISOString() })
+      .eq('id', employeeId)
+      .select('id, name, employee_no, avatar_key')
+      .single()
+
+    if (error) {
+      console.error('[更新头像失败]', error)
+      throw new Error('头像更新失败')
+    }
+
+    return data
+  }
+
+  /**
+   * 读取应用设置项（如公司 logo key）
+   */
+  async getAppSetting(key: string) {
+    const supabase = getSupabaseClient()
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('setting_value')
+      .eq('setting_key', key)
+      .maybeSingle()
+
+    if (error) {
+      console.error('[读取应用设置失败]', error)
+      return null
+    }
+    return data?.setting_value ?? null
+  }
+
+  /**
+   * 写入应用设置项（如公司 logo key）
+   */
+  async setAppSetting(key: string, value: string | null) {
+    const supabase = getSupabaseClient()
+    const { data, error } = await supabase
+      .from('app_settings')
+      .upsert(
+        { setting_key: key, setting_value: value, updated_at: new Date().toISOString() },
+        { onConflict: 'setting_key' }
+      )
+      .select()
+      .single()
+
+    if (error) {
+      console.error('[写入应用设置失败]', error)
+      throw new Error('设置保存失败')
+    }
+    return data
   }
 }

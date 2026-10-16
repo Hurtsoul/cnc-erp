@@ -1,4 +1,4 @@
-import { View, Text, ScrollView } from '@tarojs/components';
+import { View, Text, ScrollView, Image } from '@tarojs/components';
 import { useState, useEffect } from 'react';
 import Taro, { usePullDownRefresh, useShareAppMessage } from '@tarojs/taro';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,9 +8,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ClipboardList } from 'lucide-react-taro';
+import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ClipboardList, Camera } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
+import { getCompanyLogo, resolveAvatarUrls, clearAvatarCache, chooseAndUpload, DEFAULT_LOGO } from '@/utils/avatar';
 import NotifySettingsDialog from '@/components/profile/notify-settings-dialog';
 
 interface Employee {
@@ -21,6 +22,7 @@ interface Employee {
   phone?: string;
   role?: string;
   can_manage?: boolean;
+  avatar_key?: string | null;
 }
 
 interface AllEmployee {
@@ -33,6 +35,7 @@ interface AllEmployee {
   role?: string;
   can_manage?: boolean;
   has_password?: boolean; // 安全脱敏：仅表示是否已设置密码
+  avatar_key?: string | null;
   created_at: string;
 }
 
@@ -66,6 +69,7 @@ const ProfilePage = () => {
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [allEmployees, setAllEmployees] = useState<AllEmployee[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
+  const [avatarMap, setAvatarMap] = useState<Record<string, string>>({});
   const [showNotifyDialog, setShowNotifyDialog] = useState(false);
 
   useShareAppMessage(() => ({
@@ -124,6 +128,13 @@ const ProfilePage = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // 头像 / 公司 Logo
+  const [myAvatarUrl, setMyAvatarUrl] = useState('');
+  const [companyLogo, setCompanyLogo] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [logoUrl, setLogoUrl] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
   // 应用偏好设置（本地持久化，key: app_preferences）
   const APP_PREF_KEY = 'app_preferences';
   const defaultPreferences = { soundEnabled: true, vibrateEnabled: true, confirmBeforeDelete: true };
@@ -160,6 +171,14 @@ const ProfilePage = () => {
     setIsAdmin(userInfo.role === 'admin')
     fetchAttendanceHistory(userInfo.id)
     fetchPersonalWorkStats(userInfo.id)
+
+    // 加载公司 Logo 与本人头像
+    getCompanyLogo().then((url) => setCompanyLogo(url))
+    if (userInfo.avatar_key) {
+      resolveAvatarUrls([userInfo.avatar_key]).then((map) => {
+        if (map[userInfo.avatar_key!]) setMyAvatarUrl(map[userInfo.avatar_key!])
+      })
+    }
     const hasManagePermission = userInfo.role === 'admin' || userInfo.can_manage === true
     if (hasManagePermission) {
       fetchAllEmployees()
@@ -221,6 +240,11 @@ const ProfilePage = () => {
           !['HM001', 'HM002', 'HM003', 'HM004', 'HM005'].includes(emp.employee_no)
         );
         setAllEmployees(filteredEmployees);
+        const avatarKeys = filteredEmployees.map((e: AllEmployee) => e.avatar_key).filter(Boolean) as string[];
+        if (avatarKeys.length) {
+          const map = await resolveAvatarUrls(avatarKeys);
+          setAvatarMap(map);
+        }
       }
     } catch (error) {
       console.error('获取员工列表失败:', error);
@@ -554,6 +578,60 @@ const ProfilePage = () => {
     }
   };
 
+  // 上传/更换本人头像
+  const handleChangeAvatar = async () => {
+    if (!employee || uploadingAvatar) return;
+    try {
+      setUploadingAvatar(true);
+      const json = await chooseAndUpload('/api/auth/avatar', { employee_id: employee.id });
+      console.log('[upload avatar] response', json);
+      if (json?.code === 200) {
+        const url = json.data?.avatar_url;
+        const avatarKey = json.data?.avatar_key;
+        if (url) {
+          setMyAvatarUrl(url);
+          clearAvatarCache(avatarKey);
+        }
+        const updatedInfo = { ...employee, avatar_key: avatarKey };
+        setEmployee(updatedInfo);
+        Taro.setStorageSync('userInfo', updatedInfo);
+        Taro.showToast({ title: '头像已更新', icon: 'success' });
+      } else {
+        Taro.showToast({ title: json?.msg || '上传失败', icon: 'none' });
+      }
+    } catch (e: any) {
+      if (e?.message !== 'cancel') Taro.showToast({ title: '头像上传失败', icon: 'none' });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  // 管理员上传公司 Logo
+  const handleChangeLogo = async () => {
+    if (uploadingLogo) return;
+    try {
+      setUploadingLogo(true);
+      const json = await chooseAndUpload('/api/auth/company-logo', { admin_id: employee?.id });
+      console.log('[upload logo] response', json);
+      if (json?.code === 200) {
+        const url = json.data?.logo_url;
+        const key = json.data?.logo_key;
+        if (url) {
+          setLogoUrl(url);
+          setCompanyLogo(url);
+          clearAvatarCache(key);
+        }
+        Taro.showToast({ title: '公司 Logo 已更新', icon: 'success' });
+      } else {
+        Taro.showToast({ title: json?.msg || '上传失败', icon: 'none' });
+      }
+    } catch (e: any) {
+      if (e?.message !== 'cancel') Taro.showToast({ title: 'Logo 上传失败', icon: 'none' });
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   // 修改密码
   const handleChangePassword = async () => {
     if (!employee) return;
@@ -617,14 +695,27 @@ const ProfilePage = () => {
       <Card className="mb-4">
         <CardContent className="p-6">
           <View className="flex items-center gap-4">
-            <View className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center">
-              <User size={32} color="#1E40AF" />
+            <View className="relative" onClick={handleChangeAvatar}>
+              {myAvatarUrl || companyLogo ? (
+                <Image
+                  src={myAvatarUrl || companyLogo || DEFAULT_LOGO}
+                  className="w-16 h-16 rounded-full bg-blue-50 border border-blue-100"
+                  mode="aspectFill"
+                />
+              ) : (
+                <View className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center">
+                  <User size={32} color="#1E40AF" />
+                </View>
+              )}
+              <View className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-blue-600 border-2 border-white flex items-center justify-center">
+                <Camera size={13} color="#ffffff" />
+              </View>
             </View>
             <View className="flex-1">
               <Text className="text-lg font-bold">{employee.name}</Text>
-              <Text className="text-sm text-gray-500">工号：{employee.employee_no}</Text>
+              <Text className="block text-sm text-gray-500">工号：{employee.employee_no}</Text>
               {employee.position && (
-                <Text className="text-xs text-gray-400">{employee.position}</Text>
+                <Text className="block text-xs text-gray-400">{employee.position}</Text>
               )}
             </View>
           </View>
@@ -842,9 +933,15 @@ const ProfilePage = () => {
                       
                       {/* 用户头像和名称 */}
                       <View className="flex items-center mb-2 pr-8">
-                        <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-2">
-                          <User size={20} color="#1E40AF" />
-                        </View>
+                        {emp.avatar_key && avatarMap[emp.avatar_key] ? (
+                          <Image src={avatarMap[emp.avatar_key]} className="w-10 h-10 rounded-full bg-blue-50 mr-2" mode="aspectFill" />
+                        ) : companyLogo ? (
+                          <Image src={companyLogo} className="w-10 h-10 rounded-full bg-blue-50 mr-2" mode="aspectFill" />
+                        ) : (
+                          <View className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center mr-2">
+                            <User size={20} color="#1E40AF" />
+                          </View>
+                        )}
                         <View className="flex-1 min-w-0">
                           <Text className="text-base font-semibold truncate">{emp.name}</Text>
                           {emp.role === 'admin' && (
@@ -977,9 +1074,15 @@ const ProfilePage = () => {
                       onClick={() => !isSelf && handleOpenPermissionSheet(emp)}
                     >
                       <View className="flex flex-row items-center flex-1 min-w-0">
-                        <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
-                          <Text className="text-xs">{emp.name.charAt(0)}</Text>
-                        </View>
+                        {emp.avatar_key && avatarMap[emp.avatar_key] ? (
+                          <Image src={avatarMap[emp.avatar_key]} className="w-8 h-8 rounded-full bg-gray-100 mr-3" mode="aspectFill" />
+                        ) : companyLogo ? (
+                          <Image src={companyLogo} className="w-8 h-8 rounded-full bg-gray-100 mr-3" mode="aspectFill" />
+                        ) : (
+                          <View className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center mr-3">
+                            <Text className="text-xs">{emp.name.charAt(0)}</Text>
+                          </View>
+                        )}
                         <View className="flex-1 min-w-0">
                           <View className="flex flex-row items-center flex-wrap">
                             <Text className="text-sm font-medium">{emp.name}</Text>
@@ -1133,6 +1236,29 @@ const ProfilePage = () => {
                   onCheckedChange={(v) => updatePreference('confirmBeforeDelete', v)}
                 />
               </View>
+
+              {/* 公司 Logo（仅管理员，作为无头像员工的默认头像） */}
+              {isAdmin && (
+                <View className="bg-gray-50 rounded-lg px-3 py-3">
+                  <View className="flex items-center justify-between">
+                    <View className="flex-1 pr-3">
+                      <Text className="block text-sm font-medium text-gray-900">公司 Logo</Text>
+                      <Text className="block text-xs text-gray-500 mt-1">作为未设置头像人员的默认头像</Text>
+                    </View>
+                    {(logoUrl || companyLogo) && logoUrl !== DEFAULT_LOGO && companyLogo !== DEFAULT_LOGO ? (
+                      <Image src={logoUrl || companyLogo} className="w-12 h-12 rounded-lg bg-white" mode="aspectFit" />
+                    ) : null}
+                  </View>
+                  <Button
+                    variant="outline"
+                    className="w-full mt-3"
+                    disabled={uploadingLogo}
+                    onClick={handleChangeLogo}
+                  >
+                    <Text>{uploadingLogo ? '上传中...' : '更换公司 Logo'}</Text>
+                  </Button>
+                </View>
+              )}
 
               <DialogFooter>
                 <Button onClick={() => setShowAccountSettings(false)}>

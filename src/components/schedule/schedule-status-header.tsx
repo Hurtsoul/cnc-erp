@@ -1,4 +1,6 @@
 import { View, Text, Image } from '@tarojs/components'
+import { useState, useEffect } from 'react'
+import { getCompanyLogo, DEFAULT_LOGO } from '@/utils/avatar'
 
 interface MachineOperator {
   employeeId: number
@@ -54,6 +56,11 @@ interface ScheduleStatusHeaderProps {
  * 纯展示组件，状态统计与排序逻辑内聚于此，不依赖父级闭包。
  */
 export default function ScheduleStatusHeader({ selectedDate, machines }: ScheduleStatusHeaderProps) {
+  const [companyLogo, setCompanyLogo] = useState(DEFAULT_LOGO)
+  useEffect(() => {
+    getCompanyLogo().then(setCompanyLogo)
+  }, [])
+
   // 运行状态：有员工上机的机器（isRunning 为 true）
   const runningCount = machines.filter(m => m.isRunning).length
   // 空闲状态：没有员工上机且 machine_status 不是 '调机' 或 '修机'
@@ -73,8 +80,8 @@ export default function ScheduleStatusHeader({ selectedDate, machines }: Schedul
       {/* 顶部标题栏 */}
       <View className="flex flex-row items-center">
         <Image
-          src="/assets/images/logohumcolor.png"
-          className="w-16 h-16 mr-3"
+          src={companyLogo}
+          className="w-16 h-16 mr-3 rounded-lg bg-white p-1"
           mode="aspectFit"
         />
         <View className="flex-1">

@@ -8,12 +8,14 @@ import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { trackAction } from '@/utils/analytics'
 import { formatTime } from '@/utils/time'
+import { getCompanyLogo, resolveAvatarUrls, DEFAULT_LOGO } from '@/utils/avatar'
 
 interface Employee {
   id: number
   name: string
   employee_no: string
   position: string
+  avatar_key?: string | null
 }
 
 interface Machine {
@@ -65,6 +67,8 @@ export default function Index() {
   const [todayData, setTodayData] = useState<TodayData | null>(null)
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null)
   const [loading, setLoading] = useState(false)
+  const [companyLogo, setCompanyLogo] = useState(DEFAULT_LOGO)
+  const [myAvatar, setMyAvatar] = useState('')
 
   useShareAppMessage(() => ({
     title: 'CNC 生产管理',
@@ -115,7 +119,15 @@ export default function Index() {
     } else {
       setEmployee(emp)
       fetchTodayData(emp.id)
-      
+
+      // 公司 Logo 与本人头像
+      getCompanyLogo().then(setCompanyLogo)
+      if (emp.avatar_key) {
+        resolveAvatarUrls([emp.avatar_key]).then((m) => {
+          if (m[emp.avatar_key!]) setMyAvatar(m[emp.avatar_key!])
+        })
+      }
+
       // 处理小程序码扫码进入的场景
       handleSceneParams(emp)
     }
@@ -364,17 +376,21 @@ export default function Index() {
         <CardContent className="p-4">
           {/* 公司Logo */}
           <View className="flex items-center justify-center mb-3">
-            <Image 
-              src="/assets/images/logohumcolor.png"
+            <Image
+              src={companyLogo}
               className="h-20 w-auto"
               mode="heightFix"
             />
           </View>
           <View className="flex items-center justify-between">
             <View className="flex items-center">
-              <View className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-                <User size={24} color="#1E40AF" />
-              </View>
+              {myAvatar ? (
+                <Image src={myAvatar} className="w-12 h-12 rounded-full bg-blue-50 mr-3" mode="aspectFill" />
+              ) : (
+                <View className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mr-3">
+                  <User size={24} color="#1E40AF" />
+                </View>
+              )}
               <View>
                 <Text className="block text-lg font-semibold">{employee?.name}</Text>
                 <Text className="block text-sm text-gray-500">{employee?.employee_no} · {employee?.position}</Text>

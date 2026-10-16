@@ -431,6 +431,9 @@ const ProfilePage = () => {
           return;
         }
         handleSetPermission(emp.id, next);
+      },
+      fail: () => {
+        // 用户取消选择（点击遮罩/取消），无需处理
       }
     });
   };

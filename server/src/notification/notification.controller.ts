@@ -52,6 +52,20 @@ export class NotificationController {
     return this.notificationService.triggerAutoClockOut();
   }
 
+  // 手动触发交期预警（物料5天未到 / 订单3天未完成）
+  @Post('delivery-alert/run')
+  async runDeliveryAlert() {
+    const result = await this.notificationService.checkOrderAlerts();
+    return { success: true, data: result };
+  }
+
+  // 查询交期预警列表（不发送）
+  @Get('delivery-alert')
+  async getDeliveryAlert() {
+    const result = await this.notificationService.getDeliveryAlerts();
+    return { success: true, data: result };
+  }
+
   // 小程序崩溃告警
   @Post('crash-alert')
   async crashAlert(@Body() body: {

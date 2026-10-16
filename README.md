@@ -145,6 +145,21 @@ pnpm test:front    # 仅前端单元测试（Vitest，tests/ 目录）
   - `POST /api/feedback/reply`：仅管理员回复。
 - 数据表：`user_feedback`（status: pending/processing/resolved/closed）。
 
+### 订单交期预警
+
+对订单截单/交期进行自动预警，通过企业微信机器人推送（webhook 复用 `notification_settings.webhook_url`）。
+
+- 规则1：**物料预警** —— 订单仍为 `pending_arrival`，且下单超过 **5 天** 物料未到位。
+- 规则2：**未完成预警** —— 订单状态非 `completed/cancelled`，且下单超过 **3 天** 仍未完成。
+- 推送：企业微信机器人 markdown 消息（含订单号、客户、料号、订单优先级、已超时天数）。
+- 去重：发送成功后写入 `order_alert_records(order_id, alert_type)`，同一订单同一类型仅通知一次；`material_status` 变更到位或订单完成后不再预警。
+- 定时：`@Cron('0 9 * * *')`（北京时间每天 9:00）自动检测。
+- 接口（`server/src/notification/`，前缀 `/api/notification`）：
+  - `GET /api/notification/delivery-alert`：查询当前预警列表（物料 + 未完成），不发送。
+  - `POST /api/notification/delivery-alert/run`：手动触发检测并推送。
+- 前端：订单页顶部「交期预警」横幅，展示物料/未完成预警数量与明细，下拉可展开。
+- 数据表：`order_alert_records`。
+
 ### 预览小程序
 
 ```bash

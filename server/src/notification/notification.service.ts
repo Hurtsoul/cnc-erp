@@ -5,6 +5,96 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 import { ExportService } from '../export/export.service';
 import { ReportsService } from '../reports/reports.service';
 
+// ================== 订单交期预警 ==================
+// 规则1: 物料5天未到位  → 企业微信通知
+// 规则2: 订单3天未完成  → 企业微信通知
+
+export const MATERIAL_ALERT_DAYS = 5;
+export const ORDER_ALERT_DAYS = 3;
+
+export interface DeliveryAlertOrder {
+  id: number;
+  order_no: string;
+  customer_name?: string;
+  product_name?: string;
+  part_number?: string;
+  priority?: number;
+  status?: string;
+  material_status?: string;
+  created_at?: string;
+  deadline?: string;
+  tracking_no?: string;
+}
+
+export interface DeliveryAlertHit {
+  id: number;
+  order_no: string;
+  customer_name?: string;
+  product_name?: string;
+  part_number?: string;
+  priority?: string;
+  status?: string;
+  created_at?: string;
+  deadline?: string;
+  tracking_no?: string;
+  days: string;
+  daysNum: number;
+  alert_type: 'material' | 'order';
+  alerted?: boolean;
+}
+
+// 判定交期预警：返回物料预警 + 订单未完成预警（纯函数，无副作用，便于单元测试）
+export function classifyDeliveryAlerts(
+  orders: DeliveryAlertOrder[],
+  now: number = Date.now(),
+  alerted = new Map<string, Set<number>>(),
+): { material: DeliveryAlertHit[]; order: DeliveryAlertHit[] } {
+  const fiveDays = MATERIAL_ALERT_DAYS * 24 * 60 * 60 * 1000;
+  const threeDays = ORDER_ALERT_DAYS * 24 * 60 * 60 * 1000;
+  const material: DeliveryAlertHit[] = [];
+  const order: DeliveryAlertHit[] = [];
+
+  for (const it of orders) {
+    if (!it.created_at) continue;
+    const createdAt = new Date(it.created_at).getTime();
+    if (isNaN(createdAt)) continue;
+    const day = Math.floor((now - createdAt) / (24 * 60 * 60 * 1000));
+    const priorityDesc = it.priority ? `P${it.priority}` : '—';
+    const base = {
+      id: it.id,
+      order_no: it.order_no,
+      customer_name: it.customer_name,
+      product_name: it.product_name,
+      part_number: it.part_number,
+      priority: priorityDesc,
+      status: it.status,
+      created_at: it.created_at,
+      deadline: it.deadline,
+      tracking_no: it.tracking_no,
+      days: `${day}天`,
+      daysNum: day,
+    };
+
+    if (it.material_status === 'pending_arrival' && now - createdAt >= fiveDays) {
+      material.push({
+        ...base,
+        alert_type: 'material',
+        alerted: alerted.get('material')?.has(it.id) || false,
+      });
+    }
+    const notDone = !['completed', 'cancelled'].includes(it.status || '');
+    if (notDone && now - createdAt >= threeDays) {
+      order.push({
+        ...base,
+        alert_type: 'order',
+        alerted: alerted.get('order')?.has(it.id) || false,
+      });
+    }
+  }
+
+  return { material, order };
+}
+
 @Injectable()
 export class NotificationService implements OnModuleInit {
   private readonly logger = new Logger(NotificationService.name);
@@ -1454,5 +1544,161 @@ CNC工厂设备运行日报
       console.error('[track] 保存埋点异常:', (err as Error)?.message);
       return 0;
     }
+  }
+
+  // ================== 订单交期预警 ==================
+  // 规则1: 物料5天未到位  → 企业微信通知
+  // 规则2: 订单3天未完成  → 企业微信通知
+
+  // 每天 9:00 检查交期预警
+  @Cron('0 9 * * *', {
+    timeZone: 'Asia/Shanghai',
+  })
+  async checkDeliveryAlertCron() {
+    const result = await this.checkOrderAlerts();
+    this.logger.log(`定时交期预警执行完成: 物料预警 ${result.materialAlerted} 条, 订单预警 ${result.orderAlerted} 条, 触发检测需补发 ${result.triggered}` );
+  }
+
+  // 手动触发交期预警
+  async checkOrderAlerts() {
+    const client = getSupabaseClient();
+
+    // 查询所有需要参与预警的订单（排除已完成/已取消）
+    const { data: orders, error } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, part_number, priority, status, material_status, created_at, deadline, tracking_no');
+
+    if (error) {
+      this.logger.error(`查询订单失败: ${error.message}`);
+      throw new Error(`查询订单失败: ${error.message}`);
+    }
+
+    const ordersList = orders || [];
+    const now = Date.now();
+
+    // 已通知去重记录
+    const allIds = ordersList.map((o) => o.id);
+    const alertedMap = new Map<string, Set<number>>();
+    if (allIds.length > 0) {
+      const { data: records } = await client
+        .from('order_alert_records')
+        .select('order_id, alert_type')
+        .in('order_id', allIds);
+      (records || []).forEach((r) => {
+        if (!alertedMap.has(r.alert_type)) alertedMap.set(r.alert_type, new Set());
+        alertedMap.get(r.alert_type)!.add(r.order_id);
+      });
+    }
+
+    // 用纯函数计算两类预警（含去重标记）
+    const { material, order } = classifyDeliveryAlerts(ordersList, now, alertedMap);
+    const materialQueue = material.filter((o) => !o.alerted);
+    const orderQueue = order.filter((o) => !o.alerted);
+
+    // 组织通知内容 & 记录去重
+    const config: any = await this.getNotificationSettingsRaw();
+    const webhookUrl = config?.webhook_url || '';
+    let materialAlerted = 0;
+    let orderAlerted = 0;
+
+    for (const o of materialQueue) {
+      if (await this.sendWechatNotification(webhookUrl, this.buildMaterialAlertMd(o))) {
+        await client.from('order_alert_records').insert({ order_id: o.id, alert_type: 'material' });
+        materialAlerted++;
+      }
+    }
+    for (const o of orderQueue) {
+      if (await this.sendWechatNotification(webhookUrl, this.buildOrderAlertMd(o))) {
+        await client.from('order_alert_records').insert({ order_id: o.id, alert_type: 'order' });
+        orderAlerted++;
+      }
+    }
+
+    return {
+      triggered: materialQueue.length + orderQueue.length,
+      materialQueue: materialQueue.length,
+      orderQueue: orderQueue.length,
+      materialAlerted,
+      orderAlerted,
+    };
+  }
+
+  // 获取通知设置原始记录（内部使用，避免包裹 {data}）
+  private async getNotificationSettingsRaw() {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('notification_settings')
+      .select('*')
+      .limit(1)
+      .single();
+    if (error && error.code !== 'PGRST116') {
+      this.logger.error(`获取通知配置失败: ${error.message}`);
+      return null;
+    }
+    return data;
+  }
+
+  // 物料预警 Markdown
+  private buildMaterialAlertMd(o: any): string {
+    return [
+      `## ⚠️ 物料到料预警`,
+      ``,
+      `**订单 ${o.order_no}** 物料已 **${o.days}** 未到位，请尽快跟催！`,
+      ``,
+      `- 客户: ${o.customer_name || '—'}`,
+      `- 产品: ${o.product_name || '—'}`,
+      `- 料号: ${o.part_number || '—'}`,
+      `- 优先级: ${o.priority}`,
+      ``,
+      `> 下单至今已超过 5 天物料仍未到位`,
+      ``,
+      `— 来自申请单号: ${o.order_no}`,
+    ].join('\n');
+  }
+
+  // 订单未完成预警 Markdown
+  private buildOrderAlertMd(o: any): string {
+    const deadlineStr = o.deadline ? new Date(o.deadline).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
+    return [
+      `## ⏰ 订单交期预警`,
+      ``,
+      `**订单 ${o.order_no}** 已 **${o.days}** 未完成，请关注生产进度！`,
+      ``,
+      `- 客户: ${o.customer_name || '—'}`,
+      `- 产品: ${o.product_name || '—'}`,
+      `- 料号: ${o.part_number || '—'}`,
+      `- 优先级: ${o.priority}`,
+      `- 当前状态: ${o.status || 'pending'}`,
+      `- 交期: ${deadlineStr}`,
+      ``,
+      `> 下单至今已超过 3 天仍未完成`,
+      ``,
+      `— 来自申请单号: ${o.order_no}`,
+    ].join('\n');
+  }
+
+  // 查询交期预警记录（接口用，含预警结果，不发送）
+  async getDeliveryAlerts() {
+    const client = getSupabaseClient();
+    const now = Date.now();
+
+    const { data: orders, error } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, part_number, priority, status, material_status, created_at, deadline, tracking_no');
+
+    if (error) {
+      throw new Error(`查询订单失败: ${error.message}`);
+    }
+
+    const ordersList = orders || [];
+    // 已通知记录
+    const { data: records } = await client.from('order_alert_records').select('order_id, alert_type');
+    const alerted = new Map<string, Set<number>>();
+    (records || []).forEach((r) => {
+      if (!alerted.has(r.alert_type)) alerted.set(r.alert_type, new Set());
+      alerted.get(r.alert_type)!.add(r.order_id);
+    });
+
+    return classifyDeliveryAlerts(ordersList, now, alerted);
   }
 }

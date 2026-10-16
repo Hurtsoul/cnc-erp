@@ -3,7 +3,7 @@ import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
-import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid } from 'lucide-react-taro'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -76,6 +76,10 @@ const OrdersPage = () => {
   // 扫码高亮订单ID
   const [highlightedOrderId, setHighlightedOrderId] = useState<number | null>(null)
 
+  // 交期预警状态
+  const [deliveryAlert, setDeliveryAlert] = useState<{ material: any[]; order: any[] }>({ material: [], order: [] })
+  const [showDeliverAlert, setShowDeliverAlert] = useState(false)
+
   // 表单状态
   const [formData, setFormData] = useState({
     order_no: '',
@@ -116,6 +120,7 @@ const OrdersPage = () => {
       const hasManagePermission = userInfo?.role === 'admin' || userInfo?.can_manage === true
       setCanManage(hasManagePermission)
       fetchOrders()
+      loadDeliveryAlert()
     }
 
     initAuth()
@@ -124,6 +129,7 @@ const OrdersPage = () => {
   // 下拉刷新
   usePullDownRefresh(() => {
     fetchOrders()
+    loadDeliveryAlert()
     Taro.stopPullDownRefresh()
   })
 
@@ -145,6 +151,25 @@ const OrdersPage = () => {
       console.error('获取订单失败:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 加载交期预警数据（物料5天未到位 / 订单3天未完成）
+  const loadDeliveryAlert = async () => {
+    try {
+      const res = await Network.request({
+        url: '/api/notification/delivery-alert',
+        method: 'GET',
+      })
+      const data = res.data?.data
+      if (data && (Array.isArray(data.material) || Array.isArray(data.order))) {
+        setDeliveryAlert({
+          material: data.material || [],
+          order: data.order || [],
+        })
+      }
+    } catch (error) {
+      console.error('获取交期预警失败:', error)
     }
   }
 
@@ -796,6 +821,61 @@ const OrdersPage = () => {
           </View>
         )}
       </View>
+
+      {/* 交期预警横幅（物料5天未到位 / 订单3天未完成） */}
+      {(deliveryAlert.material.length > 0 || deliveryAlert.order.length > 0) && (
+        <View className="px-4 py-2 bg-background">
+          <View
+            className="rounded-xl px-3 py-2 flex items-center justify-between"
+            style={{ backgroundColor: '#FFF7E6' }}
+            onClick={() => setShowDeliverAlert(!showDeliverAlert)}
+          >
+            <View className="flex items-center gap-2">
+              <Bell size={16} color="#D97706" />
+              <Text className="block text-sm font-medium" style={{ color: '#B45309' }}>
+                交期预警
+              </Text>
+              <Text className="block text-xs" style={{ color: '#B45309' }}>
+                物料 {deliveryAlert.material.length} 单 · 未完成 {deliveryAlert.order.length} 单
+              </Text>
+            </View>
+            {showDeliverAlert
+              ? <ChevronUp size={16} color="#D97706" />
+              : <ChevronDown size={16} color="#D97706" />}
+          </View>
+
+          {showDeliverAlert && (
+            <View className="mt-2 rounded-xl p-3 flex flex-col gap-2" style={{ backgroundColor: '#FFFDF5', border: '1px solid #FDE68A' }}>
+              {deliveryAlert.material.length > 0 && (
+                <>
+                  <Text className="block text-xs font-semibold" style={{ color: '#B45309' }}>⚠️ 物料待到位（超5天）</Text>
+                  {deliveryAlert.material.map((m: any) => (
+                    <View key={`m-${m.id}`} className="flex items-center justify-between">
+                      <Text className="flex-1 block text-xs" style={{ color: '#92400E' }}>
+                        {m.order_no} · {m.customer_name} · {m.part_number}
+                      </Text>
+                      <Text className="block text-xs font-medium" style={{ color: '#D97706' }}>{m.days}</Text>
+                    </View>
+                  ))}
+                </>
+              )}
+              {deliveryAlert.order.length > 0 && (
+                <>
+                  <Text className="block text-xs font-semibold mt-1" style={{ color: '#B45309' }}>⏰ 订单未完成（超3天）</Text>
+                  {deliveryAlert.order.map((o: any) => (
+                    <View key={`o-${o.id}`} className="flex items-center justify-between">
+                      <Text className="flex-1 block text-xs" style={{ color: '#92400E' }}>
+                        {o.order_no} · {o.customer_name} · {o.part_number}
+                      </Text>
+                      <Text className="block text-xs font-medium" style={{ color: '#D97706' }}>{o.days}</Text>
+                    </View>
+                  ))}
+                </>
+              )}
+            </View>
+          )}
+        </View>
+      )}
 
       {/* 批量模式操作栏 */}
       {batchMode && (

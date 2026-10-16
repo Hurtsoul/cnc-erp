@@ -98,7 +98,13 @@ export default defineConfig<'vite'>(async (merge, _env) => {
       TARO_ENV: JSON.stringify(process.env.TARO_ENV),
     },
     copy: {
-      patterns: [],
+      patterns: [
+        {
+          from: 'src/assets/images/',
+          to: `${process.env.TARO_ENV === 'tt' ? 'dist-tt' : 'dist'}/assets/images/`,
+          ignore: ['.*'],
+        },
+      ],
       options: {},
     },
     ...(process.env.TARO_ENV === 'tt' && {

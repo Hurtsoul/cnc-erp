@@ -73,7 +73,7 @@ export default function ScheduleStatusHeader({ selectedDate, machines }: Schedul
       {/* 顶部标题栏 */}
       <View className="flex flex-row items-center">
         <Image
-          src="https://code.coze.cn/api/sandbox/coze_coding/file/proxy?expire_time=-1&file_path=assets%2Flogohumcolor.png&nonce=08ff2509-8bf0-419c-bab3-7e546f3da335&project_id=7640453239866982454&sign=3fee1db69844434785875b0f40ebbdb0a5323e4c1b2f899edebfa4b43a06292f"
+          src="/assets/images/logohumcolor.png"
           className="w-16 h-16 mr-3"
           mode="aspectFit"
         />

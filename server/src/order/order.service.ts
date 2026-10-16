@@ -410,6 +410,84 @@ export class OrderService {
     };
   }
 
+  /**
+   * 批量修改订单
+   * 支持两种模式：
+   * 1. 整体修改：对选中的所有订单统一设置 fields 中的字段
+   * 2. 料号替换：将选中的订单中料号等于 old_part_number 的订单批量替换为 new_part_number
+   */
+  async batchUpdateOrders(
+    ids: number[],
+    fields?: {
+      customer_name?: string;
+      product_name?: string;
+      quantity?: number;
+      priority?: number;
+      status?: string;
+      description?: string;
+      deadline?: string;
+      part_number?: string;
+    },
+    replacePartNumber?: { old_part_number?: string; new_part_number?: string }
+  ) {
+    if (!ids || ids.length === 0) {
+      return { code: 400, msg: '请选择要修改的订单', data: { success: 0, failed: 0, failedIds: [] } };
+    }
+
+    const client = getSupabaseClient();
+    let success = 0;
+    let failed = 0;
+    const failedIds: number[] = [];
+
+    const isReplaceMode = !!replacePartNumber && !!replacePartNumber.old_part_number && !!replacePartNumber.new_part_number;
+
+    for (const id of ids) {
+      try {
+        let updateBody: Record<string, unknown> = {};
+
+        if (isReplaceMode) {
+          // 查询该订单当前料号，仅替换匹配的
+          const { data: exists } = await client
+            .from('orders')
+            .select('id, part_number')
+            .eq('id', id)
+            .single();
+          if (!exists || (exists.part_number || '').trim() !== (replacePartNumber.old_part_number || '').trim()) {
+            failed += 1;
+            failedIds.push(id);
+            continue;
+          }
+          updateBody = { part_number: replacePartNumber.new_part_number };
+        } else if (fields && Object.keys(fields).length > 0) {
+          updateBody = { ...fields };
+        } else {
+          // 没有可更新字段
+          failed += 1;
+          failedIds.push(id);
+          continue;
+        }
+
+        const { error } = await client.from('orders').update(updateBody).eq('id', id);
+
+        if (error) {
+          failed += 1;
+          failedIds.push(id);
+        } else {
+          success += 1;
+        }
+      } catch {
+        failed += 1;
+        failedIds.push(id);
+      }
+    }
+
+    return {
+      code: 200,
+      msg: `批量修改完成：成功 ${success} 条，失败 ${failed} 条`,
+      data: { success, failed, failedIds }
+    };
+  }
+
   async updateOrderStatus(id: number, status: string) {
     const client = getSupabaseClient();
     

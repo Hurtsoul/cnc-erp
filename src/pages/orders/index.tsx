@@ -16,6 +16,7 @@ import {
   ProcessActionDialog,
   OrderTimeline,
   OrderKanban,
+  BatchEditDialog,
 } from '@/components/orders'
 import type { Order, Process, ProcessActionData, TimelineEvent } from '@/components/orders/types'
 
@@ -358,6 +359,37 @@ const OrdersPage = () => {
       } catch (error) {
         Taro.showToast({ title: '操作失败', icon: 'none' })
       }
+    }
+  }
+
+  const [showBatchEdit, setShowBatchEdit] = useState(false)
+
+  // 批量修改
+  const handleBatchUpdate = async (
+    fields: Partial<{ customer_name: string; product_name: string; quantity: number; priority: number; status: string; deadline: string; part_number: string }>,
+    replacePartNumber?: { old_part_number: string; new_part_number: string }
+  ): Promise<boolean> => {
+    if (selectedOrders.length === 0) return false
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      const res = await Network.request({
+        url: '/api/orders/batch-update',
+        method: 'POST',
+        data: { ids: selectedOrders, fields, replace_part_number: replacePartNumber, operator_id: userInfo?.id },
+      })
+      console.log('批量修改响应', res.data)
+      const body = res.data || {}
+      if (body.code === 200) {
+        Taro.showToast({ title: body.msg || '批量修改成功', icon: 'success' })
+        handleExitBatchMode()
+        fetchOrders()
+        return true
+      }
+      Taro.showToast({ title: body.msg || '操作失败', icon: 'none' })
+      return false
+    } catch (error: any) {
+      Taro.showToast({ title: error?.message || '操作失败', icon: 'none' })
+      return false
     }
   }
 
@@ -998,6 +1030,9 @@ const OrdersPage = () => {
             <Text className="text-sm">全选</Text>
           </View>
           <View className="flex" style={{ gap: '8px' }}>
+            <Button size="sm" variant="outline" onClick={() => setShowBatchEdit(true)} disabled={selectedOrders.length === 0}>
+              <Text className="text-sm">批量修改</Text>
+            </Button>
             <Button size="sm" variant="outline" onClick={handleBatchComplete} disabled={selectedOrders.length === 0}>
               <Text className="text-sm">批量完成</Text>
             </Button>
@@ -1060,6 +1095,14 @@ const OrdersPage = () => {
         open={showTextImport}
         onOpenChange={setShowTextImport}
         onImport={handleImportSuccess}
+      />
+
+      {/* 批量修改 */}
+      <BatchEditDialog
+        open={showBatchEdit}
+        onOpenChange={setShowBatchEdit}
+        count={selectedOrders.length}
+        onBatchUpdate={handleBatchUpdate}
       />
 
       {/* 工序操作弹窗 */}

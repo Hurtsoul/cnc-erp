@@ -35,6 +35,41 @@ export class OrderController {
     return await this.orderService.searchOrders(keyword, partNumber, customerName, priority, status);
   }
 
+  /**
+   * 批量修改订单
+   * body: { ids: number[], operator_id?: number, fields?: {...}, replace_part_number?: { old_part_number, new_part_number } }
+   */
+  @Post('batch-update')
+  @HttpCode(HttpStatus.OK)
+  async batchUpdateOrders(
+    @Body() body: {
+      ids: number[];
+      operator_id?: number;
+      fields?: {
+        customer_name?: string;
+        product_name?: string;
+        quantity?: number;
+        priority?: number;
+        status?: string;
+        description?: string;
+        deadline?: string;
+        part_number?: string;
+      };
+      replace_part_number?: { old_part_number?: string; new_part_number?: string };
+    }
+  ) {
+    // 权限验证
+    const operatorId = body?.operator_id;
+    if (operatorId) {
+      const permission = await this.authService.checkManagePermission(operatorId)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+
+    return await this.orderService.batchUpdateOrders(body?.ids || [], body?.fields, body?.replace_part_number);
+  }
+
   // 通过跟踪码查询订单
   @Get('tracking/:trackingNo')
   async getOrderByTrackingNo(@Param('trackingNo') trackingNo: string) {

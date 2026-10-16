@@ -3,10 +3,11 @@ import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
-import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine } from 'lucide-react-taro'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine, Ellipsis, Upload } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
   OrderStatsBar,
   OrderCard,
@@ -706,27 +707,61 @@ const OrdersPage = () => {
   }
 
   return (
-    <View className="min-h-screen bg-background">
+    <View className="flex flex-col bg-background" style={{ height: '100vh' }}>
       {/* 顶部 Header */}
-      <View className="sticky top-0 z-50 bg-background border-b border-border">
-        <View className="flex items-center justify-between px-4 py-3">
-          <Text className="text-lg font-bold text-foreground">{batchMode ? '批量选择' : '订单管理'}</Text>
+      <View className="flex-shrink-0 bg-background border-b border-border">
+        <View className="flex items-center justify-between px-4 pt-3 pb-2">
+          <Text className="text-xl font-bold text-foreground">{batchMode ? '批量选择' : '订单管理'}</Text>
           {!batchMode ? (
-            <View className="flex items-center gap-2">
-            {/* 视图切换按钮 */}
+            <View className="flex items-center gap-1">
+              {/* 扫码查询 */}
+              <Button size="sm" variant="ghost" className="h-9 w-9 px-0" onClick={handleScanQuery}>
+                <ScanLine size={20} color="#4B5563" />
+              </Button>
+              {/* 更多操作：导入 / 导出 */}
+              {canManage && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger>
+                    <Button size="sm" variant="ghost" className="h-9 w-9 px-0">
+                      <Ellipsis size={20} color="#4B5563" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setShowTextImport(true)}>
+                      <Upload size={15} color="#4B5563" />
+                      <Text className="text-sm">导入订单</Text>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleExportOrders}>
+                      <FileDown size={15} color="#4B5563" />
+                      <Text className="text-sm">导出订单</Text>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </View>
+          ) : (
+            <Button size="sm" variant="ghost" className="h-9 w-9 px-0" onClick={handleExitBatchMode}>
+              <X size={20} color="#4B5563" />
+            </Button>
+          )}
+        </View>
+
+        {/* 工具栏：视图切换 + 批量管理 */}
+        {!batchMode && (
+          <View className="flex items-center justify-between px-4 pb-2">
             <View className="flex items-center bg-surface-container rounded-lg p-1">
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 variant={viewMode === 'list' ? 'default' : 'ghost'}
-                className="h-7 px-2"
+                className="h-7 px-3"
                 onClick={() => setViewMode('list')}
               >
                 <List size={14} color={viewMode === 'list' ? '#fff' : '#6B7280'} />
               </Button>
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 variant={viewMode === 'timeline' ? 'default' : 'ghost'}
-                className="h-7 px-2"
+                className="h-7 px-3"
                 onClick={() => {
                   setViewMode('timeline')
                   if (timelineEvents.length === 0) loadTimeline()
@@ -734,51 +769,34 @@ const OrdersPage = () => {
               >
                 <Clock size={14} color={viewMode === 'timeline' ? '#fff' : '#6B7280'} />
               </Button>
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 variant={viewMode === 'kanban' ? 'default' : 'ghost'}
-                className="h-7 px-2"
+                className="h-7 px-3"
                 onClick={() => setViewMode('kanban')}
               >
                 <LayoutGrid size={14} color={viewMode === 'kanban' ? '#fff' : '#6B7280'} />
               </Button>
             </View>
-            {/* 扫码查询按钮 */}
-            <Button size="sm" variant="ghost" onClick={handleScanQuery}>
-              <ScanLine size={18} color="#4B5563" />
-            </Button>
             {canManage && (
-              <>
-                <Button size="sm" variant="ghost" onClick={handleExportOrders}>
-                  <FileDown size={18} color="#4B5563" />
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setShowTextImport(true)}>
-                  <Text className="text-sm text-muted-foreground">导入</Text>
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => setBatchMode(true)}
-                  className="h-8 px-3 gap-1"
-                >
-                  <SquareCheck size={15} color="#fff" />
-                  <Text className="text-sm text-white">批量管理</Text>
-                </Button>
-              </>
+              <Button
+                size="sm"
+                onClick={() => setBatchMode(true)}
+                className="h-8 px-3 gap-1"
+              >
+                <SquareCheck size={15} color="#fff" />
+                <Text className="text-sm text-white">批量管理</Text>
+              </Button>
             )}
-            </View>
-          ) : (
-            <Button size="sm" variant="ghost" onClick={handleExitBatchMode}>
-              <X size={18} color="#4B5563" />
-            </Button>
-          )}
-        </View>
+          </View>
+        )}
 
         {/* 统计条 */}
         <OrderStatsBar stats={stats} activeFilter={activeTab} onFilterChange={handleTabChange} />
       </View>
 
       {/* 搜索栏 */}
-      <View className="px-4 py-3 bg-background">
+      <View className="px-4 pb-3 bg-background">
         <View className="flex items-center gap-2">
           <View className="flex-1 flex items-center gap-2 px-3 py-2 bg-surface-container rounded-lg">
             <Search size={16} color="#9CA3AF" />
@@ -870,7 +888,7 @@ const OrdersPage = () => {
 
       {/* 交期预警横幅（物料5天未到位 / 订单3天未完成） */}
       {(deliveryAlert.material.length > 0 || deliveryAlert.order.length > 0) && (
-        <View className="px-4 py-2 bg-background">
+        <View className="px-4 pb-3 bg-background">
           <View
             className="rounded-xl px-3 py-2 flex items-center justify-between"
             style={{ backgroundColor: '#FFF7E6' }}
@@ -923,26 +941,8 @@ const OrdersPage = () => {
         </View>
       )}
 
-      {/* 批量模式操作栏 */}
-      {batchMode && (
-        <View className="px-4 py-2 bg-surface-container border-b border-border flex items-center justify-between">
-          <View className="flex items-center gap-2">
-            <Checkbox
-              checked={selectedOrders.length === orders.length && orders.length > 0}
-              onCheckedChange={handleSelectAll}
-            />
-            <Text className="text-sm text-muted-foreground">
-              已选 {selectedOrders.length}/{orders.length}
-            </Text>
-          </View>
-          <Button size="sm" variant="ghost" onClick={handleExitBatchMode}>
-            <Text className="text-sm text-muted-foreground">取消</Text>
-          </Button>
-        </View>
-      )}
-
       {/* 订单列表 / 时间线视图 / 看板视图 */}
-      <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 280px)', minHeight: '400px', paddingBottom: batchMode ? '110px' : undefined }}>
+      <ScrollView scrollY className="px-4 pt-1 flex-1" style={{ paddingBottom: batchMode ? '110px' : '16px' }}>
         {viewMode === 'timeline' ? (
           // 时间线视图
           timelineLoading ? (

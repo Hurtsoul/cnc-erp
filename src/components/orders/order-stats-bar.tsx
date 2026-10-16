@@ -1,5 +1,4 @@
-import { View, Text } from '@tarojs/components'
-import { Package, Clock, CircleCheck, TriangleAlert } from 'lucide-react-taro'
+import { View, Text, ScrollView } from '@tarojs/components'
 
 interface OrderStatsBarProps {
   stats: {
@@ -14,84 +13,49 @@ interface OrderStatsBarProps {
 }
 
 const FILTERS = [
-  { key: 'all', label: '全部', icon: Package, color: '#2F6BFF' },
-  { key: 'pending', label: '待处理', icon: Clock, color: '#F59E0B' },
-  { key: 'producing', label: '生产中', icon: Package, color: '#2F6BFF' },
-  { key: 'completed', label: '已完成', icon: CircleCheck, color: '#16A37B' },
-  { key: 'overdue', label: '已逾期', icon: TriangleAlert, color: '#EF4444' },
+  { key: 'all', label: '全部', get: (s: OrderStatsBarProps['stats']) => s.total, color: '#2F6BFF' },
+  { key: 'pending', label: '待处理', get: (s: OrderStatsBarProps['stats']) => s.pending, color: '#F59E0B' },
+  { key: 'producing', label: '生产中', get: (s: OrderStatsBarProps['stats']) => s.producing, color: '#8B5CF6' },
+  { key: 'completed', label: '已完成', get: (s: OrderStatsBarProps['stats']) => s.completed, color: '#16A37B' },
+  { key: 'overdue', label: '已逾期', get: (s: OrderStatsBarProps['stats']) => s.overdue, color: '#EF4444' },
 ]
 
 export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStatsBarProps) {
-  const getCount = (key: string) => {
-    switch (key) {
-      case 'all': return stats.total
-      case 'pending': return stats.pending
-      case 'producing': return stats.producing
-      case 'completed': return stats.completed
-      case 'overdue': return stats.overdue
-      default: return 0
-    }
-  }
-
   return (
-    <View className="mx-4 mt-3 mb-3 rounded-2xl bg-white px-3 pt-4 pb-3"
-      style={{ boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)' }}
-    >
-      {/* 标题行 */}
-      <View className="flex items-center mb-4" style={{ gap: '8px' }}>
-        <View
-          className="rounded-sm"
-          style={{
-            width: '4px',
-            height: '18px',
-            backgroundColor: '#2F6BFF',
-            borderRadius: '2px',
-          }}
-        />
-        <Text className="text-lg font-semibold" style={{ color: '#1E293B' }}>
-          订单概览
-        </Text>
-        <Text className="text-base" style={{ color: '#94A3B8', marginLeft: 'auto' }}>
-          共 {stats.total} 个订单
-        </Text>
-      </View>
-
-      {/* 统计卡片网格 */}
-      <View className="flex" style={{ justifyContent: 'space-between', gap: '8px' }}>
+    <ScrollView scrollX enhanced showScrollbar={false} className="whitespace-nowrap" style={{ width: '100%' }}>
+      <View className="flex items-center gap-2 px-4 pb-2">
         {FILTERS.map((filter) => {
           const isActive = activeFilter === filter.key
-          const count = getCount(filter.key)
-          const Icon = filter.icon
+          const count = filter.get(stats)
           return (
             <View
               key={filter.key}
-              className="flex flex-col items-center rounded-xl py-3 px-1"
+              className="flex items-center gap-1 rounded-full px-3 py-2"
               style={{
-                flex: 1,
-                backgroundColor: isActive ? `${filter.color}15` : '#F8FAFC',
-                borderWidth: '1px',
-                borderStyle: 'solid',
-                borderColor: isActive ? filter.color : 'transparent',
+                backgroundColor: isActive ? filter.color : '#F1F5F9',
+                flexShrink: 0,
               }}
               onClick={() => onFilterChange(filter.key)}
             >
-              <Icon size={24} color={isActive ? filter.color : '#94A3B8'} />
               <Text
-                className="font-bold mt-1 leading-tight text-2xl"
-                style={{ color: isActive ? filter.color : '#1E293B' }}
-              >
-                {count}
-              </Text>
-              <Text
-                className="font-medium mt-1 text-base whitespace-nowrap"
-                style={{ color: isActive ? filter.color : '#64748B' }}
+                className="text-sm leading-none"
+                style={{ color: isActive ? '#FFFFFF' : '#64748B', fontWeight: isActive ? 600 : 400 }}
               >
                 {filter.label}
+              </Text>
+              <Text
+                className="text-xs leading-none"
+                style={{
+                  color: isActive ? 'rgba(255,255,255,0.85)' : '#94A3B8',
+                  fontWeight: isActive ? 600 : 500,
+                }}
+              >
+                {count}
               </Text>
             </View>
           )
         })}
       </View>
-    </View>
+    </ScrollView>
   )
 }

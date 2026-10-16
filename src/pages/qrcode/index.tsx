@@ -19,56 +19,106 @@ const QrcodePage = () => {
   const [qrcodes, setQrcodes] = useState<MachineQrcode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // 保存二维码到相册
+  // 构建下载完整 URL（相对路径在 H5 走当前域，小程序由 Network 补 PROJECT_DOMAIN）
+  const getDownloadUrl = (machineId: number) => `/api/qrcode/download/${machineId}`;
+
+  // H5：触发浏览器下载
+  const downloadOnH5 = (url: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  // 保存二维码：小程序存相册，H5 浏览器下载
   const handleSaveToAlbum = async (qrcode: MachineQrcode) => {
+    const env = Taro.getEnv();
+    const isMiniApp = env === Taro.ENV_TYPE.WEAPP || env === Taro.ENV_TYPE.TT;
+
+    // H5 端：直接走浏览器下载
+    if (!isMiniApp) {
+      try {
+        Taro.showLoading({ title: '正在下载...', mask: true });
+        downloadOnH5(getDownloadUrl(qrcode.machineId));
+        Taro.hideLoading();
+        Taro.showToast({ title: '已开始下载', icon: 'success' });
+      } catch (err) {
+        Taro.hideLoading();
+        console.error('H5 下载失败:', err);
+        Taro.showToast({ title: '下载失败，请重试', icon: 'none' });
+      }
+      return;
+    }
+
+    // 小程序端：先确保相册授权
     try {
-      // 显示加载提示
+      const authRes = await Taro.getSetting();
+      if (authRes.authSetting['scope.writePhotosAlbum'] === false) {
+        Taro.showModal({
+          title: '需要授权',
+          content: '保存图片到相册需要您的授权，请在设置中开启"保存到相册"权限。',
+          confirmText: '去设置',
+          success: (res) => {
+            if (res.confirm) Taro.openSetting();
+          }
+        });
+        return;
+      }
+    } catch {
+      // getSetting 失败不阻塞，继续尝试下载
+    }
+
+    try {
       Taro.showLoading({ title: '正在保存...', mask: true });
-      
-      // 使用后端代理下载图片（避免域名问题）
+
+      // 小程序：downloadFile 需在 downloadFile 合法域名内；代理接口返回正确的图片 Content-Type
       const downloadRes = await Network.downloadFile({
-        url: `/api/qrcode/download/${qrcode.machineId}`
+        url: getDownloadUrl(qrcode.machineId)
       });
-      
-      // 保存到相册
+
+      if (downloadRes.statusCode !== 200 || !downloadRes.tempFilePath) {
+        throw new Error(`download status ${downloadRes.statusCode}`);
+      }
+
       await Taro.saveImageToPhotosAlbum({ filePath: downloadRes.tempFilePath });
-      
+
       Taro.hideLoading();
       Taro.showToast({ title: '已保存到相册', icon: 'success' });
     } catch (err) {
       Taro.hideLoading();
       console.error('保存失败:', err);
-      
-      // 检查是否是用户拒绝授权
+
       if (err && typeof err === 'object' && 'errMsg' in err) {
         const errMsg = (err.errMsg as string) || '';
-        
+
         // 隐私授权拒绝
-        if (errMsg.includes('auth deny') || errMsg.includes('auth denied')) {
+        if (errMsg.includes('auth deny') || errMsg.includes('auth denied') || errMsg.includes('authorize')) {
           Taro.showModal({
             title: '需要授权',
             content: '保存图片到相册需要您的授权，请在设置中开启"保存到相册"权限。',
             confirmText: '去设置',
             success: (res) => {
-              if (res.confirm) {
-                Taro.openSetting();
-              }
+              if (res.confirm) Taro.openSetting();
             }
           });
           return;
         }
-        
-        // 下载失败
-        if (errMsg.includes('downloadFile:fail')) {
+
+        // 下载失败（多半是域名未配置）
+        if (errMsg.includes('downloadFile:fail') || errMsg.includes('download status')) {
           Taro.showModal({
             title: '下载失败',
-            content: '无法下载二维码图片，请检查网络连接或稍后再试。',
+            content: '无法下载二维码图片，请确认已在小程序后台配置 downloadFile 合法域名，或稍后再试。',
             showCancel: false
           });
           return;
         }
       }
-      
+
       Taro.showToast({ title: '保存失败，请重试', icon: 'none' });
     }
   };

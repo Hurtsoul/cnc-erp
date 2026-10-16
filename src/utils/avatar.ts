@@ -10,9 +10,9 @@ const CACHE_TTL = 6 * 60 * 60 * 1000
 
 let logoPromise: Promise<string> | null = null
 
-/** 获取公司 Logo 签名 URL（未配置时回退内置 Logo） */
-export function getCompanyLogo(): Promise<string> {
-  if (logoPromise) return logoPromise
+/** 获取公司 Logo 签名 URL（未配置时回退内置 Logo）；force=true 时跳过缓存重新拉取 */
+export function getCompanyLogo(force = false): Promise<string> {
+  if (!force && logoPromise) return logoPromise
   logoPromise = (async () => {
     try {
       const res = await Network.request({ url: '/api/auth/company-logo' })
@@ -67,6 +67,11 @@ export async function resolveAvatarUrls(keys: string[]): Promise<Record<string, 
 export function clearAvatarCache(key?: string) {
   if (key) urlCache.delete(key)
   else urlCache.clear()
+}
+
+/** 清除公司 Logo 缓存（管理员更换 Logo 后调用，强制下次重新拉取） */
+export function clearLogoCache() {
+  logoPromise = null
 }
 
 /** 选择并上传图片，返回服务端结果；H5/小程序均通过 Network.uploadFile */

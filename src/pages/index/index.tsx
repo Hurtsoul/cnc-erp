@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, ScrollView, Image } from '@tarojs/components'
-import Taro, { useRouter, usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
+import Taro, { useRouter, usePullDownRefresh, useShareAppMessage, useDidShow } from '@tarojs/taro'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -8,7 +8,7 @@ import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { trackAction } from '@/utils/analytics'
 import { formatTime } from '@/utils/time'
-import { getCompanyLogo, resolveAvatarUrls, DEFAULT_LOGO } from '@/utils/avatar'
+import { getCompanyLogo, resolveAvatarUrls, clearLogoCache, DEFAULT_LOGO } from '@/utils/avatar'
 
 interface Employee {
   id: number
@@ -111,27 +111,40 @@ export default function Index() {
     return params
   }
 
-  // 检查登录状态
+  // 检查登录状态（仅首次挂载）
   useEffect(() => {
     const emp = Taro.getStorageSync('userInfo')
     if (!emp) {
       Taro.redirectTo({ url: '/pages/login/index' })
-    } else {
-      setEmployee(emp)
-      fetchTodayData(emp.id)
-
-      // 公司 Logo 与本人头像
-      getCompanyLogo().then(setCompanyLogo)
-      if (emp.avatar_key) {
-        resolveAvatarUrls([emp.avatar_key]).then((m) => {
-          if (m[emp.avatar_key!]) setMyAvatar(m[emp.avatar_key!])
-        })
-      }
-
-      // 处理小程序码扫码进入的场景
-      handleSceneParams(emp)
+      return
     }
+    setEmployee(emp)
+    fetchTodayData(emp.id)
+
+    // 处理小程序码扫码进入的场景
+    handleSceneParams(emp)
   }, [])
+
+  // 每次页面显示时刷新身份、头像与公司 Logo（从「我的」页更换后切回即生效）
+  useDidShow(() => {
+    const emp = Taro.getStorageSync('userInfo')
+    if (!emp) return
+    setEmployee(emp)
+
+    // 强制重新拉取公司 Logo（管理员可能已更换）
+    clearLogoCache()
+    getCompanyLogo(true).then(setCompanyLogo)
+
+    // 重新解析本人头像（avatar_key 已随上传写入本地缓存）
+    if (emp.avatar_key) {
+      resolveAvatarUrls([emp.avatar_key]).then((m) => {
+        const url = m[emp.avatar_key as string]
+        if (url) setMyAvatar(url)
+      })
+    } else {
+      setMyAvatar('')
+    }
+  })
 
   // 下拉刷新
   usePullDownRefresh(() => {

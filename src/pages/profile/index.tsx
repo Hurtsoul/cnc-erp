@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ClipboardList, Camera } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
-import { getCompanyLogo, resolveAvatarUrls, clearAvatarCache, chooseAndUpload, DEFAULT_LOGO } from '@/utils/avatar';
+import { getCompanyLogo, resolveAvatarUrls, clearAvatarCache, clearLogoCache, chooseAndUpload, DEFAULT_LOGO } from '@/utils/avatar';
 import NotifySettingsDialog from '@/components/profile/notify-settings-dialog';
 
 interface Employee {
@@ -620,6 +620,7 @@ const ProfilePage = () => {
           setLogoUrl(url);
           setCompanyLogo(url);
           clearAvatarCache(key);
+          clearLogoCache();
         }
         Taro.showToast({ title: '公司 Logo 已更新', icon: 'success' });
       } else {

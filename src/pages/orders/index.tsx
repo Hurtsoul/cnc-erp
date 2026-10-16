@@ -3,7 +3,7 @@ import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
-import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp } from 'lucide-react-taro'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -710,8 +710,9 @@ const OrdersPage = () => {
       {/* 顶部 Header */}
       <View className="sticky top-0 z-50 bg-background border-b border-border">
         <View className="flex items-center justify-between px-4 py-3">
-          <Text className="text-lg font-bold text-foreground">订单管理</Text>
-          <View className="flex items-center gap-2">
+          <Text className="text-lg font-bold text-foreground">{batchMode ? '批量选择' : '订单管理'}</Text>
+          {!batchMode ? (
+            <View className="flex items-center gap-2">
             {/* 视图切换按钮 */}
             <View className="flex items-center bg-surface-container rounded-lg p-1">
               <Button 
@@ -754,9 +755,22 @@ const OrdersPage = () => {
                 <Button size="sm" variant="ghost" onClick={() => setShowTextImport(true)}>
                   <Text className="text-sm text-muted-foreground">导入</Text>
                 </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setBatchMode(true)}
+                  className="h-8 px-3 gap-1"
+                >
+                  <SquareCheck size={15} color="#fff" />
+                  <Text className="text-sm text-white">批量管理</Text>
+                </Button>
               </>
             )}
-          </View>
+            </View>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={handleExitBatchMode}>
+              <X size={18} color="#4B5563" />
+            </Button>
+          )}
         </View>
 
         {/* 统计条 */}
@@ -928,7 +942,7 @@ const OrdersPage = () => {
       )}
 
       {/* 订单列表 / 时间线视图 / 看板视图 */}
-      <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 280px)', minHeight: '400px' }}>
+      <ScrollView scrollY className="px-4 py-3" style={{ height: 'calc(100vh - 280px)', minHeight: '400px', paddingBottom: batchMode ? '110px' : undefined }}>
         {viewMode === 'timeline' ? (
           // 时间线视图
           timelineLoading ? (
@@ -1021,22 +1035,28 @@ const OrdersPage = () => {
 
       {/* 批量操作底部栏 */}
       {batchMode && (
-        <View className="fixed left-0 right-0 bg-background border-t border-border px-4 py-3 flex items-center justify-between" style={{ bottom: 0, paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }}>
-          <View className="flex items-center gap-2">
-            <Checkbox
-              checked={selectedOrders.length === orders.length && orders.length > 0}
-              onCheckedChange={handleSelectAll}
-            />
-            <Text className="text-sm">全选</Text>
+        <View className="fixed left-0 right-0 bg-background border-t border-border px-4 pt-2 pb-3 flex flex-col gap-2" style={{ bottom: 0, paddingBottom: 'calc(10px + env(safe-area-inset-bottom))' }}>
+          <View className="flex items-center justify-between">
+            <View className="flex items-center gap-2" onClick={handleSelectAll}>
+              <Checkbox
+                checked={selectedOrders.length === orders.length && orders.length > 0}
+                onCheckedChange={handleSelectAll}
+              />
+              <Text className="text-sm">全选</Text>
+            </View>
+            <Text className="text-sm text-muted-foreground">
+              已选 {selectedOrders.length} 个
+            </Text>
           </View>
           <View className="flex" style={{ gap: '8px' }}>
-            <Button size="sm" variant="outline" onClick={() => setShowBatchEdit(true)} disabled={selectedOrders.length === 0}>
+            <Button size="sm" className="flex-1 h-9 gap-1" onClick={() => setShowBatchEdit(true)} disabled={selectedOrders.length === 0}>
+              <PencilLine size={15} color={selectedOrders.length === 0 ? '#9CA3AF' : '#fff'} />
               <Text className="text-sm">批量修改</Text>
             </Button>
-            <Button size="sm" variant="outline" onClick={handleBatchComplete} disabled={selectedOrders.length === 0}>
+            <Button size="sm" variant="outline" className="flex-1 h-9" onClick={handleBatchComplete} disabled={selectedOrders.length === 0}>
               <Text className="text-sm">批量完成</Text>
             </Button>
-            <Button size="sm" variant="destructive" onClick={handleBatchDelete} disabled={selectedOrders.length === 0}>
+            <Button size="sm" variant="destructive" className="flex-1 h-9" onClick={handleBatchDelete} disabled={selectedOrders.length === 0}>
               <Text className="text-sm">批量删除</Text>
             </Button>
           </View>

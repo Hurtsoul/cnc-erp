@@ -110,6 +110,64 @@ export class NotificationService implements OnModuleInit {
   onModuleInit() {
     this.logger.log('NotificationService 已初始化');
     this.logger.log('Cron 任务已注册: 早上8点自动下班, 晚上8点自动下班');
+    // 服务可能在 Cron 触发点之后才启动（如部署/重启），
+    // 默认 @Cron 不会补执行错过的任务，这里做一次启动补偿，避免漏打卡。
+    // 延迟执行，等待数据库连接等依赖就绪。
+    setTimeout(() => {
+      this.catchUpMissedAutoClockOut().catch((err) => {
+        this.logger.error(`启动补偿自动下班检查失败: ${err?.message || err}`);
+      });
+    }, 10_000);
+  }
+
+  /**
+   * 启动补偿：检查今天 8:00 / 20:00 的自动下班是否因服务未运行而漏执行。
+   * 幂等判定依据：attendance_records.clock_out_time is null（未下班）。
+   * - 当前已过 08:00：补执行早上批次（清掉跨天/凌晨遗留的未下班）
+   * - 当前已过 20:00：补执行晚上批次
+   * 由于 performAutoClockOut 只更新 clock_out_time 仍为 null 的记录，
+   * 已正常下班或已被 Cron 处理的记录不会被重复处理，天然幂等。
+   */
+  private async catchUpMissedAutoClockOut() {
+    const now = new Date();
+    // 北京时间（UTC+8）
+    const beijing = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+    const hour = beijing.getUTCHours();
+    const minute = beijing.getUTCMinutes();
+    const curMin = hour * 60 + minute;
+
+    const slots: Array<{ label: string; atMin: number }> = [
+      { label: '08:00', atMin: 8 * 60 },
+      { label: '20:00', atMin: 20 * 60 },
+    ];
+
+    for (const slot of slots) {
+      if (curMin <= slot.atMin) continue; // 触发点还没到，交给 Cron
+      // 该批次截止时刻（真实 UTC）
+      const slotDate = new Date(beijing.getTime());
+      slotDate.setUTCHours(Math.floor(slot.atMin / 60), slot.atMin % 60, 0, 0);
+      const cutoffUtc = new Date(slotDate.getTime() - 8 * 60 * 60 * 1000);
+      // 仅统计“截止时刻之前上班且仍未下班”的记录，
+      // 避免把该批次之后才上晚班的员工误判为漏下班。
+      const client = getSupabaseClient();
+      const { count, error } = await client
+        .from('attendance_records')
+        .select('id', { count: 'exact', head: true })
+        .filter('clock_out_time', 'is', null)
+        .lte('clock_in_time', cutoffUtc.toISOString());
+      if (error) {
+        this.logger.error(`补偿检查(${slot.label})查询失败: ${error.message}`);
+        continue;
+      }
+      if (count && count > 0) {
+        this.logger.warn(
+          `检测到启动时间已晚于 ${slot.label} 且仍有 ${count} 人未下班，执行启动补偿自动下班...`,
+        );
+        await this.performAutoClockOut(`启动补偿(${slot.label})`);
+        // 一次补偿即可处理全部符合条件的记录，无需再跑第二个时间点
+        break;
+      }
+    }
   }
 
   private async initTransporter() {
@@ -975,6 +1033,24 @@ CNC工厂每日综合日报 - ${date}
     await this.performAutoClockOut('20:00');
   }
 
+  /**
+   * 解析自动下班批次的截止时刻（北京时间）。
+   * 该时刻之后才上班（晚班）的员工不应被本批次下班。
+   */
+  private resolveBatchCutoff(timeLabel: string, beijingNow: Date): Date {
+    const match = /(\d{2}):(\d{2})/.exec(timeLabel);
+    if (match) {
+      const h = Number(match[1]);
+      const m = Number(match[2]);
+      const d = new Date(beijingNow.getTime());
+      d.setUTCHours(h, m, 0, 0);
+      // beijingNow 已是 +8 偏移后的“伪 UTC”，直接转回真实 UTC 存储
+      return new Date(d.getTime() - 8 * 60 * 60 * 1000);
+    }
+    // 手动触发等无明确批次时间的场景：以当前时刻为界
+    return new Date(beijingNow.getTime() - 8 * 60 * 60 * 1000);
+  }
+
   // 执行自动下班打卡
   private async performAutoClockOut(timeLabel: string) {
     const client = getSupabaseClient();
@@ -983,7 +1059,12 @@ CNC工厂每日综合日报 - ${date}
     const offset = 8 * 60; // 北京时间 UTC+8
     const localDate = new Date(now.getTime() + offset * 60 * 1000);
     const today = localDate.toISOString().split('T')[0];
-    
+
+    // 批次截止时刻（北京时间）：
+    //  - 08:00 批次 → 当天 08:00（之前上班/跨天遗留的下班）
+    //  - 20:00 批次 → 当天 20:00（20:00 之后才上晚班的不能被下班）
+    //  - 手动触发/启动补偿：按传入标签解析；无法解析时以当前时刻为界
+    const cutoff = this.resolveBatchCutoff(timeLabel, localDate);
     try {
       // 1. 首先查询所有活跃的机器记录（不限员工，确保所有机器都被正确下机）
       this.logger.log(`步骤1: 查询所有活跃的机器记录...`);
@@ -1040,12 +1121,16 @@ CNC工厂每日综合日报 - ${date}
         }
       }
 
-      // 2. 查找所有未下班的员工（不限日期，处理跨天未下班的情况）
-      this.logger.log(`步骤2: 查询所有未下班的员工...`);
+      // 2. 查找未下班的员工：
+      //    仅处理在本批次截止时刻“之前”上班的记录，避免把刚上晚班
+      //    （如 20:00 批次之后才打卡上班）的员工错误下班。
+      //    同时覆盖跨天遗留（更早日期仍未下班）的情况。
+      this.logger.log(`步骤2: 查询 ${timeLabel} 之前上班且未下班的员工...(截止 ${cutoff.toISOString()})`);
       const { data: activeEmployees, error: attendanceError } = await client
         .from('attendance_records')
-        .select('id, employee_id, date, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
-        .filter('clock_out_time', 'is', null);
+        .select('id, employee_id, date, clock_in_time, employees!attendance_records_employee_id_employees_id_fk(name, employee_no)')
+        .filter('clock_out_time', 'is', null)
+        .lte('clock_in_time', cutoff.toISOString());
 
       if (attendanceError) {
         this.logger.error(`查询在职员工失败: ${attendanceError.message}`);

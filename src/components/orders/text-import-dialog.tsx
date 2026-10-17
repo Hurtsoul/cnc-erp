@@ -93,6 +93,34 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
     }
   }
 
+  // 下载 Excel 模板：小程序走 downloadFile + openDocument，H5 走 window.open
+  const handleDownloadTemplate = async () => {
+    // H5 端直接新窗口下载
+    if (!isMiniApp) {
+      if (typeof window !== 'undefined') window.open('/api/orders/template', '_blank')
+      return
+    }
+    // 小程序端：下载到临时文件后用文档预览打开（可转发到微信 / 保存到手机 / 用其他应用打开）
+    try {
+      Taro.showLoading({ title: '下载模板中...' })
+      const res = await Network.downloadFile({ url: '/api/orders/template' })
+      Taro.hideLoading()
+      if (res.statusCode === 200 && res.tempFilePath) {
+        await Taro.openDocument({
+          filePath: res.tempFilePath,
+          fileType: 'xlsx',
+          showMenu: true,
+        })
+      } else {
+        Taro.showToast({ title: '模板下载失败', icon: 'none' })
+      }
+    } catch (err) {
+      console.error('[模板下载失败]', err)
+      Taro.hideLoading()
+      Taro.showToast({ title: '模板下载失败', icon: 'none' })
+    }
+  }
+
   // H5 端文件选择触发
   const onFileChange = async (e: any) => {
     const file = e?.target?.files?.[0]
@@ -170,7 +198,7 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
             <Text className="text-xs text-on-surface-variant">
               下载 Excel 模板填写后上传，支持新增与更新订单。
             </Text>
-            <Button variant="outline" size="sm" onClick={() => { if (typeof window !== 'undefined') window.open('/api/orders/template', '_blank') }}>
+            <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
               <FileSpreadsheet size={14} color="var(--muted-foreground)" className="mr-1" />
               <Text className="text-sm">下载模板</Text>
             </Button>
@@ -178,7 +206,7 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
             {isMiniApp ? (
               <Button variant="outline" size="sm" className="w-full" onClick={pickExcelInMiniApp} disabled={importing}>
                 <FileSpreadsheet size={14} color="var(--muted-foreground)" className="mr-1" />
-                <Text className="text-sm">{importing ? '导入中...' : '选择 Excel 文件'}</Text>
+                <Text className="text-sm">{importing ? '导入中...' : '从微信聊天选择 Excel'}</Text>
               </Button>
             ) : (
               <View className="bg-surface-container rounded-xl p-1">
@@ -197,6 +225,11 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
                   }}
                 />
               </View>
+            )}
+            {isMiniApp && (
+              <Text className="block text-xs text-on-surface-variant">
+                操作方式：点「下载模板」可预览模板并通过右上角转发到微信或保存；在电脑上填好后把 Excel 文件发送到本微信的任意聊天，再点上方按钮从聊天记录中选择即可导入。
+              </Text>
             )}
             <Text className="text-xs text-on-surface-variant">
               支持 .xlsx / .xls，表头需包含：订单号、客户名称、产品名称、料号、数量、优先级、截止日期、工序

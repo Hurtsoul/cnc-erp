@@ -406,7 +406,12 @@ export class AuthController {
       fileName: `avatars/employee_${targetId}_${Date.now()}.${meta.ext}`,
       contentType: meta.contentType,
     })
-    const updated = await this.authService.updateEmployeeAvatar(targetId, key)
+    const updated = await this.authService.updateEmployeeAvatar(targetId, key).catch((e) => {
+      if (e?.message === 'EMPLOYEE_NOT_FOUND') {
+        throw new HttpException('目标员工不存在', HttpStatus.BAD_REQUEST)
+      }
+      throw e
+    })
     const url = await getStorage().generatePresignedUrl({ key, expireTime: AVATAR_URL_EXPIRE })
 
     return { code: 200, msg: '头像上传成功', data: { avatar_key: key, avatar_url: url, employee: updated } }

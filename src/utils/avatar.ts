@@ -74,6 +74,58 @@ export function clearLogoCache() {
   logoPromise = null
 }
 
+/** 新版微信：选择媒体/图片前需用户同意隐私协议，否则接口直接 fail */
+async function ensurePrivacyAuthorized(): Promise<boolean> {
+  if (Taro.getEnv() !== Taro.ENV_TYPE.WEAPP) return true
+  try {
+    const T: any = Taro as any
+    if (typeof T.getPrivacySetting !== 'function') return true
+    const res: any = await T.getPrivacySetting()
+    if (res?.needAuthorization) {
+      if (typeof T.requirePrivacyAuthorize === 'function') {
+        await T.requirePrivacyAuthorize()
+      } else {
+        T.showModal({
+          title: '隐私保护提示',
+          content: '请先阅读并同意《用户隐私保护指引》后再上传图片。',
+          showCancel: false,
+          confirmText: '我知道了',
+        })
+        return false
+      }
+    }
+  } catch (e: any) {
+    const msg: string = e?.errMsg || e?.message || ''
+    if (/cancel/i.test(msg)) return false
+    // 不支持或查询失败不阻断，继续尝试选图
+  }
+  return true
+}
+
+/** 把真机上传/选图错误转换为可读提示，便于定位域名、隐私、授权等问题 */
+export function describeUploadError(e: any): string {
+  const raw: string = e?.errMsg || e?.message || String(e || '未知错误')
+  console.log('[avatar] 上传失败原始错误:', raw)
+  if (/cancel/i.test(raw)) return ''
+  if (/not in the following legal domain|url not in domain|legal domain|不在以下|合法域名/i.test(raw)) {
+    return '上传域名未配置，请联系管理员添加小程序合法域名'
+  }
+  if (/privacy|隐私|requirePrivacyAuthorize/i.test(raw)) {
+    return '请先同意《用户隐私保护指引》后再上传'
+  }
+  if (/auth deny|authorize|scope.writePhotosAlbum|permission/i.test(raw)) {
+    return '未获得相册/相机权限，请在设置中开启'
+  }
+  if (/timeout|request:fail|uploadFile:fail|network|网络/i.test(raw)) {
+    return '网络异常，图片上传失败，请稍后重试'
+  }
+  if (/服务器返回\s*(\d+)/i.test(raw)) {
+    return `服务器异常（${RegExp.$1}），请稍后重试`
+  }
+  if (/too large|5\s*MB|size/i.test(raw)) return '图片不能超过 5MB'
+  return '上传失败，请重试'
+}
+
 /** 选择并上传图片，返回服务端结果；H5/小程序均通过 Network.uploadFile */
 export async function chooseAndUpload(url: string, formData: Record<string, any> = {}): Promise<any> {
   const env = Taro.getEnv()
@@ -114,12 +166,49 @@ export async function chooseAndUpload(url: string, formData: Record<string, any>
     })
   }
 
-  // 小程序
-  const chosen = await Taro.chooseImage({ count: 1, sizeType: ['compressed'] })
-  const filePath = chosen.tempFilePaths[0]
+  // 小程序：先确认隐私授权，再选图
+  const privacyOk = await ensurePrivacyAuthorized()
+  if (!privacyOk) throw new Error('cancel')
+
+  // 小程序：优先 chooseMedia（真机最稳定，官方推荐），旧基础库降级 chooseImage
+  let filePath = ''
+  try {
+    const mediaRes: any = await Taro.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      sizeType: ['compressed'],
+    })
+    filePath = mediaRes?.tempFiles?.[0]?.tempFilePath || ''
+  } catch (e: any) {
+    const msg: string = e?.errMsg || e?.message || ''
+    // 用户取消：静默抛出，不报错
+    if (/cancel/i.test(msg)) throw new Error('cancel')
+    // chooseMedia 不支持或失败，降级到 chooseImage
+    if (!/chooseMedia|not supported|not exist|deny|auth/i.test(msg)) throw e
+  }
+
+  if (!filePath) {
+    try {
+      const chosen = await Taro.chooseImage({ count: 1, sizeType: ['compressed'] })
+      filePath = chosen.tempFilePaths?.[0] || ''
+    } catch (e: any) {
+      const msg: string = e?.errMsg || e?.message || ''
+      if (/cancel/i.test(msg)) throw new Error('cancel')
+      throw e
+    }
+  }
+
+  if (!filePath) throw new Error('未选择图片')
+
   const header: Record<string, string> = {}
   const token = Taro.getStorageSync('token')
   if (token) header.Authorization = `Bearer ${token}`
-  const res = await Network.uploadFile({ url, filePath, name: 'file', formData, header })
+  console.log('[avatar] 开始上传', url, filePath)
+  const res: any = await Network.uploadFile({ url, filePath, name: 'file', formData, header })
+  console.log('[avatar] 上传返回', res?.statusCode, res?.data)
+  if (res?.statusCode && res.statusCode !== 200) {
+    throw new Error(`服务器返回 ${res.statusCode}`)
+  }
   return typeof res.data === 'string' ? JSON.parse(res.data) : res.data
 }

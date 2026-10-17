@@ -546,6 +546,10 @@ export class AuthService {
       .single()
 
     if (error) {
+      // PGRST116：更新 0 行（目标员工不存在），返回明确错误而非 500
+      if ((error as any)?.code === 'PGRST116') {
+        throw new Error('EMPLOYEE_NOT_FOUND')
+      }
       console.error('[更新头像失败]', error)
       throw new Error('头像更新失败')
     }

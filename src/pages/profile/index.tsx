@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ClipboardList, Camera } from 'lucide-react-taro';
 import { Network } from '@/network';
 import { formatTime, getTodayBeijing } from '@/utils/time';
-import { getCompanyLogo, resolveAvatarUrls, clearAvatarCache, clearLogoCache, chooseAndUpload, DEFAULT_LOGO } from '@/utils/avatar';
+import { getCompanyLogo, resolveAvatarUrls, clearAvatarCache, clearLogoCache, chooseAndUpload, describeUploadError, DEFAULT_LOGO } from '@/utils/avatar';
 import NotifySettingsDialog from '@/components/profile/notify-settings-dialog';
 
 interface Employee {
@@ -600,7 +600,8 @@ const ProfilePage = () => {
         Taro.showToast({ title: json?.msg || '上传失败', icon: 'none' });
       }
     } catch (e: any) {
-      if (e?.message !== 'cancel') Taro.showToast({ title: '头像上传失败', icon: 'none' });
+      const tip = describeUploadError(e);
+      if (tip) Taro.showToast({ title: tip, icon: 'none', duration: 2500 });
     } finally {
       setUploadingAvatar(false);
     }
@@ -627,7 +628,8 @@ const ProfilePage = () => {
         Taro.showToast({ title: json?.msg || '上传失败', icon: 'none' });
       }
     } catch (e: any) {
-      if (e?.message !== 'cancel') Taro.showToast({ title: 'Logo 上传失败', icon: 'none' });
+      const tip = describeUploadError(e);
+      if (tip) Taro.showToast({ title: tip, icon: 'none', duration: 2500 });
     } finally {
       setUploadingLogo(false);
     }

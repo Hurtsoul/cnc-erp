@@ -132,32 +132,52 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
     setImporting(true)
     setResult(null)
     try {
-      let res: any
+      let r: ImportResult
       if (isMiniApp) {
         // 小程序使用 Network.uploadFile（需 tempFilePath）
         const fp = file?.path || file?.tempFilePath
-        res = await Network.uploadFile({
+        if (!fp) {
+          setResult({ code: 400, msg: '未获取到文件，请重新选择' })
+          return
+        }
+        const upRes: any = await Network.uploadFile({
           url: '/api/orders/import',
           filePath: fp,
           name: 'file',
         })
+        console.log('[Excel导入] 上传返回', upRes?.statusCode, upRes?.data)
+        // 小程序 uploadFile 的 data 是 JSON 字符串，必须解析，不能直接当对象
+        let parsed: any = upRes?.data
+        if (typeof parsed === 'string') {
+          try {
+            parsed = JSON.parse(parsed)
+          } catch {
+            parsed = null
+          }
+        }
+        if (upRes?.statusCode && upRes.statusCode !== 200) {
+          r = parsed || { code: upRes.statusCode, msg: `服务器返回 ${upRes.statusCode}` }
+        } else if (!parsed) {
+          r = { code: 500, msg: '服务器返回格式异常，请稍后重试' }
+        } else {
+          r = parsed as ImportResult
+        }
       } else {
         // H5 使用 FormData + fetch，确保 Content-Type 由浏览器自动填充 boundary
         const fd = new FormData()
         fd.append('file', file as Blob)
-        const r = await fetch('/api/orders/import', {
+        const resp = await fetch('/api/orders/import', {
           method: 'POST',
           body: fd,
         })
-        res = { data: await r.json() }
+        r = (await resp.json()) as ImportResult
       }
-      const r = res.data as ImportResult
       setResult(r)
       if (r?.code === 200) onImport(r)
     } catch (err: any) {
       console.error('[Excel导入失败]', err)
-      const r = { code: 500, msg: '导入失败: ' + (err?.message || '网络异常') }
-      setResult(r)
+      const msg = err?.errMsg || err?.message || '网络异常'
+      setResult({ code: 500, msg: /cancel/i.test(msg) ? '已取消选择' : '导入失败: ' + msg })
     } finally {
       setImporting(false)
     }

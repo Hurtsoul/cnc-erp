@@ -437,40 +437,45 @@ export class MachineService {
     }
 
     // 同步更新订单工序信息
-    if (data.process_id) {
-      const processUpdateData: any = {
-        status: 'producing',
-        machine_id: machineId,
-        employee_id: data.updated_by || null,
-        updated_at: new Date().toISOString()
-      };
-      
-      if (data.output_quantity !== undefined) {
-        processUpdateData.output_quantity = data.output_quantity;
-      }
+    // 工序选择为多选（process_ids），前端兼容字段 process_id 为第一个工序 ID。
+    // 统一采用“累加”口径：每次提交的产量累加到对应工序的已完成数量（output_quantity），避免覆盖/翻倍。
+    if (data.process_ids && data.process_ids.length > 0) {
+      await this.updateProcessOutput(
+        data.process_ids,
+        data.output_quantity || 0,
+        machineId,
+        data.order_id,
+        data.updated_by
+      );
+      // 多选时也尝试更新腔数（对每个选中工序，仅当 cavity_count 提供时回填设计腔数）
       if (data.cavity_count !== undefined) {
-        processUpdateData.cavity_count = data.cavity_count;
+        for (const pid of data.process_ids) {
+          await client
+            .from('order_processes')
+            .update({ cavity_count: data.cavity_count, updated_at: new Date().toISOString() })
+            .eq('id', pid);
+        }
       }
-      
+    } else if (data.process_id) {
+      // 兼容旧接口：仅有单选 process_id 时，同样累加（原有直接覆盖行为已弃用，避免重复提交翻倍/回退）
+      const { data: singleProcess } = await client
+        .from('order_processes')
+        .select('output_quantity')
+        .eq('id', data.process_id)
+        .single();
+      const newSingleOutput = (singleProcess?.output_quantity || 0) + (data.output_quantity || 0);
       await client
         .from('order_processes')
-        .update(processUpdateData)
+        .update({
+          output_quantity: newSingleOutput,
+          status: 'producing',
+          machine_id: machineId,
+          employee_id: data.updated_by || null,
+          updated_at: new Date().toISOString()
+        })
         .eq('id', data.process_id);
-      
-      // 更新订单完成数量
-      if (data.order_id) {
-        const { data: allProcesses } = await client
-          .from('order_processes')
-          .select('output_quantity')
-          .eq('order_id', data.order_id);
-        
-        if (allProcesses && allProcesses.length > 0) {
-          const minOutput = Math.min(...allProcesses.map(p => p.output_quantity || 0));
-          await client
-            .from('orders')
-            .update({ completed_quantity: minOutput, updated_at: new Date().toISOString() })
-            .eq('id', data.order_id);
-        }
+      if (data.process_id && data.order_id) {
+        await this.recalcOrderCompletedQuantity(data.order_id);
       }
     }
 
@@ -635,20 +640,25 @@ export class MachineService {
       }
 
       if (orderId) {
-        // 重新计算订单完成数量
-        const { data: allProcesses } = await client
-          .from('order_processes')
-          .select('output_quantity')
-          .eq('order_id', orderId);
-
-        if (allProcesses && allProcesses.length > 0) {
-          const minOutput = Math.min(...allProcesses.map(p => p.output_quantity || 0));
-          await client
-            .from('orders')
-            .update({ completed_quantity: minOutput })
-            .eq('id', orderId);
-        }
+        await this.recalcOrderCompletedQuantity(orderId);
       }
+    }
+  }
+
+  // 重新计算订单完成数量 = 各工序已完成数量（output_quantity）的最小值（瓶颈工序）
+  private async recalcOrderCompletedQuantity(orderId: number) {
+    const client = getSupabaseClient();
+    const { data: allProcesses } = await client
+      .from('order_processes')
+      .select('output_quantity')
+      .eq('order_id', orderId);
+
+    if (allProcesses && allProcesses.length > 0) {
+      const minOutput = Math.min(...allProcesses.map(p => p.output_quantity || 0));
+      await client
+        .from('orders')
+        .update({ completed_quantity: minOutput, updated_at: new Date().toISOString() })
+        .eq('id', orderId);
     }
   }
 

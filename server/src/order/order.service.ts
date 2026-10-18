@@ -240,10 +240,22 @@ export class OrderService {
       throw new Error(`查询订单失败: ${error.message}`);
     }
 
+    // 为每个订单加载工序（供前端计算进度/显示已完成工序）
+    const orders = (data || []) as any[];
+    const detailedOrders: any[] = [];
+    for (const order of orders) {
+      const { data: processes } = await client
+        .from('order_processes')
+        .select('*')
+        .eq('order_id', order.id)
+        .order('sequence', { ascending: true });
+      detailedOrders.push({ ...order, processes: processes || [] });
+    }
+
     return {
       code: 200,
       msg: 'success',
-      data
+      data: detailedOrders
     };
   }
 
@@ -301,10 +313,22 @@ export class OrderService {
       throw new Error(`搜索订单失败: ${error.message}`);
     }
 
+    // 为每个订单加载工序（供前端计算进度）
+    const orders = (data || []) as any[];
+    const detailedOrders: any[] = [];
+    for (const order of orders) {
+      const { data: processes } = await client
+        .from('order_processes')
+        .select('*')
+        .eq('order_id', order.id)
+        .order('sequence', { ascending: true });
+      detailedOrders.push({ ...order, processes: processes || [] });
+    }
+
     return {
       code: 200,
       msg: 'success',
-      data
+      data: detailedOrders
     };
   }
 

@@ -84,10 +84,13 @@ export function OrderCard({
   const [expanded, setExpanded] = useState(false)
 
   // Calculate progress from processes
+  // 进度条反映“已启动工序占比”（producing/completed），填产（producing）即刻推进进度；
+  // completed 数量仍用于细分统计展示。
   const processes = order.processes || []
   const totalProcesses = processes.length
   const completedProcesses = processes.filter(p => p.status === 'completed').length
-  const progress = totalProcesses > 0 ? (completedProcesses / totalProcesses) * 100 : 0
+  const activeProcesses = processes.filter(p => p.status === 'producing' || p.status === 'completed').length
+  const progress = totalProcesses > 0 ? (activeProcesses / totalProcesses) * 100 : 0
 
   const status = order.status === 'overdue' ? 'overdue' : order.status
   const borderColor = STATUS_COLORS[status] || STATUS_COLORS.pending
@@ -237,15 +240,16 @@ export function OrderCard({
                 <View className="flex items-center justify-between mb-2">
                   <Text className="text-sm font-medium text-on-surface">工序进度</Text>
                   <Text className="text-sm font-semibold text-primary">
-                    {completedProcesses}/{processes.length} ({processes.length > 0 ? Math.round((completedProcesses / processes.length) * 100) : 0}%)
+                    {activeProcesses}/{processes.length} 已启动
+                    {completedProcesses > 0 ? `（已完成 ${completedProcesses}）` : ''}
                   </Text>
                 </View>
                 <View className="w-full" style={{ height: '6px', backgroundColor: 'rgba(148, 163, 184, 0.2)', borderRadius: '3px', overflow: 'hidden' }}>
                   <View 
                     style={{ 
-                      width: `${processes.length > 0 ? (completedProcesses / processes.length) * 100 : 0}%`, 
+                      width: `${processes.length > 0 ? (activeProcesses / processes.length) * 100 : 0}%`, 
                       height: '100%', 
-                      backgroundColor: completedProcesses === processes.length ? '#16A37B' : '#2F6BFF',
+                      backgroundColor: activeProcesses === processes.length ? '#16A37B' : '#2F6BFF',
                       borderRadius: '3px',
                       transition: 'width 0.3s ease'
                     }} 

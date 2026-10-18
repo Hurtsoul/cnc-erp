@@ -708,7 +708,7 @@ const OrdersPage = () => {
   }
 
   return (
-    <View className="flex flex-col bg-background" style={{ height: '100vh' }}>
+    <View className="flex flex-col min-h-screen bg-background">
       {/* 顶部 Header */}
       <View className="flex-shrink-0 bg-background border-b border-border">
         <View className="flex items-center justify-between px-4 pt-3 pb-2">
@@ -943,7 +943,7 @@ const OrdersPage = () => {
       )}
 
       {/* 订单列表 / 时间线视图 / 看板视图 */}
-      <ScrollView scrollY className="px-4 pt-1 flex-1" style={{ paddingBottom: batchMode ? '110px' : '16px' }}>
+      <ScrollView scrollY className="px-4 pt-1" style={{ flex: 1, minHeight: 0, paddingBottom: batchMode ? '120px' : '16px' }}>
         {viewMode === 'timeline' ? (
           // 时间线视图
           timelineLoading ? (

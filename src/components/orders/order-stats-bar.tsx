@@ -22,7 +22,7 @@ const FILTERS = [
 
 export function OrderStatsBar({ stats, activeFilter, onFilterChange }: OrderStatsBarProps) {
   return (
-    <ScrollView scrollX enhanced showScrollbar={false} className="whitespace-nowrap" style={{ width: '100%' }}>
+    <ScrollView scrollX className="whitespace-nowrap" style={{ width: '100%' }}>
       <View className="flex items-center gap-2 px-4 pb-2">
         {FILTERS.map((filter) => {
           const isActive = activeFilter === filter.key

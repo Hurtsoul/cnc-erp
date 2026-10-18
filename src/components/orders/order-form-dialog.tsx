@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import Taro from '@tarojs/taro'
 import { View, Text, Picker } from '@tarojs/components'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -50,8 +51,35 @@ export function OrderFormDialog({ open, onOpenChange, order, onSubmit }: OrderFo
   }, [order, open])
 
   const handleSubmit = () => {
-    if (!formData.order_no.trim()) return
-    onSubmit(formData)
+    const orderNo = formData.order_no.trim()
+    const partNumber = formData.part_number.trim()
+    const customerName = formData.customer_name.trim()
+
+    if (!orderNo) {
+      Taro.showToast({ title: '请输入订单号', icon: 'none' })
+      return
+    }
+    if (!partNumber) {
+      Taro.showToast({ title: '请输入料号', icon: 'none' })
+      return
+    }
+    if (!customerName) {
+      Taro.showToast({ title: '请输入客户名称', icon: 'none' })
+      return
+    }
+    if (!Number.isFinite(formData.quantity) || formData.quantity <= 0) {
+      Taro.showToast({ title: '请输入大于 0 的订单数量', icon: 'none' })
+      return
+    }
+
+    onSubmit({
+      ...formData,
+      order_no: orderNo,
+      part_number: partNumber,
+      customer_name: customerName,
+      // 交期可留空，空串交由后端置为未设置(null)
+      deadline: (formData.deadline || '').trim()
+    })
     onOpenChange(false)
   }
 

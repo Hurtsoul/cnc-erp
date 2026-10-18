@@ -363,22 +363,39 @@ export class OrderService {
     deadline?: string;
     arrival_date?: string;
   }) {
+    const { HttpException, HttpStatus } = require('@nestjs/common');
     const client = getSupabaseClient();
-    
-    // 到货日期默认使用当前系统时间
-    const arrivalDate = body.arrival_date || new Date().toISOString().split('T')[0];
-    
+
+    // 入参校验（避免 NOT NULL / 类型错误直接抛 500）
+    const orderNo = (body.order_no || '').trim();
+    const customerName = (body.customer_name || '').trim();
+    if (!orderNo) {
+      throw new HttpException('请填写订单号', HttpStatus.BAD_REQUEST);
+    }
+    if (!customerName) {
+      throw new HttpException('请填写客户名称', HttpStatus.BAD_REQUEST);
+    }
+
+    // 数值字段容错：NaN / null / 负数统一兜底
+    const quantity = Number.isFinite(Number(body.quantity)) && Number(body.quantity) > 0
+      ? Math.floor(Number(body.quantity))
+      : 1;
+    const priority = [0, 1, 2, 3].includes(Number(body.priority)) ? Number(body.priority) : 3;
+    // 交期 / 到货日期：空串视为未设置(null)，合法日期转成日期，非法值置 null
+    const deadline = this.normalizeDate(body.deadline);
+    const arrivalDate = this.normalizeDate(body.arrival_date) || new Date().toISOString().split('T')[0];
+
     const { data, error } = await client
       .from('orders')
       .insert({
-        order_no: body.order_no,
-        customer_name: body.customer_name,
+        order_no: orderNo,
+        customer_name: customerName,
         product_name: body.product_name || '',
-        part_number: body.part_number,
-        quantity: body.quantity || 1,
-        priority: body.priority || 1,
-        description: body.description,
-        deadline: body.deadline || null,
+        part_number: (body.part_number || '').trim() || null,
+        quantity,
+        priority,
+        description: body.description ?? null,
+        deadline,
         arrival_date: arrivalDate,
         status: 'pending'
       })
@@ -386,12 +403,9 @@ export class OrderService {
       .single();
 
     if (error) {
-      // 检查是否是订单号重复
       if (error.message.includes('duplicate key') || error.message.includes('unique constraint')) {
-        const { HttpException, HttpStatus } = require('@nestjs/common');
         throw new HttpException('订单号已存在，请使用其他订单号', HttpStatus.BAD_REQUEST);
       }
-      const { HttpException, HttpStatus } = require('@nestjs/common');
       throw new HttpException(`创建订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
@@ -402,29 +416,96 @@ export class OrderService {
     };
   }
 
+  // 日期字段容错：空串/null/undefined -> null；合法 YYYY-MM-DD 或 ISO -> 日期字符串；非法 -> 抛错
+  private normalizeDate(value: string | null | undefined): string | null {
+    if (value === undefined || value === null) return null;
+    const v = String(value).trim();
+    if (!v) return null;
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) {
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException('日期格式不正确', HttpStatus.BAD_REQUEST);
+    }
+    return d.toISOString().split('T')[0];
+  }
+
   async updateOrder(
     id: number,
     body: {
+      order_no?: string;
       customer_name?: string;
       product_name?: string;
+      part_number?: string;
       quantity?: number;
       priority?: number;
       status?: string;
       description?: string;
       deadline?: string;
+      arrival_date?: string;
     }
   ) {
+    const { HttpException, HttpStatus } = require('@nestjs/common');
     const client = getSupabaseClient();
-    
+
+    // 先确认订单存在
+    const { data: existing } = await client
+      .from('orders')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+    if (!existing) {
+      throw new HttpException('订单不存在', HttpStatus.NOT_FOUND);
+    }
+
+    // 显式白名单 + 类型容错，避免脏值(空串/NaN)写入触发 500
+    const updateData: Record<string, unknown> = {};
+    if (body.order_no !== undefined) {
+      const no = String(body.order_no).trim();
+      if (!no) throw new HttpException('订单号不能为空', HttpStatus.BAD_REQUEST);
+      updateData.order_no = no;
+    }
+    if (body.customer_name !== undefined) {
+      const name = String(body.customer_name).trim();
+      if (!name) throw new HttpException('客户名称不能为空', HttpStatus.BAD_REQUEST);
+      updateData.customer_name = name;
+    }
+    if (body.product_name !== undefined) updateData.product_name = body.product_name;
+    if (body.part_number !== undefined) {
+      updateData.part_number = String(body.part_number).trim() || null;
+    }
+    if (body.quantity !== undefined) {
+      const q = Number(body.quantity);
+      if (!Number.isFinite(q) || q <= 0) throw new HttpException('订单数量必须为大于 0 的整数', HttpStatus.BAD_REQUEST);
+      updateData.quantity = Math.floor(q);
+    }
+    if (body.priority !== undefined) {
+      const p = Number(body.priority);
+      if (body.priority === null || ![0, 1, 2, 3].includes(p)) {
+        throw new HttpException('优先级取值不正确', HttpStatus.BAD_REQUEST);
+      }
+      updateData.priority = p;
+    }
+    if (body.status !== undefined) updateData.status = body.status;
+    if (body.description !== undefined) updateData.description = body.description;
+    if (body.deadline !== undefined) updateData.deadline = this.normalizeDate(body.deadline);
+    if (body.arrival_date !== undefined) updateData.arrival_date = this.normalizeDate(body.arrival_date);
+
+    if (Object.keys(updateData).length === 0) {
+      throw new HttpException('没有需要更新的字段', HttpStatus.BAD_REQUEST);
+    }
+
     const { data, error } = await client
       .from('orders')
-      .update(body)
+      .update(updateData)
       .eq('id', id)
       .select()
       .single();
 
     if (error) {
-      throw new Error(`更新订单失败: ${error.message}`);
+      if (error.message.includes('duplicate key') || error.message.includes('unique constraint')) {
+        throw new HttpException('订单号已存在，请使用其他订单号', HttpStatus.BAD_REQUEST);
+      }
+      throw new HttpException(`更新订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     return {

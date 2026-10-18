@@ -194,13 +194,16 @@ export class OrderController {
   async updateOrder(
     @Param('id') id: string,
     @Body() body: {
+      order_no?: string;
       customer_name?: string;
       product_name?: string;
+      part_number?: string;
       quantity?: number;
       priority?: number;
       status?: string;
       description?: string;
       deadline?: string;
+      arrival_date?: string;
       operator_id?: number;
     }
   ) {

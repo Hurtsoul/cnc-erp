@@ -3,6 +3,7 @@ import { View, Text } from '@tarojs/components'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { formatBeijingDate } from '@/utils/date'
 import { Ellipsis, ChevronDown, ChevronUp, Package, CircleCheck, Clock, Circle, TriangleAlert, Play, FileText } from 'lucide-react-taro'
 import type { Order, Process } from './types'
@@ -77,6 +78,7 @@ export function OrderCard({
   highlighted = false,
   onClick, 
   onLongPress, 
+  onToggleSelect,
   onMoreClick,
   onProcessAction,
   onArriveConfirm
@@ -123,18 +125,24 @@ export function OrderCard({
     onArriveConfirm?.(order.id)
   }
 
+  const handleCardClick = () => {
+    if (batchMode) {
+      onToggleSelect?.()
+      return
+    }
+    onClick?.()
+  }
+
   return (
     <View
-      className={`flex flex-col bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'items-center' : ''} ${highlighted ? 'ring-2 ring-primary animate-pulse' : ''}`}
+      className={`flex flex-col bg-surface rounded-xl shadow-card cursor-pointer transition-all active:scale-98 overflow-hidden ${batchMode ? 'flex-row items-stretch' : ''} ${selected ? 'ring-2 ring-primary' : ''} ${highlighted ? 'ring-2 ring-primary animate-pulse' : ''}`}
       style={{ borderLeft: `4px solid ${borderColor}` }}
-      onClick={onClick}
+      onClick={handleCardClick}
       onLongPress={handleLongPress}
     >
       {batchMode && (
-        <View className="flex items-center justify-center w-10 flex-shrink-0 pl-2">
-          <View className={`w-5 h-5 rounded border-2 flex items-center justify-center ${selected ? 'bg-primary border-primary' : 'border-outline'}`}>
-            {selected && <Text className="text-on-primary text-sm">✓</Text>}
-          </View>
+        <View className="flex items-center justify-center w-11 flex-shrink-0 pl-3 pr-1" onClick={(e) => { e.stopPropagation(); onToggleSelect?.() }}>
+          <Checkbox checked={selected} onCheckedChange={() => onToggleSelect?.()} />
         </View>
       )}
       <View className="flex-1 p-4 overflow-hidden" style={{ minWidth: 0 }}>
@@ -220,6 +228,7 @@ export function OrderCard({
         </View>
 
         {/* 展开/折叠按钮 */}
+        {!batchMode && (
         <View 
           className="flex items-center justify-center mt-3" 
           onClick={handleExpandToggle}
@@ -230,9 +239,10 @@ export function OrderCard({
           </Text>
           {expanded ? <ChevronUp size={16} color="#94A3B8" /> : <ChevronDown size={16} color="#94A3B8" />}
         </View>
+        )}
 
         {/* 展开态：工序流程时间线 */}
-        {expanded && (
+        {expanded && !batchMode && (
           <View className="mt-2 pt-3" style={{ borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
             {/* 进度条 */}
             {processes.length > 0 && (

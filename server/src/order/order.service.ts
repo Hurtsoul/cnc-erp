@@ -422,11 +422,35 @@ export class OrderService {
       operatorId: body.operator_id,
     });
 
+    // 自动生成默认工序
+    await this.ensureDefaultProcesses(data.id);
+
+    const created = { ...data };
     return {
       code: 200,
       msg: '创建成功',
-      data
+      data: created
     };
+  }
+
+  // 按默认工艺模板为订单生成工序（order_processes）。模板来自 process_templates(is_default=true)
+  private async ensureDefaultProcesses(orderId: number): Promise<void> {
+    const client = getSupabaseClient();
+    const { data: templates } = await client
+      .from('process_templates')
+      .select('process_name, sequence')
+      .eq('is_default', true)
+      .order('sequence', { ascending: true });
+
+    const rows = (templates || []).map((t: any) => ({
+      order_id: orderId,
+      process_name: t.process_name,
+      sequence: t.sequence,
+      status: 'pending',
+    }));
+
+    if (rows.length === 0) return;
+    await client.from('order_processes').insert(rows as any);
   }
 
   // 日期字段容错：空串/null/undefined -> null；合法 YYYY-MM-DD 或 ISO -> 日期字符串；非法 -> 抛错
@@ -937,6 +961,11 @@ export class OrderService {
             }
             orderId = newOrder.id;
             results.created++;
+
+            // Excel 未提供工序时，按默认工艺模板自动生成
+            if (!processesStr) {
+              await this.ensureDefaultProcesses(orderId);
+            }
           }
 
           // 处理工序导入 - 使用已转换的工序名称数组
@@ -1106,26 +1135,14 @@ export class OrderService {
               continue;
             }
 
-            // 检查现有工序，若不足6个则补齐
+            // 检查现有工序，若为空则按默认工艺模板补齐（避免覆盖手工工序）
             const { data: existingProcesses } = await client
               .from('order_processes')
-              .select('sequence')
+              .select('id')
               .eq('order_id', existingOrder.id);
-
-            const existingSeqs = new Set((existingProcesses || []).map(p => p.sequence));
-            const missingProcesses: Array<{ order_id: number; process_name: string; sequence: number; status: string }> = [];
-            for (let i = 0; i <= 5; i++) {
-              if (!existingSeqs.has(i)) {
-                missingProcesses.push({
-                  order_id: existingOrder.id,
-                  process_name: `工序${i}`,
-                  sequence: i,
-                  status: 'pending',
-                });
-              }
-            }
-            if (missingProcesses.length > 0) {
-              await client.from('order_processes').insert(missingProcesses as any);
+            const existingCount = (existingProcesses || []).length;
+            if (existingCount === 0) {
+              await this.ensureDefaultProcesses(existingOrder.id);
             }
 
             results.updated++;
@@ -1153,23 +1170,8 @@ export class OrderService {
               continue;
             }
 
-            // 自动创建工序0-5
-            const processes: Array<{ order_id: number; process_name: string; sequence: number; status: string }> = [];
-            for (let i = 0; i <= 5; i++) {
-              processes.push({
-                order_id: newOrder.id,
-                process_name: `工序${i}`,
-                sequence: i,
-                status: 'pending',
-              });
-            }
-            const { error: procError } = await client
-              .from('order_processes')
-              .insert(processes as any);
-
-            if (procError) {
-              console.error(`订单 ${orderNo} 工序创建失败:`, procError.message);
-            }
+            // 自动按默认工艺模板创建工序
+            await this.ensureDefaultProcesses(newOrder.id);
 
             results.created++;
           }

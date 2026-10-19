@@ -19,6 +19,7 @@ import {
   OrderKanban,
   BatchEditDialog,
 } from '@/components/orders'
+import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 import type { Order, Process, ProcessActionData, TimelineEvent } from '@/components/orders/types'
 
 // 状态筛选映射
@@ -720,7 +721,7 @@ const OrdersPage = () => {
   }
 
   return (
-    <View className="flex flex-col min-h-screen bg-background">
+    <View className="flex flex-col bg-background" style={{ height: '100%' }}>
       {/* 顶部 Header */}
       <View className="flex-shrink-0 bg-background border-b border-border">
         <View className="flex items-center justify-between px-4 pt-3 pb-2">
@@ -960,7 +961,11 @@ const OrdersPage = () => {
         </View>
       )}
 
-      {/* 订单列表 / 时间线视图 / 看板视图 */}
+      {/* 订单列表 / 时间线视图 / 看板视图
+          根容器 height:100%（继承 page{height:100%}）为确定高度，
+          flex:1 + minHeight:0 在微信/H5 都能正确撑开 ScrollView。
+          旧写法 min-h-screen 是 min-height，微信 WebView 下 flex:1 解析为 0，
+          导致整个内容区高度塌陷成白屏。 */}
       <ScrollView scrollY className="px-4 pt-1" style={{ flex: 1, minHeight: 0, paddingBottom: batchMode ? '120px' : '16px' }}>
         {viewMode === 'timeline' ? (
           // 时间线视图
@@ -1156,4 +1161,12 @@ const OrdersPage = () => {
   )
 }
 
-export default OrdersPage
+function OrdersPageWithBoundary() {
+  return (
+    <PageErrorBoundary fallbackTitle="订单页面渲染出错">
+      <OrdersPage />
+    </PageErrorBoundary>
+  )
+}
+
+export default OrdersPageWithBoundary

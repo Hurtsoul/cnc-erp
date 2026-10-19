@@ -1,6 +1,12 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { StatisticsService } from './statistics.service';
 
+function todayStr(): string {
+  // 北京时间当天 YYYY-MM-DD
+  const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  return now.toISOString().split('T')[0];
+}
+
 @Controller('statistics')
 export class StatisticsController {
   constructor(private readonly statisticsService: StatisticsService) {}
@@ -19,17 +25,17 @@ export class StatisticsController {
    * GET /api/statistics/machines?date=2024-01-15
    */
   @Get('machines')
-  async getDailyMachines(@Query('date') date: string) {
-    return this.statisticsService.getDailyMachineStats(date);
+  async getDailyMachines(@Query('date') date?: string) {
+    return this.statisticsService.getDailyMachineStats(date || todayStr());
   }
 
   /**
    * 获取每日订单进度统计
-   * GET /api/statistics/orders?date=2024-01-15
+   * GET /api/statistics/orders?date=2024-01-15 （缺省为今天）
    */
   @Get('orders')
-  async getDailyOrders(@Query('date') date: string) {
-    return this.statisticsService.getDailyOrderStats(date);
+  async getDailyOrders(@Query('date') date?: string) {
+    return this.statisticsService.getDailyOrderStats(date || todayStr());
   }
 
   /**
@@ -37,8 +43,8 @@ export class StatisticsController {
    * GET /api/statistics/schedules?date=2024-01-15
    */
   @Get('schedules')
-  async getDailySchedules(@Query('date') date: string) {
-    return this.statisticsService.getDailyScheduleStats(date);
+  async getDailySchedules(@Query('date') date?: string) {
+    return this.statisticsService.getDailyScheduleStats(date || todayStr());
   }
 
   /**
@@ -46,8 +52,8 @@ export class StatisticsController {
    * GET /api/statistics/report?date=2024-01-15
    */
   @Get('report')
-  async getDailyReport(@Query('date') date: string) {
-    return this.statisticsService.getDailyReport(date);
+  async getDailyReport(@Query('date') date?: string) {
+    return this.statisticsService.getDailyReport(date || todayStr());
   }
 
   /**
@@ -56,10 +62,11 @@ export class StatisticsController {
    */
   @Get('range')
   async getRangeStats(
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
-    return this.statisticsService.getRangeStats(startDate, endDate);
+    const t = todayStr();
+    return this.statisticsService.getRangeStats(startDate || t, endDate || t);
   }
 
   /**
@@ -76,8 +83,8 @@ export class StatisticsController {
    * GET /api/statistics/gantt?date=2024-01-15
    */
   @Get('gantt')
-  async getGanttData(@Query('date') date: string) {
-    return this.statisticsService.getGanttData(date);
+  async getGanttData(@Query('date') date?: string) {
+    return this.statisticsService.getGanttData(date || todayStr());
   }
 
   /**

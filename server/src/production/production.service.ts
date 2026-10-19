@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
@@ -12,6 +12,17 @@ export class ProductionService {
     date?: string;
     notes?: string;
   }) {
+    // 入参校验：缺必填或数量非法时返回业务错误(400)，避免裸抛数据库异常(500)
+    if (
+      body.order_id == null ||
+      body.machine_id == null ||
+      body.employee_id == null ||
+      body.quantity == null ||
+      !(body.quantity > 0)
+    ) {
+      throw new BadRequestException('订单、机台、员工及产量(需>0)为必填项');
+    }
+
     const client = getSupabaseClient();
     const date = body.date || new Date().toISOString().split('T')[0];
     

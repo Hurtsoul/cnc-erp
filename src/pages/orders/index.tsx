@@ -3,7 +3,7 @@ import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
-import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine, Ellipsis, Upload } from 'lucide-react-taro'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine, Ellipsis, Upload, History } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -324,11 +324,12 @@ const OrdersPage = () => {
     })
     if (result.confirm) {
       try {
+        const userInfo = Taro.getStorageSync('userInfo')
         for (const orderId of selectedOrders) {
           await Network.request({
             url: `/api/orders/${orderId}/status`,
             method: 'PATCH',
-            data: { status: 'completed' },
+            data: { status: 'completed', operator_id: userInfo?.id },
           })
         }
         Taro.showToast({ title: '批量完成成功', icon: 'success' })
@@ -349,10 +350,12 @@ const OrdersPage = () => {
     })
     if (result.confirm) {
       try {
+        const userInfo = Taro.getStorageSync('userInfo')
         for (const orderId of selectedOrders) {
           await Network.request({
             url: `/api/orders/${orderId}`,
             method: 'DELETE',
+            data: { operator_id: userInfo?.id },
           })
         }
         Taro.showToast({ title: '批量删除成功', icon: 'success' })
@@ -452,12 +455,13 @@ const OrdersPage = () => {
         Taro.showToast({ title: '修改成功', icon: 'success' })
       } else {
         // 创建模式
+        const createUser = Taro.getStorageSync('userInfo')
         const now = new Date()
         const arrivalDate = now.toISOString().split('T')[0]
         await Network.request({
           url: '/api/orders',
           method: 'POST',
-          data: { ...info, arrival_date: arrivalDate },
+          data: { ...info, arrival_date: arrivalDate, operator_id: createUser?.id },
         })
         Taro.showToast({ title: '创建成功', icon: 'success' })
       }
@@ -475,9 +479,11 @@ const OrdersPage = () => {
     })
     if (result.confirm) {
       try {
+        const userInfo = Taro.getStorageSync('userInfo')
         await Network.request({
           url: `/api/orders/${order.id}`,
           method: 'DELETE',
+          data: { operator_id: userInfo?.id },
         })
         Taro.showToast({ title: '删除成功', icon: 'success' })
         setShowActionDrawer(false)
@@ -509,10 +515,11 @@ const OrdersPage = () => {
     })
     if (result.confirm) {
       try {
+        const userInfo = Taro.getStorageSync('userInfo')
         await Network.request({
           url: `/api/orders/${order.id}/status`,
           method: 'PATCH',
-          data: { status: 'completed' },
+          data: { status: 'completed', operator_id: userInfo?.id },
         })
         Taro.showToast({ title: '订单已完成', icon: 'success' })
         setShowActionDrawer(false)
@@ -521,6 +528,11 @@ const OrdersPage = () => {
         Taro.showToast({ title: '操作失败', icon: 'none' })
       }
     }
+  }
+
+  // 查看订单操作记录（含已删除订单）
+  const handleViewLogs = () => {
+    Taro.navigateTo({ url: '/pages/order-logs/index' })
   }
 
   const handleExportOrders = async () => {
@@ -728,13 +740,19 @@ const OrdersPage = () => {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setShowTextImport(true)}>
-                      <Upload size={15} color="#4B5563" />
-                      <Text className="text-sm">导入订单</Text>
-                    </DropdownMenuItem>
+                    {canManage && (
+                      <DropdownMenuItem onClick={() => setShowTextImport(true)}>
+                        <Upload size={15} color="#4B5563" />
+                        <Text className="text-sm">导入订单</Text>
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={handleExportOrders}>
                       <FileDown size={15} color="#4B5563" />
                       <Text className="text-sm">导出订单</Text>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleViewLogs}>
+                      <History size={15} color="#4B5563" />
+                      <Text className="text-sm">操作记录</Text>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

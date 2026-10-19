@@ -4,6 +4,7 @@ export default defineAppConfig({
     'pages/login/index',
     'pages/schedule/index',
     'pages/orders/index',
+    'pages/order-logs/index',
     'pages/process-management/index',
     'pages/profile/index',
     'pages/help-feedback/index',

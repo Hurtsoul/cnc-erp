@@ -67,7 +67,7 @@ export class OrderController {
       }
     }
 
-    return await this.orderService.batchUpdateOrders(body?.ids || [], body?.fields, body?.replace_part_number);
+    return await this.orderService.batchUpdateOrders(body?.ids || [], body?.fields, body?.replace_part_number, operatorId);
   }
 
   // 通过跟踪码查询订单
@@ -123,6 +123,22 @@ export class OrderController {
   @Get('delivery-warning')
   async getDeliveryWarning(@Query('days') days?: string) {
     return this.orderService.getDeliveryWarning(days ? parseInt(days) : 7);
+  }
+
+  // 订单操作记录（含已删除订单）。须声明在 @Get(':id') 之前，避免被参数路由吞掉
+  @Get('operation-logs')
+  async getOperationLogs(
+    @Query('orderNo') orderNo?: string,
+    @Query('action') action?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return await this.orderService.getOperationLogs({
+      orderNo,
+      action,
+      page: page ? parseInt(page) : 1,
+      pageSize: pageSize ? parseInt(pageSize) : 20,
+    });
   }
 
   @Get(':id')
@@ -227,9 +243,9 @@ export class OrderController {
       }
     }
     
-    // 移除operator_id，避免写入数据库
+    // operator_id 不写入 orders 表，仅用于审计日志
     const { operator_id, ...updateData } = body;
-    return await this.orderService.updateOrder(this.parseId(id), updateData);
+    return await this.orderService.updateOrder(this.parseId(id), { ...updateData, operator_id });
   }
 
   @Patch(':id/status')
@@ -245,7 +261,7 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.updateOrderStatus(this.parseId(id), body.status);
+    return await this.orderService.updateOrderStatus(this.parseId(id), body.status, body.operator_id);
   }
 
   @Delete(':id')
@@ -258,7 +274,7 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.deleteOrder(this.parseId(id));
+    return await this.orderService.deleteOrder(this.parseId(id), body?.operator_id);
   }
 
   /**
@@ -289,7 +305,7 @@ export class OrderController {
       return { code: 400, msg: '请上传有效的Excel文件' };
     }
     
-    return await this.orderService.importOrders(fileBuffer);
+    return await this.orderService.importOrders(fileBuffer, operatorId);
   }
 
   /**
@@ -312,6 +328,6 @@ export class OrderController {
       throw new HttpException('请提供订单文本内容', HttpStatus.BAD_REQUEST)
     }
 
-    return await this.orderService.importOrdersFromText(body.text);
+    return await this.orderService.importOrdersFromText(body.text, operatorId);
   }
 }

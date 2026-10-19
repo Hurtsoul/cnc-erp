@@ -56,10 +56,11 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
     setImporting(true)
     setResult(null)
     try {
+      const userInfo = Taro.getStorageSync('userInfo')
       const res = await Network.request({
         url: '/api/orders/import-text',
         method: 'POST',
-        data: { text },
+        data: { text, operator_id: userInfo?.id },
       })
       const r = res.data as ImportResult
       setResult(r)

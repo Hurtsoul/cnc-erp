@@ -339,10 +339,14 @@ export class OrderService {
       .from('orders')
       .select('*')
       .eq('id', id)
-      .single();
+      .maybeSingle();
 
     if (error) {
       throw new Error(`查询订单失败: ${error.message}`);
+    }
+    if (!data) {
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException('订单不存在或已被删除', HttpStatus.NOT_FOUND);
     }
 
     return {
@@ -362,6 +366,7 @@ export class OrderService {
     description?: string;
     deadline?: string;
     arrival_date?: string;
+    operator_id?: number;
   }) {
     const { HttpException, HttpStatus } = require('@nestjs/common');
     const client = getSupabaseClient();
@@ -409,6 +414,14 @@ export class OrderService {
       throw new HttpException(`创建订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
+    await this.writeOrderLog({
+      orderId: data.id,
+      orderNo: data.order_no,
+      action: 'create',
+      detail: `新建订单：客户 ${data.customer_name || '-'}；料号 ${data.part_number || '-'}；数量 ${data.quantity ?? '-'}；交期 ${data.deadline || '-'}`,
+      operatorId: body.operator_id,
+    });
+
     return {
       code: 200,
       msg: '创建成功',
@@ -442,15 +455,16 @@ export class OrderService {
       description?: string;
       deadline?: string;
       arrival_date?: string;
+      operator_id?: number;
     }
   ) {
     const { HttpException, HttpStatus } = require('@nestjs/common');
     const client = getSupabaseClient();
 
-    // 先确认订单存在
+    // 先确认订单存在，并抓取更新前快照用于审计比对
     const { data: existing } = await client
       .from('orders')
-      .select('id')
+      .select('id, order_no, customer_name, product_name, part_number, quantity, priority, status, description, deadline, arrival_date')
       .eq('id', id)
       .maybeSingle();
     if (!existing) {
@@ -508,6 +522,31 @@ export class OrderService {
       throw new HttpException(`更新订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
+    // 生成字段级变更明细（仅记录实际发生变化的字段）
+    const fieldLabels: Record<string, string> = {
+      order_no: '订单号', customer_name: '客户', product_name: '产品',
+      part_number: '料号', quantity: '数量', priority: '优先级',
+      status: '状态', description: '备注', deadline: '交期', arrival_date: '到货日期',
+    };
+    const changes: string[] = [];
+    Object.keys(updateData).forEach((key) => {
+      const label = fieldLabels[key] || key;
+      const oldVal = (existing as Record<string, unknown>)[key];
+      const newVal = updateData[key];
+      const oldStr = oldVal === null || oldVal === undefined || oldVal === '' ? '空' : String(oldVal);
+      const newStr = newVal === null || newVal === undefined || newVal === '' ? '空' : String(newVal);
+      if (oldStr !== newStr) changes.push(`${label}：${oldStr} → ${newStr}`);
+    });
+
+    const isStatusOnly = changes.length > 0 && changes.every((c) => c.startsWith('状态：'));
+    await this.writeOrderLog({
+      orderId: data.id,
+      orderNo: data.order_no,
+      action: isStatusOnly ? 'status' : 'update',
+      detail: changes.length > 0 ? changes.join('；') : '编辑订单（无字段变化）',
+      operatorId: body.operator_id,
+    });
+
     return {
       code: 200,
       msg: '更新成功',
@@ -533,7 +572,8 @@ export class OrderService {
       deadline?: string;
       part_number?: string;
     },
-    replacePartNumber?: { old_part_number?: string; new_part_number?: string }
+    replacePartNumber?: { old_part_number?: string; new_part_number?: string },
+    operatorId?: number
   ) {
     if (!ids || ids.length === 0) {
       return { code: 400, msg: '请选择要修改的订单', data: { success: 0, failed: 0, failedIds: [] } };
@@ -579,6 +619,21 @@ export class OrderService {
           failedIds.push(id);
         } else {
           success += 1;
+          const { data: ord } = await client
+            .from('orders')
+            .select('order_no')
+            .eq('id', id)
+            .maybeSingle();
+          const batchDetail = isReplaceMode
+            ? `批量替换料号：${replacePartNumber!.old_part_number} → ${replacePartNumber!.new_part_number}`
+            : `批量修改：${Object.keys(fields || {}).map(k => k).join('、') || '字段'}`;
+          await this.writeOrderLog({
+            orderId: id,
+            orderNo: ord?.order_no ?? null,
+            action: 'update',
+            detail: batchDetail,
+            operatorId,
+          });
         }
       } catch {
         failed += 1;
@@ -593,9 +648,15 @@ export class OrderService {
     };
   }
 
-  async updateOrderStatus(id: number, status: string) {
+  async updateOrderStatus(id: number, status: string, operatorId?: number) {
     const client = getSupabaseClient();
-    
+
+    const { data: before } = await client
+      .from('orders')
+      .select('id, order_no, status')
+      .eq('id', id)
+      .maybeSingle();
+
     const { data, error } = await client
       .from('orders')
       .update({ status })
@@ -607,6 +668,16 @@ export class OrderService {
       throw new Error(`更新订单状态失败: ${error.message}`);
     }
 
+    if (before && before.status !== status) {
+      await this.writeOrderLog({
+        orderId: id,
+        orderNo: data.order_no,
+        action: 'status',
+        detail: `状态：${before.status || '空'} → ${status}`,
+        operatorId,
+      });
+    }
+
     return {
       code: 200,
       msg: status === 'completed' ? '订单已完成' : '状态更新成功',
@@ -614,9 +685,21 @@ export class OrderService {
     };
   }
 
-  async deleteOrder(id: number) {
+  async deleteOrder(id: number, operatorId?: number) {
     const client = getSupabaseClient();
-    
+
+    // 删除前抓取订单快照，订单一旦硬删除（含强制删除）后仍可在操作记录中追溯
+    const { data: snapshot } = await client
+      .from('orders')
+      .select('id, order_no, customer_name, product_name, part_number, quantity, status, deadline')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!snapshot) {
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException('订单不存在或已被删除', HttpStatus.NOT_FOUND);
+    }
+
     const { error } = await client
       .from('orders')
       .delete()
@@ -626,6 +709,15 @@ export class OrderService {
       throw new Error(`删除订单失败: ${error.message}`);
     }
 
+    const detail = `客户：${snapshot.customer_name || '-'}；料号：${snapshot.part_number || '-'}；数量：${snapshot.quantity ?? '-'}；原状态：${snapshot.status || '-'}；交期：${snapshot.deadline || '-'}`;
+    await this.writeOrderLog({
+      orderId: snapshot.id,
+      orderNo: snapshot.order_no,
+      action: 'delete',
+      detail,
+      operatorId,
+    });
+
     return {
       code: 200,
       msg: '删除成功'
@@ -633,10 +725,105 @@ export class OrderService {
   }
 
   /**
+   * 写入订单操作审计日志。
+   * 该表不与 orders 建立外键，订单被删除（含强制删除）后日志依然保留。
+   * 失败仅打印错误，不阻断主业务流程。
+   */
+  private async writeOrderLog(params: {
+    orderId?: number | null;
+    orderNo?: string | null;
+    action: string;
+    detail?: string | null;
+    operatorId?: number | null;
+    operatorName?: string | null;
+  }) {
+    try {
+      const client = getSupabaseClient();
+      let operatorName = params.operatorName ?? null;
+      if (!operatorName && params.operatorId) {
+        const { data: emp } = await client
+          .from('employees')
+          .select('name')
+          .eq('id', params.operatorId)
+          .maybeSingle();
+        operatorName = emp?.name ?? null;
+      }
+      await client.from('order_operation_logs').insert({
+        order_id: params.orderId ?? null,
+        order_no: params.orderNo ?? null,
+        action: params.action,
+        detail: params.detail ?? null,
+        operator_id: params.operatorId ?? null,
+        operator_name: operatorName,
+        created_at: new Date().toISOString(),
+      });
+    } catch (e) {
+      console.error('[order_operation_logs] 写入失败:', e);
+    }
+  }
+
+  /**
+   * 查询订单操作记录（含已删除订单）。
+   * 可按订单号模糊搜索、操作类型筛选；返回分页结果。
+   */
+  async getOperationLogs(query: {
+    orderNo?: string;
+    action?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const client = getSupabaseClient();
+    const pageSize = Math.min(Math.max(Number(query.pageSize) || 20, 1), 100);
+    const page = Math.max(Number(query.page) || 1, 1);
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    let countQuery = client
+      .from('order_operation_logs')
+      .select('id', { count: 'exact', head: true });
+    let listQuery = client
+      .from('order_operation_logs')
+      .select('id, order_id, order_no, action, detail, operator_id, operator_name, created_at')
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    if (query.orderNo && query.orderNo.trim()) {
+      const kw = query.orderNo.trim();
+      countQuery = countQuery.ilike('order_no', `%${kw}%`);
+      listQuery = listQuery.ilike('order_no', `%${kw}%`);
+    }
+    if (query.action && query.action.trim()) {
+      countQuery = countQuery.eq('action', query.action.trim());
+      listQuery = listQuery.eq('action', query.action.trim());
+    }
+
+    const [{ count }, { data, error }] = await Promise.all([
+      countQuery,
+      listQuery,
+    ]);
+
+    if (error) {
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException(`查询操作记录失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        list: data || [],
+        total: count || 0,
+        page,
+        pageSize,
+      },
+    };
+  }
+
+  /**
    * 批量导入订单（支持新增和更新）
    * Excel格式：订单号、客户名称、产品名称、料号、数量、优先级、截止日期
    */
-  async importOrders(buffer: Buffer) {
+  async importOrders(buffer: Buffer, operatorId?: number) {
     const client = getSupabaseClient();
     
     try {
@@ -771,6 +958,14 @@ export class OrderService {
         }
       }
 
+      if (results.created > 0 || results.updated > 0) {
+        await this.writeOrderLog({
+          action: 'import',
+          detail: `Excel 导入：新增 ${results.created} 条，更新 ${results.updated} 条，失败 ${results.failed} 条`,
+          operatorId,
+        });
+      }
+
       return {
         code: 200,
         msg: `导入完成: 新增 ${results.created} 条, 更新 ${results.updated} 条, 失败 ${results.failed} 条`,
@@ -787,7 +982,7 @@ export class OrderService {
    * 格式：订单号,客户名称,产品名称,料号,数量,优先级,截止日期
    * 每行一条订单
    */
-  async importOrdersFromText(text: string) {
+  async importOrdersFromText(text: string, operatorId?: number) {
     const client = getSupabaseClient();
     
     try {
@@ -982,6 +1177,14 @@ export class OrderService {
           results.skipped++;
           results.errors.push(`处理行失败: ${err.message}`);
         }
+      }
+
+      if (results.created > 0 || results.updated > 0) {
+        await this.writeOrderLog({
+          action: 'import',
+          detail: `文本导入：新增 ${results.created} 条，更新 ${results.updated} 条，跳过 ${results.skipped} 条`,
+          operatorId,
+        });
       }
 
       return {
@@ -1704,6 +1907,15 @@ export class OrderService {
       remark: remark || null,
       created_at: new Date().toISOString(),
     })
+
+    await this.writeOrderLog({
+      orderId,
+      orderNo: (data as any)?.order_no ?? null,
+      action: 'status',
+      detail: `状态：${fromStatus} → ${targetStatus}${remark ? `；备注：${remark}` : ''}`,
+      operatorId,
+      operatorName,
+    });
 
     return { code: 200, msg: '状态已更新', data: { order: data, from: fromStatus, to: targetStatus } }
   }

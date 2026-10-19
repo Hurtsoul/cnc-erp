@@ -26,6 +26,7 @@ const PAYLOAD_MAX_KEYS = 20;
 let queue: AnalyticsEvent[] = [];
 let timer: ReturnType<typeof setInterval> | null = null;
 let started = false;
+let lastPagePath = '';
 
 function getCurrentPagePath(): string {
   try {
@@ -111,7 +112,18 @@ export async function flush(): Promise<void> {
 export function initAnalytics(): void {
   if (started) return;
   started = true;
+  lastPagePath = getCurrentPagePath();
+  if (lastPagePath && lastPagePath !== 'unknown') {
+    track('page_view', 'page_view', { pagePath: lastPagePath });
+  }
+
   timer = setInterval(() => {
+    // 顺带检测当前页面变化，自动上报页面访问（复用同一定时器，零额外开销，覆盖 switchTab/navigateTo/redirectTo）
+    const current = getCurrentPagePath();
+    if (current && current !== 'unknown' && current !== lastPagePath) {
+      lastPagePath = current;
+      track('page_view', 'page_view', { pagePath: current });
+    }
     void flush();
   }, FLUSH_INTERVAL);
 

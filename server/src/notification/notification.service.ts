@@ -977,13 +977,19 @@ CNC工厂每日综合日报 - ${date}
     weekly_content?: string[];
   }) {
     const client = getSupabaseClient();
-    
+
+    // 安全：空字符串/空白密码视为“不修改”，避免前端回填脱敏值时把密码清空
+    const patch: Record<string, unknown> = {
+      ...settings,
+      updated_at: new Date().toISOString(),
+    };
+    if (typeof settings.smtp_pass === 'string' && settings.smtp_pass.trim() === '') {
+      delete patch.smtp_pass;
+    }
+
     const { data, error } = await client
       .from('notification_settings')
-      .update({
-        ...settings,
-        updated_at: new Date().toISOString(),
-      })
+      .update(patch)
       .eq('id', 1)
       .select()
       .single();
@@ -995,7 +1001,18 @@ CNC工厂每日综合日报 - ${date}
     // 重新初始化邮件发送器
     await this.initTransporter();
 
-    return { success: true, data };
+    return { success: true, data: this.maskSensitiveSettings(data) };
+  }
+
+  // 脱敏：不向前端返回 SMTP 授权码明文，仅给出是否已配置
+  private maskSensitiveSettings(data: Record<string, unknown> | null) {
+    if (!data) return data;
+    const { smtp_pass, ...rest } = data as Record<string, unknown>;
+    return {
+      ...rest,
+      smtp_pass: '',
+      smtp_pass_configured: Boolean(smtp_pass),
+    };
   }
 
   // 获取通知设置
@@ -1012,7 +1029,7 @@ CNC工厂每日综合日报 - ${date}
       throw new Error(`获取设置失败: ${error.message}`);
     }
 
-    return { data };
+    return { data: this.maskSensitiveSettings(data) };
   }
 
   // 每天早上8点自动下班打卡

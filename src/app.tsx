@@ -82,6 +82,25 @@ const App = ({ children }: PropsWithChildren) => {
         Taro.reLaunch({ url: '/pages/index/index' }).catch(() => {});
       });
     });
+
+    // 全局断网监听：进入时检测一次，网络变化时统一提示（各页面已有局部失败兜底）
+    Taro.getNetworkType?.()
+      .then((res) => {
+        if (res && res.networkType === 'none') {
+          Taro.showToast({ title: '当前无网络连接', icon: 'none', duration: 2000 });
+        }
+      })
+      .catch(() => { /* 静默 */ });
+    const networkHandler = (res: { isConnected?: boolean; networkType?: string }) => {
+      if (res && res.isConnected === false) {
+        Taro.showToast({ title: '网络已断开，请检查网络', icon: 'none', duration: 2000 });
+      }
+    };
+    Taro.onNetworkStatusChange?.(networkHandler);
+
+    return () => {
+      (Taro.offNetworkStatusChange as unknown as ((cb: typeof networkHandler) => void) | undefined)?.(networkHandler);
+    };
   }, []);
 
   return (

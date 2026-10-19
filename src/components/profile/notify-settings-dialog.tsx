@@ -20,6 +20,7 @@ interface NotificationSettings {
   smtp_port?: number;
   smtp_user?: string;
   smtp_pass?: string;
+  smtp_pass_configured?: boolean;
   smtp_secure?: boolean;
   webhook_url?: string;
   report_type?: 'daily' | 'weekly';
@@ -303,11 +304,12 @@ export default function NotifySettingsDialog({ open, onOpenChange }: NotifySetti
               <View>
                 <Label className="text-xs mb-1">授权码/密码</Label>
                 <Input
-                  placeholder="授权码"
+                  password
+                  placeholder={notifySettings?.smtp_pass_configured ? '已配置，留空则不修改' : '授权码'}
                   value={notifySettings?.smtp_pass || ''}
                   onInput={(e) => updateNotifyField('smtp_pass', e.detail.value)}
                 />
-                <Text className="text-xs text-gray-400 mt-1">QQ/163邮箱需使用授权码而非密码</Text>
+                <Text className="block text-xs text-gray-400 mt-1">QQ/163邮箱需使用授权码而非密码</Text>
               </View>
             </View>
           </View>

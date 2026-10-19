@@ -418,26 +418,12 @@ export default function SchedulePage() {
       selectedProcessNames: []
     }
     
-    // 如果没有productionInfo，尝试从本地存储读取上次输入
-    if (!pInfo.partNumber && !pInfo.processName) {
-      try {
-        const lastData = Taro.getStorageSync('schedule_last_input')
-        if (lastData) {
-          initInfo.partNumber = lastData.partNumber || ''
-          initInfo.processName = lastData.processName || ''
-          initInfo.cavityCount = String(lastData.cavityCount || 1)
-          initInfo.setupTime = String(lastData.setupTime || 0)
-          initInfo.outputQuantity = String(lastData.outputQuantity || 0)
-          initInfo.productionTime = String(lastData.productionTime || 0)
-          initInfo.setupPerson = lastData.setupPerson || ''
-          initInfo.orderId = undefined
-          initInfo.orderNo = undefined
-        }
-      } catch {
-        // 使用默认值
-      }
-    }
-    
+    // 安全修复：禁止跨机台预填“上一次输入”。
+    // 生产信息是单台机器专属数据，此前会从本地缓存 schedule_last_input 预填到任意空白机器，
+    // 导致给一台机器填写后，再给其它机器点“填写”时编辑框已带上相同料号/工序/产量，
+    // 顺手保存即把同一数据复制到多台机器，表现为“改一台，其它机器数据都被覆盖”。
+    // 现在每台机器只显示自己的生产信息，空白机器从空白开始。
+
     // 同时更新 ref 和 state
     editingInfoRef.current = initInfo
     setEditingInfo(initInfo)
@@ -512,16 +498,6 @@ export default function SchedulePage() {
           process_ids: info.selectedProcessIds || undefined, // 多选工序ID列表
           updated_by: userId
         }
-      })
-
-      Taro.setStorageSync('schedule_last_input', {
-        partNumber: info.partNumber,
-        processName: info.processName,
-        cavityCount: info.cavityCount,
-        setupTime: info.setupTime,
-        outputQuantity: info.outputQuantity,
-        productionTime: info.productionTime,
-        setupPerson: info.setupPerson
       })
 
       trackAction('save_production_info', { hasOrder: Boolean(info.orderId) })

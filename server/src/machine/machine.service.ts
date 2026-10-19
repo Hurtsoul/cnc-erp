@@ -430,6 +430,38 @@ export class MachineService {
           .from('employee_machines')
           .update(employeeMachineUpdateData)
           .eq('id', targetRecordId);
+      } else if (data.part_number && String(data.part_number).trim()) {
+        // 时序兜底：操作员先在排程页填写并保存生产信息、之后才上机（保存时当天尚无上机记录），
+        // 三级查找均落空会导致生产信息永远无法进入物料台账。
+        // 此时为该填写人/机器补建一条当天的生产记录，确保物料台账按 start_time 当天可统计到。
+        const beijingNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+        const dateStr = beijingNow.toISOString().split('T')[0];
+        const { error: createEmError } = await client
+          .from('employee_machines')
+          .insert({
+            employee_id: saverId || null,
+            machine_id: machineId,
+            date: dateStr,
+            start_time: savedAt,
+            // 标记为已结束的生产填报记录，end_time=保存时间，避免被上机逻辑误判为“机器已有操作员在机”
+            end_time: savedAt,
+            status: 'ended',
+            machine_status: employeeMachineUpdateData.machine_status || '开机',
+            order_id: data.order_id ?? null,
+            order_no: data.order_no ?? null,
+            part_number: data.part_number,
+            process_name: data.process_name ?? null,
+            cavity_count: data.cavity_count ?? null,
+            setup_time: data.setup_time ?? null,
+            output_quantity: data.output_quantity ?? 0,
+            production_time: data.production_time ?? null,
+            setup_person: data.setup_person ?? null,
+            updated_by: data.updated_by ?? null,
+            production_info_saved_at: savedAt
+          });
+        if (createEmError) {
+          console.error('补建生产记录失败:', createEmError.message);
+        }
       }
       
       // 注意：不再清除该员工该机器当天其他记录的产量

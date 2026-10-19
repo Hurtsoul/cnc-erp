@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpCode, HttpException, HttpStatus, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, HttpCode, HttpException, HttpStatus, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OrderService } from './order.service';
 import { AuthService } from '../auth/auth.service';
@@ -79,7 +79,7 @@ export class OrderController {
   // 物料到料确认，生成跟踪码
   @Post(':id/arrive')
   async confirmArrival(@Param('id') id: string) {
-    return await this.orderService.confirmArrival(parseInt(id));
+    return await this.orderService.confirmArrival(this.parseId(id));
   }
 
   // 导出所有订单
@@ -127,20 +127,32 @@ export class OrderController {
 
   @Get(':id')
   async getOrder(@Param('id') id: string) {
-    return await this.orderService.getOrderById(parseInt(id));
+    const orderId = this.parseId(id);
+    return await this.orderService.getOrderById(orderId);
   }
 
   // 获取订单的生产记录
   @Get(':id/production-records')
   async getOrderProductionRecords(@Param('id') id: string) {
-    return await this.orderService.getProductionByOrderId(parseInt(id));
+    const orderId = this.parseId(id);
+    return await this.orderService.getProductionByOrderId(orderId);
   }
 
   // 获取订单生命周期
   @Get(':id/lifecycle')
   async getLifecycle(@Param('id') id: string) {
-    const data = await this.orderService.getLifecycle(parseInt(id))
+    const orderId = this.parseId(id);
+    const data = await this.orderService.getLifecycle(orderId)
     return { code: 200, msg: 'success', data }
+  }
+
+  // 统一校验路径参数 id，非数字抛 BadRequest 而非让数据库 500
+  private parseId(id: string): number {
+    const num = Number(id);
+    if (!Number.isInteger(num) || num <= 0) {
+      throw new BadRequestException('订单ID必须为正整数');
+    }
+    return num;
   }
 
   // 推进订单生命周期
@@ -152,7 +164,7 @@ export class OrderController {
   ) {
     try {
       const data = await this.orderService.advanceLifecycle(
-        parseInt(id),
+        this.parseId(id),
         body.target_status,
         body.operator_name,
         body.operator_id,
@@ -217,7 +229,7 @@ export class OrderController {
     
     // 移除operator_id，避免写入数据库
     const { operator_id, ...updateData } = body;
-    return await this.orderService.updateOrder(parseInt(id), updateData);
+    return await this.orderService.updateOrder(this.parseId(id), updateData);
   }
 
   @Patch(':id/status')
@@ -233,7 +245,7 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.updateOrderStatus(parseInt(id), body.status);
+    return await this.orderService.updateOrderStatus(this.parseId(id), body.status);
   }
 
   @Delete(':id')
@@ -246,7 +258,7 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.deleteOrder(parseInt(id));
+    return await this.orderService.deleteOrder(this.parseId(id));
   }
 
   /**

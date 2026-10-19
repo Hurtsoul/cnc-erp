@@ -143,8 +143,8 @@ const OrdersPage = () => {
         url: '/api/orders',
         method: 'GET',
       })
-      if (res.data?.data) {
-        const allOrdersData = res.data.data
+      const allOrdersData = res.data?.data
+      if (Array.isArray(allOrdersData)) {
         setAllOrders(allOrdersData)
         updateStats(allOrdersData)
         filterOrders(allOrdersData, activeTab, searchKeyword)

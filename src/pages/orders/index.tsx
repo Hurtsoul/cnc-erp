@@ -721,7 +721,7 @@ const OrdersPage = () => {
   }
 
   return (
-    <View className="flex flex-col bg-background" style={{ height: '100%' }}>
+    <View className="min-h-screen bg-background">
       {/* 顶部 Header */}
       <View className="flex-shrink-0 bg-background border-b border-border">
         <View className="flex items-center justify-between px-4 pt-3 pb-2">
@@ -966,7 +966,11 @@ const OrdersPage = () => {
           flex:1 + minHeight:0 在微信/H5 都能正确撑开 ScrollView。
           旧写法 min-h-screen 是 min-height，微信 WebView 下 flex:1 解析为 0，
           导致整个内容区高度塌陷成白屏。 */}
-      <ScrollView scrollY className="px-4 pt-1" style={{ flex: 1, minHeight: 0, paddingBottom: batchMode ? '120px' : '16px' }}>
+      <ScrollView
+        scrollY
+        className="px-4 pt-1"
+        style={{ height: 'calc(100vh - 220px)', paddingBottom: batchMode ? '120px' : '16px' }}
+      >
         {viewMode === 'timeline' ? (
           // 时间线视图
           timelineLoading ? (
@@ -1059,7 +1063,18 @@ const OrdersPage = () => {
 
       {/* 批量操作底部栏 */}
       {batchMode && (
-        <View className="fixed left-0 right-0 bg-background border-t border-border px-4 pt-2 pb-3 flex flex-col gap-2" style={{ bottom: 0, paddingBottom: 'calc(10px + env(safe-area-inset-bottom))' }}>
+        <View
+          className="left-0 right-0 bg-background border-t border-border px-4 pt-2 pb-3"
+          style={{
+            position: 'fixed',
+            bottom: 50,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
+            zIndex: 100,
+          }}
+        >
           <View className="flex items-center justify-between">
             <View className="flex items-center gap-2" onClick={handleSelectAll}>
               <Checkbox

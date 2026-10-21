@@ -969,7 +969,7 @@ const OrdersPage = () => {
       <ScrollView
         scrollY
         className="px-4 pt-1"
-        style={{ height: 'calc(100vh - 220px)', paddingBottom: batchMode ? '120px' : '16px' }}
+        style={{ height: 'calc(100vh - 220px)', minHeight: '50vh', paddingBottom: batchMode ? '120px' : '16px' }}
       >
         {viewMode === 'timeline' ? (
           // 时间线视图

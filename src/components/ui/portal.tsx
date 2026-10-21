@@ -1,19 +1,39 @@
 import * as React from "react"
 import * as TaroComponents from "@tarojs/components"
-import { createPortal } from "react-dom"
 import { isH5 } from "@/lib/platform"
 
-const RootPortal = (TaroComponents as any).RootPortal
+// 小程序端（微信/抖音，含 PC 微信 WebView）：避免依赖 react-dom 的 createPortal
+// 与 @tarojs/components 的 RootPortal。在 PC 微信渲染器下 react-dom 无 DOM、
+// RootPortal 不一定导出/兼容，一旦在渲染期触碰会抛 "Element type is invalid"
+// 导致整页白屏。小程序端直接就地渲染 children（浮层本就在页面内）。
+// H5 端才用 createPortal 挂到 body 以获得正确层级。
+//
+// 注意：react-dom 通过动态 require 且仅在 H5 判断后触发，避免小程序打包引入其副作用。
+const createPortal = isH5()
+  ? (() => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const rd = require("react-dom")
+        return rd?.createPortal ?? null
+      } catch {
+        return null
+      }
+    })()
+  : null
 
 const Portal = ({ children }: { children: React.ReactNode }) => {
-  if (isH5()) {
-    if (typeof document === "undefined") return <>{children}</>
-    return createPortal(children, document.body)
-  }
-  if (!RootPortal) {
+  if (!isH5()) {
+    // 小程序端：就地渲染，不做 react-dom/RootPortal，避免 PC 微信白屏
     return <>{children}</>
   }
-  return <RootPortal>{children}</RootPortal>
+  if (createPortal && typeof document !== "undefined") {
+    return createPortal(children, document.body)
+  }
+  const RootPortal = (TaroComponents as any).RootPortal
+  if (RootPortal) {
+    return <RootPortal>{children}</RootPortal>
+  }
+  return <>{children}</>
 }
 
 export { Portal }

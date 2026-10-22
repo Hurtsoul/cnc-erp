@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Badge } from '@/components/ui/badge';
 import { RefreshCw, Power, TriangleAlert, UserPlus, Check } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { PageErrorBoundary } from '@/components/common/page-error-boundary';
 
 interface Machine {
   id: number;
@@ -29,7 +30,7 @@ interface Employee {
   is_active?: boolean;
 }
 
-export default function MachineManagement() {
+function MachineManagement() {
   const [machines, setMachines] = useState<Machine[]>([]);
   const [loading, setLoading] = useState(true);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
@@ -278,14 +279,14 @@ export default function MachineManagement() {
 
   if (loading) {
     return (
-      <View className="flex items-center justify-center h-full">
+      <View className="flex min-h-screen items-center justify-center bg-background">
         <Text className="text-gray-500">加载中...</Text>
       </View>
     );
   }
 
   return (
-    <View className="p-4 pb-20">
+    <View className="min-h-screen bg-background p-4 pb-20">
       {/* 头部 */}
       <View className="flex items-center justify-between mb-4">
         <View className="flex items-center">
@@ -600,3 +601,13 @@ export default function MachineManagement() {
     </View>
   );
 }
+
+function MachineManagementWithBoundary() {
+  return (
+    <PageErrorBoundary fallbackTitle="机台管理页面渲染出错">
+      <MachineManagement />
+    </PageErrorBoundary>
+  )
+}
+
+export default MachineManagementWithBoundary;

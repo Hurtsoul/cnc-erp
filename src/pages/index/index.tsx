@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Clock, LogOut, User, Plus } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 import { trackAction } from '@/utils/analytics'
 import { formatTime } from '@/utils/time'
 import { getCompanyLogo, resolveAvatarUrls, clearLogoCache, DEFAULT_LOGO } from '@/utils/avatar'
@@ -62,7 +63,7 @@ interface TodayStats {
   machines: string[]
 }
 
-export default function Index() {
+function Index() {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [todayData, setTodayData] = useState<TodayData | null>(null)
   const [todayStats, setTodayStats] = useState<TodayStats | null>(null)
@@ -601,3 +602,5 @@ export default function Index() {
     </View>
   )
 }
+
+export default withPageBoundary(Index, '打卡首页渲染出错')

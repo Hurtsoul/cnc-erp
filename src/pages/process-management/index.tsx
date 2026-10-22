@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Plus, Pencil, Trash2, ArrowUp, ArrowDown } from 'lucide-react-taro'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 
 interface Process {
   id: number
@@ -308,4 +309,4 @@ const ProcessManagementPage = () => {
   )
 }
 
-export default ProcessManagementPage
+export default withPageBoundary(ProcessManagementPage, '工序管理页面渲染出错')

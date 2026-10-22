@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { User, QrCode, Settings2, HandHelping, LogOut, Monitor, ChartBar, Clock, Calendar, Users, Bell, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, ClipboardList, Camera } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { withPageBoundary } from '@/components/common/with-page-boundary';
 import { formatTime, getTodayBeijing } from '@/utils/time';
 import { getCompanyLogo, resolveAvatarUrls, clearAvatarCache, clearLogoCache, chooseAndUpload, describeUploadError, DEFAULT_LOGO } from '@/utils/avatar';
 import NotifySettingsDialog from '@/components/profile/notify-settings-dialog';
@@ -1384,4 +1385,4 @@ const ProfilePage = () => {
   );
 };
 
-export default ProfilePage;
+export default withPageBoundary(ProfilePage, '个人中心页面渲染出错');

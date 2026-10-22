@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks, Package } from 'lucide-react-taro'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 import { formatTime } from '@/utils/time'
 import ScheduleStatusHeader from '@/components/schedule/schedule-status-header'
 
@@ -82,7 +83,7 @@ interface EditingInfo {
   selectedProcessNames?: string[] // 多选工序名称列表
 }
 
-export default function SchedulePage() {
+function SchedulePage() {
   const [machines, setMachines] = useState<Machine[]>([])
   const [selectedDate] = useState(new Date().toISOString().split('T')[0])
   const [isLoading, setIsLoading] = useState(false)
@@ -1397,3 +1398,5 @@ export default function SchedulePage() {
     </View>
   )
 }
+
+export default withPageBoundary(SchedulePage, '排程页面渲染出错')

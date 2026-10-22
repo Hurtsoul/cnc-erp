@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 
 interface EquipmentItem {
   id: string
@@ -100,7 +101,7 @@ function getOperatorInfo() {
   return {}
 }
 
-export default function EquipmentReportPage() {
+function EquipmentReportPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [selectedStatus, setSelectedStatus] = useState('all')
   const [equipment, setEquipment] = useState<EquipmentItem[]>([])
@@ -565,3 +566,5 @@ export default function EquipmentReportPage() {
     </View>
   )
 }
+
+export default withPageBoundary(EquipmentReportPage, '设备报表页面渲染出错')

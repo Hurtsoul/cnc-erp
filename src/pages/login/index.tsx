@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LogIn, User, Lock, Phone, Briefcase } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 
-export default function LoginPage() {
+function LoginPage() {
   // 登录表单 - 直接使用 state，即时显示，不防抖
   const [employeeNo, setEmployeeNo] = useState('')
   const [password, setPassword] = useState('')
@@ -293,3 +294,5 @@ export default function LoginPage() {
     </View>
   )
 }
+
+export default withPageBoundary(LoginPage, '登录页面渲染出错')

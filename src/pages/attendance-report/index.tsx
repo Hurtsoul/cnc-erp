@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Users, CalendarDays, ChevronDown, Download, Clock, CircleCheck, Settings2, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 import './index.scss'
 
 interface AttendanceSummary {
@@ -30,7 +31,7 @@ interface Employee {
   overtimeHours: number
 }
 
-export default function AttendanceReportPage() {
+function AttendanceReportPage() {
   const router = useRouter()
   const { team, startDate, endDate } = router.params
   const [selectedTeam, setSelectedTeam] = useState(team || '')
@@ -491,3 +492,5 @@ export default function AttendanceReportPage() {
     </View>
   )
 }
+
+export default withPageBoundary(AttendanceReportPage, '考勤报表页面渲染出错')

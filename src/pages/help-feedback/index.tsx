@@ -1,4 +1,4 @@
-import { View, Text, ScrollView } from '@tarojs/components';
+import { View, Text } from '@tarojs/components';
 import { useState, useEffect, useCallback } from 'react';
 import Taro from '@tarojs/taro';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { ChevronDown, LifeBuoy, MessageSquarePlus, Inbox } from 'lucide-react-taro';
 import { Network } from '@/network';
+import { withPageBoundary } from '@/components/common/with-page-boundary';
 import {
   HELP_GROUPS,
   FEEDBACK_TYPES,
@@ -149,7 +150,7 @@ const HelpFeedbackPage = () => {
       </View>
 
       {tab === 'help' ? (
-        <ScrollView scrollY className="h-full px-4 py-4 space-y-3">
+        <View className="px-4 py-4 pb-10 space-y-3">
           {HELP_GROUPS.map((group) => (
             <Card key={group.id} className="overflow-hidden">
               <CardContent className="p-0">
@@ -206,9 +207,9 @@ const HelpFeedbackPage = () => {
             </Card>
           ))}
           <View className="h-6" />
-        </ScrollView>
+        </View>
       ) : (
-        <ScrollView scrollY className="h-full px-4 py-4 space-y-4">
+        <View className="px-4 py-4 pb-10 space-y-4">
           {/* 反馈表单 */}
           <Card>
             <CardContent className="p-4 space-y-4">
@@ -340,10 +341,10 @@ const HelpFeedbackPage = () => {
             )}
           </View>
           <View className="h-6" />
-        </ScrollView>
+        </View>
       )}
     </View>
   );
 };
 
-export default HelpFeedbackPage;
+export default withPageBoundary(HelpFeedbackPage, '帮助与反馈页面渲染出错');

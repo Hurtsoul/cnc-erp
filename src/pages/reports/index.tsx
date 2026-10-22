@@ -4,6 +4,7 @@ import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { CalendarDays, ChevronDown, User, Users, Package, Activity, Target, Clock, CircleCheck, Sun, Moon } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 
 interface ActiveEmployee {
   employeeName: string
@@ -100,7 +101,7 @@ function generateDateDisplayList(): string[] {
 const dateList = generateDateList()
 const dateDisplayList = generateDateDisplayList()
 
-export default function ReportsPage() {
+function ReportsPage() {
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()))
   const [activeTab, setActiveTab] = useState('attendance')
   const [selectedTeam, setSelectedTeam] = useState('全部班组')
@@ -703,3 +704,4 @@ export default function ReportsPage() {
     </View>
   )
 }
+export default withPageBoundary(ReportsPage, '报表中心页面渲染出错')

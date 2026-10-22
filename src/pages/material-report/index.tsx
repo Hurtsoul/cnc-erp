@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { CalendarDays, ChevronDown, Download, Package, User, Clock } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 import './index.scss'
 
 interface MaterialRecord {
@@ -54,7 +55,7 @@ interface OrderOption {
   productName: string
 }
 
-export default function MaterialReportPage() {
+function MaterialReportPage() {
   const router = useRouter()
   const { date } = router.params
   const [selectedDate, setSelectedDate] = useState(date || new Date().toISOString().split('T')[0])
@@ -427,3 +428,5 @@ export default function MaterialReportPage() {
     </View>
   )
 }
+
+export default withPageBoundary(MaterialReportPage, '物料台账页面渲染出错')

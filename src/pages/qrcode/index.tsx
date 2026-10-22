@@ -5,6 +5,7 @@ import { Network } from '@/network';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { QrCode, Download, Printer, Monitor, Copy } from 'lucide-react-taro';
+import { withPageBoundary } from '@/components/common/with-page-boundary';
 
 interface MachineQrcode {
   machineId: number;
@@ -323,4 +324,4 @@ const QrcodePage = () => {
   );
 };
 
-export default QrcodePage;
+export default withPageBoundary(QrcodePage, '机台二维码页面渲染出错');

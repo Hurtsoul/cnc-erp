@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { CalendarDays, ChevronDown, Download, Clock, Cpu, Package, Activity, Users, ChartBarBig, Wrench, CircleCheck, TriangleAlert } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 import './index.scss'
 
 interface ProductionStats {
@@ -61,7 +62,7 @@ interface MachineOperation {
   outputQuantity: number
 }
 
-export default function ProductionReportPage() {
+function ProductionReportPage() {
   const router = useRouter()
   const { date, shift } = router.params
   // 默认选择昨天（更有可能有数据）
@@ -238,9 +239,9 @@ export default function ProductionReportPage() {
   const setupRecords = machineOperations.filter(m => m.status === 'setup' || m.status === '调机中')
 
   return (
-    <View className="min-h-screen bg-background">
+    <View className="flex flex-col h-screen bg-background">
       {/* 顶部导航 */}
-      <View className="sticky top-0 z-50 bg-card border-b border-border px-4 py-3">
+      <View className="flex-shrink-0 sticky top-0 z-50 bg-card border-b border-border px-4 py-3">
         <View className="flex items-center justify-between">
           <Text className="block text-lg font-semibold text-foreground">生产日报</Text>
           <View className="flex items-center gap-2">
@@ -251,7 +252,7 @@ export default function ProductionReportPage() {
         </View>
       </View>
 
-      <ScrollView scrollY className="h-screen">
+      <ScrollView scrollY className="flex-1" style={{ minHeight: 0 }}>
         <View className="px-4 py-4 pb-20">
           {/* 筛选器 */}
           <View className="flex gap-3 mb-4">
@@ -708,3 +709,5 @@ export default function ProductionReportPage() {
     </View>
   )
 }
+
+export default withPageBoundary(ProductionReportPage, '生产日报页面渲染出错')

@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Search, X, History, PackageOpen } from 'lucide-react-taro'
 import { Network } from '@/network'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 
 interface OrderLog {
   id: number
@@ -47,7 +48,7 @@ function formatTime(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-export default function OrderLogsPage() {
+function OrderLogsPage() {
   const [logs, setLogs] = useState<OrderLog[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -241,3 +242,5 @@ export default function OrderLogsPage() {
     </View>
   )
 }
+
+export default withPageBoundary(OrderLogsPage, '操作记录页面渲染出错')

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Button as NativeButton } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -29,8 +29,9 @@ interface TextImportDialogProps {
 const DEFAULT_TEMPLATE = `PO-C1309826-707708,Xometry,Straight,786090,3000,P2,2026-08-30`
 const TEXT_PLACEHOLDER = `每行一条订单，字段用逗号分隔\n订单号,客户名称,产品名称,料号,数量,优先级,截止日期\n示例：\n${DEFAULT_TEMPLATE}`
 
-// 平台检测：小程序(微信/抖音)与 H5
-const isMiniApp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP || Taro.getEnv() === Taro.ENV_TYPE.TT
+// 平台检测：微信小程序 / 抖音小程序与 H5
+const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
+const isMiniApp = isWeapp || Taro.getEnv() === Taro.ENV_TYPE.TT
 
 export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDialogProps) {
   // mode: 'excel' | 'text'
@@ -74,25 +75,22 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
     }
   }
 
-  // 小程序端选择文件
-  const pickExcelInMiniApp = () => {
+  // 小程序端：open-type="chooseMessageFile" 原生弹窗选择聊天文件后的回调
+  const handleChooseMessageFile = async (e: any) => {
     try {
-      Taro.chooseMessageFile({
-        count: 1,
-        type: 'file',
-        extension: ['.xlsx', '.xls'],
-        success: async (r) => {
-          const file = r?.tempFiles?.[0]
-          if (file) await uploadExcel(file)
-        },
-        fail: () => {
-          Taro.showToast({ title: '未选择文件', icon: 'none' })
-        },
-      })
-    } catch (e) {
-      Taro.showToast({ title: '当前环境不支持选择文件', icon: 'none' })
+      const file = e?.detail?.tempFiles?.[0]
+      if (file) {
+        await uploadExcel(file)
+      } else {
+        Taro.showToast({ title: '未选择文件', icon: 'none' })
+      }
+    } catch (err) {
+      console.error('[导入文件失败]', err)
+      Taro.showToast({ title: '导入文件失败，请稍后重试', icon: 'none' })
     }
   }
+
+  
 
   // 下载 Excel 模板：小程序走 downloadFile + openDocument，H5 走 window.open
   const handleDownloadTemplate = async () => {
@@ -224,11 +222,17 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
               <Text className="text-sm">下载模板</Text>
             </Button>
 
-            {isMiniApp ? (
-              <Button variant="outline" size="sm" className="w-full" onClick={pickExcelInMiniApp} disabled={importing}>
-                <FileSpreadsheet size={14} color="var(--muted-foreground)" className="mr-1" />
+            {isWeapp ? (
+              <NativeButton
+                className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background text-sm font-medium text-primary h-9 px-3"
+                open-type="chooseMessageFile"
+                // @ts-expect-error Taro 类型未收录 chooseMessageFile 回调，运行时有效
+                onChooseMessageFile={(e: any) => handleChooseMessageFile(e)}
+                disabled={importing}
+              >
+                <FileSpreadsheet size={14} color="var(--muted-foreground)" />
                 <Text className="text-sm">{importing ? '导入中...' : '从微信聊天选择 Excel'}</Text>
-              </Button>
+              </NativeButton>
             ) : (
               <View className="bg-surface-container rounded-xl p-1">
                 <input

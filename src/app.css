@@ -8,6 +8,13 @@ page {
   height: 100%;
 }
 
+/* H5 端 Taro 运行时对导航页容器误设 display:none，导致页面主体被隐藏只剩导航栏（白屏）。
+   强制当前激活驻留页（taro_page_show + taro_page_stationed）显示，仅作用于当前页，
+   不影响页面栈中按 taro_page_hide 隐藏的其他页面。微信/抖音小程序端同样生效但不影响。 */
+.taro_page.taro_page_show.taro_page_stationed {
+  display: block !important;
+}
+
 :root,
 page,
 root-portal {

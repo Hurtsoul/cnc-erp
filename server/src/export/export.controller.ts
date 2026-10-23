@@ -2,6 +2,16 @@ import { Controller, Get, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { ExportService } from './export.service';
 
+/** 统一缺参守卫：避免缺失 date 时 SQL 拼接日期导致裸 500 */
+function requireDate(date: string | undefined, res: Response): boolean {
+  if (date && /\d{4}-\d{2}-\d{2}/.test(date)) return true;
+  res.status(400).json({
+    statusCode: 400,
+    message: '缺少有效的 date 参数，格式应为 YYYY-MM-DD',
+  });
+  return false;
+}
+
 @Controller('export')
 export class ExportController {
   constructor(private readonly exportService: ExportService) {}
@@ -15,7 +25,8 @@ export class ExportController {
     @Query('date') date: string,
     @Res() res: Response,
   ) {
-    const buffer = await this.exportService.exportAttendance(date);
+    if (!requireDate(date, res)) return;
+    const buffer = await this.exportService.exportAttendance(date as string);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename=attendance_${date}.xlsx`);
@@ -31,7 +42,8 @@ export class ExportController {
     @Query('date') date: string,
     @Res() res: Response,
   ) {
-    const buffer = await this.exportService.exportMachines(date);
+    if (!requireDate(date, res)) return;
+    const buffer = await this.exportService.exportMachines(date as string);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename=machines_${date}.xlsx`);
@@ -47,7 +59,8 @@ export class ExportController {
     @Query('date') date: string,
     @Res() res: Response,
   ) {
-    const buffer = await this.exportService.exportOrders(date);
+    if (!requireDate(date, res)) return;
+    const buffer = await this.exportService.exportOrders(date as string);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename=orders_${date}.xlsx`);
@@ -63,7 +76,8 @@ export class ExportController {
     @Query('date') date: string,
     @Res() res: Response,
   ) {
-    const buffer = await this.exportService.exportDailyReport(date);
+    if (!requireDate(date, res)) return;
+    const buffer = await this.exportService.exportDailyReport(date as string);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename=daily_report_${date}.xlsx`);

@@ -90,7 +90,6 @@
     "lint-staged": "^16.1.2",
     "miniprogram-ci": "^2.1.26",
     "only-allow": "^1.2.2",
-    "playwright-core": "^1.64.1",
     "postcss": "^8.5.6",
     "react-refresh": "^0.14.0",
     "stylelint": "^16.4.0",

@@ -721,8 +721,8 @@ const OrdersPage = () => {
   }
 
   return (
-    <View className="min-h-screen bg-background">
-      {/* 顶部 Header */}
+    <View className="flex flex-col h-screen overflow-hidden bg-background">
+      {/* 顶部 Header（固定高度区，不参与滚动） */}
       <View className="flex-shrink-0 bg-background border-b border-border">
         <View className="flex items-center justify-between px-4 pt-3 pb-2">
           <Text className="text-xl font-bold text-foreground">{batchMode ? '批量选择' : '订单管理'}</Text>
@@ -815,8 +815,8 @@ const OrdersPage = () => {
         <OrderStatsBar stats={stats} activeFilter={activeTab} onFilterChange={handleTabChange} />
       </View>
 
-      {/* 搜索栏 */}
-      <View className="px-4 pb-3 bg-background">
+      {/* 搜索栏（固定高度区） */}
+      <View className="flex-shrink-0 px-4 pt-3 pb-3 bg-background">
         <View className="flex items-center gap-2">
           <View className="flex-1 flex items-center gap-2 px-3 py-2 bg-surface-container rounded-lg">
             <Search size={16} color="#9CA3AF" />
@@ -906,9 +906,9 @@ const OrdersPage = () => {
         )}
       </View>
 
-      {/* 交期预警横幅（物料5天未到位 / 订单3天未完成） */}
+      {/* 交期预警横幅（物料5天未到位 / 订单3天未完成，固定高度区） */}
       {(deliveryAlert.material.length > 0 || deliveryAlert.order.length > 0) && (
-        <View className="px-4 pb-3 bg-background">
+        <View className="flex-shrink-0 px-4 pb-3 bg-background">
           <View
             className="rounded-xl px-3 py-2 flex items-center justify-between"
             style={{ backgroundColor: '#FFF7E6' }}
@@ -962,14 +962,16 @@ const OrdersPage = () => {
       )}
 
       {/* 订单列表 / 时间线视图 / 看板视图
-          根容器 height:100%（继承 page{height:100%}）为确定高度，
-          flex:1 + minHeight:0 在微信/H5 都能正确撑开 ScrollView。
-          旧写法 min-h-screen 是 min-height，微信 WebView 下 flex:1 解析为 0，
-          导致整个内容区高度塌陷成白屏。 */}
+          新布局：根容器 h-screen + flex-col 为确定高度；
+          头部（标题/工具栏/统计/搜索/筛选/预警）全部 flex-shrink-0 占据自然高度，
+          本 ScrollView 用 flex-1 + minHeight:0 自适应填满「剩余空间」，
+          不再依赖任何 calc(100vh - 固定px) 的脆弱估值——
+          头部无论展开筛选还是预警条，列表高度都自动正确，且内部独立滚动。
+          底部预留 tabBar(50px)+浮动按钮 的安全空间。 */}
       <ScrollView
         scrollY
-        className="px-4 pt-1"
-        style={{ height: 'calc(100vh - 220px)', minHeight: '50vh', paddingBottom: batchMode ? '120px' : '16px' }}
+        className="flex-1 min-h-0 px-4 pt-1"
+        style={{ paddingBottom: batchMode ? '140px' : '96px' }}
       >
         {viewMode === 'timeline' ? (
           // 时间线视图

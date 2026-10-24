@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text, Button as NativeButton } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -75,18 +75,29 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
     }
   }
 
-  // 小程序端：open-type="chooseMessageFile" 原生弹窗选择聊天文件后的回调
-  const handleChooseMessageFile = async (e: any) => {
+  // 小程序端：从微信/抖音聊天记录选择 Excel。
+  // 必须用命令式 Taro.chooseMessageFile，不能用 <Button open-type="chooseMessageFile"
+  // onChooseMessageFile> —— Taro 运行时的基础 Button 模板(base.wxml)未转发
+  // bindchoosemessagefile 事件，会出现“能弹出选择器、选完文件却无回调”的失效现象。
+  const handlePickMiniFile = async () => {
     try {
-      const file = e?.detail?.tempFiles?.[0]
+      const res = await Taro.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['xlsx', 'xls'],
+      })
+      const file = res?.tempFiles?.[0]
       if (file) {
         await uploadExcel(file)
       } else {
         Taro.showToast({ title: '未选择文件', icon: 'none' })
       }
-    } catch (err) {
+    } catch (err: any) {
+      // 用户主动取消选择时静默处理，不弹错误
+      const msg = String(err?.errMsg || err?.message || '')
+      if (/cancel/i.test(msg)) return
       console.error('[导入文件失败]', err)
-      Taro.showToast({ title: '导入文件失败，请稍后重试', icon: 'none' })
+      Taro.showToast({ title: '选择文件失败，请稍后重试', icon: 'none' })
     }
   }
 
@@ -222,17 +233,17 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
               <Text className="text-sm">下载模板</Text>
             </Button>
 
-            {isWeapp ? (
-              <NativeButton
-                className="w-full flex items-center justify-center gap-2 rounded-md border border-input bg-background text-sm font-medium text-primary h-9 px-3"
-                open-type="chooseMessageFile"
-                // @ts-expect-error Taro 类型未收录 chooseMessageFile 回调，运行时有效
-                onChooseMessageFile={(e: any) => handleChooseMessageFile(e)}
+            {isMiniApp ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full h-9 gap-1"
+                onClick={handlePickMiniFile}
                 disabled={importing}
               >
                 <FileSpreadsheet size={14} color="var(--muted-foreground)" />
-                <Text className="text-sm">{importing ? '导入中...' : '从微信聊天选择 Excel'}</Text>
-              </NativeButton>
+                <Text className="text-sm">{importing ? '导入中...' : '从聊天记录选择 Excel'}</Text>
+              </Button>
             ) : (
               <View className="bg-surface-container rounded-xl p-1">
                 <input

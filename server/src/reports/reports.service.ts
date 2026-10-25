@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { calculateWorkingHours } from '../utils/time';
+import * as PDFDocument from 'pdfkit';
+import * as path from 'path';
 
 /** 按出勤筛选员工：仅保留所选日期范围内实际有出勤记录（actualDays > 0）的员工 */
 export function filterAttendedEmployees<T extends { actualDays: number }>(list: T[]): T[] {
@@ -1087,6 +1089,127 @@ export class ReportsService {
         };
       }) || []
     };
+  }
+
+  /**
+   * 生成单条设备操作记录的 80×50mm 标签 PDF（Buffer）。
+   * 适用于热敏/条码标签打印机，页面尺寸即标签物理尺寸。
+   */
+  async generateEquipmentLabelPdf(recordId: number): Promise<Buffer> {
+    const client = getSupabaseClient();
+
+    const { data: op, error } = await client
+      .from('employee_machines')
+      .select(`
+        id, machine_id, employee_id, start_time, end_time,
+        part_number, process_name, cavity_count, setup_time,
+        output_quantity, production_time, updated_by, setup_person
+      `)
+      .eq('id', recordId)
+      .maybeSingle();
+
+    if (error) {
+      console.error('查询标签记录失败:', error);
+      throw new Error('查询操作记录失败');
+    }
+    if (!op) {
+      throw new Error('操作记录不存在');
+    }
+
+    const [{ data: emp }, { data: updater }, { data: machine }] = await Promise.all([
+      op.employee_id
+        ? client.from('employees').select('name, employee_no').eq('id', op.employee_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+      op.updated_by
+        ? client.from('employees').select('name').eq('id', op.updated_by).maybeSingle()
+        : Promise.resolve({ data: null }),
+      op.machine_id
+        ? client.from('cnc_machines').select('machine_no, name').eq('id', op.machine_id).maybeSingle()
+        : Promise.resolve({ data: null })
+    ]);
+
+    const machineNo = machine?.machine_no || `CNC-${op.machine_id}`;
+    const output = op.output_quantity ?? 0;
+    const cavity = op.cavity_count ?? 0;
+    const realQty = cavity > 0 ? output * cavity : output;
+
+    // 80mm x 50mm -> pt (1mm ≈ 2.83465pt)
+    const W = 226.77;
+    const H = 141.73;
+    const doc = new PDFDocument({ size: [W, H], margin: 0 });
+
+    try {
+      doc.registerFont('cn', path.join(__dirname, 'assets', 'wqy-microhei.ttf'));
+    } catch (e) {
+      console.error('标签字体加载失败，回退内置字体:', e);
+    }
+    const font = (f: string) => { try { doc.font(f); } catch { /* noop */ } return doc; };
+
+    const M = 8; // 边距
+    // 外边框
+    doc.lineWidth(0.8).rect(M / 2, M / 2, W - M, H - M).stroke('#111111');
+
+    // 顶部标题条：机台号
+    const titleH = 20;
+    doc.rect(M / 2, M / 2, W - M, titleH).fill('#111111');
+    font('cn').fontSize(11).fill('#ffffff').text(
+      `机台 ${machineNo}`,
+      M, M / 2 + 1,
+      { width: W - 2 * M, height: titleH - 2, align: 'left' }
+    );
+    const partLabel = op.part_number || '无料号';
+    font('cn').fontSize(11).fill('#ffffff').text(
+      partLabel.length > 14 ? partLabel.slice(0, 14) + '…' : partLabel,
+      M, M / 2 + 1,
+      { width: W - 2 * M, height: titleH - 2, align: 'right' }
+    );
+
+    // 信息区
+    const line = (label: string, value: string, y: number, emphasize = false) => {
+      font('cn').fontSize(7.5).fill('#666666').text(label, M, y, { continued: false, width: 42 });
+      font('cn').fontSize(emphasize ? 9.5 : 7.5).fill(emphasize ? '#c0392b' : '#111111').text(
+        value || '-', M + 44, emphasize ? y - 1.2 : y,
+        { width: W - 2 * M - 44, align: 'left' }
+      );
+    };
+
+    let y = M / 2 + titleH + 5;
+    line('工序', op.process_name || '', y); y += 12.5;
+    line('操作员', emp ? `${emp.name}${emp.employee_no ? `（${emp.employee_no}）` : ''}` : '', y); y += 12.5;
+    line('调机员', op.setup_person || '', y); y += 12.5;
+
+    // 产量突出行：当班产量(模) × 模穴 = 实产
+    font('cn').fontSize(7.5).fill('#666666').text('产量', M, y, { width: 42 });
+    font('cn').fontSize(11).fill('#c0392b').text(
+      `${output}模`, M + 44, y - 2, { continued: true }
+    );
+    if (cavity > 0) {
+      font('cn').fontSize(8).fill('#111111').text(`  ×${cavity}穴 = ${realQty}个`);
+    }
+    y += 15;
+
+    line('时段', `${formatDateTime(op.start_time).slice(5, 16)} ~ ${op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机'}`, y); y += 12.5;
+
+    // 底部：记录号 + 打印时间
+    doc.lineWidth(0.4).moveTo(M, H - 14).lineTo(W - M, H - 14).stroke('#cccccc');
+    font('cn').fontSize(6.5).fill('#888888').text(
+      `记录#${op.id}${updater?.name ? `  填报:${updater.name}` : ''}`,
+      M, H - 12, { width: (W - 2 * M) * 0.6 }
+    );
+    const printDate = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+    const stamp = `${printDate.getFullYear()}-${String(printDate.getMonth() + 1).padStart(2, '0')}-${String(printDate.getDate()).padStart(2, '0')} ${String(printDate.getHours()).padStart(2, '0')}:${String(printDate.getMinutes()).padStart(2, '0')}`;
+    font('cn').fontSize(6.5).fill('#888888').text(
+      stamp, M, H - 12, { width: W - 2 * M, align: 'right' }
+    );
+
+    doc.end();
+
+    return await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      doc.on('data', (c) => chunks.push(c as Buffer));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+    });
   }
 
   // 获取员工班次安排

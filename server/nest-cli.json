@@ -4,6 +4,13 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "exclude": ["node_modules", "dist", ".git", "../dist", "../src"]
+    "exclude": ["node_modules", "dist", ".git", "../dist", "../src"],
+    "assets": [
+      {
+        "include": "**/*.ttf",
+        "outDir": "dist",
+        "watchAssets": true
+      }
+    ]
   }
 }

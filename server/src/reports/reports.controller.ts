@@ -159,6 +159,24 @@ export class ReportsController {
     res.send(buffer)
   }
 
+  // 导出单条设备操作记录为 80×50mm 标签 PDF
+  @Get('equipment-label/:id')
+  async exportEquipmentLabel(
+    @Param('id') id: string,
+    @Res() res: Response
+  ) {
+    const recordId = parseInt(id, 10);
+    if (!Number.isFinite(recordId) || recordId <= 0) {
+      res.status(400).json({ code: 400, msg: '无效的记录ID', data: null });
+      return;
+    }
+    const buffer = await this.reportsService.generateEquipmentLabelPdf(recordId);
+    const filename = encodeURIComponent(`设备标签_${recordId}.pdf`);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  }
+
   // 导出排程记录Excel
   @Get('export/schedule')
   async exportScheduleReport(

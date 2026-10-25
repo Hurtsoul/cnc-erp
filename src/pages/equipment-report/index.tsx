@@ -3,7 +3,8 @@ import { View, Text, Picker } from '@tarojs/components'
 import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, User } from 'lucide-react-taro'
+import { Input } from '@/components/ui/input'
+import { CalendarDays, ChevronDown, Cpu, CircleCheck, TriangleAlert, Clock, Wrench, Download, Pencil, Check, X } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { withPageBoundary } from '@/components/common/with-page-boundary'
 
@@ -76,18 +77,6 @@ function generateDateDisplayList(): string[] {
 const dateList = generateDateList()
 const dateDisplayList = generateDateDisplayList()
 
-// 格式化北京时间的开始时间和结束时间
-function formatBeijingTime(timeStr: string | null): string {
-  if (!timeStr) return '-'
-  const date = new Date(timeStr)
-  // 转换为北京时间（UTC+8）
-  const utcTime = date.getTime() + date.getTimezoneOffset() * 60000
-  const beijingTime = new Date(utcTime + 8 * 3600000)
-  const hours = String(beijingTime.getHours()).padStart(2, '0')
-  const minutes = String(beijingTime.getMinutes()).padStart(2, '0')
-  return `${hours}:${minutes}`
-}
-
 // 获取当前操作者信息（用于统计留痕）
 function getOperatorInfo() {
   try {
@@ -108,6 +97,10 @@ function EquipmentReportPage() {
   const [records, setRecords] = useState<OperationRecord[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [loading, setLoading] = useState(false)
+  const [downloadingId, setDownloadingId] = useState<number | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editOutput, setEditOutput] = useState('')
+  const [savingId, setSavingId] = useState<number | null>(null)
 
   function formatDate(date: Date): string {
     const year = date.getFullYear()
@@ -289,6 +282,97 @@ function EquipmentReportPage() {
     }
   }
 
+  // 下载单条操作记录的 80×50mm 标签 PDF
+  const handleDownloadLabel = async (record: OperationRecord) => {
+    if (downloadingId !== null) return
+    setDownloadingId(record.id)
+    Taro.showLoading({ title: '生成标签...' })
+    try {
+      const isH5 = Taro.getEnv() === Taro.ENV_TYPE.WEB
+      const url = `/api/reports/equipment-label/${record.id}`
+      if (isH5) {
+        const isValidDomain = PROJECT_DOMAIN && /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}|localhost/.test(PROJECT_DOMAIN)
+        const baseUrl = isValidDomain ? PROJECT_DOMAIN : window.location.origin
+        const token = Taro.getStorageSync('token')
+        // H5 带 token 下载 blob，避免直接 open 丢鉴权
+        const resp = await fetch(`${baseUrl}${url}`, { headers: { Authorization: `Bearer ${token}` } })
+        if (!resp.ok) throw new Error('标签生成失败')
+        const blob = await resp.blob()
+        const blobUrl = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = blobUrl
+        a.download = `设备标签_${record.machineNo}_${record.id}.pdf`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+      } else {
+        const result = await Network.downloadFile({ url })
+        const filePath = result.tempFilePath || result.filePath
+        if (result.statusCode === 200 && filePath) {
+          await Taro.openDocument({ filePath, fileType: 'pdf', showMenu: true })
+        } else {
+          throw new Error(`下载失败: ${result.statusCode}`)
+        }
+      }
+      Taro.hideLoading()
+      Taro.showToast({ title: '标签已生成', icon: 'success' })
+    } catch (error: any) {
+      console.error('下载标签失败:', error)
+      Taro.hideLoading()
+      Taro.showToast({ title: error?.message || '标签下载失败', icon: 'none' })
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+
+  const startEditOutput = (record: OperationRecord) => {
+    setEditingId(record.id)
+    setEditOutput(String(record.outputQuantity ?? 0))
+  }
+
+  const cancelEditOutput = () => {
+    setEditingId(null)
+    setEditOutput('')
+  }
+
+  // 保存产量修改（复用考勤更新接口）
+  const saveOutput = async (record: OperationRecord) => {
+    const value = parseInt(editOutput, 10)
+    if (!Number.isFinite(value) || value < 0) {
+      Taro.showToast({ title: '请输入有效产量', icon: 'none' })
+      return
+    }
+    if (savingId !== null) return
+    setSavingId(record.id)
+    try {
+      const res = await Network.request({
+        url: '/api/attendance/update-machine-info',
+        method: 'POST',
+        data: { record_id: record.id, output_quantity: value }
+      })
+      const body = res.data || {}
+      if (body.code === 200 || body.success || body.data) {
+        // 局部更新当前记录，避免整页重拉
+        setRecords(prev => prev.map(r => r.id === record.id ? {
+          ...r,
+          outputQuantity: value,
+          setupTimeTotal: r.setupTime ? value * Number(r.setupTime) : 0
+        } : r))
+        Taro.showToast({ title: '产量已更新', icon: 'success' })
+        setEditingId(null)
+        setEditOutput('')
+      } else {
+        throw new Error(body.msg || body.message || '保存失败')
+      }
+    } catch (error: any) {
+      console.error('更新产量失败:', error)
+      Taro.showToast({ title: error?.message || '保存失败', icon: 'none' })
+    } finally {
+      setSavingId(null)
+    }
+  }
+
   // 按状态筛选（后端返回中文状态）
   const filteredRecords = records.filter(r => {
     if (selectedStatus === 'all') return true
@@ -414,146 +498,105 @@ function EquipmentReportPage() {
           </Card>
         )}
 
-        {/* 操作记录列表 */}
+        {/* 操作记录标签列表（每条 80×50 标签效果，宽高比 8:5） */}
         {!loading && filteredRecords.length > 0 && (
-          <Card className="mb-4">
-            <CardContent className="p-4">
-              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block' }}>操作记录</Text>
-                <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条</Text></Badge>
-              </View>
-              
-              {/* 详细记录列表 - 3D卡片风格 */}
-              <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                {filteredRecords.map((record, idx) => {
-                  const statusColor = record.status === '运行中' ? '#16A37B' :
-                    record.status === '调机中' ? '#F59E0B' : '#637089'
-                  const machineStatusColor = record.machineStatus === '开机' ? '#16A37B' :
-                    record.machineStatus === '调机' ? '#F59E0B' :
-                    record.machineStatus === '修机' ? '#EF4444' : '#637089'
-                  
-                  // 提取数字部分，例如 "CNC-01" -> "01"
-                  const machineNumber = record.machineNo.replace('CNC-', '')
-                  
-                  // 根据机器状态确定3D方块颜色
-                  let bgColor, shadowColor
-                  if (record.machineStatus === '调机') {
-                    bgColor = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                    shadowColor = 'rgba(245, 158, 11, 0.4)'
-                  } else if (record.machineStatus === '修机') {
-                    bgColor = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
-                    shadowColor = 'rgba(239, 68, 68, 0.4)'
-                  } else if (record.machineStatus === '开机') {
-                    bgColor = 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
-                    shadowColor = 'rgba(16, 185, 129, 0.4)'
-                  } else {
-                    bgColor = 'linear-gradient(135deg, #64748b 0%, #475569 100%)'
-                    shadowColor = 'rgba(100, 116, 139, 0.4)'
-                  }
-                  
-                  return (
-                    <View 
-                      key={idx} 
-                      style={{ 
-                        padding: '10px', 
-                        border: '1px solid #E6EAF2', 
-                        borderRadius: '8px',
-                        position: 'relative',
-                        overflow: 'hidden'
-                      }}
-                    >
-                      {/* 3D方块装饰 - 右上角 */}
-                      <View 
-                        style={{
-                          position: 'absolute',
-                          top: '6px',
-                          right: '6px',
-                          width: '28px',
-                          height: '28px',
-                          borderRadius: '4px',
-                          background: bgColor,
-                          boxShadow: `0 2px 4px ${shadowColor}, inset 0 1px 0 rgba(255,255,255,0.2)`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          zIndex: 1
-                        }}
-                      >
-                        <Text style={{ fontSize: '10px', fontWeight: '700', color: '#ffffff', display: 'block' }}>{machineNumber}</Text>
-                      </View>
-                      
-                      {/* 机台号和状态 */}
-                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', paddingRight: '32px' }}>
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <View style={{ backgroundColor: `${statusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
-                            <Text style={{ fontSize: '12px', color: statusColor, display: 'block' }}>{record.machineNo}</Text>
-                          </View>
-                        </View>
-                        <View style={{ backgroundColor: `${machineStatusColor}20`, padding: '2px 8px', borderRadius: '4px' }}>
-                          <Text style={{ fontSize: '12px', color: machineStatusColor, display: 'block' }}>{record.machineStatus || '-'}</Text>
-                        </View>
-                      </View>
-                      <View style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                        <User size={12} color="#637089" />
-                        <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
-                          {record.operatorName} ({record.employeeNo || '-'})
-                        </Text>
-                      </View>
-                      {record.setupPerson && (
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                          <Wrench size={12} color="#F59E0B" />
-                          <Text style={{ fontSize: '12px', color: '#F59E0B', display: 'block' }}>
-                            调机员: {record.setupPerson}
-                          </Text>
-                        </View>
-                      )}
-                      {record.partNumber && (
-                        <View style={{ marginBottom: '4px' }}>
-                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>料号: {record.partNumber}</Text>
-                          {record.processName && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>工序: {record.processName}</Text>}
-                        </View>
-                      )}
-                      {record.outputQuantity && record.outputQuantity > 0 && (
-                        <View style={{ marginBottom: '4px' }}>
-                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>产量: {record.outputQuantity}</Text>
-                          {record.cavityCount && <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>一模出: {record.cavityCount}</Text>}
-                        </View>
-                      )}
-                      {/* 装夹时间总和（当班产量×装夹时间）和生产时间 */}
-                      <View style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-                        {record.setupTimeTotal > 0 && (
-                          <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <Wrench size={12} color="#F59E0B" />
-                            <Text style={{ fontSize: '12px', color: '#F59E0B', display: 'block' }}>装夹: {record.setupTimeTotal}秒</Text>
-                          </View>
-                        )}
-                        {record.productionTime !== null && record.productionTime !== undefined && (
-                          <View style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <Clock size={12} color="#2F6BFF" />
-                            <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>生产: {record.productionTime}秒</Text>
-                          </View>
-                        )}
-                      </View>
-                      {(record.startTime || record.endTime) && (
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <Clock size={12} color="#637089" />
-                          <Text style={{ fontSize: '12px', color: '#637089', display: 'block' }}>
-                            {record.startTime ? formatBeijingTime(record.startTime) : '-'} - {record.endTime ? formatBeijingTime(record.endTime) : '进行中'}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  )
-                })}
-              </View>
-            </CardContent>
-          </Card>
-        )}
+          <View style={{ marginBottom: '16px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <Text style={{ fontSize: '16px', fontWeight: '600', color: '#152033', display: 'block' }}>操作记录标签</Text>
+              <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条 · 80×50mm</Text></Badge>
+            </View>
 
-        {/* 无数据提示 */}
-        {!loading && filteredRecords.length === 0 && records.length > 0 && (
-          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 0' }}>
-            <Text style={{ color: '#637089', display: 'block' }}>当前筛选条件下无记录</Text>
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              {filteredRecords.map((record) => {
+                const statusColor = record.status === '运行中' ? '#16A37B' :
+                  record.status === '调机中' ? '#F59E0B' : '#637089'
+                const realOutput = (record.cavityCount ?? 0) > 0
+                  ? (record.outputQuantity ?? 0) * (record.cavityCount ?? 0)
+                  : (record.outputQuantity ?? 0)
+                const isEditing = editingId === record.id
+                const isSaving = savingId === record.id
+                const isDownloading = downloadingId === record.id
+
+                return (
+                  <View
+                    key={record.id}
+                    style={{
+                      position: 'relative',
+                      aspectRatio: '8 / 5',
+                      backgroundColor: '#FFFFFF',
+                      borderRadius: '8px',
+                      border: '1.5px solid #152033',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      boxShadow: '0 2px 6px rgba(21,32,51,0.08)'
+                    }}
+                  >
+                    {/* 标签头：机台号 + 状态 */}
+                    <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#152033', padding: '4px 8px', flexShrink: 0 }}>
+                      <Text style={{ color: '#FFFFFF', fontSize: '12px', fontWeight: '700', display: 'block' }}>{record.machineNo}</Text>
+                      <Text style={{ color: '#FFFFFF', fontSize: '9px', display: 'block', opacity: 0.85 }}>{record.status}</Text>
+                    </View>
+
+                    {/* 标签内容 */}
+                    <View style={{ flex: 1, padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '2px', minHeight: 0 }}>
+                      <Text style={{ fontSize: '10px', color: '#152033', fontWeight: '600', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                        {record.partNumber || '无料号'}
+                      </Text>
+                      <Text style={{ fontSize: '9px', color: '#637089', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                        {record.processName || '-'} · {record.operatorName || '未分配'}
+                      </Text>
+
+                      {/* 产量行：可编辑 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                        <Text style={{ fontSize: '9px', color: '#637089', display: 'block', flexShrink: 0 }}>产量</Text>
+                        {isEditing ? (
+                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flex: 1 }}>
+                            <Input
+                              type="number"
+                              value={editOutput}
+                              focus
+                              className="h-6 flex-1 px-2 text-xs font-bold text-[#C0392B]"
+                              onFocus={(e) => {
+                                // H5 端聚焦全选已有数字，便于直接键入替换；小程序端默认弹出数字键盘
+                                const node = e?.target as unknown as { select?: () => void }
+                                node?.select?.()
+                              }}
+                              onInput={(e) => setEditOutput(e.detail.value.replace(/[^0-9]/g, ''))}
+                            />
+                            <View onClick={() => !isSaving && saveOutput(record)} style={{ width: '20px', height: '20px', borderRadius: '4px', backgroundColor: '#16A37B', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isSaving ? 0.5 : 1 }}>
+                              <Check size={12} color="#FFFFFF" />
+                            </View>
+                            <View onClick={cancelEditOutput} style={{ width: '20px', height: '20px', borderRadius: '4px', backgroundColor: '#E6EAF2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <X size={12} color="#637089" />
+                            </View>
+                          </View>
+                        ) : (
+                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flex: 1 }} onClick={() => startEditOutput(record)}>
+                            <Text style={{ fontSize: '13px', fontWeight: '700', color: '#C0392B', display: 'block' }}>{record.outputQuantity}</Text>
+                            <Text style={{ fontSize: '9px', color: '#637089', display: 'block' }}>模{(record.cavityCount ?? 0) > 0 ? ` ×${record.cavityCount}=${realOutput}` : ''}</Text>
+                            <Pencil size={10} color={statusColor} />
+                          </View>
+                        )}
+                      </View>
+
+                      <Text style={{ fontSize: '8px', color: '#9AA5B8', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                        {(record.startTime || '-').slice(5, 16)}~{(record.endTime && record.endTime !== '-') ? record.endTime.slice(5, 16) : '在机'} #{record.id}
+                      </Text>
+                    </View>
+
+                    {/* 标签底：下载按钮 */}
+                    <View
+                      onClick={() => handleDownloadLabel(record)}
+                      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '4px', padding: '5px 8px', borderTop: '1px dashed #D5DCE8', backgroundColor: isDownloading ? '#EAF1FF' : '#F6F8FB', flexShrink: 0 }}
+                    >
+                      <Download size={11} color={isDownloading ? '#9AA5B8' : '#2F6BFF'} />
+                      <Text style={{ fontSize: '9px', color: isDownloading ? '#9AA5B8' : '#2F6BFF', fontWeight: '600', display: 'block' }}>{isDownloading ? '生成中...' : '下载标签'}</Text>
+                    </View>
+                  </View>
+                )
+              })}
+            </View>
           </View>
         )}
 

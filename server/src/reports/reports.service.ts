@@ -1212,20 +1212,19 @@ export class ReportsService {
     const labelColor = '#6b7280';
     const valColor = '#111827';
     const contentTop = M / 2 + titleH + 4;
-    const footerH = 12;
-    const contentBottom = H - M / 2 - footerH;
+    const footerH = 13;
+    const footerTop = H - M / 2 - footerH;
+    const contentBottom = footerTop - 2;
 
     const qrBox = 56;                              // 二维码净尺寸（pt，≈19.8mm）
     const qrPad = 3;                               // 白底留白
     const qrX = W - M - qrBox - qrPad;
-    const qrY = contentTop + 1;
-    const qrOuter = qrBox + qrPad * 2;             // 含白边整体 ≈62pt（≈21.9mm，占版面高度约一半）
+    const qrOuter = qrBox + qrPad * 2;             // 含白边整体 ≈62pt（约占版面高度一半）
 
     const infoX = M;
     const infoW = qrX - 6 - infoX;                 // 左侧信息可用宽
     const fontSize = 7;
     const labelW = 24;
-    const rowsTop = contentTop;
 
     const fullLine = (label: string, value: string, yy: number, color = valColor, fs = fontSize) => {
       font('cn').fontSize(fontSize).fill(labelColor).text(label, infoX, yy, { width: labelW, lineBreak: false });
@@ -1235,20 +1234,22 @@ export class ReportsService {
       );
     };
 
-    let y = rowsTop;
-    const gap = 11.4;
-    fullLine('料号', op.part_number || '无料号', y); y += gap;
-    fullLine('工序', op.process_name || '-', y); y += gap;
-    fullLine('状态', statusText, y, '#c0392b'); y += gap;
-    fullLine('班次', `${teamName}·${shiftName}`, y); y += gap;
-    fullLine('操作员', emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-', y); y += gap;
-    fullLine('调机', op.setup_person || '-', y); y += gap;
-    fullLine('时长', `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`, y); y += gap;
-    fullLine('上机', formatDateTime(op.start_time).slice(5, 16), y); y += gap;
-    fullLine('下机', op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机', y, op.end_time ? valColor : '#c0392b'); y += gap;
-
-    // 产量（红色突出）
-    fullLine('产量', `${output}模${cavity > 0 ? ` ×${cavity}穴 = ${realQty}个` : ''}`, y, '#c0392b', 8.5);
+    // 共 10 行（料号…产量），按内容区高度均分行距，保证最后一行不与底部页脚重叠
+    const lineCount = 10;
+    const gap = (contentBottom - contentTop) / (lineCount - 1);
+    const yRows = Array.from({ length: lineCount }, (_, i) => contentTop + i * gap);
+    let ri = 0;
+    fullLine('料号', op.part_number || '无料号', yRows[ri++]);
+    fullLine('工序', op.process_name || '-', yRows[ri++]);
+    fullLine('状态', statusText, yRows[ri++], '#c0392b');
+    fullLine('班次', `${teamName}·${shiftName}`, yRows[ri++]);
+    fullLine('操作员', emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-', yRows[ri++]);
+    fullLine('调机', op.setup_person || '-', yRows[ri++]);
+    fullLine('时长', `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`, yRows[ri++]);
+    fullLine('上机', formatDateTime(op.start_time).slice(5, 16), yRows[ri++]);
+    fullLine('下机', op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机', yRows[ri++], op.end_time ? valColor : '#c0392b');
+    // 产量（红色突出，仅显示模数量）
+    fullLine('产量', `${output}模`, yRows[ri++], '#c0392b', 7.5);
 
     // 右侧大二维码（白底+边框，垂直居中于内容区）
     if (qrPng) {
@@ -1263,10 +1264,10 @@ export class ReportsService {
     }
 
     // 底部记录号 + 填报人（分隔线）
-    doc.lineWidth(0.4).moveTo(M, H - M / 2 - footerH + 2).lineTo(W - M, H - M / 2 - footerH + 2).stroke('#d8dbe0');
+    doc.lineWidth(0.4).moveTo(M, footerTop).lineTo(W - M, footerTop).stroke('#d8dbe0');
     font('cn').fontSize(6).fill('#8a8f99').text(
       `#${op.id}${updater?.name ? `  填报:${updater.name}` : ''}  ${formatDateTime(op.created_at).slice(5, 16)}`,
-      M, H - M / 2 - footerH + 4, { width: W - 2 * M, lineBreak: false, ellipsis: true }
+      M, footerTop + 3.2, { width: W - 2 * M, lineBreak: false, ellipsis: true }
     );
 
     const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {

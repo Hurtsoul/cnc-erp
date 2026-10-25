@@ -515,9 +515,6 @@ function EquipmentReportPage() {
               {filteredRecords.map((record) => {
                 const statusColor = record.status === '运行中' ? '#16A37B' :
                   record.status === '调机中' ? '#F59E0B' : '#637089'
-                const realOutput = (record.cavityCount ?? 0) > 0
-                  ? (record.outputQuantity ?? 0) * (record.cavityCount ?? 0)
-                  : (record.outputQuantity ?? 0)
                 const isEditing = editingId === record.id
                 const isSaving = savingId === record.id
                 const isDownloading = downloadingId === record.id
@@ -629,7 +626,7 @@ function EquipmentReportPage() {
                         ) : (
                           <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', flex: 1 }} onClick={() => startEditOutput(record)}>
                             <Text style={{ fontSize: '16px', fontWeight: '700', color: '#C0392B', display: 'block' }}>{record.outputQuantity}</Text>
-                            <Text style={{ fontSize: '11px', color: '#637089', display: 'block' }}>模{(record.cavityCount ?? 0) > 0 ? ` ×${record.cavityCount}=${realOutput}个` : ''}</Text>
+                            <Text style={{ fontSize: '11px', color: '#637089', display: 'block' }}>模</Text>
                             <Pencil size={12} color={statusColor} />
                           </View>
                         )}

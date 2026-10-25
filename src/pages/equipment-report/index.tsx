@@ -23,6 +23,11 @@ interface OperationRecord {
   status: string
   operatorName: string
   employeeNo: string
+  operatorNo?: string
+  team?: string
+  teamName?: string
+  shift?: string
+  shiftName?: string
   partNumber: string | null
   processName: string | null
   cavityCount: number | null
@@ -506,7 +511,7 @@ function EquipmentReportPage() {
               <Badge style={{ backgroundColor: 'rgba(47,107,255,0.1)' }}><Text style={{ color: '#2F6BFF', fontSize: '12px' }}>{filteredRecords.length} 条 · 80×50mm</Text></Badge>
             </View>
 
-            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {filteredRecords.map((record) => {
                 const statusColor = record.status === '运行中' ? '#16A37B' :
                   record.status === '调机中' ? '#F59E0B' : '#637089'
@@ -516,13 +521,20 @@ function EquipmentReportPage() {
                 const isEditing = editingId === record.id
                 const isSaving = savingId === record.id
                 const isDownloading = downloadingId === record.id
+                const teamLabel = record.teamName || '未分组'
+                const shiftLabel = record.shiftName || record.shift || ''
+                const formatDur = (v?: number | null) => {
+                  if (v === null || v === undefined) return '-'
+                  const h = Math.floor(v / 60)
+                  const m = Math.round(v % 60)
+                  return h > 0 ? `${h}小时${m > 0 ? m + '分' : ''}` : `${m}分`
+                }
 
                 return (
                   <View
                     key={record.id}
                     style={{
                       position: 'relative',
-                      aspectRatio: '8 / 5',
                       backgroundColor: '#FFFFFF',
                       borderRadius: '8px',
                       border: '1.5px solid #152033',
@@ -532,66 +544,110 @@ function EquipmentReportPage() {
                       boxShadow: '0 2px 6px rgba(21,32,51,0.08)'
                     }}
                   >
-                    {/* 标签头：机台号 + 状态 */}
-                    <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#152033', padding: '4px 8px', flexShrink: 0 }}>
-                      <Text style={{ color: '#FFFFFF', fontSize: '12px', fontWeight: '700', display: 'block' }}>{record.machineNo}</Text>
-                      <Text style={{ color: '#FFFFFF', fontSize: '9px', display: 'block', opacity: 0.85 }}>{record.status}</Text>
-                    </View>
-
-                    {/* 标签内容 */}
-                    <View style={{ flex: 1, padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '2px', minHeight: 0 }}>
-                      <Text style={{ fontSize: '10px', color: '#152033', fontWeight: '600', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                    {/* 标签头：机台号 + 料号 + 状态 */}
+                    <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '8px', backgroundColor: '#152033', padding: '6px 10px', flexShrink: 0 }}>
+                      <Text style={{ color: '#FFFFFF', fontSize: '14px', fontWeight: '700', display: 'block', flexShrink: 0 }}>{record.machineNo}</Text>
+                      <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: '11px', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textAlign: 'right' }}>
                         {record.partNumber || '无料号'}
                       </Text>
-                      <Text style={{ fontSize: '9px', color: '#637089', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-                        {record.processName || '-'} · {record.operatorName || '未分配'}
-                      </Text>
+                      <Text style={{ color: '#FFFFFF', fontSize: '10px', fontWeight: '600', display: 'block', flexShrink: 0, backgroundColor: statusColor, padding: '1px 6px', borderRadius: '4px' }}>{record.status}</Text>
+                    </View>
 
-                      {/* 产量行：可编辑 */}
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                        <Text style={{ fontSize: '9px', color: '#637089', display: 'block', flexShrink: 0 }}>产量</Text>
+                    {/* 标签内容：完整字段，两列布局 */}
+                    <View style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      {/* 工序 + 班次 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                        <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>工序</Text>
+                          <Text style={{ fontSize: '12px', color: '#152033', fontWeight: '600', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{record.processName || '-'}</Text>
+                        </View>
+                        <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>班次</Text>
+                          <Text style={{ fontSize: '12px', color: '#152033', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                            {teamLabel}{shiftLabel ? `·${shiftLabel}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* 操作员 + 工号 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                        <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>操作员</Text>
+                        <Text style={{ fontSize: '12px', color: '#152033', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                          {record.operatorName || '未分配'}{record.operatorNo ? `（${record.operatorNo}）` : ''}
+                        </Text>
+                      </View>
+
+                      {/* 调机员 + 装夹时间 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                        <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>调机</Text>
+                          <Text style={{ fontSize: '12px', color: '#152033', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{record.setupPerson || '-'}</Text>
+                        </View>
+                        <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>装夹</Text>
+                          <Text style={{ fontSize: '12px', color: '#152033', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{formatDur(record.setupTimeTotal || record.setupTime)}</Text>
+                        </View>
+                      </View>
+
+                      {/* 操作时段 + 生产时长 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                        <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>时段</Text>
+                          <Text style={{ fontSize: '11px', color: '#637089', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                            {(record.startTime || '-').slice(5, 16)}~{(record.endTime && record.endTime !== '-') ? record.endTime.slice(5, 16) : '在机'}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>生产</Text>
+                          <Text style={{ fontSize: '11px', color: '#637089', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{formatDur(record.productionTime)}</Text>
+                        </View>
+                      </View>
+
+                      {/* 产量行：突出 + 可编辑 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', backgroundColor: '#FDECEA', borderRadius: '6px', padding: '5px 8px', marginTop: '2px' }}>
+                        <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>产量</Text>
                         {isEditing ? (
-                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flex: 1 }}>
+                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', flex: 1 }}>
                             <Input
                               type="number"
                               value={editOutput}
                               focus
-                              className="h-6 flex-1 px-2 text-xs font-bold text-[#C0392B]"
+                              className="h-7 flex-1 px-2 text-sm font-bold text-[#C0392B]"
                               onFocus={(e) => {
-                                // H5 端聚焦全选已有数字，便于直接键入替换；小程序端默认弹出数字键盘
                                 const node = e?.target as unknown as { select?: () => void }
                                 node?.select?.()
                               }}
                               onInput={(e) => setEditOutput(e.detail.value.replace(/[^0-9]/g, ''))}
                             />
-                            <View onClick={() => !isSaving && saveOutput(record)} style={{ width: '20px', height: '20px', borderRadius: '4px', backgroundColor: '#16A37B', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isSaving ? 0.5 : 1 }}>
-                              <Check size={12} color="#FFFFFF" />
+                            <View onClick={() => !isSaving && saveOutput(record)} style={{ width: '24px', height: '24px', borderRadius: '4px', backgroundColor: '#16A37B', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isSaving ? 0.5 : 1 }}>
+                              <Check size={14} color="#FFFFFF" />
                             </View>
-                            <View onClick={cancelEditOutput} style={{ width: '20px', height: '20px', borderRadius: '4px', backgroundColor: '#E6EAF2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <X size={12} color="#637089" />
+                            <View onClick={cancelEditOutput} style={{ width: '24px', height: '24px', borderRadius: '4px', backgroundColor: '#E6EAF2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <X size={14} color="#637089" />
                             </View>
                           </View>
                         ) : (
-                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flex: 1 }} onClick={() => startEditOutput(record)}>
-                            <Text style={{ fontSize: '13px', fontWeight: '700', color: '#C0392B', display: 'block' }}>{record.outputQuantity}</Text>
-                            <Text style={{ fontSize: '9px', color: '#637089', display: 'block' }}>模{(record.cavityCount ?? 0) > 0 ? ` ×${record.cavityCount}=${realOutput}` : ''}</Text>
-                            <Pencil size={10} color={statusColor} />
+                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', flex: 1 }} onClick={() => startEditOutput(record)}>
+                            <Text style={{ fontSize: '16px', fontWeight: '700', color: '#C0392B', display: 'block' }}>{record.outputQuantity}</Text>
+                            <Text style={{ fontSize: '11px', color: '#637089', display: 'block' }}>模{(record.cavityCount ?? 0) > 0 ? ` ×${record.cavityCount}=${realOutput}个` : ''}</Text>
+                            <Pencil size={12} color={statusColor} />
                           </View>
                         )}
                       </View>
 
-                      <Text style={{ fontSize: '8px', color: '#9AA5B8', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-                        {(record.startTime || '-').slice(5, 16)}~{(record.endTime && record.endTime !== '-') ? record.endTime.slice(5, 16) : '在机'} #{record.id}
+                      {/* 记录号 */}
+                      <Text style={{ fontSize: '10px', color: '#9AA5B8', display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                        记录 #{record.id}
                       </Text>
                     </View>
 
                     {/* 标签底：下载按钮 */}
                     <View
                       onClick={() => handleDownloadLabel(record)}
-                      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '4px', padding: '5px 8px', borderTop: '1px dashed #D5DCE8', backgroundColor: isDownloading ? '#EAF1FF' : '#F6F8FB', flexShrink: 0 }}
+                      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '4px', padding: '6px 8px', borderTop: '1px dashed #D5DCE8', backgroundColor: isDownloading ? '#EAF1FF' : '#F6F8FB', flexShrink: 0 }}
                     >
-                      <Download size={11} color={isDownloading ? '#9AA5B8' : '#2F6BFF'} />
-                      <Text style={{ fontSize: '9px', color: isDownloading ? '#9AA5B8' : '#2F6BFF', fontWeight: '600', display: 'block' }}>{isDownloading ? '生成中...' : '下载标签'}</Text>
+                      <Download size={12} color={isDownloading ? '#9AA5B8' : '#2F6BFF'} />
+                      <Text style={{ fontSize: '11px', color: isDownloading ? '#9AA5B8' : '#2F6BFF', fontWeight: '600', display: 'block' }}>{isDownloading ? '生成中...' : '下载标签'}</Text>
                     </View>
                   </View>
                 )

@@ -925,12 +925,12 @@ export class ReportsService {
     // 获取员工数据
     const { data: employees } = await client
       .from('employees')
-      .select('id, name, employee_no');
+      .select('id, name, employee_no, team');
 
     // 获取机器数据
     const machinesResult = await client
       .from('cnc_machines')
-      .select('id, machine_no, name, machine_status');
+      .select('id, machine_no, name, machine_status, current_shift');
     const machines = machinesResult.data;
 
     if (machines && machines.length > 0) {
@@ -997,6 +997,14 @@ export class ReportsService {
         status: recordStatus,
         operatorName: emp?.name || '',
         operatorNo: emp?.employee_no || '',
+        team: emp?.team || '',
+        teamName: emp?.team
+          ? ({ A: '管理', B: '班组B', C: '班组C', D: '后处理组' } as Record<string, string>)[emp.team] || `班组${emp.team}`
+          : '',
+        shift: machineData?.current_shift || '',
+        shiftName: machineData?.current_shift
+          ? ({ day: '白班', night: '夜班', rotating: '轮班' } as Record<string, string>)[machineData.current_shift] || machineData.current_shift
+          : '',
         partNumber: op.part_number || '',
         processName: op.process_name || '',
         cavityCount: op.cavity_count || 0,
@@ -1103,7 +1111,8 @@ export class ReportsService {
       .select(`
         id, machine_id, employee_id, start_time, end_time,
         part_number, process_name, cavity_count, setup_time,
-        output_quantity, production_time, updated_by, setup_person
+        output_quantity, production_time, updated_by, setup_person,
+        status
       `)
       .eq('id', recordId)
       .maybeSingle();
@@ -1118,13 +1127,13 @@ export class ReportsService {
 
     const [{ data: emp }, { data: updater }, { data: machine }] = await Promise.all([
       op.employee_id
-        ? client.from('employees').select('name, employee_no').eq('id', op.employee_id).maybeSingle()
+        ? client.from('employees').select('name, employee_no, team').eq('id', op.employee_id).maybeSingle()
         : Promise.resolve({ data: null }),
       op.updated_by
         ? client.from('employees').select('name').eq('id', op.updated_by).maybeSingle()
         : Promise.resolve({ data: null }),
       op.machine_id
-        ? client.from('cnc_machines').select('machine_no, name').eq('id', op.machine_id).maybeSingle()
+        ? client.from('cnc_machines').select('machine_no, name, current_shift').eq('id', op.machine_id).maybeSingle()
         : Promise.resolve({ data: null })
     ]);
 
@@ -1132,6 +1141,19 @@ export class ReportsService {
     const output = op.output_quantity ?? 0;
     const cavity = op.cavity_count ?? 0;
     const realQty = cavity > 0 ? output * cavity : output;
+    const fmtDuration = (mins: number | null) => {
+      if (mins === null || mins === undefined) return '-';
+      const h = Math.floor(mins / 60);
+      const m = Math.round(mins % 60);
+      return h > 0 ? `${h}小时${m > 0 ? m + '分' : ''}` : `${m}分`;
+    };
+    const teamNameMap: Record<string, string> = { A: '管理', B: '班组B', C: '班组C', D: '后处理组' };
+    const shiftNameMap: Record<string, string> = { day: '白班', night: '夜班', rotating: '轮班' };
+    const teamName = emp?.team ? teamNameMap[emp.team] || `班组${emp.team}` : '-';
+    const rawShift = machine?.current_shift || '';
+    const shiftName = rawShift ? shiftNameMap[rawShift] || rawShift : '-';
+    const statusMap: Record<string, string> = { running: '运行中', idle: '空闲', offline: '离线' };
+    const statusText = statusMap[op.status] || (op.end_time ? '已下阶' : '在机中');
 
     // 80mm x 50mm -> pt (1mm ≈ 2.83465pt)
     const W = 226.77;
@@ -1164,42 +1186,62 @@ export class ReportsService {
       { width: W - 2 * M, height: titleH - 2, align: 'right' }
     );
 
-    // 信息区
-    const line = (label: string, value: string, y: number, emphasize = false) => {
-      font('cn').fontSize(7.5).fill('#666666').text(label, M, y, { continued: false, width: 42 });
-      font('cn').fontSize(emphasize ? 9.5 : 7.5).fill(emphasize ? '#c0392b' : '#111111').text(
-        value || '-', M + 44, emphasize ? y - 1.2 : y,
-        { width: W - 2 * M - 44, align: 'left' }
+    // 信息区：紧凑双栏，尽量保留原卡片全部字段
+    const labelColor = '#7a8299';
+    const valColor = '#1a1a1a';
+    const colX = M;
+    const colW = W - 2 * M;
+    const colGap = 6;
+    const halfW = (colW - colGap) / 2;
+    const rowH = 11.2;
+    const fontSize = 6.6;
+    const labelW = 24;
+
+    const fullLine = (label: string, value: string, yy: number, color = valColor, fs = fontSize) => {
+      font('cn').fontSize(fontSize).fill(labelColor).text(label, colX, yy, { width: labelW, lineBreak: false });
+      font('cn').fontSize(fs).fill(color).text(
+        value || '-', colX + labelW + 2, yy,
+        { width: colW - labelW - 2, lineBreak: false, ellipsis: true }
+      );
+    };
+    const halfCell = (label: string, value: string, x: number, yy: number, color = valColor) => {
+      font('cn').fontSize(fontSize).fill(labelColor).text(label, x, yy, { width: labelW, lineBreak: false });
+      font('cn').fontSize(fontSize).fill(color).text(
+        value || '-', x + labelW + 2, yy,
+        { width: halfW - labelW - 2, lineBreak: false, ellipsis: true }
       );
     };
 
-    let y = M / 2 + titleH + 5;
-    line('工序', op.process_name || '', y); y += 12.5;
-    line('操作员', emp ? `${emp.name}${emp.employee_no ? `（${emp.employee_no}）` : ''}` : '', y); y += 12.5;
-    line('调机员', op.setup_person || '', y); y += 12.5;
+    let y = M / 2 + titleH + 4;
+    halfCell('状态', statusText, colX, y, '#c0392b');
+    halfCell('班次', `${teamName}·${shiftName}`, colX + halfW + colGap, y);
+    y += rowH;
+    fullLine('料号', op.part_number || '', y); y += rowH;
+    fullLine('工序', op.process_name || '', y); y += rowH;
+    fullLine('操作员', emp ? `${emp.name}${emp.employee_no ? `（${emp.employee_no}）` : ''}` : '', y); y += rowH;
+    fullLine('调机', op.setup_person || '', y); y += rowH;
+    halfCell('装夹', fmtDuration(op.setup_time), colX, y);
+    halfCell('生产', fmtDuration(op.production_time), colX + halfW + colGap, y);
+    y += rowH;
 
-    // 产量突出行：当班产量(模) × 模穴 = 实产
-    font('cn').fontSize(7.5).fill('#666666').text('产量', M, y, { width: 42 });
-    font('cn').fontSize(11).fill('#c0392b').text(
-      `${output}模`, M + 44, y - 2, { continued: true }
-    );
+    doc.rect(M / 2 + 1, y - 2, W - M - 2, rowH + 2).fill('#fdecea');
+    font('cn').fontSize(fontSize).fill('#7a8299').text('产量', colX, y, { width: labelW, lineBreak: false });
+    font('cn').fontSize(9.5).fill('#c0392b').text(`${output}模`, colX + labelW + 2, y - 1.6, { continued: true, lineBreak: false });
     if (cavity > 0) {
-      font('cn').fontSize(8).fill('#111111').text(`  ×${cavity}穴 = ${realQty}个`);
+      font('cn').fontSize(fontSize).fill('#1a1a1a').text(` x${cavity}穴 = ${realQty}个`, { lineBreak: false, ellipsis: true });
     }
-    y += 15;
+    y += rowH + 2;
 
-    line('时段', `${formatDateTime(op.start_time).slice(5, 16)} ~ ${op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机'}`, y); y += 12.5;
+    const startStr = formatDateTime(op.start_time).slice(5, 16);
+    const endStr = op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机';
+    halfCell('上机', startStr, colX, y);
+    halfCell('下机', endStr, colX + halfW + colGap, y, op.end_time ? valColor : '#c0392b');
+    y += rowH;
 
-    // 底部：记录号 + 打印时间
-    doc.lineWidth(0.4).moveTo(M, H - 14).lineTo(W - M, H - 14).stroke('#cccccc');
-    font('cn').fontSize(6.5).fill('#888888').text(
-      `记录#${op.id}${updater?.name ? `  填报:${updater.name}` : ''}`,
-      M, H - 12, { width: (W - 2 * M) * 0.6 }
-    );
-    const printDate = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
-    const stamp = `${printDate.getFullYear()}-${String(printDate.getMonth() + 1).padStart(2, '0')}-${String(printDate.getDate()).padStart(2, '0')} ${String(printDate.getHours()).padStart(2, '0')}:${String(printDate.getMinutes()).padStart(2, '0')}`;
-    font('cn').fontSize(6.5).fill('#888888').text(
-      stamp, M, H - 12, { width: W - 2 * M, align: 'right' }
+    doc.lineWidth(0.4).moveTo(M, H - 13).lineTo(W - M, H - 13).stroke('#cccccc');
+    font('cn').fontSize(6).fill('#888888').text(
+      `#${op.id}${updater?.name ? ` ${updater.name}` : ''}`,
+      M, H - 11, { width: (W - 2 * M) * 0.6, lineBreak: false }
     );
 
     doc.end();

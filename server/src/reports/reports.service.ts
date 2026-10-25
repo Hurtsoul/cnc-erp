@@ -1114,7 +1114,7 @@ export class ReportsService {
       .select(`
         id, machine_id, employee_id, start_time, end_time,
         part_number, process_name, cavity_count, setup_time,
-        output_quantity, production_time, updated_by, setup_person,
+        output_quantity, production_time, updated_by, created_at, setup_person,
         status
       `)
       .eq('id', recordId)
@@ -1194,101 +1194,89 @@ export class ReportsService {
     };
     let qrPng: Buffer | null = null;
     try {
-      qrPng = await QRCode.toBuffer(JSON.stringify(labelData), { type: 'png', width: 240, margin: 0, errorCorrectionLevel: 'M' });
+      qrPng = await QRCode.toBuffer(JSON.stringify(labelData), { type: 'png', width: 480, margin: 1, errorCorrectionLevel: 'M' });
     } catch (e) {
       console.error('标签二维码生成失败:', e);
     }
 
-    // 顶部标题条：机台号 + 料号（通栏黑底白字）
-    const titleH = 19;
+    // 顶部标题条：机台号（通栏黑底白字），料号放到信息区，避免标题文字重叠
+    const titleH = 17;
     doc.rect(M / 2, M / 2, W - M, titleH).fill('#111111');
-    font('cn').fontSize(10).fill('#ffffff').text(
+    font('cn').fontSize(11).fill('#ffffff').text(
       `机台 ${machineNo}`,
-      M, M / 2 + 2.2,
-      { width: 110, height: titleH - 3, align: 'left', lineBreak: false, ellipsis: true }
-    );
-    const partLabel = op.part_number || '无料号';
-    font('cn').fontSize(8).fill('#d9dde6').text(
-      partLabel.length > 13 ? partLabel.slice(0, 13) + '…' : partLabel,
-      W - M - 120, M / 2 + 3.4,
-      { width: 120, height: titleH - 4, align: 'right', lineBreak: false }
+      M, M / 2 + 2.6,
+      { width: W - 2 * M, height: titleH - 3, align: 'left', lineBreak: false }
     );
 
-    // 信息区布局：左侧信息列 + 右侧二维码
-    const labelColor = '#7a8299';
-    const valColor = '#1a1a1a';
-    const top0 = M / 2 + titleH + 3;
-    const qrBox = 46;                       // 二维码占位（pt，约16mm，保证可扫）
+    // 信息区布局：左信息列 + 右侧大二维码（二维码约占一半版面）
+    const labelColor = '#6b7280';
+    const valColor = '#111827';
+    const contentTop = M / 2 + titleH + 4;
+    const footerH = 12;
+    const contentBottom = H - M / 2 - footerH;
+
+    const qrBox = 56;                              // 二维码净尺寸（pt，≈19.8mm）
+    const qrPad = 3;                               // 白底留白
+    const qrX = W - M - qrBox - qrPad;
+    const qrY = contentTop + 1;
+    const qrOuter = qrBox + qrPad * 2;             // 含白边整体 ≈62pt（≈21.9mm，占版面高度约一半）
+
     const infoX = M;
-    const infoW = W - 2 * M - qrBox - 4;    // 左侧信息可用宽
-    const rowH = 10.6;
-    const fontSize = 6.6;
-    const labelW = 22;
-    const colGap = 5;
-    const halfW = (infoW - colGap) / 2;
+    const infoW = qrX - 6 - infoX;                 // 左侧信息可用宽
+    const fontSize = 7;
+    const labelW = 24;
+    const rowsTop = contentTop;
 
     const fullLine = (label: string, value: string, yy: number, color = valColor, fs = fontSize) => {
       font('cn').fontSize(fontSize).fill(labelColor).text(label, infoX, yy, { width: labelW, lineBreak: false });
       font('cn').fontSize(fs).fill(color).text(
-        value || '-', infoX + labelW + 2, yy,
-        { width: infoW - labelW - 2, lineBreak: false, ellipsis: true }
-      );
-    };
-    const halfCell = (label: string, value: string, x: number, yy: number, color = valColor) => {
-      font('cn').fontSize(fontSize).fill(labelColor).text(label, x, yy, { width: labelW, lineBreak: false });
-      font('cn').fontSize(fontSize).fill(color).text(
-        value || '-', x + labelW + 2, yy,
-        { width: halfW - labelW - 2, lineBreak: false, ellipsis: true }
+        value || '-', infoX + labelW + 1, yy,
+        { width: infoW - labelW - 1, lineBreak: false, ellipsis: true }
       );
     };
 
-    let y = top0;
-    halfCell('状态', statusText, infoX, y, '#c0392b');
-    halfCell('班次', `${teamName}·${shiftName}`, infoX + halfW + colGap, y);
-    y += rowH;
-    fullLine('料号', op.part_number || '', y); y += rowH;
-    fullLine('工序', op.process_name || '', y); y += rowH;
-    fullLine('操作员', emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '', y); y += rowH;
-    fullLine('调机', op.setup_person || '', y); y += rowH;
-    halfCell('装夹', fmtDuration(op.setup_time), infoX, y);
-    halfCell('生产', fmtDuration(op.production_time), infoX + halfW + colGap, y);
-    y += rowH;
-    halfCell('上机', formatDateTime(op.start_time).slice(5, 16), infoX, y);
-    halfCell('下机', op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机', infoX + halfW + colGap, y, op.end_time ? valColor : '#c0392b');
-    y += rowH;
+    let y = rowsTop;
+    const gap = 11.4;
+    fullLine('料号', op.part_number || '无料号', y); y += gap;
+    fullLine('工序', op.process_name || '-', y); y += gap;
+    fullLine('状态', statusText, y, '#c0392b'); y += gap;
+    fullLine('班次', `${teamName}·${shiftName}`, y); y += gap;
+    fullLine('操作员', emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-', y); y += gap;
+    fullLine('调机', op.setup_person || '-', y); y += gap;
+    fullLine('时长', `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`, y); y += gap;
+    fullLine('上机', formatDateTime(op.start_time).slice(5, 16), y); y += gap;
+    fullLine('下机', op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机', y, op.end_time ? valColor : '#c0392b'); y += gap;
 
-    // 产量整行（红底突出）
-    doc.rect(M / 2 + 1, y - 1.5, W - M - 2, rowH + 1).fill('#fdecea');
-    font('cn').fontSize(fontSize).fill('#7a8299').text('产量', infoX, y, { width: labelW, lineBreak: false });
-    font('cn').fontSize(9).fill('#c0392b').text(`${output}模`, infoX + labelW + 2, y - 1.4, { continued: true, lineBreak: false });
-    if (cavity > 0) {
-      font('cn').fontSize(fontSize).fill('#1a1a1a').text(` x${cavity}穴 = ${realQty}个`, { lineBreak: false, ellipsis: true });
-    }
-    y += rowH + 1;
+    // 产量（红色突出）
+    fullLine('产量', `${output}模${cavity > 0 ? ` ×${cavity}穴 = ${realQty}个` : ''}`, y, '#c0392b', 8.5);
 
-    // 二维码（右侧，白底+细边框，与信息行垂直居中）
+    // 右侧大二维码（白底+边框，垂直居中于内容区）
     if (qrPng) {
-      const qrX = W - M - qrBox;
-      const qrY = top0 + 1;
-      doc.lineWidth(0.5).rect(qrX - 2, qrY - 2, qrBox + 4, qrBox + 4).fillAndStroke('#ffffff', '#cccccc');
-      doc.image(qrPng, qrX, qrY, { width: qrBox, height: qrBox });
-      font('cn').fontSize(5).fill('#999999').text('扫码查看', qrX - 2, qrY + qrBox + 3, { width: qrBox + 4, align: 'center', lineBreak: false });
+      const qrCY = contentTop + (contentBottom - contentTop) / 2;
+      const qrTop = qrCY - qrOuter / 2;
+      doc.lineWidth(0.6).rect(qrX - qrPad, qrTop, qrOuter, qrOuter).fillAndStroke('#ffffff', '#9aa0aa');
+      doc.image(qrPng, qrX, qrTop + qrPad, { width: qrBox, height: qrBox });
+      font('cn').fontSize(5.6).fill('#8a8f99').text(
+        '扫码查看', qrX - qrPad, qrTop + qrOuter + 1.5,
+        { width: qrOuter, align: 'center', lineBreak: false }
+      );
     }
 
-    // 底部记录号 + 填报人
-    doc.lineWidth(0.4).moveTo(M, H - 12.5).lineTo(W - M, H - 12.5).stroke('#cccccc');
-    font('cn').fontSize(6).fill('#888888').text(
-      `#${op.id}${updater?.name ? ` 填报:${updater.name}` : ''}`,
-      M, H - 10.5, { width: W - 2 * M, lineBreak: false }
+    // 底部记录号 + 填报人（分隔线）
+    doc.lineWidth(0.4).moveTo(M, H - M / 2 - footerH + 2).lineTo(W - M, H - M / 2 - footerH + 2).stroke('#d8dbe0');
+    font('cn').fontSize(6).fill('#8a8f99').text(
+      `#${op.id}${updater?.name ? `  填报:${updater.name}` : ''}  ${formatDateTime(op.created_at).slice(5, 16)}`,
+      M, H - M / 2 - footerH + 4, { width: W - 2 * M, lineBreak: false, ellipsis: true }
     );
-    doc.end();
 
-    return await new Promise<Buffer>((resolve, reject) => {
+    const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
       const chunks: Buffer[] = [];
       doc.on('data', (c) => chunks.push(c as Buffer));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
+      doc.end();
     });
+    return pdfBuffer;
   }
 
   // 获取员工班次安排

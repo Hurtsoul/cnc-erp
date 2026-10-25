@@ -541,17 +541,48 @@ function EquipmentReportPage() {
                       boxShadow: '0 2px 6px rgba(21,32,51,0.08)'
                     }}
                   >
-                    {/* 标签头：机台号 + 料号 + 状态 */}
+                    {/* 标签头：机台号 + 当班产量（可编辑） + 状态 */}
                     <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '8px', backgroundColor: '#152033', padding: '6px 10px', flexShrink: 0 }}>
                       <Text style={{ color: '#FFFFFF', fontSize: '14px', fontWeight: '700', display: 'block', flexShrink: 0 }}>{record.machineNo}</Text>
-                      <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: '11px', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textAlign: 'right' }}>
-                        {record.partNumber || '无料号'}
-                      </Text>
+                      {isEditing ? (
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flex: 1, justifyContent: 'flex-end' }}>
+                          <Input
+                            type="number"
+                            value={editOutput}
+                            focus
+                            className="h-6 w-16 px-1 text-xs font-bold text-[#C0392B]"
+                            onFocus={(e) => {
+                              const node = e?.target as unknown as { select?: () => void }
+                              node?.select?.()
+                            }}
+                            onInput={(e) => setEditOutput(e.detail.value.replace(/[^0-9]/g, ''))}
+                          />
+                          <View onClick={() => !isSaving && saveOutput(record)} style={{ width: '22px', height: '22px', borderRadius: '4px', backgroundColor: '#16A37B', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isSaving ? 0.5 : 1 }}>
+                            <Check size={13} color="#FFFFFF" />
+                          </View>
+                          <View onClick={cancelEditOutput} style={{ width: '22px', height: '22px', borderRadius: '4px', backgroundColor: '#3A4760', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <X size={13} color="#FFFFFF" />
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '3px', flex: 1, justifyContent: 'flex-end' }} onClick={() => startEditOutput(record)}>
+                          <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: '10px', display: 'block' }}>产量</Text>
+                          <Text style={{ color: '#FF8A80', fontSize: '14px', fontWeight: '700', display: 'block' }}>{record.outputQuantity}</Text>
+                          <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: '10px', display: 'block' }}>模</Text>
+                          <Pencil size={11} color="#8FA3C4" />
+                        </View>
+                      )}
                       <Text style={{ color: '#FFFFFF', fontSize: '10px', fontWeight: '600', display: 'block', flexShrink: 0, backgroundColor: statusColor, padding: '1px 6px', borderRadius: '4px' }}>{record.status}</Text>
                     </View>
 
                     {/* 标签内容：完整字段，两列布局 */}
                     <View style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      {/* 料号 */}
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+                        <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>料号</Text>
+                        <Text style={{ fontSize: '12px', color: '#152033', fontWeight: '600', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{record.partNumber || '无料号'}</Text>
+                      </View>
+
                       {/* 工序 + 班次 */}
                       <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
                         <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
@@ -598,38 +629,6 @@ function EquipmentReportPage() {
                           <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>生产</Text>
                           <Text style={{ fontSize: '11px', color: '#637089', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{formatDur(record.productionTime)}</Text>
                         </View>
-                      </View>
-
-                      {/* 产量行：突出 + 可编辑 */}
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', backgroundColor: '#FDECEA', borderRadius: '6px', padding: '5px 8px', marginTop: '2px' }}>
-                        <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>产量</Text>
-                        {isEditing ? (
-                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', flex: 1 }}>
-                            <Input
-                              type="number"
-                              value={editOutput}
-                              focus
-                              className="h-7 flex-1 px-2 text-sm font-bold text-[#C0392B]"
-                              onFocus={(e) => {
-                                const node = e?.target as unknown as { select?: () => void }
-                                node?.select?.()
-                              }}
-                              onInput={(e) => setEditOutput(e.detail.value.replace(/[^0-9]/g, ''))}
-                            />
-                            <View onClick={() => !isSaving && saveOutput(record)} style={{ width: '24px', height: '24px', borderRadius: '4px', backgroundColor: '#16A37B', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: isSaving ? 0.5 : 1 }}>
-                              <Check size={14} color="#FFFFFF" />
-                            </View>
-                            <View onClick={cancelEditOutput} style={{ width: '24px', height: '24px', borderRadius: '4px', backgroundColor: '#E6EAF2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <X size={14} color="#637089" />
-                            </View>
-                          </View>
-                        ) : (
-                          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', flex: 1 }} onClick={() => startEditOutput(record)}>
-                            <Text style={{ fontSize: '16px', fontWeight: '700', color: '#C0392B', display: 'block' }}>{record.outputQuantity}</Text>
-                            <Text style={{ fontSize: '11px', color: '#637089', display: 'block' }}>模</Text>
-                            <Pencil size={12} color={statusColor} />
-                          </View>
-                        )}
                       </View>
 
                       {/* 记录号 */}

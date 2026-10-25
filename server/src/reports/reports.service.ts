@@ -1199,13 +1199,18 @@ export class ReportsService {
       console.error('标签二维码生成失败:', e);
     }
 
-    // 顶部标题条：机台号（通栏黑底白字），料号放到信息区，避免标题文字重叠
+    // 顶部标题条：左侧机台号，右侧当班产量（通栏黑底白字），料号放到信息区，避免标题文字重叠
     const titleH = 17;
     doc.rect(M / 2, M / 2, W - M, titleH).fill('#111111');
     font('cn').fontSize(11).fill('#ffffff').text(
       `机台 ${machineNo}`,
       M, M / 2 + 2.6,
-      { width: W - 2 * M, height: titleH - 3, align: 'left', lineBreak: false }
+      { width: W - 2 * M - 70, height: titleH - 3, align: 'left', lineBreak: false }
+    );
+    font('cn').fontSize(10).fill('#ffffff').text(
+      `产量 ${output}模`,
+      W / 2, M / 2 + 3,
+      { width: W / 2 - M, height: titleH - 3, align: 'right', lineBreak: false }
     );
 
     // 信息区布局：左信息列 + 右侧大二维码（二维码约占一半版面）
@@ -1234,8 +1239,8 @@ export class ReportsService {
       );
     };
 
-    // 共 10 行（料号…产量），按内容区高度均分行距，保证最后一行不与底部页脚重叠
-    const lineCount = 10;
+    // 共 9 行（料号…下机；产量已移至顶部标题条），按内容区高度均分行距，保证最后一行不与底部页脚重叠
+    const lineCount = 9;
     const gap = (contentBottom - contentTop) / (lineCount - 1);
     const yRows = Array.from({ length: lineCount }, (_, i) => contentTop + i * gap);
     let ri = 0;
@@ -1248,8 +1253,6 @@ export class ReportsService {
     fullLine('时长', `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`, yRows[ri++]);
     fullLine('上机', formatDateTime(op.start_time).slice(5, 16), yRows[ri++]);
     fullLine('下机', op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机', yRows[ri++], op.end_time ? valColor : '#c0392b');
-    // 产量（红色突出，仅显示模数量）
-    fullLine('产量', `${output}模`, yRows[ri++], '#c0392b', 7.5);
 
     // 右侧大二维码（白底+边框，垂直居中于内容区）
     if (qrPng) {

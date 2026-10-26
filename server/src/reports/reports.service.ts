@@ -1215,7 +1215,8 @@ export class ReportsService {
     const contentTop = M / 2 + titleH + 4;
     const footerH = 13;
     const footerTop = H - M / 2 - footerH;
-    const contentBottom = footerTop - 2;
+    // 预留 3pt 安全间距，确保最后一行文字底部不越过页脚分隔线
+    const contentBottom = footerTop - 3;
 
     const qrBox = 56;                              // 二维码净尺寸（pt，≈19.8mm）
     const qrPad = 3;                               // 白底留白
@@ -1235,9 +1236,11 @@ export class ReportsService {
       );
     };
 
-    // 共 8 行（料号…时段；产量已移至顶部标题条），按内容区高度均分行距，保证最后一行不与底部页脚重叠
+    // 共 8 行（料号…时段；产量已移至顶部标题条）。按字符实际高度均分：
+    // 行距 = （内容区高 − 末行字高）÷(行数−1)，保证最后一行底部不越过分隔线
     const lineCount = 8;
-    const gap = (contentBottom - contentTop) / (lineCount - 1);
+    const lineH = fontSize + 0.4;                 // 单行文字实际高度（含字高余量）
+    const gap = (contentBottom - contentTop - lineH) / (lineCount - 1);
     const yRows = Array.from({ length: lineCount }, (_, i) => contentTop + i * gap);
     let ri = 0;
     fullLine('料号', op.part_number || '无料号', yRows[ri++]);
@@ -1250,16 +1253,11 @@ export class ReportsService {
     const endStr = op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机';
     fullLine('时段', `${formatDateTime(op.start_time).slice(5, 16)}~${endStr}`, yRows[ri++], op.end_time ? valColor : '#c0392b', op.end_time ? fontSize : 6.6);
 
-    // 右侧大二维码（白底+边框，垂直居中于内容区）
+    // 右侧大二维码（白底+边框，底部与内容区对齐，避免越过页脚分隔线）
     if (qrPng) {
-      const qrCY = contentTop + (contentBottom - contentTop) / 2;
-      const qrTop = qrCY - qrOuter / 2;
+      const qrTop = contentBottom - qrOuter;
       doc.lineWidth(0.6).rect(qrX - qrPad, qrTop, qrOuter, qrOuter).fillAndStroke('#ffffff', '#9aa0aa');
       doc.image(qrPng, qrX, qrTop + qrPad, { width: qrBox, height: qrBox });
-      font('cn').fontSize(5.6).fill('#8a8f99').text(
-        '扫码查看', qrX - qrPad, qrTop + qrOuter + 1.5,
-        { width: qrOuter, align: 'center', lineBreak: false }
-      );
     }
 
     // 底部记录号 + 填报人（分隔线）

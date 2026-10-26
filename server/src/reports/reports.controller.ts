@@ -170,11 +170,21 @@ export class ReportsController {
       res.status(400).json({ code: 400, msg: '无效的记录ID', data: null });
       return;
     }
-    const buffer = await this.reportsService.generateEquipmentLabelPdf(recordId);
-    const filename = encodeURIComponent(`设备标签_${recordId}.pdf`);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(buffer);
+    try {
+      const buffer = await this.reportsService.generateEquipmentLabelPdf(recordId);
+      const filename = encodeURIComponent(`设备标签_${recordId}.pdf`);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '标签生成失败';
+      if (msg.includes('不存在')) {
+        res.status(404).json({ code: 404, msg, data: null });
+      } else {
+        console.error('设备标签生成失败 recordId=%s:', recordId, e);
+        res.status(500).json({ code: 500, msg, data: null });
+      }
+    }
   }
 
   // 导出排程记录Excel

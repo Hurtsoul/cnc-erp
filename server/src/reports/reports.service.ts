@@ -1174,23 +1174,19 @@ export class ReportsService {
     // 外边框
     doc.lineWidth(0.8).rect(M / 2, M / 2, W - M, H - M).stroke('#111111');
 
-    // 标签结构化数据（二维码内容）
+    // 标签结构化数据（二维码内容：机台/料号/工序/操作员/调机/时长/产量/上下机时间）
+    const periodStr = op.end_time
+      ? `${formatDateTime(op.start_time).slice(5, 16)}~${formatDateTime(op.end_time).slice(5, 16)}`
+      : `${formatDateTime(op.start_time).slice(5, 16)}~在机`;
     const labelData = {
-      id: op.id,
-      machine: machineNo,
-      status: statusText,
-      shift: `${teamName}·${shiftName}`,
-      partNo: op.part_number || '',
-      process: op.process_name || '',
-      operator: emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '',
-      setupPerson: op.setup_person || '',
-      setupMins: op.setup_time ?? null,
-      productionMins: op.production_time ?? null,
-      output,
-      cavity,
-      realQty,
-      startTime: op.start_time || '',
-      endTime: op.end_time || '',
+      机台: machineNo,
+      料号: op.part_number || '无料号',
+      工序: op.process_name || '-',
+      操作员: emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-',
+      调机: op.setup_person || '-',
+      时长: `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`,
+      产量: `${realQty}个`,
+      上下机: periodStr,
     };
     let qrPng: Buffer | null = null;
     try {
@@ -1208,7 +1204,7 @@ export class ReportsService {
       { width: W - 2 * M - 70, height: titleH - 3, align: 'left', lineBreak: false }
     );
     font('cn').fontSize(10).fill('#ffffff').text(
-      `产量 ${output}模`,
+      `产量 ${realQty}个`,
       W / 2, M / 2 + 3,
       { width: W / 2 - M, height: titleH - 3, align: 'right', lineBreak: false }
     );
@@ -1239,8 +1235,8 @@ export class ReportsService {
       );
     };
 
-    // 共 9 行（料号…下机；产量已移至顶部标题条），按内容区高度均分行距，保证最后一行不与底部页脚重叠
-    const lineCount = 9;
+    // 共 8 行（料号…时段；产量已移至顶部标题条），按内容区高度均分行距，保证最后一行不与底部页脚重叠
+    const lineCount = 8;
     const gap = (contentBottom - contentTop) / (lineCount - 1);
     const yRows = Array.from({ length: lineCount }, (_, i) => contentTop + i * gap);
     let ri = 0;
@@ -1251,8 +1247,8 @@ export class ReportsService {
     fullLine('操作员', emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-', yRows[ri++]);
     fullLine('调机', op.setup_person || '-', yRows[ri++]);
     fullLine('时长', `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`, yRows[ri++]);
-    fullLine('上机', formatDateTime(op.start_time).slice(5, 16), yRows[ri++]);
-    fullLine('下机', op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机', yRows[ri++], op.end_time ? valColor : '#c0392b');
+    const endStr = op.end_time ? formatDateTime(op.end_time).slice(5, 16) : '在机';
+    fullLine('时段', `${formatDateTime(op.start_time).slice(5, 16)}~${endStr}`, yRows[ri++], op.end_time ? valColor : '#c0392b', op.end_time ? fontSize : 6.6);
 
     // 右侧大二维码（白底+边框，垂直居中于内容区）
     if (qrPng) {

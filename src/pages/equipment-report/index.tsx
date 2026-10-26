@@ -567,8 +567,8 @@ function EquipmentReportPage() {
                       ) : (
                         <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '3px', flex: 1, justifyContent: 'flex-end' }} onClick={() => startEditOutput(record)}>
                           <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: '10px', display: 'block' }}>产量</Text>
-                          <Text style={{ color: '#FF8A80', fontSize: '14px', fontWeight: '700', display: 'block' }}>{record.outputQuantity}</Text>
-                          <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: '10px', display: 'block' }}>模</Text>
+                          <Text style={{ color: '#FF8A80', fontSize: '14px', fontWeight: '700', display: 'block' }}>{((record.outputQuantity ?? 0) * ((record.cavityCount ?? 0) || 1))}</Text>
+                          <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: '10px', display: 'block' }}>个</Text>
                           <Pencil size={11} color="#8FA3C4" />
                         </View>
                       )}

@@ -10,8 +10,11 @@ page {
 
 /* H5 端 Taro 运行时对导航页容器误设 display:none，导致页面主体被隐藏只剩导航栏（白屏）。
    强制当前激活驻留页（taro_page_show + taro_page_stationed）显示，仅作用于当前页，
-   不影响页面栈中按 taro_page_hide 隐藏的其他页面。微信/抖音小程序端同样生效但不影响。 */
-.taro_page.taro_page_show.taro_page_stationed {
+   不影响页面栈中按 taro_page_hide 隐藏的其他页面。微信/抖音小程序端同样生效但不影响。
+   注意：必须排除 taro_page_shade —— tab 页切换时 Taro 依赖 shade(display:none) 隐藏被切走的 tab 页，
+   而 tab 页切走后 show/stationed 仍留在类名上；若无此排除，本规则的 block !important 会压死 shade，
+   导致多个 tab 页同时可见（后渲染的盖住前面的），表现为"hash 已切换但页面停留在旧 tab"。 */
+.taro_page.taro_page_show.taro_page_stationed:not(.taro_page_shade) {
   display: block !important;
 }
 

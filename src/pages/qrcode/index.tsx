@@ -19,6 +19,8 @@ interface MachineQrcode {
 const QrcodePage = () => {
   const [qrcodes, setQrcodes] = useState<MachineQrcode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // 加载失败的二维码机台ID集合（兜底展示，避免页面报错）
+  const [failedIds, setFailedIds] = useState<Set<number>>(new Set());
 
   // 构建下载完整 URL（相对路径在 H5 走当前域，小程序由 Network 补 PROJECT_DOMAIN）
   const getDownloadUrl = (machineId: number) => `/api/qrcode/download/${machineId}`;
@@ -267,11 +269,21 @@ const QrcodePage = () => {
                 className="flex justify-center mb-3"
                 onLongPress={() => handleLongPressTip(qrcode)}
               >
-                <Image 
-                  src={qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl}
-                  className="w-32 h-32"
-                  mode="aspectFit"
-                />
+                {failedIds.has(qrcode.machineId) ? (
+                  <View className="flex justify-center items-center w-32 h-32 bg-gray-50 rounded">
+                    <Text className="text-xs text-gray-400 text-center block">二维码生成失败{'\n'}下拉刷新重试</Text>
+                  </View>
+                ) : (
+                  <Image
+                    src={qrcode.qrcodeDataUrl}
+                    className="w-32 h-32"
+                    mode="aspectFit"
+                    onError={() => {
+                      console.error('二维码图片加载失败:', qrcode.machineNo);
+                      setFailedIds(prev => new Set(prev).add(qrcode.machineId));
+                    }}
+                  />
+                )}
               </View>
               
               {/* 机台信息 */}

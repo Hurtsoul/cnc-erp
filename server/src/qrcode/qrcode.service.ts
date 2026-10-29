@@ -5,6 +5,45 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 @Injectable()
 export class QrcodeService {
   /**
+   * 获取 H5 站点基础地址
+   * 优先 PROJECT_DOMAIN，其次 COZE_PROJECT_DOMAIN_ALL（Coze 平台注入的 JSON 数组）
+   */
+  private getH5BaseUrl(): string {
+    if (process.env.PROJECT_DOMAIN) {
+      return process.env.PROJECT_DOMAIN.replace(/\/+$/, '');
+    }
+    try {
+      const all = JSON.parse(process.env.COZE_PROJECT_DOMAIN_ALL || '[]');
+      if (Array.isArray(all) && all.length > 0) {
+        return String(all[0]).replace(/\/+$/, '');
+      }
+    } catch {
+      // 解析失败走兜底
+    }
+    return '';
+  }
+
+  /**
+   * 实时生成机台二维码（dataURL）
+   * 内容为 H5 首页带 machine_id 参数，扫码打开后首页会自动执行上机
+   */
+  private async buildClockInQrcode(simplifiedId: number, machineId: number): Promise<string> {
+    const base = this.getH5BaseUrl();
+    const qrContent = base
+      ? `${base}/#/pages/index/index?machine_id=${simplifiedId}`
+      : `cnc://clock-in?machine_id=${machineId}`;
+
+    return QRCode.toDataURL(qrContent, {
+      width: 300,
+      margin: 2,
+      color: {
+        dark: '#1E40AF',
+        light: '#FFFFFF'
+      }
+    });
+  }
+
+  /**
    * 生成单个机台的二维码
    * 
    * 二维码内容格式: /pages/index/index?machine_id=1
@@ -28,29 +67,15 @@ export class QrcodeService {
     const simplifiedId = parseInt(machine.machine_no.replace('CNC-', ''), 10);
     const sceneParam = `machine_id=${simplifiedId}`;
     
-    // 如果有微信小程序码URL，优先使用
-    let qrcodeDataUrl = '';
-    if (machine.weapp_qrcode_url) {
-      qrcodeDataUrl = machine.weapp_qrcode_url;
-    } else {
-      // 备用：生成小程序内可识别的自定义协议格式
-      const qrContent = `cnc://clock-in?machine_id=${machine.id}`;
-      qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
-        width: 300,
-        margin: 2,
-        color: {
-          dark: '#1E40AF',
-          light: '#FFFFFF'
-        }
-      });
-    }
-    
+    // 实时生成二维码（不依赖数据库中可能失效的历史图片URL）
+    const qrcodeDataUrl = await this.buildClockInQrcode(simplifiedId, machine.id);
+
     return {
       machineId: machine.id,
       machineNo: machine.machine_no,
       machineName: machine.name,
       qrcodeDataUrl,
-      weappQrcodeUrl: machine.weapp_qrcode_url,
+      weappQrcodeUrl: null,
       sceneParam
     };
   }
@@ -73,44 +98,29 @@ export class QrcodeService {
       throw new Error(`查询机台失败: ${error.message}`);
     }
     
-    // 返回结果，包含微信小程序码URL和scene参数
+    // 返回结果，二维码实时生成（不依赖数据库中可能失效的历史图片URL）
     const results: Array<{ machineId: number; machineNo: string; machineName: string; qrcodeDataUrl: string; weappQrcodeUrl: string | null; sceneParam: string }> = [];
-    
+
     for (const machine of machines) {
       // 从机台编号提取简化ID（如 CNC-01 -> 1, CNC-02 -> 2）
       const simplifiedId = parseInt(machine.machine_no.replace('CNC-', ''), 10);
-      
-      // 如果有微信小程序码URL，优先使用
-      // 否则生成小程序内可识别的自定义协议格式二维码作为备用
-      let qrcodeDataUrl = '';
-      if (machine.weapp_qrcode_url) {
-        qrcodeDataUrl = machine.weapp_qrcode_url;
-      } else {
-        // 备用：生成小程序内可识别的自定义协议格式
-        const qrContent = `cnc://clock-in?machine_id=${machine.id}`;
-        qrcodeDataUrl = await QRCode.toDataURL(qrContent, {
-          width: 300,
-          margin: 2,
-          color: {
-            dark: '#1E40AF',
-            light: '#FFFFFF'
-          }
-        });
-      }
-      
+
+      // 实时生成二维码 dataURL
+      const qrcodeDataUrl = await this.buildClockInQrcode(simplifiedId, machine.id);
+
       // scene参数使用简化ID（1-40）
       const sceneParam = `machine_id=${simplifiedId}`;
-      
+
       results.push({
         machineId: machine.id,
         machineNo: machine.machine_no,
         machineName: machine.name,
         qrcodeDataUrl,
-        weappQrcodeUrl: machine.weapp_qrcode_url,
+        weappQrcodeUrl: null,
         sceneParam
       });
     }
-    
+
     return results;
   }
 

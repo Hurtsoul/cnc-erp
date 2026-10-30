@@ -169,10 +169,9 @@ function MachineManagement() {
           const res = await Network.request({
             url: `/api/machines/${machineId}/assign-operator`,
             method: 'POST',
-            data: { 
+            data: {
               employee_id: selectedEmployeeId,
-              admin_id: adminId,
-              skip_end_previous: true  // 批量上机时不结束之前的记录
+              admin_id: adminId
             }
           });
           

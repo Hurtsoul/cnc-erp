@@ -480,11 +480,13 @@ const ProfilePage = () => {
         url: `/api/auth/employee/${empId}?admin_id=${employee?.id}`,
         method: 'DELETE'
       });
-      if (response.data?.success) {
+      // 后端信封格式：{ code: 200, msg, data: { success, message } }
+      const payload = response.data?.data || response.data;
+      if (response.data?.code === 200 || payload?.success) {
         Taro.showToast({ title: '已删除用户', icon: 'success' });
         fetchAllEmployees();
       } else {
-        Taro.showToast({ title: response.data?.msg || '删除失败', icon: 'none' });
+        Taro.showToast({ title: response.data?.msg || payload?.message || '删除失败', icon: 'none' });
       }
     } catch (error) {
       console.error('删除用户失败:', error);

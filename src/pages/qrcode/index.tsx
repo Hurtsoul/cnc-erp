@@ -275,7 +275,7 @@ const QrcodePage = () => {
                   </View>
                 ) : (
                   <Image
-                    src={qrcode.qrcodeDataUrl}
+                    src={qrcode.weappQrcodeUrl || qrcode.qrcodeDataUrl}
                     className="w-32 h-32"
                     mode="aspectFit"
                     onError={() => {

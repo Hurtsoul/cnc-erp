@@ -1,6 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import * as QRCode from 'qrcode';
+import { S3Storage } from 'coze-coding-dev-sdk';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+
+const QR_CODE_URL_EXPIRE = 30 * 24 * 3600; // 30 天
+
+let storageClient: S3Storage | null = null;
+function getStorage(): S3Storage {
+  if (!storageClient) {
+    storageClient = new S3Storage({
+      endpointUrl: process.env.COZE_BUCKET_ENDPOINT_URL,
+      accessKey: '',
+      secretKey: '',
+      bucketName: process.env.COZE_BUCKET_NAME,
+      region: 'cn-beijing',
+    });
+  }
+  return storageClient;
+}
 
 @Injectable()
 export class QrcodeService {
@@ -21,6 +38,24 @@ export class QrcodeService {
       // 解析失败走兜底
     }
     return '';
+  }
+
+  /**
+   * 将数据库中的小程序码存储引用解析为可访问 URL
+   * - key（如 qrcodes/machine_1_xxx.png）：通过对象存储生成签名 URL
+   * - 已经是完整 URL：直接返回
+   */
+  private async resolveWeappQrcodeUrl(storeRef: string | null): Promise<string | null> {
+    if (!storeRef) return null;
+    if (/^https?:\/\//.test(storeRef)) return storeRef;
+    try {
+      return await getStorage().generatePresignedUrl({
+        key: storeRef,
+        expireTime: QR_CODE_URL_EXPIRE,
+      });
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -66,8 +101,11 @@ export class QrcodeService {
     // 从机台编号提取简化ID（如 CNC-01 -> 1, CNC-02 -> 2）
     const simplifiedId = parseInt(machine.machine_no.replace('CNC-', ''), 10);
     const sceneParam = `machine_id=${simplifiedId}`;
-    
-    // 实时生成二维码（不依赖数据库中可能失效的历史图片URL）
+
+    // 优先使用数据库中已上传的微信小程序码（扫码直达小程序并自动上机）
+    const weappQrcodeUrl = await this.resolveWeappQrcodeUrl(machine.weapp_qrcode_url || null);
+
+    // 实时生成 H5 二维码（作为小程序码缺失时的兜底）
     const qrcodeDataUrl = await this.buildClockInQrcode(simplifiedId, machine.id);
 
     return {
@@ -75,7 +113,7 @@ export class QrcodeService {
       machineNo: machine.machine_no,
       machineName: machine.name,
       qrcodeDataUrl,
-      weappQrcodeUrl: null,
+      weappQrcodeUrl,
       sceneParam
     };
   }
@@ -105,7 +143,10 @@ export class QrcodeService {
       // 从机台编号提取简化ID（如 CNC-01 -> 1, CNC-02 -> 2）
       const simplifiedId = parseInt(machine.machine_no.replace('CNC-', ''), 10);
 
-      // 实时生成二维码 dataURL
+      // 优先使用数据库中已上传的微信小程序码
+      const weappQrcodeUrl = await this.resolveWeappQrcodeUrl(machine.weapp_qrcode_url || null);
+
+      // 实时生成 H5 二维码（作为小程序码缺失时的兜底）
       const qrcodeDataUrl = await this.buildClockInQrcode(simplifiedId, machine.id);
 
       // scene参数使用简化ID（1-40）
@@ -116,7 +157,7 @@ export class QrcodeService {
         machineNo: machine.machine_no,
         machineName: machine.name,
         qrcodeDataUrl,
-        weappQrcodeUrl: null,
+        weappQrcodeUrl,
         sceneParam
       });
     }

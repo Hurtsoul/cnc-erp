@@ -1,5 +1,4 @@
 import * as React from "react"
-import * as TaroComponents from "@tarojs/components"
 import { isH5 } from "@/lib/platform"
 
 // 小程序端（微信/抖音，含 PC 微信 WebView）：避免依赖 react-dom 的 createPortal
@@ -26,13 +25,13 @@ const Portal = ({ children }: { children: React.ReactNode }) => {
     // 小程序端：就地渲染，不做 react-dom/RootPortal，避免 PC 微信白屏
     return <>{children}</>
   }
+  // H5 端：优先用 react-dom.createPortal 挂到 body，保证浮层次级正确。
+  // 注意：不能回退到 Taro 的 RootPortal —— 官方明确「H5 暂不支持 RootPortal 组件」，
+  // 一旦在渲染期触碰会抛出该控制台报错（正是订单页曾出现的异常来源）。
   if (createPortal && typeof document !== "undefined") {
     return createPortal(children, document.body)
   }
-  const RootPortal = (TaroComponents as any).RootPortal
-  if (RootPortal) {
-    return <RootPortal>{children}</RootPortal>
-  }
+  // createPortal 不可用（如 PC 微信 WebView 无 DOM）时就地渲染，避免白屏报错
   return <>{children}</>
 }
 

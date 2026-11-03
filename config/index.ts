@@ -90,15 +90,10 @@ export default defineConfig<'vite'>(async (merge, _env) => {
     outputRoot,
     plugins: ['@tarojs/plugin-generator', ...buildMiniCIPluginConfig()],
     defineConstants: {
-      // H5 端使用同源相对路径 /api，通过 devServer.proxy 转发到后端，
-      // 避免预览域(-5000)跨域 fetch 部署域(主域)被浏览器拦截(Failed to fetch)。
-      // 小程序端保留绝对域名(PROJECT_DOMAIN)，用于拼接真实后端地址。
       PROJECT_DOMAIN: JSON.stringify(
-        process.env.TARO_ENV === 'h5'
-          ? ''
-          : (process.env.PROJECT_DOMAIN ||
-              process.env.COZE_PROJECT_DOMAIN_DEFAULT ||
-              ''),
+        process.env.PROJECT_DOMAIN ||
+          process.env.COZE_PROJECT_DOMAIN_DEFAULT ||
+          '',
       ),
       TARO_ENV: JSON.stringify(process.env.TARO_ENV),
     },

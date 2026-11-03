@@ -75,47 +75,30 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
     }
   }
 
-  // 小程序端：从微信聊天记录选择 Excel。
-  // 1) 必须用命令式选择器，不能用 <Button open-type="chooseMessageFile"> —— Taro 运行时的
-  //    基础 Button 模板(base.wxml)未转发 bindchoosemessagefile 事件，会出现“能弹出选择器、
-  //    选完文件却无回调”的失效现象。
-  // 2) 微信端使用原生 wx.chooseMessageFile（回调式直调），绕过 Taro promisify 层，保留微信
-  //    要求的“用户手势直调”上下文，兼容性最好。
-  // 3) 不传 extension 过滤（部分微信版本对该参数支持不稳定），选择后在前端校验文件后缀。
-  const handlePickMiniFile = () => {
-    if (isWeapp) {
-      const wxApi = (globalThis as any)?.wx
-      if (!wxApi?.chooseMessageFile) {
-        Taro.showToast({ title: '当前微信版本过低，请升级微信后重试', icon: 'none' })
-        return
-      }
-      wxApi.chooseMessageFile({
+  // 小程序端：从微信/抖音聊天记录选择 Excel。
+  // 必须用命令式 Taro.chooseMessageFile，不能用 <Button open-type="chooseMessageFile"
+  // onChooseMessageFile> —— Taro 运行时的基础 Button 模板(base.wxml)未转发
+  // bindchoosemessagefile 事件，会出现“能弹出选择器、选完文件却无回调”的失效现象。
+  const handlePickMiniFile = async () => {
+    try {
+      const res = await Taro.chooseMessageFile({
         count: 1,
         type: 'file',
-        success: (res: any) => {
-          const file = res?.tempFiles?.[0]
-          if (!file) {
-            Taro.showToast({ title: '未选择文件', icon: 'none' })
-            return
-          }
-          const name = String(file.name || file.path || '')
-          if (!/\.(xlsx|xls)$/i.test(name)) {
-            Taro.showToast({ title: '请选择 Excel 文件（.xlsx/.xls）', icon: 'none' })
-            return
-          }
-          uploadExcel(file)
-        },
-        fail: (err: any) => {
-          const msg = String(err?.errMsg || '')
-          if (/cancel/i.test(msg)) return
-          console.error('[选择文件失败]', err)
-          Taro.showToast({ title: `选择失败: ${msg.replace(/^chooseMessageFile:fail\s*/i, '').slice(0, 24) || '请稍后重试'}`, icon: 'none' })
-        },
+        extension: ['xlsx', 'xls'],
       })
-      return
+      const file = res?.tempFiles?.[0]
+      if (file) {
+        await uploadExcel(file)
+      } else {
+        Taro.showToast({ title: '未选择文件', icon: 'none' })
+      }
+    } catch (err: any) {
+      // 用户主动取消选择时静默处理，不弹错误
+      const msg = String(err?.errMsg || err?.message || '')
+      if (/cancel/i.test(msg)) return
+      console.error('[导入文件失败]', err)
+      Taro.showToast({ title: '选择文件失败，请稍后重试', icon: 'none' })
     }
-    // 抖音端：无“从聊天记录选文件”能力，明确降级
-    Taro.showToast({ title: '抖音端暂不支持，请用微信端或 H5 导入', icon: 'none' })
   }
 
   

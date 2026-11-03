@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { calculateWorkingHours } from '../utils/time';
 import * as PDFDocument from 'pdfkit';
@@ -715,9 +715,6 @@ export class ReportsService {
 
   // 获取物料报表 - 关联订单数据
   async getMaterialReport(date: string, orderId?: string, partNumber?: string) {
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      throw new BadRequestException('日期格式不正确，应为 YYYY-MM-DD');
-    }
     const client = getSupabaseClient();
 
     // 构建查询 - 从员工机器操作记录获取实际生产数据

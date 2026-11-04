@@ -975,6 +975,7 @@ CNC工厂每日综合日报 - ${date}
     report_type?: 'daily' | 'weekly';
     daily_content?: string[];
     weekly_content?: string[];
+    equipment_report_days?: number;
   }) {
     const client = getSupabaseClient();
 
@@ -1380,10 +1381,14 @@ CNC工厂每日综合日报 - ${date}
         return;
       }
 
-      const today = new Date().toISOString().split('T')[0];
+      // 延后一天发送：发送前一天（北京时间）的完整报表，确保当天数据已跑完
+      const beijingNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+      const yesterday = new Date(beijingNow.getTime() - 24 * 60 * 60 * 1000);
+      const reportDate = `${yesterday.getUTCFullYear()}-${String(yesterday.getUTCMonth() + 1).padStart(2, '0')}-${String(yesterday.getUTCDate()).padStart(2, '0')}`;
+      const reportDays = Math.min(Math.max(Number(config?.equipment_report_days) || 30, 1), 90);
       
-      // 调用导出报表方法获取完整的Excel内容（与手动导出一致）
-      const buffer = await this.reportsService.exportEquipmentReport(today);
+      // 调用导出报表方法获取完整的Excel内容（与手动导出一致），使用配置的趋势天数
+      const buffer = await this.reportsService.exportEquipmentReport(reportDate, reportDays);
       
       if (!buffer) {
         this.logger.warn('设备运行报表数据为空，跳过发送');
@@ -1393,11 +1398,11 @@ CNC工厂每日综合日报 - ${date}
       // 发送邮件
       await this.sendEquipmentEmailWithOptions({
         to: config.equipment_report_email,
-        date: today,
+        date: reportDate,
         buffer: buffer,
       });
 
-      this.logger.log(`设备运行报表已发送至: ${config.equipment_report_email}`);
+      this.logger.log(`设备运行报表（${reportDate}）已发送至: ${config.equipment_report_email}`);
     } catch (error) {
       this.logger.error(`发送设备运行报表失败: ${error.message}`);
     }
@@ -1494,8 +1499,10 @@ CNC工厂设备运行日报
       return { success: false, message: '未配置设备报表接收邮箱' };
     }
 
+    // 使用配置的趋势天数
+    const reportDays = Math.min(Math.max(Number(config?.equipment_report_days) || 30, 1), 90);
     // 调用导出报表方法获取完整的Excel内容（与手动导出一致）
-    const buffer = await this.reportsService.exportEquipmentReport(targetDate);
+    const buffer = await this.reportsService.exportEquipmentReport(targetDate, reportDays);
     
     if (!buffer) {
       return { success: false, message: `${targetDate} 没有设备运行数据` };

@@ -1651,22 +1651,24 @@ export class ReportsService {
   }
 
   // 导出设备运行Excel
-  async exportEquipmentReport(date: string) {
+  async exportEquipmentReport(date: string, days: number = 30) {
     const client = getSupabaseClient();
     const XLSX = require('xlsx');
     
+    const trendDays = Math.min(Math.max(Number(days) || 30, 1), 90);
+    
     const wb = XLSX.utils.book_new();
     
-    // ===== 先创建30天趋势表（即使当天无数据也应显示） =====
+    // ===== 先创建趋势表（即使当天无数据也应显示，默认30天） =====
     const totalEquipment = 40;
     const thirtyDaysAgo = new Date(date);
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - (trendDays - 1));
     const startDate = thirtyDaysAgo.toISOString().split('T')[0];
     
     // 查询范围需要包含夜班数据：夜班从前一天20:00开始
     // 所以查询范围从前一天20:00开始
     const dayBefore = new Date(date);
-    dayBefore.setDate(dayBefore.getDate() - 30);
+    dayBefore.setDate(dayBefore.getDate() - trendDays - 1);
     const queryStartDate = dayBefore.toISOString().split('T')[0];
     
     const { data: monthlyRecords } = await client
@@ -1705,9 +1707,9 @@ export class ReportsService {
     }> = {};
     const dailyPartNumbers: Record<string, Set<string>> = {};
 
-    // 初始化30天日期
+    // 初始化趋势日期
     const WORK_SECONDS_PER_DAY = 79200; // 22小时（扣除休息时间）
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < trendDays; i++) {
       const d = new Date(date);
       d.setDate(d.getDate() - i);
       const dateStr = d.toISOString().split('T')[0];
@@ -1794,6 +1796,34 @@ export class ReportsService {
         : 0;
       dailyStats[d].idle_time = Math.max(0, maxWorkHoursPerDay - workTimeHours) * 3600;
     }
+
+    // ===== 生成趋势表（天数可由通知设置配置，默认30天）=====
+    const trendSheetName = `${trendDays}天趋势`;
+    const trendData: (string | number)[][] = [
+      [`设备运行趋势（最近${trendDays}天）`],
+      ['日期', '产量(个)', '生产时间(秒)', '装夹时间(秒)', '工时(小时)', '料号数', '记录数', '稼动率(%)', '夜班产量', '白班产量'],
+    ];
+    const sortedTrendDates = Object.keys(dailyStats).sort();
+    for (const d of sortedTrendDates) {
+      const s = dailyStats[d];
+      trendData.push([
+        d,
+        s.output,
+        Math.round(s.production_time),
+        Math.round(s.setup_time_sum),
+        Math.round(s.work_hours * 100) / 100,
+        s.part_number_count,
+        s.record_count,
+        s.utilization_rate,
+        s.night_shift_output,
+        s.day_shift_output,
+      ]);
+    }
+    const wsTrend = XLSX.utils.aoa_to_sheet(trendData);
+    wsTrend['!cols'] = [
+      { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 8 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsTrend, trendSheetName);
 
 	    // ===== 直接查询当天记录（分夜班和白班）=====
     // 生产日：前一天20:00到当天20:00，构成完整24小时
@@ -2454,10 +2484,10 @@ export class ReportsService {
       ];
       XLSX.utils.book_append_sheet(wb, wsDeviceEfficiency, '设备效率统计');
     } else {
-      // 无当天数据时，30天趋势表已在前面创建，此处仅创建空表格提示
+      // 无当天数据时，趋势表已在前面创建，此处仅创建空表格提示
       const emptyData = [
         ['提示'],
-        ['当日无操作记录，30天趋势数据请查看"30天趋势"工作表']
+        [`当日无操作记录，${trendDays}天趋势数据请查看"${trendDays}天趋势"工作表`]
       ];
       const wsEmpty = XLSX.utils.aoa_to_sheet(emptyData);
       XLSX.utils.book_append_sheet(wb, wsEmpty, '设备明细');

@@ -30,6 +30,7 @@ interface NotificationSettings {
   equipment_report_email?: string;
   equipment_report_time?: string;
   equipment_report_active?: boolean;
+  equipment_report_days?: number;
 }
 
 interface NotifySettingsDialogProps {
@@ -350,13 +351,27 @@ export default function NotifySettingsDialog({ open, onOpenChange }: NotifySetti
                 />
               </View>
               <View>
+                <Label className="text-xs mb-1">趋势天数</Label>
+                <Input
+                  type="number"
+                  placeholder="30"
+                  value={notifySettings?.equipment_report_days ? String(notifySettings.equipment_report_days) : '30'}
+                  onInput={(e) => {
+                    const v = e.detail.value;
+                    const days = parseInt(v, 10);
+                    updateNotifyField('equipment_report_days', Number.isFinite(days) && days > 0 ? days : 30);
+                  }}
+                />
+                <Text className="block text-xs text-gray-400 mt-1">报表趋势表最近天数范围1~90，默认30</Text>
+              </View>
+              <View>
                 <Label className="text-xs mb-1">发送时间</Label>
                 <Input
                   placeholder="18:00"
                   value={notifySettings?.equipment_report_time || ''}
                   onInput={(e) => updateNotifyField('equipment_report_time', e.detail.value)}
                 />
-                <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，默认18:00</Text>
+                <Text className="text-xs text-gray-400 mt-1">格式：HH:MM，默认18:00；延后一天发送前一天数据</Text>
               </View>
               <View className="flex items-center pt-2">
                 <Switch

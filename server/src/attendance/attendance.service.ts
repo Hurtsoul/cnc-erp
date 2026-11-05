@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { NotificationService } from '../notification/notification.service';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
 export class AttendanceService {
+  constructor(private readonly notificationService: NotificationService) {}
+
   // 获取员工当前正在操作的机器列表
   async getEmployeeMachines(employeeId: number, date: string) {
     const client = getSupabaseClient();
@@ -383,6 +386,15 @@ export class AttendanceService {
     if (body.output_quantity !== undefined) updateData.output_quantity = body.output_quantity;
     if (body.employee_id !== undefined) updateData.updated_by = body.employee_id;
 
+    // 更新前查询旧记录（用于计算产量修改量，判断是否需要企业微信群通知）
+    const { data: prevData } = await client
+      .from('employee_machines')
+      .select('employee_id, machine_id, part_number, process_name, setup_time, production_time, output_quantity')
+      .eq('id', recordId)
+      .single();
+
+    const prevOutput = prevData?.output_quantity ?? null;
+
     const { data, error } = await client
       .from('employee_machines')
       .update(updateData)
@@ -410,11 +422,106 @@ export class AttendanceService {
       throw new Error(`更新生产信息失败: ${error.message}`);
     }
 
+    // 当产量被提交/修改时，发送企业微信群通知（内容与生产信息提交通知一致，并高亮修改数量）
+    await this.notifyOutputChanged(recordId, body, data, prevData, prevOutput);
+
     return {
       code: 200,
       msg: '更新成功',
       data
     };
+  }
+
+  // 产量提交/修改 → 企业微信群通知（修改数量红字高亮）
+  private async notifyOutputChanged(
+    recordId: number,
+    body: { employee_id?: number; part_number?: string; process_name?: string; setup_time?: number; production_time?: number; output_quantity?: number },
+    data: any,
+    prevData: any,
+    prevOutput: number | null
+  ) {
+    try {
+      // 非产量修改场景无需通知
+      if (body.output_quantity === undefined) return;
+
+      const client = getSupabaseClient();
+      const { data: notificationConfig } = await client
+        .from('notification_settings')
+        .select('webhook_url')
+        .eq('id', 1)
+        .single();
+
+      if (!notificationConfig?.webhook_url) return;
+
+      const newOutput = Number(data?.output_quantity ?? body.output_quantity);
+      const delta = prevOutput === null ? null : newOutput - Number(prevOutput || 0);
+      // 首次填写产量也会通知；后续仅在实际变化时通知
+      if (delta !== null && delta === 0) return;
+
+      // 设备信息
+      const machineNo = data?.machines?.[0]?.machine_no || data?.machine_id || '未知';
+
+      const { data: machineInfo } = await client
+        .from('cnc_machines')
+        .select('name, machine_status')
+        .eq('id', data?.machine_id)
+        .single();
+
+      // 操作员信息（优先取更新传入的 employee_id，否则取记录原操作员）
+      const operatorId = body.employee_id ?? prevData?.employee_id;
+      let operatorName = '未知';
+      let operatorNo = '';
+      if (operatorId) {
+        const { data: operatorData } = await client
+          .from('employees')
+          .select('name, employee_no')
+          .eq('id', operatorId)
+          .single();
+        if (operatorData) {
+          operatorName = operatorData.name || '未知';
+          operatorNo = operatorData.employee_no || '';
+        }
+      }
+
+      const partNumber = data?.part_number || prevData?.part_number || '';
+      const processName = data?.process_name || prevData?.process_name || '';
+      // 装夹时间（秒）
+      const setupTimeSeconds = Number(body.setup_time ?? prevData?.setup_time) || 0;
+      // 装夹时间合计（小时）= 装夹时间 × 当班产量 / 3600
+      const totalSetupHours = newOutput > 0 ? ((setupTimeSeconds * newOutput) / 3600).toFixed(2) : '0';
+      // 生产时间（秒）
+      const productionTimeSeconds = Number(body.production_time ?? prevData?.production_time) || 0;
+      const totalProductionHours = newOutput > 0 ? ((productionTimeSeconds * newOutput) / 3600).toFixed(2) : '0';
+
+      const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+
+      // 修改数量（红字/高亮）
+      const deltaText =
+        delta === null
+          ? `<font color="warning">首次填写</font>`
+          : `<font color="warning">${delta > 0 ? '+' : ''}${delta}</font>`;
+
+      const messageContent =
+        `## 📝 设备操作记录产量修改通知\n\n` +
+        `**机台号**: ${machineNo}\n\n` +
+        `**设备名称**: ${machineInfo?.name || '未知'}\n\n` +
+        `**操作员**: ${operatorName} (${operatorNo})\n\n` +
+        `**料号**: ${partNumber || '无'}\n\n` +
+        `**工序**: ${processName || '无'}\n\n` +
+        `**原当班产量**: ${prevOutput ?? '—'}\n\n` +
+        `**新当班产量**: ${newOutput}\n\n` +
+        `**修改数量**: ${deltaText}\n\n` +
+        `**装夹时间合计**: ${totalSetupHours} 小时\n\n` +
+        `**生产时间合计**: ${totalProductionHours} 小时\n\n` +
+        `**修改时间**: ${beijingTime}\n\n` +
+        `---\n\n` +
+        `> 请及时关注产量变化`;
+
+      await this.notificationService.sendWechatNotification(notificationConfig.webhook_url, messageContent);
+      console.log(`产量修改通知已发送（记录ID: ${recordId}, 变化: ${delta === null ? '首次' : delta}）`);
+    } catch (notifyError) {
+      console.error('发送产量修改通知失败:', notifyError);
+    }
   }
 
   // 上班打卡（支持重复打卡）

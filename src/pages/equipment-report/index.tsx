@@ -333,7 +333,9 @@ function EquipmentReportPage() {
 
   const startEditOutput = (record: OperationRecord) => {
     setEditingId(record.id)
-    setEditOutput(String(record.outputQuantity ?? 0))
+    // 以「总数」为编辑目标：总数 = 当班产量 × 一模出几个
+    const cavity = record.cavityCount || 1
+    setEditOutput(String((record.outputQuantity ?? 0) * cavity))
   }
 
   const cancelEditOutput = () => {
@@ -349,20 +351,27 @@ function EquipmentReportPage() {
       return
     }
     if (savingId !== null) return
+    // 编辑目标是「总数」，存库时换算为当班产量（当班产量 = 总数 ÷ 一模出几个）
+    const cavity = record.cavityCount || 1
+    if (cavity > 1 && value % cavity !== 0) {
+      Taro.showToast({ title: `总数需为「一模出${cavity}个」的整数倍`, icon: 'none' })
+      return
+    }
+    const newOutput = cavity > 1 ? Math.floor(value / cavity) : value
     setSavingId(record.id)
     try {
       const res = await Network.request({
         url: '/api/attendance/update-machine-info',
         method: 'POST',
-        data: { record_id: record.id, output_quantity: value }
+        data: { record_id: record.id, output_quantity: newOutput }
       })
       const body = res.data || {}
       if (body.code === 200 || body.success || body.data) {
         // 局部更新当前记录，避免整页重拉
         setRecords(prev => prev.map(r => r.id === record.id ? {
           ...r,
-          outputQuantity: value,
-          setupTimeTotal: r.setupTime ? value * Number(r.setupTime) : 0
+          outputQuantity: newOutput,
+          setupTimeTotal: r.setupTime ? newOutput * Number(r.setupTime) : 0
         } : r))
         Taro.showToast({ title: '产量已更新', icon: 'success' })
         setEditingId(null)

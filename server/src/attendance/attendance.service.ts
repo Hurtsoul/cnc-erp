@@ -454,9 +454,14 @@ export class AttendanceService {
       if (!notificationConfig?.webhook_url) return;
 
       const newOutput = Number(data?.output_quantity ?? body.output_quantity);
-      const delta = prevOutput === null ? null : newOutput - Number(prevOutput || 0);
+      // 一模出几个（无配置按 1 处理）
+      const cavityCount = Number(data?.cavity_count ?? prevData?.cavity_count) || 1;
+      // 总数口径：总数 = 当班产量 × 一模出几个
+      const oldTotal = prevOutput === null ? null : (prevOutput || 0) * cavityCount;
+      const newTotal = newOutput * cavityCount;
+      const deltaTotal = prevOutput === null ? null : newTotal - (oldTotal ?? 0);
       // 首次填写产量也会通知；后续仅在实际变化时通知
-      if (delta !== null && delta === 0) return;
+      if (deltaTotal !== null && deltaTotal === 0) return;
 
       // 设备信息
       const machineNo = data?.machines?.[0]?.machine_no || data?.machine_id || '未知';
@@ -495,11 +500,11 @@ export class AttendanceService {
 
       const beijingTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
 
-      // 修改数量（红字/高亮）
+      // 修改数量（红字/高亮，按总数口径）
       const deltaText =
-        delta === null
+        deltaTotal === null
           ? `<font color="warning">首次填写</font>`
-          : `<font color="warning">${delta > 0 ? '+' : ''}${delta}</font>`;
+          : `<font color="warning">${deltaTotal > 0 ? '+' : ''}${deltaTotal} 个</font>`;
 
       const messageContent =
         `## 📝 设备操作记录产量修改通知\n\n` +
@@ -508,8 +513,9 @@ export class AttendanceService {
         `**操作员**: ${operatorName} (${operatorNo})\n\n` +
         `**料号**: ${partNumber || '无'}\n\n` +
         `**工序**: ${processName || '无'}\n\n` +
-        `**原当班产量**: ${prevOutput ?? '—'}\n\n` +
-        `**新当班产量**: ${newOutput}\n\n` +
+        `**一模出几个**: ${cavityCount} 个\n\n` +
+        `**原总产量**: ${oldTotal ?? '—'} 个\n\n` +
+        `**新总产量**: ${newTotal} 个\n\n` +
         `**修改数量**: ${deltaText}\n\n` +
         `**装夹时间合计**: ${totalSetupHours} 小时\n\n` +
         `**生产时间合计**: ${totalProductionHours} 小时\n\n` +
@@ -518,7 +524,7 @@ export class AttendanceService {
         `> 请及时关注产量变化`;
 
       await this.notificationService.sendWechatNotification(notificationConfig.webhook_url, messageContent);
-      console.log(`产量修改通知已发送（记录ID: ${recordId}, 变化: ${delta === null ? '首次' : delta}）`);
+      console.log(`产量修改通知已发送（记录ID: ${recordId}, 变化: ${deltaTotal === null ? '首次' : deltaTotal} 个）`);
     } catch (notifyError) {
       console.error('发送产量修改通知失败:', notifyError);
     }

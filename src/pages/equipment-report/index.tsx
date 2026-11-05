@@ -526,6 +526,11 @@ function EquipmentReportPage() {
                   const m = Math.round(v % 60)
                   return h > 0 ? `${h}小时${m > 0 ? m + '分' : ''}` : `${m}分`
                 }
+                // 装夹时间 = 装夹时间 × 当班产量，单位小时，保留两位小数（setupTimeTotal 单位：秒）
+                const formatSetupHours = (v?: number | null) => {
+                  if (v === null || v === undefined) return '-'
+                  return `${(v / 3600).toFixed(2)}小时`
+                }
 
                 return (
                   <View
@@ -613,7 +618,7 @@ function EquipmentReportPage() {
                         </View>
                         <View style={{ flex: 1, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
                           <Text style={{ fontSize: '11px', color: '#9AA5B8', display: 'block', width: '38px', flexShrink: 0 }}>装夹</Text>
-                          <Text style={{ fontSize: '12px', color: '#152033', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{formatDur(record.setupTimeTotal || record.setupTime)}</Text>
+                          <Text style={{ fontSize: '12px', color: '#152033', display: 'block', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{formatSetupHours(record.setupTimeTotal)}</Text>
                         </View>
                       </View>
 

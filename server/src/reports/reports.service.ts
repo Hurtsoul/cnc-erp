@@ -1190,7 +1190,7 @@ export class ReportsService {
     };
     let qrPng: Buffer | null = null;
     try {
-      qrPng = await QRCode.toBuffer(JSON.stringify(labelData), { type: 'png', width: 480, margin: 1, errorCorrectionLevel: 'M' });
+      qrPng = await QRCode.toBuffer(JSON.stringify(labelData), { type: 'png', width: 680, margin: 1, errorCorrectionLevel: 'M' });
     } catch (e) {
       console.error('标签二维码生成失败:', e);
     }
@@ -1218,10 +1218,10 @@ export class ReportsService {
     // 预留 3pt 安全间距，确保最后一行文字底部不越过页脚分隔线
     const contentBottom = footerTop - 3;
 
-    const qrBox = 56;                              // 二维码净尺寸（pt，≈19.8mm）
-    const qrPad = 3;                               // 白底留白
+    const qrBox = 88;                              // 二维码净尺寸（pt，≈31mm，放大1.5倍便于扫码）
+    const qrPad = 4;                               // 白底留白
     const qrX = W - M - qrBox - qrPad;
-    const qrOuter = qrBox + qrPad * 2;             // 含白边整体 ≈62pt（约占版面高度一半）
+    const qrOuter = qrBox + qrPad * 2;             // 含白边整体 ≈96pt（约占版面高度七成）
 
     const infoX = M;
     const infoW = qrX - 6 - infoX;                 // 左侧信息可用宽

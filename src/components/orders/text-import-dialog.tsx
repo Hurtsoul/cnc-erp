@@ -79,23 +79,44 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
   // 必须用命令式 Taro.chooseMessageFile，不能用 <Button open-type="chooseMessageFile"
   // onChooseMessageFile> —— Taro 运行时的基础 Button 模板(base.wxml)未转发
   // bindchoosemessagefile 事件，会出现“能弹出选择器、选完文件却无回调”的失效现象。
-  const handlePickMiniFile = async () => {
+  // 处理选择/上传后的回调
+  const handlePickMiniFile = () => {
     try {
-      const res = await Taro.chooseMessageFile({
-        count: 1,
-        type: 'file',
-        extension: ['xlsx', 'xls'],
-      })
-      const file = res?.tempFiles?.[0]
-      if (file) {
-        await uploadExcel(file)
-      } else {
-        Taro.showToast({ title: '未选择文件', icon: 'none' })
+      const pickDone = (file: any) => {
+        if (!file) {
+          Taro.showToast({ title: '未选择文件', icon: 'none' })
+          return
+        }
+        // 选择后校验扩展名（不在 API 里传 extension，避免部分基础库/系统把列表过滤为空）
+        const name: string = file?.name || ''
+        if (name && !/\.(xlsx|xls)$/i.test(name)) {
+          Taro.showToast({ title: '请选择 .xlsx / .xls 表格文件', icon: 'none' })
+          return
+        }
+        uploadExcel(file)
       }
+      const handleFail = (err: any) => {
+        const msg = String(err?.errMsg || err?.message || '')
+        if (/cancel/i.test(msg)) return // 用户主动取消，静默
+        console.error('[导入文件失败]', err)
+        Taro.showToast({ title: '选择文件失败，请稍后重试', icon: 'none' })
+      }
+      // 微信小程序：必须用原生 wx.chooseMessageFile 回调式，保持用户手势同步
+      // （Taro 的 promise 层在部分基础库会造成选择器不弹出/选完无回调）
+      if (isWeapp && (globalThis as any).wx?.chooseMessageFile) {
+        ;(globalThis as any).wx.chooseMessageFile({
+          count: 1,
+          type: 'file',
+          success: (res: any) => pickDone(res?.tempFiles?.[0]),
+          fail: handleFail,
+        })
+        return
+      }
+      // 抖音小程序等：仍走 Taro.chooseMessageFile
+      Taro.chooseMessageFile({ count: 1, type: 'file' })
+        .then((res: any) => pickDone(res?.tempFiles?.[0]))
+        .catch(handleFail)
     } catch (err: any) {
-      // 用户主动取消选择时静默处理，不弹错误
-      const msg = String(err?.errMsg || err?.message || '')
-      if (/cancel/i.test(msg)) return
       console.error('[导入文件失败]', err)
       Taro.showToast({ title: '选择文件失败，请稍后重试', icon: 'none' })
     }

@@ -141,6 +141,16 @@ export class OrderController {
     });
   }
 
+  // 扫码回填：根据设备生产记录生成订单明细预填（须声明在 @Get(':id') 之前，避免被参数路由吞掉）
+  @Get('from-record/:id')
+  async getOrderFromRecord(@Param('id') id: string) {
+    const recordId = parseInt(id, 10);
+    if (isNaN(recordId)) {
+      throw new HttpException('记录ID无效', HttpStatus.BAD_REQUEST);
+    }
+    return await this.orderService.getRecordForOrder(recordId);
+  }
+
   @Get(':id')
   async getOrder(@Param('id') id: string) {
     const orderId = this.parseId(id);

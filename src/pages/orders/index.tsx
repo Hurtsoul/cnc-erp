@@ -658,7 +658,72 @@ const OrdersPage = () => {
     }
   }
 
-  // 扫码查询
+  // 扫码命中生产记录：打开新建订单并预填明细
+  const openScanOrder = (pref: any) => {
+    const now = new Date()
+    const d = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+    const seq = Math.floor(Math.random() * 9000 + 1000)
+    const total = Number(pref?.quantity_total || pref?.output_quantity || 0)
+    const desc = [
+      '扫码生成',
+      pref?.machine_no ? `机台:${pref.machine_no}` : '',
+      pref?.process_name ? `工序:${pref.process_name}` : '',
+      pref?.operator_name ? `操作员:${pref.operator_name}${pref.operator_no ? `(${pref.operator_no})` : ''}` : '',
+      pref?.date ? `生产日期:${String(pref.date).slice(0, 10)}` : '',
+    ].filter(Boolean).join(' | ')
+    setFormData({
+      order_no: `MT-${d}-${seq}`,
+      customer_name: '扫码客户',
+      product_name: pref?.part_number || '',
+      part_number: pref?.part_number || '',
+      quantity: total || 100,
+      priority: 3,
+      deadline: '',
+      description: desc,
+    } as any)
+    setShowFormDialog(true)
+    Taro.showToast({ title: `已按生产记录预填明细（${total}件）`, icon: 'none' })
+  }
+
+  // 扫码命中设备标签短码 EM:{recordId} → 后端回填 → 生成订单明细
+  const handleScanToCreateOrder = async (recordId: number) => {
+    try {
+      const res = await Network.request({ url: `/api/orders/from-record/${recordId}`, method: 'GET' })
+      const body = res.data || {}
+      if (body.code === 200 && body.data) {
+        const pref = body.data
+        if ((Number(pref.quantity_total) || 0) <= 0 || !pref.part_number) {
+          Taro.showToast({ title: '该记录无料号/产量，无法直接生成订单', icon: 'none' })
+          return
+        }
+        openScanOrder(pref)
+      } else {
+        Taro.showToast({ title: body.msg || '未找到该生产记录', icon: 'none' })
+      }
+    } catch (error: any) {
+      Taro.showToast({ title: error?.message || '生成失败，请重试', icon: 'none' })
+    }
+  }
+
+  // 兼容旧版标签：中文快照 JSON（机台/料号/产量…）
+  const openScanOrderFromSnapshot = (obj: any) => {
+    const qtyMatch = String(obj?.产量 || '').match(/(\d+)/)
+    const opStr = String(obj?.操作员 || '')
+    const opParts = opStr.split('/')
+    const pref = {
+      machine_no: obj?.机台 || '',
+      part_number: obj?.料号 || '',
+      process_name: obj?.工序 || '',
+      operator_name: opParts[0]?.trim() || '',
+      operator_no: opParts[1]?.trim() || '',
+      quantity_total: qtyMatch ? Number(qtyMatch[1]) : 0,
+      date: String(obj?.上下机 || '').split('~')[0].trim(),
+      setup_time: 0,
+    }
+    openScanOrder(pref)
+  }
+
+  // 扫码查询/生成
   const handleScanQuery = async () => {
     // 检查是否在小程序环境
     const env = Taro.getEnv()
@@ -674,8 +739,27 @@ const OrdersPage = () => {
       })
       
       if (res.result) {
-        // 尝试解析跟踪码（格式：MT-YYYYMMDD-XXXX）
-        const trackingMatch = res.result.match(/MT-\d{8}-\d{4}/)
+        // ① 设备标签短码 EM:{recordId}（或纯数字记录ID）→ 生成订单明细
+        const trimmed = String(res.result).trim()
+        const emMatch = trimmed.match(/^(?:EM|em)[\s:=：]*v?(\d+)$/)
+        const pureId = /^\d{4,}$/.test(trimmed) ? trimmed : null
+        const matchedId = emMatch ? emMatch[1] : pureId
+        if (matchedId) {
+          await handleScanToCreateOrder(Number(matchedId))
+          return
+        }
+        // ② 兼容旧版标签：中文快照 JSON
+        try {
+          const parsed = JSON.parse(trimmed)
+          if (parsed && typeof parsed === 'object' && (parsed['机台'] || parsed['料号'])) {
+            openScanOrderFromSnapshot(parsed)
+            return
+          }
+        } catch {
+          /* 非 JSON，继续走跟踪码/订单号逻辑 */
+        }
+        // ③ 尝试解析跟踪码（格式：MT-YYYYMMDD-XXXX）
+        const trackingMatch = trimmed.match(/MT-\d{8}-\d{4}/)
         if (trackingMatch) {
           const trackingNo = trackingMatch[0]
           // 查询跟踪码

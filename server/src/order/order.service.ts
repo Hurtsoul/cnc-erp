@@ -210,6 +210,72 @@ export class OrderService {
     };
   }
 
+  // 扫码回填：根据设备生产记录反查明细，用于扫码后直接生成订单明细预填
+  async getRecordForOrder(recordId: number) {
+    const client = getSupabaseClient();
+    if (!recordId || isNaN(recordId)) {
+      return { code: 400, msg: '记录ID无效', data: null };
+    }
+    const { data: rec, error } = await client
+      .from('employee_machines')
+      .select('*')
+      .eq('id', recordId)
+      .single();
+
+    if (error || !rec) {
+      return { code: 404, msg: '生产记录不存在', data: null };
+    }
+
+    // 机台号
+    let machineNo = '';
+    if (rec.machine_id) {
+      const { data: mc } = await client
+        .from('cnc_machines')
+        .select('machine_no, name')
+        .eq('id', rec.machine_id)
+        .single();
+      machineNo = mc?.machine_no || mc?.name || '';
+    }
+
+    // 操作员
+    let operatorName = '';
+    let operatorNo = '';
+    if (rec.employee_id) {
+      const { data: emp } = await client
+        .from('employees')
+        .select('name, employee_no')
+        .eq('id', rec.employee_id)
+        .single();
+      operatorName = emp?.name || '';
+      operatorNo = emp?.employee_no || '';
+    }
+
+    const cavity = rec.cavity_count && rec.cavity_count > 0 ? rec.cavity_count : 1;
+    const output = rec.output_quantity || 0;
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        record_id: rec.id,
+        machine_no: machineNo,
+        part_number: rec.part_number || '',
+        process_name: rec.process_name || '',
+        operator_name: operatorName,
+        operator_no: operatorNo,
+        output_quantity: output,
+        cavity_count: rec.cavity_count || 1,
+        quantity_total: Math.round(output * cavity), // 总件数 = 当班产量 × 一模出几个
+        setup_time: rec.setup_time || 0,
+        production_time: rec.production_time || 0,
+        start_time: rec.start_time || null,
+        end_time: rec.end_time || null,
+        status: rec.status || '',
+        date: rec.date || null,
+      },
+    };
+  }
+
   // 获取当前工序
   private getCurrentProcess(processes: any[]): string {
     const producing = processes.find(p => p.status === 'producing');

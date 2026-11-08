@@ -1174,23 +1174,11 @@ export class ReportsService {
     // 外边框
     doc.lineWidth(0.8).rect(M / 2, M / 2, W - M, H - M).stroke('#111111');
 
-    // 标签结构化数据（二维码内容：机台/料号/工序/操作员/调机/时长/产量/上下机时间）
-    const periodStr = op.end_time
-      ? `${formatDateTime(op.start_time).slice(5, 16)}~${formatDateTime(op.end_time).slice(5, 16)}`
-      : `${formatDateTime(op.start_time).slice(5, 16)}~在机`;
-    const labelData = {
-      机台: machineNo,
-      料号: op.part_number || '无料号',
-      工序: op.process_name || '-',
-      操作员: emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-',
-      调机: op.setup_person || '-',
-      时长: `${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)}`,
-      产量: `${realQty}个`,
-      上下机: periodStr,
-    };
+    // 标签二维码：精简为记录短码（扫码后由后端按记录ID回填明细，从而可直接生成订单明细），不再内嵌冗长中文快照
+    const qrPayload = `EM:${recordId}`;
     let qrPng: Buffer | null = null;
     try {
-      qrPng = await QRCode.toBuffer(JSON.stringify(labelData), { type: 'png', width: 680, margin: 1, errorCorrectionLevel: 'M' });
+      qrPng = await QRCode.toBuffer(qrPayload, { type: 'png', width: 680, margin: 1, errorCorrectionLevel: 'H' });
     } catch (e) {
       console.error('标签二维码生成失败:', e);
     }

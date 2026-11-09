@@ -1175,7 +1175,20 @@ export class ReportsService {
     doc.lineWidth(0.8).rect(M / 2, M / 2, W - M, H - M).stroke('#111111');
 
     // 标签二维码：精简为记录短码（扫码后由后端按记录ID回填明细，从而可直接生成订单明细），不再内嵌冗长中文快照
-    const qrPayload = `EM:${recordId}`;
+    // 标签二维码：紧凑 JSON，扫码即可读出机台/料号/操作员/时长/产量，并保留记录ID(rid)用于生成订单
+    const qrData = {
+      v: 1,
+      ty: 'em',
+      rid: recordId,
+      m: machineNo,
+      p: op.part_number || '',
+      o: emp ? emp.name : '',
+      s: op.setup_time || 0,
+      pt: op.production_time || 0,
+      t: realQty,
+      c: cavity || 0,
+    };
+    const qrPayload = JSON.stringify(qrData);
     let qrPng: Buffer | null = null;
     try {
       qrPng = await QRCode.toBuffer(qrPayload, { type: 'png', width: 680, margin: 1, errorCorrectionLevel: 'H' });

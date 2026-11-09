@@ -723,6 +723,17 @@ const OrdersPage = () => {
     openScanOrder(pref)
   }
 
+  // 秒 → 可读时长
+  const fmtSec = (sec: number) => {
+    const v = Number(sec) || 0
+    if (v <= 0) return '0'
+    const h = v / 3600
+    const m = v / 60
+    if (h >= 1) return `${Math.floor(h)}时${Math.round((h - Math.floor(h)) * 60)}分`
+    if (m >= 1) return `${Math.round(m)}分`
+    return `${v}秒`
+  }
+
   // 扫码查询/生成
   const handleScanQuery = async () => {
     // 检查是否在小程序环境
@@ -739,24 +750,52 @@ const OrdersPage = () => {
       })
       
       if (res.result) {
-        // ① 设备标签短码 EM:{recordId}（或纯数字记录ID）→ 生成订单明细
         const trimmed = String(res.result).trim()
+        // ① 新紧凑JSON（设备标签）：{ty:'em', rid,m,p,o,s,pt,t,c} → 展示详情并可生成订单明细
+        let parsed: any = null
+        try { parsed = JSON.parse(trimmed) } catch { parsed = null }
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (parsed.ty === 'em' || typeof parsed.rid !== 'undefined')) {
+          const total = Number(parsed.t) || 0
+          const cavity = Number(parsed.c) || 0
+          Taro.showModal({
+            title: '设备生产记录',
+            content: [
+              `机台：${parsed.m || '-'}`,
+              `料号：${parsed.p || '-'}`,
+              `操作员：${parsed.o || '-'}`,
+              `时长：调机${fmtSec(Number(parsed.s) || 0)} / 生产${fmtSec(Number(parsed.pt) || 0)}`,
+              `产量：${total}个${cavity > 1 ? `（${Math.round(total / cavity)}模×${cavity}）` : ''}`,
+            ].join('\n'),
+            confirmText: '生成订单明细',
+            cancelText: '仅查看',
+            success: (r) => {
+              if (r.confirm) {
+                openScanOrder({
+                  machine_no: parsed.m || '',
+                  part_number: parsed.p || '',
+                  process_name: '',
+                  operator_name: parsed.o || '',
+                  operator_no: '',
+                  quantity_total: total,
+                  date: '',
+                })
+              }
+            },
+          })
+          return
+        }
+        // ② 兼容旧版标签：中文快照 JSON
+        if (parsed && typeof parsed === 'object' && (parsed['机台'] || parsed['料号'])) {
+          openScanOrderFromSnapshot(parsed)
+          return
+        }
+        // ③ 设备标签短码 EM:{recordId}（或纯数字记录ID）→ 后端回填生成订单
         const emMatch = trimmed.match(/^(?:EM|em)[\s:=：]*v?(\d+)$/)
         const pureId = /^\d{4,}$/.test(trimmed) ? trimmed : null
         const matchedId = emMatch ? emMatch[1] : pureId
         if (matchedId) {
           await handleScanToCreateOrder(Number(matchedId))
           return
-        }
-        // ② 兼容旧版标签：中文快照 JSON
-        try {
-          const parsed = JSON.parse(trimmed)
-          if (parsed && typeof parsed === 'object' && (parsed['机台'] || parsed['料号'])) {
-            openScanOrderFromSnapshot(parsed)
-            return
-          }
-        } catch {
-          /* 非 JSON，继续走跟踪码/订单号逻辑 */
         }
         // ③ 尝试解析跟踪码（格式：MT-YYYYMMDD-XXXX）
         const trackingMatch = trimmed.match(/MT-\d{8}-\d{4}/)

@@ -1206,15 +1206,24 @@ export class ReportsService {
     // 预留 3pt 安全间距，确保最后一行文字底部不越过页脚分隔线
     const contentBottom = footerTop - 3;
 
-    const qrBox = 88;                              // 二维码净尺寸（pt，≈31mm，放大1.5倍便于扫码）
+    // 二维码净尺寸（pt，≈25mm）：缩小留出上方「读数摘要」区，便于人眼按序读取关键数字
+    const qrBox = 72;
     const qrPad = 4;                               // 白底留白
     const qrX = W - M - qrBox - qrPad;
-    const qrOuter = qrBox + qrPad * 2;             // 含白边整体 ≈96pt（约占版面高度七成）
+    const qrOuter = qrBox + qrPad * 2;             // 含白边 ≈80pt
 
     const infoX = M;
     const infoW = qrX - 6 - infoX;                 // 左侧信息可用宽
     const fontSize = 7;
     const labelW = 24;
+
+    // 二维码读数摘要：标题条下方整宽一行，集中展示机台/料号/操作员/时长/产量，扫码可直接对照
+    const readH = 12;
+    font('cn').fontSize(6).fill('#374151').text(
+      `机台:${machineNo} 料号:${op.part_number || '无料号'} 操作员:${emp ? `${emp.name}${emp.employee_no ? `/${emp.employee_no}` : ''}` : '-'} 时长:${fmtDuration(op.setup_time)}/${fmtDuration(op.production_time)} 产量:${realQty}个`,
+      infoX, contentTop + 1.2,
+      { width: W - 2 * M, lineBreak: false, ellipsis: true }
+    );
 
     const fullLine = (label: string, value: string, yy: number, color = valColor, fs = fontSize) => {
       font('cn').fontSize(fontSize).fill(labelColor).text(label, infoX, yy, { width: labelW, lineBreak: false });
@@ -1224,12 +1233,12 @@ export class ReportsService {
       );
     };
 
-    // 共 8 行（料号…时段；产量已移至顶部标题条）。按字符实际高度均分：
-    // 行距 = （内容区高 − 末行字高）÷(行数−1)，保证最后一行底部不越过分隔线
+    // 左侧信息 8 行（料号…时段）在摘要区下方均分，避免覆盖摘要；产量已移至顶部标题条
     const lineCount = 8;
     const lineH = fontSize + 0.4;                 // 单行文字实际高度（含字高余量）
-    const gap = (contentBottom - contentTop - lineH) / (lineCount - 1);
-    const yRows = Array.from({ length: lineCount }, (_, i) => contentTop + i * gap);
+    const gridTop = contentTop + readH;           // 网格起始 y：标题条+摘要区之后
+    const gap = (contentBottom - gridTop - lineH) / (lineCount - 1);
+    const yRows = Array.from({ length: lineCount }, (_, i) => gridTop + i * gap);
     let ri = 0;
     fullLine('料号', op.part_number || '无料号', yRows[ri++]);
     fullLine('工序', op.process_name || '-', yRows[ri++]);

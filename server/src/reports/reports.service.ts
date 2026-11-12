@@ -2486,13 +2486,67 @@ export class ReportsService {
       ];
       XLSX.utils.book_append_sheet(wb, wsDeviceEfficiency, '设备效率统计');
     } else {
-      // 无当天数据时，趋势表已在前面创建，此处仅创建空表格提示
+      // 无当天数据时，趋势表已在前面创建，此处创建带表头的完整统计表（保持导出结构一致）
+      // 设备明细表（空数据提示）
       const emptyData = [
         ['提示'],
         [`当日无操作记录，${trendDays}天趋势数据请查看"${trendDays}天趋势"工作表`]
       ];
-      const wsEmpty = XLSX.utils.aoa_to_sheet(emptyData);
-      XLSX.utils.book_append_sheet(wb, wsEmpty, '设备明细');
+      const wsEmpty2 = XLSX.utils.aoa_to_sheet(emptyData);
+      XLSX.utils.book_append_sheet(wb, wsEmpty2, '设备明细');
+
+      // 员工汇总表（空数据）
+      const emptySummaryData = [
+        ['员工汇总统计'],
+        ['日期', date],
+        [],
+        ['序号', '工号', '姓名', '班组', '操作机台数', '产量汇总(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '平均效率(件/小时)', '装夹效率', '工时总和(小时)']
+      ];
+      const wsEmpty3 = XLSX.utils.aoa_to_sheet(emptySummaryData);
+      wsEmpty3['!cols'] = [
+        { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 8 },
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsEmpty3, '员工汇总');
+
+      // 料号工序统计表（空数据）
+      const emptyPartData = [
+        ['料号工序统计'],
+        ['日期', date],
+        [],
+        ['序号', '料号', '工序名称', '生产数量(件)', '生产时间(秒)', '生产时间总和(秒)', '装夹时间(秒)', '装夹时间总和(秒)', '记录数']
+      ];
+      const wsEmpty4 = XLSX.utils.aoa_to_sheet(emptyPartData);
+      wsEmpty4['!cols'] = [
+        { wch: 6 }, { wch: 16 }, { wch: 12 },
+        { wch: 12 }, { wch: 12 }, { wch: 14 },
+        { wch: 12 }, { wch: 14 }, { wch: 8 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsEmpty4, '料号工序统计');
+
+      // 设备效率统计表（空数据，保留汇总头）
+      const emptyDeviceData = [
+        ['设备效率统计'],
+        ['日期', date],
+        ['公式说明：利用率(%) = (生产时间总和 + 装夹时间总和) / 22小时 × 100%'],
+        ['效率说明：效率(件/小时) = 产量 / 生产时间总和(小时)'],
+        [],
+        ['=== 设备汇总 ==='],
+        ['总设备数', totalEquipment],
+        ['运行中', runningCount],
+        ['调机中', setupCount],
+        ['已停机', stoppedCount],
+        ['运行率(%)', Math.round((runningCount / totalEquipment) * 100)],
+        [],
+        ['=== 设备明细 ==='],
+        ['序号', '机器编号', '设备名称', '调机员', '产量(件)', '生产时间(小时)', '生产时间总和(小时)', '装夹时间(秒)', '装夹时间总和(秒)', '空置时间(小时)', '效率(件/小时)', '利用率(%)']
+      ];
+      const wsEmpty5 = XLSX.utils.aoa_to_sheet(emptyDeviceData);
+      wsEmpty5['!cols'] = [
+        { wch: 6 }, { wch: 10 }, { wch: 14 },
+        { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsEmpty5, '设备效率统计');
     }
     
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });

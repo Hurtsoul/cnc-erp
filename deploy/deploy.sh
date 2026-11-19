@@ -50,37 +50,34 @@ if [ "$PKG" = "apt" ]; then
 fi
 pkg_install curl wget unzip git tar || true
 
-# ---------- 2. Node.js 18+ ----------
+# ---------- 2. Node.js 20+ ----------
+# 注意：必须 >= 20。@nestjs/schedule 依赖全局 WebCrypto，Node 18 下会抛
+# ReferenceError: crypto is not defined，导致后端启动即崩溃。
+NODE_VERSION="20"
 echo ""
-echo "[2/10] 检查 Node.js ..."
+echo "[2/10] 检查 Node.js >= $NODE_VERSION ..."
 NEED_NODE=1
 if command -v node >/dev/null 2>&1; then
   NODE_MAJOR=$(node -v 2>/dev/null | sed 's/v//' | cut -d. -f1)
   echo "[INFO] 已安装 Node.js $(node -v)"
-  if [ "${NODE_MAJOR:-0}" -ge 18 ] 2>/dev/null; then
+  if [ "${NODE_MAJOR:-0}" -ge 20 ] 2>/dev/null; then
     NEED_NODE=0
   fi
 fi
 
 if [ "$NEED_NODE" = "1" ]; then
-  echo "[INFO] 开始安装 Node.js 18 ..."
+  echo "[INFO] 开始安装 Node.js $NODE_VERSION ..."
   if [ "$PKG" = "apt" ]; then
-    curl -fsSL https://deb.nodesource.com/setup_18.x | bash - || true
+    curl -fsSL "https://deb.nodesource.com/setup_${NODE_VERSION}.x" | bash - || true
     pkg_install nodejs || true
   else
-    # RHEL 系优先使用系统 module，失败再走 NodeSource
-    if $PKG -y module list nodejs 2>/dev/null | grep -q "nodejs:18"; then
-      $PKG -y module install nodejs:18/common || true
-    fi
-    if ! command -v node >/dev/null 2>&1; then
-      curl -fsSL https://rpm.nodesource.com/setup_18.x | bash - || true
-      $PKG install -y nodejs || true
-    fi
+    curl -fsSL "https://rpm.nodesource.com/setup_${NODE_VERSION}.x" | bash - || true
+    $PKG install -y nodejs || true
   fi
 fi
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "[ERROR] Node.js 安装失败，请手动安装 Node.js 18 后重跑"
+  echo "[ERROR] Node.js 安装失败，请手动安装 Node.js 20 后重跑"
   exit 1
 fi
 node -v
@@ -182,13 +179,18 @@ systemctl enable nginx >/dev/null 2>&1 || true
 systemctl restart nginx
 echo "[INFO] Nginx 已重启"
 
-# 防火墙
-if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
-  echo "[INFO] firewalld 运行中，放行 80/443 ..."
+# 防火墙（firewalld 即使当前 inactive 也要写入永久规则，避免开机后被拦）
+if command -v firewall-cmd >/dev/null 2>&1; then
+  echo "[INFO] 配置 firewalld 永久规则 (80/443) ..."
   firewall-cmd --permanent --add-service=http  >/dev/null 2>&1 || true
   firewall-cmd --permanent --add-service=https >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-port=80/tcp   >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-port=443/tcp  >/dev/null 2>&1 || true
   firewall-cmd --reload >/dev/null 2>&1 || true
+  firewall-cmd --list-services 2>/dev/null || true
 fi
+
+# 提示：阿里云/腾讯云等还需在控制台「安全组」放行 80、443 入方向
 
 # ---------- 10. 启动后端 ----------
 echo ""

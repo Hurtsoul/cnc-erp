@@ -195,23 +195,88 @@ const PC_WIDESCREEN_PHONE_FRAME = `
 }
 `;
 
+/**
+ * PC 网页端样式（src/pages/web-*）
+ * 这些页面本身就是桌面布局，宽屏下必须整屏铺满，不能套「手机框」。
+ * 由 applyWebPcClass() 在路由为 pages/web-* 时给 html/body 打上 .web-pc。
+ */
+const WEB_PC_STYLES = `
+@media (min-width: 769px) {
+  html.web-pc {
+    font-size: 20px !important;
+  }
+
+  body.web-pc {
+    display: block !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    background-color: #f6f8fb !important;
+  }
+
+  body.web-pc .taro-tabbar__container,
+  body.web-pc #app {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 100vh !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+
+  body.web-pc .taro-tabbar__panel,
+  body.web-pc #app .taro_router {
+    height: auto !important;
+    min-height: 100vh !important;
+    overflow: visible !important;
+  }
+
+  body.web-pc .toaster {
+    left: 0 !important;
+    right: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+  }
+}
+`;
+
 function injectStyles() {
   const style = document.createElement('style');
   style.innerHTML =
-    H5_BASE_STYLES + PC_WIDESCREEN_STYLES + PC_WIDESCREEN_PHONE_FRAME;
+    H5_BASE_STYLES + PC_WIDESCREEN_STYLES + PC_WIDESCREEN_PHONE_FRAME + WEB_PC_STYLES;
   document.head.appendChild(style);
+}
+
+/** 当前路由是否属于 PC 网页端页面（src/pages/web-*） */
+function isWebPcRoute(): boolean {
+  const raw = (window.location.hash || '').replace(/^#/, '') || window.location.pathname || '';
+  return /pages\/web-/.test(raw);
+}
+
+/** PC 网页端页面禁用「手机框」模拟，改为整屏铺满 */
+function applyWebPcClass() {
+  const isWeb = isWebPcRoute();
+  document.documentElement.classList.toggle('web-pc', isWeb);
+  document.body.classList.toggle('web-pc', isWeb);
 }
 
 function setupTabbarDetection() {
   const checkTabbar = () => {
     const hasTabbar = !!document.querySelector('.taro-tabbar__container');
     document.body.classList.toggle('no-tabbar', !hasTabbar);
+    applyWebPcClass();
   };
 
   checkTabbar();
 
   const observer = new MutationObserver(checkTabbar);
   observer.observe(document.body, { childList: true, subtree: true });
+
+  // 切页（hash 变化）时同步刷新，避免从移动页跳进 Web 后台后仍残留手机框
+  window.addEventListener('hashchange', applyWebPcClass);
 }
 
 export function injectH5Styles() {

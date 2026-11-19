@@ -161,8 +161,13 @@ export const showH5ErrorOverlay = (
 };
 
 const handleWindowError = (event: ErrorEvent) => {
+  const rawMessage = (event as unknown as { message?: string })?.message;
+  // 无 error 对象且 message 无信息量（如 "[object CustomEvent]"）时忽略，避免噪音浮层
+  if (!event.error && (!rawMessage || /^\[object \w+\]$/.test(String(rawMessage)))) {
+    return;
+  }
   const error =
-    event.error || new Error(event.message || 'Unknown H5 runtime error');
+    event.error || new Error(rawMessage || 'Unknown H5 runtime error');
   showH5ErrorOverlay(error, { source: 'window.error' });
 };
 

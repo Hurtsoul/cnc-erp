@@ -1,4 +1,5 @@
 import { View, Text, Image } from '@tarojs/components';
+import { ensurePrivacyAuthorized } from '@/utils/privacy'
 import { useState, useEffect } from 'react';
 import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { Network } from '@/network';
@@ -85,6 +86,13 @@ const QrcodePage = () => {
 
       if (downloadRes.statusCode !== 200 || !downloadRes.tempFilePath) {
         throw new Error(`download status ${downloadRes.statusCode}`);
+      }
+
+      // 相册写入属隐私接口：先确认用户已同意隐私指引
+      const privacyOk = await ensurePrivacyAuthorized('保存图片到相册')
+      if (!privacyOk) {
+        Taro.hideLoading();
+        return;
       }
 
       await Taro.saveImageToPhotosAlbum({ filePath: downloadRes.tempFilePath });

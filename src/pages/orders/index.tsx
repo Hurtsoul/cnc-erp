@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { ensurePrivacyAuthorized } from '@/utils/privacy'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
@@ -742,6 +743,9 @@ const OrdersPage = () => {
       Taro.showToast({ title: '扫码功能仅在小程序中可用', icon: 'none' })
       return
     }
+
+    const privacyOk = await ensurePrivacyAuthorized('扫码')
+    if (!privacyOk) return
 
     try {
       const res = await Taro.scanCode({

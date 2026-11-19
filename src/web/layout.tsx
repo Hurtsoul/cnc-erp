@@ -16,6 +16,7 @@ import {
   Truck,
 } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
+import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
 interface NavItem {
   label: string
@@ -205,7 +206,9 @@ export function WebLayout({ children, title }: WebLayoutProps) {
         </View>
 
         {/* Page content */}
-        <View style={{ flex: 1, padding: '24px', overflow: 'auto' }}>{children}</View>
+        <View style={{ flex: 1, padding: '24px', overflow: 'auto' }}>
+          <PageErrorBoundary fallbackTitle="页面渲染出错">{children}</PageErrorBoundary>
+        </View>
       </View>
     </View>
   )

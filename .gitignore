@@ -44,3 +44,10 @@ pnpm-debug.log*
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# 本地/临时产物（不参与构建与提交）
+.codegraph/
+.swc/
+mes-reference/
+cnc-erp-deploy.tar.gz
+cnc-erp-deploy.zip

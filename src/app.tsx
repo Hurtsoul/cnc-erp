@@ -25,6 +25,27 @@ function shouldIgnoreError(message: string): boolean {
   return IGNORE_ERROR_PATTERNS.some((p) => lower.includes(p));
 }
 
+/**
+ * 统一提取错误文案。
+ * H5 端 Taro 内部会以 CustomEvent 派发错误，直接 String() 只能拿到 "[object CustomEvent]"，
+ * 属于无信息量噪音，需要下钻 detail/reason 后仍无内容则返回空串由上层忽略。
+ */
+function normalizeErrorMessage(error: any): string {
+  if (!error) return '';
+  if (typeof error === 'string') return error;
+  if (typeof error === 'object') {
+    const detail = (error as any).detail;
+    if (detail && typeof detail === 'object') {
+      const inner = detail.message ?? detail.reason?.message ?? detail.reason;
+      if (typeof inner === 'string' && inner) return inner;
+    }
+    const msg = (error as any).message;
+    if (typeof msg === 'string' && msg && !/^\[object \w+\]$/.test(msg)) return msg;
+  }
+  const str = String(error);
+  return /^\[object \w+\]$/.test(str) ? '' : str;
+}
+
 function reportCrash(errorType: string, errorMessage: string, errorStack?: string) {
   const now = Date.now();
   if (now - lastCrashAlertTime < CRASH_ALERT_INTERVAL) return;
@@ -55,7 +76,7 @@ const App = ({ children }: PropsWithChildren) => {
     // 监听小程序全局错误
     Taro.onError((error) => {
       console.error('[全局错误]', error);
-      const msg = typeof error === 'string' ? error : error?.message || String(error);
+      const msg = normalizeErrorMessage(error);
       if (shouldIgnoreError(msg)) return;
       track('behavior', 'app_error', { payload: { errorType: 'AppError' } });
       reportCrash('AppError', msg);
@@ -65,7 +86,7 @@ const App = ({ children }: PropsWithChildren) => {
     Taro.onUnhandledRejection?.((res) => {
       console.error('[未处理Promise拒绝]', res);
       const reason = res?.reason;
-      const errMsg = typeof reason === 'object' && reason !== null ? (reason as Error).message || String(reason) : String(reason);
+      const errMsg = normalizeErrorMessage(reason);
       if (shouldIgnoreError(errMsg)) return;
       const errStack = typeof reason === 'object' && reason !== null ? (reason as Error).stack : undefined;
       track('behavior', 'app_error', { payload: { errorType: 'UnhandledRejection' } });

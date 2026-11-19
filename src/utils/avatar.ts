@@ -1,4 +1,5 @@
 import { Network } from '@/network'
+import { ensurePrivacyAuthorized } from '@/utils/privacy'
 import Taro from '@tarojs/taro'
 
 // 公司默认 Logo（打包内置兜底，部署脚本会把 src/assets/images 同步到站点根目录）
@@ -72,34 +73,6 @@ export function clearAvatarCache(key?: string) {
 /** 清除公司 Logo 缓存（管理员更换 Logo 后调用，强制下次重新拉取） */
 export function clearLogoCache() {
   logoPromise = null
-}
-
-/** 新版微信：选择媒体/图片前需用户同意隐私协议，否则接口直接 fail */
-async function ensurePrivacyAuthorized(): Promise<boolean> {
-  if (Taro.getEnv() !== Taro.ENV_TYPE.WEAPP) return true
-  try {
-    const T: any = Taro as any
-    if (typeof T.getPrivacySetting !== 'function') return true
-    const res: any = await T.getPrivacySetting()
-    if (res?.needAuthorization) {
-      if (typeof T.requirePrivacyAuthorize === 'function') {
-        await T.requirePrivacyAuthorize()
-      } else {
-        T.showModal({
-          title: '隐私保护提示',
-          content: '请先阅读并同意《用户隐私保护指引》后再上传图片。',
-          showCancel: false,
-          confirmText: '我知道了',
-        })
-        return false
-      }
-    }
-  } catch (e: any) {
-    const msg: string = e?.errMsg || e?.message || ''
-    if (/cancel/i.test(msg)) return false
-    // 不支持或查询失败不阻断，继续尝试选图
-  }
-  return true
 }
 
 /** 把真机上传/选图错误转换为可读提示，便于定位域名、隐私、授权等问题 */

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { withPageBoundary } from '@/components/common/with-page-boundary'
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Factory, LogIn, User, Lock } from 'lucide-react-taro'
@@ -7,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Network } from '@/network'
 
-export default function WebLoginPage() {
+function WebLoginPage() {
   const [employeeNo, setEmployeeNo] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -182,3 +183,5 @@ export default function WebLoginPage() {
     </View>
   )
 }
+
+export default withPageBoundary(WebLoginPage, '登录页面渲染出错')

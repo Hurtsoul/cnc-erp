@@ -114,6 +114,11 @@ function Index() {
 
   // 检查登录状态（仅首次挂载）
   useEffect(() => {
+    // H5（网页端）不展示移动端打卡首页，直接进入 Web 管理后台
+    if (Taro.getEnv() === Taro.ENV_TYPE.WEB) {
+      Taro.redirectTo({ url: '/pages/web-dashboard/index' })
+      return
+    }
     const emp = Taro.getStorageSync('userInfo')
     if (!emp) {
       Taro.redirectTo({ url: '/pages/login/index' })

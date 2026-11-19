@@ -21,8 +21,11 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3000,
-        PROJECT_DOMAIN: 'https://erp.humcolor.com',
-        COZE_PROJECT_DOMAIN_ALL: '["https://erp.humcolor.com"]',
+        // 对外可访问地址（用于生成机台二维码等绝对链接）
+        // 域名 erp.humcolor.com 通过阿里云内地服务器访问需要完成 ICP 备案，
+        // 备案通过前先用公网 IP + HTTP；备案通过后改为 https://erp.humcolor.com
+        PROJECT_DOMAIN: 'http://8.134.23.169',
+        COZE_PROJECT_DOMAIN_ALL: '["http://8.134.23.169","https://erp.humcolor.com"]',
       },
       error_file: '/var/log/cnc-erp/error.log',
       out_file: '/var/log/cnc-erp/out.log',

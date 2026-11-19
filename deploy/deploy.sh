@@ -132,13 +132,22 @@ pnpm build:server
 
 echo ""
 echo "[7/10] 构建前端 (Taro H5) ..."
-PROJECT_DOMAIN="https://$DOMAIN" pnpm build:web
+# H5 采用「同源相对路径」请求后端（/api/...）：既能在域名访问时走域名，
+# 也能在域名未完成 ICP 备案、只能通过 IP 访问时正常工作。
+# 因此这里显式清空 PROJECT_DOMAIN，避免把域名硬编码进前端产物。
+PROJECT_DOMAIN= COZE_PROJECT_DOMAIN_DEFAULT= pnpm build:web
 
 # ---------- 8. 部署静态文件 ----------
 echo ""
 echo "[8/10] 部署前端静态文件 ..."
 mkdir -p "$WEB_DIR" "$LOG_DIR"
 if [ -d dist-web ]; then
+  # H5 产物不包含 src/assets/images（Taro copy 只作用于小程序端），
+  # 而代码中的默认公司 Logo 用站点根路径 /assets/images/... 引用，这里补齐
+  if [ -d src/assets/images ]; then
+    mkdir -p dist-web/assets/images
+    cp -r src/assets/images/. dist-web/assets/images/ 2>/dev/null || true
+  fi
   rm -rf "$WEB_DIR"/*
   cp -r dist-web/. "$WEB_DIR"/
   chmod -R 755 "$WEB_DIR"

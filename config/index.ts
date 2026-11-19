@@ -101,7 +101,9 @@ export default defineConfig<'vite'>(async (merge, _env) => {
       patterns: [
         {
           from: 'src/assets/images/',
-          to: `${process.env.TARO_ENV === 'tt' ? 'dist-tt' : 'dist'}/assets/images/`,
+          // 跟随当前端的输出目录（dist / dist-tt / dist-web），
+          // 否则 H5 产物里缺少 /assets/images/ 下的本地图片（如默认公司 Logo）会 404
+          to: `${outputRoot}/assets/images/`,
           ignore: ['.*'],
         },
       ],

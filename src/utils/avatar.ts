@@ -1,7 +1,7 @@
 import { Network } from '@/network'
 import Taro from '@tarojs/taro'
 
-// 公司默认 Logo（打包内置兜底）
+// 公司默认 Logo（打包内置兜底，部署脚本会把 src/assets/images 同步到站点根目录）
 export const DEFAULT_LOGO = '/assets/images/logohumcolor.png'
 
 // 签名 URL 缓存，避免重复请求（有效期 7 天，进程内缓存 6 小时）

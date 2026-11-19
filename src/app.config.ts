@@ -1,33 +1,51 @@
+// 小程序端页面顺序（第一个是打卡首页，对应 tabBar 第一项）
+const MINI_APP_PAGES = [
+  'pages/index/index',
+  'pages/login/index',
+  'pages/schedule/index',
+  'pages/orders/index',
+  'pages/order-logs/index',
+  'pages/process-management/index',
+  'pages/profile/index',
+  'pages/help-feedback/index',
+  'pages/qrcode/index',
+  'pages/machine-management/index',
+  'pages/reports/index',
+  'pages/production-report/index',
+  'pages/attendance-report/index',
+  'pages/material-report/index',
+  'pages/equipment-report/index',
+  // Web 管理后台页面
+  'pages/web-login/index',
+  'pages/web-dashboard/index',
+  'pages/web-orders/index',
+  'pages/web-schedule/index',
+  'pages/web-process/index',
+  'pages/web-reports/index',
+  'pages/web-customers/index',
+  'pages/web-employees/index',
+  'pages/web-pipeline/index',
+  'pages/web-tracking/index',
+  'pages/web-shipments/index',
+]
+
+// H5 端把 Web 管理后台放到首位：访问根路径直接进入看板（未登录会自动跳登录页），
+// 避免 H5 打开后落在小程序打卡首页。
+const WEB_ENTRY_PAGES = [
+  'pages/web-dashboard/index',
+  'pages/web-login/index',
+  ...MINI_APP_PAGES.filter(
+    (p) => p !== 'pages/web-dashboard/index' && p !== 'pages/web-login/index',
+  ),
+]
+
+// TARO_ENV 是 Taro 编译期注入的平台常量（非运行时环境变量、不含任何域名/密钥），
+// 页面顺序必须按端在编译期确定，因此这里显式放行。
+// eslint-disable-next-line no-restricted-syntax
+const isH5 = process.env.TARO_ENV === 'h5'
+
 export default defineAppConfig({
-  pages: [
-    'pages/index/index',
-    'pages/login/index',
-    'pages/schedule/index',
-    'pages/orders/index',
-    'pages/order-logs/index',
-    'pages/process-management/index',
-    'pages/profile/index',
-    'pages/help-feedback/index',
-    'pages/qrcode/index',
-    'pages/machine-management/index',
-    'pages/reports/index',
-    'pages/production-report/index',
-    'pages/attendance-report/index',
-    'pages/material-report/index',
-    'pages/equipment-report/index',
-    // Web 管理后台页面
-    'pages/web-login/index',
-    'pages/web-dashboard/index',
-    'pages/web-orders/index',
-    'pages/web-schedule/index',
-    'pages/web-process/index',
-    'pages/web-reports/index',
-    'pages/web-customers/index',
-    'pages/web-employees/index',
-    'pages/web-pipeline/index',
-    'pages/web-tracking/index',
-    'pages/web-shipments/index',
-  ],
+  pages: isH5 ? WEB_ENTRY_PAGES : MINI_APP_PAGES,
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#fff',

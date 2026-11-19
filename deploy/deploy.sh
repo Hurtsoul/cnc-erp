@@ -162,15 +162,27 @@ fi
 # ---------- 9. Nginx 配置 ----------
 echo ""
 echo "[9/10] 配置 Nginx ..."
+# 有证书则启用完整 HTTPS 配置；无证书则退化为 HTTP-only，避免 nginx 启动失败
+if [ -f /etc/nginx/ssl/erp.crt ] && [ -f /etc/nginx/ssl/erp.key ]; then
+  NGX_SRC="/tmp/erp-nginx.conf"
+  cp deploy/nginx.conf "$NGX_SRC"
+  echo "[INFO] 检测到 SSL 证书，启用 HTTPS 配置"
+else
+  NGX_SRC="/tmp/erp-nginx.conf"
+  awk '/^# ========== 2\./{exit} {print}' deploy/nginx.conf > "$NGX_SRC"
+  sed -i "s/server_name $SERVER_IP;/server_name $SERVER_IP $DOMAIN;/" "$NGX_SRC"
+  echo "[INFO] 未检测到 SSL 证书，使用 HTTP-only 配置（可先用 IP / HTTP 访问）"
+fi
+
 if [ -d /etc/nginx/sites-available ]; then
-  cp deploy/nginx.conf /etc/nginx/sites-available/erp.conf
+  cp "$NGX_SRC" /etc/nginx/sites-available/erp.conf
   mkdir -p /etc/nginx/sites-enabled
   ln -sf /etc/nginx/sites-available/erp.conf /etc/nginx/sites-enabled/erp.conf
   rm -f /etc/nginx/sites-enabled/default
   echo "[INFO] 使用 sites-available 布局"
 else
   mkdir -p /etc/nginx/conf.d
-  cp deploy/nginx.conf /etc/nginx/conf.d/erp.conf
+  cp "$NGX_SRC" /etc/nginx/conf.d/erp.conf
   rm -f /etc/nginx/conf.d/default.conf
   echo "[INFO] 使用 conf.d 布局"
 fi
@@ -222,10 +234,18 @@ echo "  systemctl reload nginx    # 重载 Nginx"
 echo "  tail -f $LOG_DIR/error.log"
 echo ""
 echo "下一步（域名 + HTTPS）:"
-if [ "$PKG" = "apt" ]; then
-  echo "  apt-get install -y certbot python3-certbot-nginx"
-else
-  echo "  $PKG install -y certbot python3-certbot-nginx"
-fi
-echo "  certbot --nginx -d $DOMAIN"
+echo "  1) 域名 A 记录指向本机 IP: $SERVER_IP"
+echo "  2) 安装 acme.sh（国内请用 jsdelivr，GitHub 直连会失败）:"
+echo "     curl -sL https://cdn.jsdelivr.net/gh/acmesh-official/acme.sh@master/acme.sh -o ~/.acme.sh/acme.sh"
+echo "     chmod +x ~/.acme.sh/acme.sh"
+echo "  3) 注册账号并签发:"
+echo "     ~/.acme.sh/acme.sh --register-account -m admin@$DOMAIN --server letsencrypt"
+echo "     ~/.acme.sh/acme.sh --issue -d $DOMAIN --webroot $WEB_DIR --server letsencrypt"
+echo "  4) 安装证书并启用 HTTPS 配置:"
+echo "     mkdir -p /etc/nginx/ssl"
+echo "     ~/.acme.sh/acme.sh --install-cert -d $DOMAIN --ecc \\"
+echo "       --key-file /etc/nginx/ssl/erp.key --fullchain-file /etc/nginx/ssl/erp.crt \\"
+echo "       --reloadcmd 'systemctl reload nginx'"
+echo "     cp deploy/nginx.conf /etc/nginx/conf.d/erp.conf && nginx -t && systemctl reload nginx"
+echo "  5) 配置自动续期: ~/.acme.sh/acme.sh --install-cronjob"
 echo "========================================"

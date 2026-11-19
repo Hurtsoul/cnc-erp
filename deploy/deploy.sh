@@ -135,7 +135,9 @@ echo "[7/10] 构建前端 (Taro H5) ..."
 # H5 采用「同源相对路径」请求后端（/api/...）：既能在域名访问时走域名，
 # 也能在域名未完成 ICP 备案、只能通过 IP 访问时正常工作。
 # 因此这里显式清空 PROJECT_DOMAIN，避免把域名硬编码进前端产物。
-PROJECT_DOMAIN= COZE_PROJECT_DOMAIN_DEFAULT= pnpm build:web
+# H5_PC_ENTRY=1 表示这是正式 PC 网页端产物：入口页为 Web 管理后台
+# （不带该变量时是预览态，入口仍为小程序首页，方便预览小程序界面）。
+H5_PC_ENTRY=1 PROJECT_DOMAIN= COZE_PROJECT_DOMAIN_DEFAULT= pnpm build:web
 
 # ---------- 8. 部署静态文件 ----------
 echo ""

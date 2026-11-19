@@ -114,8 +114,9 @@ function Index() {
 
   // 检查登录状态（仅首次挂载）
   useEffect(() => {
-    // H5（网页端）不展示移动端打卡首页，直接进入 Web 管理后台
-    if (Taro.getEnv() === Taro.ENV_TYPE.WEB) {
+    // 正式 PC 网页端（H5_PC_ENTRY）不展示移动端打卡首页，直接进入 Web 管理后台；
+    // 预览 / 开发态保持原样，方便预览小程序界面
+    if (Taro.getEnv() === Taro.ENV_TYPE.WEB && H5_PC_ENTRY) {
       Taro.redirectTo({ url: '/pages/web-dashboard/index' })
       return
     }

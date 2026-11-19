@@ -2,6 +2,8 @@
 
 declare const PROJECT_DOMAIN: string | undefined;
 declare const TARO_ENV: "weapp" | "h5" | undefined;
+// H5 构建时是否为「PC 网页端」产物（1/true 时才把 Web 管理后台作为入口页）
+declare const H5_PC_ENTRY: boolean;
 
 declare module '*.png';
 declare module '*.gif';

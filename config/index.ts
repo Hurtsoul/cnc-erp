@@ -96,6 +96,9 @@ export default defineConfig<'vite'>(async (merge, _env) => {
           '',
       ),
       TARO_ENV: JSON.stringify(process.env.TARO_ENV),
+      // 仅正式 PC 网页端构建时置为 true（H5_PC_ENTRY=1），
+      // 预览/开发态保持 false，避免预览里看不到小程序界面
+      H5_PC_ENTRY: JSON.stringify(process.env.H5_PC_ENTRY === '1'),
     },
     copy: {
       patterns: [

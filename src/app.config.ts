@@ -39,13 +39,14 @@ const WEB_ENTRY_PAGES = [
   ),
 ]
 
-// TARO_ENV 是 Taro 编译期注入的平台常量（非运行时环境变量、不含任何域名/密钥），
-// 页面顺序必须按端在编译期确定，因此这里显式放行。
+// 只有「正式 PC 网页端」构建（H5_PC_ENTRY=1）才把 Web 管理后台放到首位；
+// 预览 / 开发态（pnpm dev）保持小程序打卡首页，方便预览小程序界面。
+// TARO_ENV 与 H5_PC_ENTRY 都是编译期常量，不含任何域名或密钥。
 // eslint-disable-next-line no-restricted-syntax
-const isH5 = process.env.TARO_ENV === 'h5'
+const isPcWeb = process.env.TARO_ENV === 'h5' && process.env.H5_PC_ENTRY === '1'
 
 export default defineAppConfig({
-  pages: isH5 ? WEB_ENTRY_PAGES : MINI_APP_PAGES,
+  pages: isPcWeb ? WEB_ENTRY_PAGES : MINI_APP_PAGES,
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#fff',

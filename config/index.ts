@@ -217,6 +217,11 @@ export default defineConfig<'vite'>(async (merge, _env) => {
           enable: true,
           config: {
             platform: 'h5',
+            // PC（宽屏）浏览器把根字号钉在 20px：Taro 的 H5 缩放公式是
+            // rootValue * 视口宽 / 750，默认上限 40 会让桌面端整页放大 2 倍，
+            // 看起来就像「放大的手机界面」。上限设 20 后，桌面端设计稿 1:1 呈现；
+            // 手机端（375 宽）算出来本来就是 20，行为完全不变。
+            maxRootSize: 20,
           },
         },
         cssModules: {

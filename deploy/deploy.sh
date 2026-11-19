@@ -1,76 +1,229 @@
 #!/bin/bash
-# CNC ERP 一键部署脚本（Linux / root 执行）
-# 用法: sudo bash deploy/deploy.sh
+# ============================================================
+# CNC ERP 一键部署脚本
+# 兼容: Debian/Ubuntu (apt) 与 RHEL/CentOS/Alibaba Cloud Linux (dnf/yum)
+# 用法: bash deploy/deploy.sh   （root 身份执行）
+# 幂等: 可重复执行，报错修复后可直接重跑
+# ============================================================
 
 set -e
 
 DOMAIN="erp.humcolor.com"
+SERVER_IP="8.134.23.169"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_DIR="/var/www/erp"
+LOG_DIR="/var/log/cnc-erp"
+PM2_NAME="cnc-erp-api"
 
-echo "======================================"
-echo "  CNC ERP 部署  domain=$DOMAIN"
+echo "=============================================="
+echo "  CNC ERP 部署"
+echo "  域名    : $DOMAIN"
+echo "  服务器IP: $SERVER_IP"
 echo "  项目目录: $PROJECT_DIR"
-echo "======================================"
+echo "=============================================="
 
-# 1. 系统依赖
-echo "[1/7] 安装 Node.js 18 / nginx / pm2 ..."
+# ---------- 0. 识别包管理器 ----------
+if command -v dnf >/dev/null 2>&1; then
+  PKG="dnf"
+elif command -v yum >/dev/null 2>&1; then
+  PKG="yum"
+elif command -v apt-get >/dev/null 2>&1; then
+  PKG="apt"
+else
+  echo "[ERROR] 无法识别包管理器 (dnf/yum/apt 都不存在)"; exit 1
+fi
+echo "[INFO] 包管理器: $PKG"
+
+pkg_install() {
+  if [ "$PKG" = "apt" ]; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+  else
+    $PKG install -y "$@"
+  fi
+}
+
+# ---------- 1. 基础工具 ----------
+echo ""
+echo "[1/10] 安装基础工具 (curl wget unzip git tar) ..."
+if [ "$PKG" = "apt" ]; then
+  apt-get update -y || true
+fi
+pkg_install curl wget unzip git tar || true
+
+# ---------- 2. Node.js 18+ ----------
+echo ""
+echo "[2/10] 检查 Node.js ..."
+NEED_NODE=1
+if command -v node >/dev/null 2>&1; then
+  NODE_MAJOR=$(node -v 2>/dev/null | sed 's/v//' | cut -d. -f1)
+  echo "[INFO] 已安装 Node.js $(node -v)"
+  if [ "${NODE_MAJOR:-0}" -ge 18 ] 2>/dev/null; then
+    NEED_NODE=0
+  fi
+fi
+
+if [ "$NEED_NODE" = "1" ]; then
+  echo "[INFO] 开始安装 Node.js 18 ..."
+  if [ "$PKG" = "apt" ]; then
+    curl -fsSL https://deb.nodesource.com/setup_18.x | bash - || true
+    pkg_install nodejs || true
+  else
+    # RHEL 系优先使用系统 module，失败再走 NodeSource
+    if $PKG -y module list nodejs 2>/dev/null | grep -q "nodejs:18"; then
+      $PKG -y module install nodejs:18/common || true
+    fi
+    if ! command -v node >/dev/null 2>&1; then
+      curl -fsSL https://rpm.nodesource.com/setup_18.x | bash - || true
+      $PKG install -y nodejs || true
+    fi
+  fi
+fi
+
 if ! command -v node >/dev/null 2>&1; then
-  curl -fsSL https://deb.nodesource.com/setup_18.x | bash -
-  apt-get install -y nodejs
+  echo "[ERROR] Node.js 安装失败，请手动安装 Node.js 18 后重跑"
+  exit 1
 fi
-if ! command -v nginx >/dev/null 2>&1; then
-  apt-get install -y nginx
-fi
-command -v pnpm >/dev/null 2>&1 || npm install -g pnpm
+node -v
+
+# ---------- 3. pnpm / pm2 ----------
+echo ""
+echo "[3/10] 检查 pnpm / pm2 ..."
+command -v pnpm >/dev/null 2>&1 || npm install -g pnpm@9
 command -v pm2  >/dev/null 2>&1 || npm install -g pm2
-node -v && pnpm -v
+echo "[INFO] pnpm $(pnpm -v) / pm2 $(pm2 -v 2>/dev/null | tail -1)"
 
-# 2. 目录
-echo "[2/7] 准备目录 ..."
-mkdir -p "$WEB_DIR" /var/log/cnc-erp
+# ---------- 4. Nginx ----------
+echo ""
+echo "[4/10] 检查 Nginx ..."
+if ! command -v nginx >/dev/null 2>&1; then
+  pkg_install nginx
+fi
+nginx -v 2>&1 | head -1
 
-# 3. 依赖
-echo "[3/7] 安装依赖（约 3-8 分钟）..."
+# ---------- 5. Swap（小内存保护，避免构建 OOM）----------
+echo ""
+echo "[5/10] 检查内存 / Swap ..."
+MEM_MB=$(free -m | awk '/^Mem:/{print $2}')
+SWAP_MB=$(free -m | awk '/^Swap:/{print $2+0}')
+echo "[INFO] 内存 ${MEM_MB}MB / Swap ${SWAP_MB}MB"
+if [ "${MEM_MB:-0}" -lt 2600 ] && [ "${SWAP_MB:-0}" -lt 512 ]; then
+  echo "[INFO] 内存偏小，创建 2GB swap ..."
+  if [ ! -f /swapfile ]; then
+    dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none || true
+  fi
+  chmod 600 /swapfile || true
+  mkswap /swapfile >/dev/null 2>&1 || true
+  swapon /swapfile 2>/dev/null || true
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  free -m | awk '/^Swap:/{print "[INFO] 当前 Swap: "$2"MB"}'
+fi
+
+# ---------- 6. 项目依赖 ----------
+echo ""
+echo "[6/10] 安装项目依赖（3-10 分钟，请耐心等待）..."
 cd "$PROJECT_DIR"
+export NODE_OPTIONS="--max-old-space-size=3072"
+if [ ! -f .env ]; then
+  echo "[WARN] 未找到 $PROJECT_DIR/.env，后端可能缺少环境变量"
+fi
 pnpm install --no-frozen-lockfile
 
-# 4. 构建
-echo "[4/7] 构建后端 ..."
+# ---------- 7. 构建 ----------
+echo ""
+echo "[7/10] 构建后端 (NestJS) ..."
 pnpm build:server
-echo "[5/7] 构建前端（PROJECT_DOMAIN=https://$DOMAIN）..."
+
+echo ""
+echo "[7/10] 构建前端 (Taro H5) ..."
 PROJECT_DOMAIN="https://$DOMAIN" pnpm build:web
 
-# 5. 前端静态文件
-echo "[6/7] 部署前端静态文件 ..."
-rm -rf "$WEB_DIR"/*
-cp -r dist-web/* "$WEB_DIR"/
+# ---------- 8. 部署静态文件 ----------
+echo ""
+echo "[8/10] 部署前端静态文件 ..."
+mkdir -p "$WEB_DIR" "$LOG_DIR"
+if [ -d dist-web ]; then
+  rm -rf "$WEB_DIR"/*
+  cp -r dist-web/. "$WEB_DIR"/
+  chmod -R 755 "$WEB_DIR"
+  echo "[INFO] 静态文件已复制到 $WEB_DIR"
+else
+  echo "[ERROR] 未找到 dist-web 目录，前端构建可能失败"
+  exit 1
+fi
 
-# 6. Nginx
-echo "[7/7] 配置 Nginx ..."
-cp deploy/nginx.conf /etc/nginx/sites-available/erp.conf
-ln -sf /etc/nginx/sites-available/erp.conf /etc/nginx/sites-enabled/erp.conf
-rm -f /etc/nginx/sites-enabled/default
+# SELinux（RHEL 系）
+if command -v getenforce >/dev/null 2>&1; then
+  SE_STATE=$(getenforce)
+  echo "[INFO] SELinux: $SE_STATE"
+  if [ "$SE_STATE" = "Enforcing" ]; then
+    chcon -R -t httpd_sys_content_t "$WEB_DIR" 2>/dev/null || true
+    setsebool -P httpd_can_network_connect 1 2>/dev/null || true
+    echo "[INFO] 已调整 SELinux 上下文并放行反代"
+  fi
+fi
+
+# ---------- 9. Nginx 配置 ----------
+echo ""
+echo "[9/10] 配置 Nginx ..."
+if [ -d /etc/nginx/sites-available ]; then
+  cp deploy/nginx.conf /etc/nginx/sites-available/erp.conf
+  mkdir -p /etc/nginx/sites-enabled
+  ln -sf /etc/nginx/sites-available/erp.conf /etc/nginx/sites-enabled/erp.conf
+  rm -f /etc/nginx/sites-enabled/default
+  echo "[INFO] 使用 sites-available 布局"
+else
+  mkdir -p /etc/nginx/conf.d
+  cp deploy/nginx.conf /etc/nginx/conf.d/erp.conf
+  rm -f /etc/nginx/conf.d/default.conf
+  echo "[INFO] 使用 conf.d 布局"
+fi
 nginx -t
+systemctl enable nginx >/dev/null 2>&1 || true
 systemctl restart nginx
+echo "[INFO] Nginx 已重启"
 
-# 7. 后端
-echo "[8/8] 启动后端 (PM2) ..."
-pm2 delete cnc-erp-api >/dev/null 2>&1 || true
+# 防火墙
+if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then
+  echo "[INFO] firewalld 运行中，放行 80/443 ..."
+  firewall-cmd --permanent --add-service=http  >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-service=https >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+fi
+
+# ---------- 10. 启动后端 ----------
+echo ""
+echo "[10/10] 启动后端 (PM2) ..."
+pm2 delete "$PM2_NAME" >/dev/null 2>&1 || true
 pm2 start deploy/ecosystem.config.js
-pm2 save
-pm2 startup systemd -u root --hp /root | tail -1 | bash || true
+pm2 save >/dev/null 2>&1 || true
+pm2 startup systemd -u root --hp /root 2>/dev/null | tail -1 | bash >/dev/null 2>&1 || true
+
+sleep 4
 
 echo ""
-echo "========== 部署完成 =========="
-echo "前端: http://$DOMAIN"
-echo "接口: http://$DOMAIN/api/orders"
+echo "=============== 部署完成 ==============="
+echo "后端进程:"
+pm2 list | grep -E "$PM2_NAME|name" || true
 echo ""
-echo "下一步申请 HTTPS 证书:"
-echo "  apt-get install -y certbot python3-certbot-nginx"
-echo "  certbot --nginx -d $DOMAIN"
+echo "本地接口自检:"
+curl -s -o /dev/null -m 10 -w "  http://127.0.0.1:3000/api/orders -> HTTP %{http_code}\n" http://127.0.0.1:3000/api/orders || echo "  接口未响应，请查看 pm2 logs"
+curl -s -o /dev/null -m 10 -w "  http://127.0.0.1/            -> HTTP %{http_code}\n" http://127.0.0.1/ || true
+echo ""
+echo "访问地址:"
+echo "  http://$SERVER_IP"
+echo "  http://$DOMAIN   (需先配置 DNS A 记录)"
 echo ""
 echo "常用命令:"
-echo "  pm2 logs cnc-erp-api      # 查看后端日志"
-echo "  pm2 restart cnc-erp-api   # 重启后端"
+echo "  pm2 logs $PM2_NAME        # 查看后端日志"
+echo "  pm2 restart $PM2_NAME     # 重启后端"
 echo "  systemctl reload nginx    # 重载 Nginx"
+echo "  tail -f $LOG_DIR/error.log"
+echo ""
+echo "下一步（域名 + HTTPS）:"
+if [ "$PKG" = "apt" ]; then
+  echo "  apt-get install -y certbot python3-certbot-nginx"
+else
+  echo "  $PKG install -y certbot python3-certbot-nginx"
+fi
+echo "  certbot --nginx -d $DOMAIN"
+echo "========================================"

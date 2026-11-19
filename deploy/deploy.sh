@@ -1,78 +1,76 @@
 #!/bin/bash
-# CNC ERP 一键部署脚本
-# 在服务器上执行: bash deploy.sh
-# 使用前: 1) 替换 YOUR_DOMAIN  2) 确保项目代码已上传到服务器
+# CNC ERP 一键部署脚本（Linux / root 执行）
+# 用法: sudo bash deploy/deploy.sh
 
 set -e
 
-# ===== 配置项（修改这里） =====
 DOMAIN="erp.humcolor.com"
-PROJECT_DIR="/opt/cnc-erp"      # 项目代码目录
-WEB_DIR="/var/www/erp"          # 前端静态文件目录
-# ================================
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WEB_DIR="/var/www/erp"
 
-echo "===== CNC ERP 部署开始 ====="
+echo "======================================"
+echo "  CNC ERP 部署  domain=$DOMAIN"
+echo "  项目目录: $PROJECT_DIR"
+echo "======================================"
 
-# 1. 安装依赖
-echo "[1/8] 安装系统依赖..."
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
-sudo apt-get install -y nodejs nginx
-sudo npm install -g pnpm pm2
+# 1. 系统依赖
+echo "[1/7] 安装 Node.js 18 / nginx / pm2 ..."
+if ! command -v node >/dev/null 2>&1; then
+  curl -fsSL https://deb.nodesource.com/setup_18.x | bash -
+  apt-get install -y nodejs
+fi
+if ! command -v nginx >/dev/null 2>&1; then
+  apt-get install -y nginx
+fi
+command -v pnpm >/dev/null 2>&1 || npm install -g pnpm
+command -v pm2  >/dev/null 2>&1 || npm install -g pm2
+node -v && pnpm -v
 
-# 2. 创建目录
-echo "[2/8] 创建目录..."
-sudo mkdir -p $WEB_DIR /var/log/cnc-erp
+# 2. 目录
+echo "[2/7] 准备目录 ..."
+mkdir -p "$WEB_DIR" /var/log/cnc-erp
 
-# 3. 安装项目依赖
-echo "[3/8] 安装项目依赖..."
-cd $PROJECT_DIR
-pnpm install
+# 3. 依赖
+echo "[3/7] 安装依赖（约 3-8 分钟）..."
+cd "$PROJECT_DIR"
+pnpm install --no-frozen-lockfile
 
-# 4. 构建后端
-echo "[4/8] 构建后端..."
+# 4. 构建
+echo "[4/7] 构建后端 ..."
 pnpm build:server
-
-# 5. 构建前端（设置生产域名）
-echo "[5/8] 构建前端..."
+echo "[5/7] 构建前端（PROJECT_DOMAIN=https://$DOMAIN）..."
 PROJECT_DOMAIN="https://$DOMAIN" pnpm build:web
 
-# 6. 部署前端文件
-echo "[6/8] 部署前端文件..."
-sudo cp -r dist-web/* $WEB_DIR/
+# 5. 前端静态文件
+echo "[6/7] 部署前端静态文件 ..."
+rm -rf "$WEB_DIR"/*
+cp -r dist-web/* "$WEB_DIR"/
 
-# 7. 配置 Nginx
-echo "[7/8] 配置 Nginx..."
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/erp.conf
-sudo sed -i "s/erp.humcolor.com/$DOMAIN/g" /etc/nginx/sites-available/erp.conf
-sudo ln -sf /etc/nginx/sites-available/erp.conf /etc/nginx/sites-enabled/
-sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t
-sudo systemctl restart nginx
+# 6. Nginx
+echo "[7/7] 配置 Nginx ..."
+cp deploy/nginx.conf /etc/nginx/sites-available/erp.conf
+ln -sf /etc/nginx/sites-available/erp.conf /etc/nginx/sites-enabled/erp.conf
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+systemctl restart nginx
 
-# 8. 启动后端
-echo "[8/8] 启动后端..."
-sed -i "s/erp.humcolor.com/$DOMAIN/g" deploy/ecosystem.config.js
-sed -i "s|/opt/cnc-erp|$PROJECT_DIR|g" deploy/ecosystem.config.js
+# 7. 后端
+echo "[8/8] 启动后端 (PM2) ..."
+pm2 delete cnc-erp-api >/dev/null 2>&1 || true
 pm2 start deploy/ecosystem.config.js
 pm2 save
-pm2 startup
-
-# 9. HTTPS 证书
-echo ""
-echo "===== 安装 HTTPS 证书 ====="
-sudo apt-get install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d $DOMAIN
+pm2 startup systemd -u root --hp /root | tail -1 | bash || true
 
 echo ""
-echo "===== 部署完成! ====="
-echo "ERP 地址: https://$DOMAIN"
-echo "API 地址: https://$DOMAIN/api"
+echo "========== 部署完成 =========="
+echo "前端: http://$DOMAIN"
+echo "接口: http://$DOMAIN/api/orders"
 echo ""
-echo "下一步: 在 WordPress 后台 → 外观 → 菜单 → 添加自定义链接:"
-echo "  URL: https://$DOMAIN"
-echo "  文本: ERP管理"
-echo "  勾选: 在新窗口打开链接"
+echo "下一步申请 HTTPS 证书:"
+echo "  apt-get install -y certbot python3-certbot-nginx"
+echo "  certbot --nginx -d $DOMAIN"
 echo ""
-echo "查看日志: pm2 logs cnc-erp-api"
-echo "重启后端: pm2 restart cnc-erp-api"
-echo "重启 Nginx: sudo systemctl restart nginx"
+echo "常用命令:"
+echo "  pm2 logs cnc-erp-api      # 查看后端日志"
+echo "  pm2 restart cnc-erp-api   # 重启后端"
+echo "  systemctl reload nginx    # 重载 Nginx"

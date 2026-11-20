@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { useDidShow } from '@tarojs/taro'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import { WebLayout } from '@/web/layout'
@@ -31,24 +32,51 @@ export default function WebReportsPage() {
   const [prodDate, setProdDate] = useState(todayStr)
   const [prodShift, setProdShift] = useState('all')
   const [prodData, setProdData] = useState<Record<string, any>[]>([])
+  const [prodSummary, setProdSummary] = useState({ totalOutput: 0, activeMachines: 0, totalMachines: 0, employeeCount: 0, recordCount: 0, startupRate: 0 })
 
-  const [attTeam, setAttTeam] = useState('all')
+  const [attTeam, setAttTeam] = useState('全部班组')
   const [attStart, setAttStart] = useState(weekAgoStr)
   const [attEnd, setAttEnd] = useState(todayStr)
   const [attData, setAttData] = useState<Record<string, any>[]>([])
+  const [attSummary, setAttSummary] = useState({ expectedDays: 0, actualDays: 0, attendanceRate: 0, actualEmployees: 0, currentWorkingEmployees: 0, currentTotalHours: 0, lateCount: 0, overtimeHours: 0 })
 
   const [matDate, setMatDate] = useState(todayStr)
   const [matData, setMatData] = useState<Record<string, any>[]>([])
+  const [matSummary, setMatSummary] = useState({ totalRecords: 0, totalOutput: 0, uniqueOrders: 0, uniqueParts: 0 })
 
   const [eqDate, setEqDate] = useState(todayStr)
-  const [eqMachine, setEqMachine] = useState('all')
+  const [eqMachine, setEqMachine] = useState('')
   const [eqData, setEqData] = useState<Record<string, any>[]>([])
+  const [eqSummary, setEqSummary] = useState({ totalEquipment: 0, runningEquipment: 0, setupEquipment: 0, stoppedEquipment: 0, runningRate: 0, totalRecords: 0 })
 
   const fetchProduction = async () => {
     if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/production', method: 'POST', data: { date: prodDate, shift: prodShift, dimension: 'order' } })
-      setProdData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
+      // 接口结构：{ stats, trendData, employeeOutput, partNumberStats, machineOperations, ganttData }
+      const payload = res.data?.data ?? res.data ?? {}
+      const machineOps: Record<string, any>[] = Array.isArray(payload.machineOperations) ? payload.machineOperations : []
+      const summary: Record<string, any> = payload.stats || {}
+      setProdSummary({
+        totalOutput: summary.totalOutput ?? 0,
+        activeMachines: summary.activeMachines ?? 0,
+        totalMachines: summary.totalMachines ?? 0,
+        employeeCount: summary.employeeCount ?? 0,
+        recordCount: summary.recordCount ?? machineOps.length,
+        startupRate: summary.startupRate ?? 0,
+      })
+      setProdData(
+        machineOps.map((m) => ({
+          machine_no: m.machineNo || m.machineName || '-',
+          order_no: m.orderNo || m.order_no || '-',
+          process_name: m.processName || m.process_name || '-',
+          operator_name: m.employeeName || m.operatorName || '-',
+          status_text: m.status === 'active' || m.status === '运行中' ? '运行中' : (m.status || '-'),
+          start_time: m.startTime || '-',
+          end_time: m.endTime || '-',
+          hours: m.hours ?? '-',
+        })),
+      )
     } catch (err) { console.error('[生产日报] 失败:', err) }
     finally { setLoading(false) }
   }
@@ -56,8 +84,38 @@ export default function WebReportsPage() {
   const fetchAttendance = async () => {
     if (!silentRef.current) setLoading(true)
     try {
-      const res = await Network.request({ url: '/api/reports/attendance', method: 'POST', data: { team: attTeam, startDate: attStart, endDate: attEnd } })
-      setAttData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
+      const res = await Network.request({
+        url: '/api/reports/attendance',
+        method: 'POST',
+        data: { team: attTeam, startDate: attStart, endDate: attEnd },
+      })
+      // 接口结构：{ summary: {...}, employees: [{ name, employeeNo, team, shift, expectedDays, actualDays, attendanceRate, totalHours, lateCount }] }
+      const payload = res.data?.data ?? res.data ?? {}
+      const list: Record<string, any>[] = Array.isArray(payload.employees) ? payload.employees : []
+      const s: Record<string, any> = payload.summary || {}
+      setAttSummary({
+        expectedDays: s.expectedDays ?? 0,
+        actualDays: s.actualDays ?? 0,
+        attendanceRate: s.attendanceRate ?? (s.expectedDays ? Math.round(((s.actualDays || 0) / s.expectedDays) * 100) : 0),
+        actualEmployees: s.actualEmployees ?? list.length,
+        currentWorkingEmployees: s.currentWorkingEmployees ?? 0,
+        currentTotalHours: s.currentTotalHours ?? 0,
+        lateCount: s.lateCount ?? 0,
+        overtimeHours: s.overtimeHours ?? 0,
+      })
+      setAttData(
+        list.map((e) => ({
+          employee_name: e.name ?? e.employeeName ?? '-',
+          employee_no: e.employeeNo ?? e.employee_no ?? '-',
+          team_text: e.team ? (String(e.team).includes('组') ? e.team : `${e.team}组`) : '-',
+          shift_text: e.shift === 'night' ? '夜班' : '白班',
+          expected_days: e.expectedDays ?? 0,
+          actual_days: e.actualDays ?? 0,
+          attendance_rate: `${e.attendanceRate ?? 0}%`,
+          late_count: e.lateCount ?? 0,
+          total_hours: e.totalHours ?? 0,
+        })),
+      )
     } catch (err) { console.error('[考勤报表] 失败:', err) }
     finally { setLoading(false) }
   }
@@ -66,7 +124,34 @@ export default function WebReportsPage() {
     if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/material', method: 'POST', data: { date: matDate } })
-      setMatData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
+      // 接口结构：{ records: [{ orderNo, partNumber, processName, outputQuantity, plannedQuantity, cavityCount, machineNo, operatorName, startTime, status }], summary }
+      const payload = res.data?.data ?? res.data ?? {}
+      const list: Record<string, any>[] = Array.isArray(payload.records) ? payload.records : []
+      const s: Record<string, any> = payload.summary || {}
+      setMatSummary({
+        totalRecords: s.totalRecords ?? list.length,
+        totalOutput: s.totalOutput ?? 0,
+        uniqueOrders: s.uniqueOrders ?? 0,
+        uniqueParts: s.uniqueParts ?? 0,
+      })
+      setMatData(
+        list.map((m) => {
+          const output = (m.outputQuantity || 0) * (m.cavityCount || 1)
+          const statusMap: Record<string, string> = { active: '运行中', setup: '调机中', stopped: '停机', completed: '已完成', idle: '待机' }
+          const rawStatus = String(m.status ?? '')
+          return {
+            order_no: m.orderNo ?? '-',
+            part_number: m.partNumber || '-',
+            process_name: m.processName || '-',
+            machine_no: m.machineNo ?? '-',
+            operator_name: m.operatorName ?? '-',
+            output,
+            progress: m.plannedQuantity > 0 ? `${Math.round((output / m.plannedQuantity) * 100)}%` : '-',
+            start_time: m.startTime ?? '-',
+            status: statusMap[rawStatus] || rawStatus || '-',
+          }
+        }),
+      )
     } catch (err) { console.error('[物料台账] 失败:', err) }
     finally { setLoading(false) }
   }
@@ -74,11 +159,43 @@ export default function WebReportsPage() {
   const fetchEquipment = async () => {
     if (!silentRef.current) setLoading(true)
     try {
-      const res = await Network.request({ url: '/api/reports/equipment', method: 'POST', data: { date: eqDate, machineId: eqMachine === 'all' ? '' : eqMachine } })
-      setEqData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
+      const res = await Network.request({ url: '/api/reports/equipment', method: 'POST', data: { date: eqDate, machineId: eqMachine } })
+      // 接口结构：{ summary: {...}, records: [{ machineNo, machineName, operatorName, teamName, shiftName, partNumber, outputQuantity, workHours, status, startTime, endTime }] }
+      const payload = res.data?.data ?? res.data ?? {}
+      const list: Record<string, any>[] = Array.isArray(payload.records) ? payload.records : []
+      const s: Record<string, any> = payload.summary || {}
+      setEqSummary({
+        totalEquipment: s.totalEquipment ?? 0,
+        runningEquipment: s.runningEquipment ?? 0,
+        setupEquipment: s.setupEquipment ?? 0,
+        stoppedEquipment: s.stoppedEquipment ?? 0,
+        runningRate: s.runningRate ?? 0,
+        totalRecords: s.totalRecords ?? list.length,
+      })
+      setEqData(
+        list.map((r) => ({
+          machine_no: r.machineNo ?? '-',
+          machine_name: r.machineName ?? '-',
+          operator_name: r.operatorName ?? '-',
+          team_text: r.teamName ?? r.team ?? '-',
+          shift_text: r.shiftName ?? (r.shift === 'night' ? '夜班' : '白班'),
+          part_number: r.partNumber || '-',
+          process_name: r.processName || '-',
+          output: r.outputQuantity ?? 0,
+          work_hours: r.workHours ?? 0,
+          status: r.status ?? r.machineStatus ?? '-',
+          start_time: r.startTime ?? '-',
+          end_time: r.endTime ?? '-',
+        })),
+      )
     } catch (err) { console.error('[设备报表] 失败:', err) }
     finally { setLoading(false) }
   }
+
+  // 首次进入（PC 端直接打开/刷新）立即加载默认 tab 数据
+  useDidShow(() => {
+    void fetchProduction()
+  })
 
   const handleTabChange = (tab: string) => {
     setActiveTab(tab)
@@ -157,15 +274,31 @@ export default function WebReportsPage() {
                 </View>
               </CardContent>
             </Card>
+            <View style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '12px', marginBottom: '16px' }}>
+              {[
+                { label: '总产出', value: prodSummary.totalOutput },
+                { label: '开机设备', value: `${prodSummary.activeMachines}/${prodSummary.totalMachines}` },
+                { label: '设备利用率', value: `${prodSummary.startupRate}%` },
+                { label: '在岗人数', value: prodSummary.employeeCount },
+                { label: '作业记录', value: prodSummary.recordCount },
+              ].map((m) => (
+                <Card key={m.label}>
+                  <CardContent style={{ padding: '14px 16px' }}>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>{m.label}</Text>
+                    <Text style={{ display: 'block', fontSize: '20px', fontWeight: 700, color: '#152033', marginTop: '4px' }}>{m.value}</Text>
+                  </CardContent>
+                </Card>
+              ))}
+            </View>
             {renderTable([
-              { key: 'order_no', label: '订单号', width: '140px' },
-              { key: 'customer_name', label: '客户', width: '100px' },
-              { key: 'product_name', label: '产品', width: '100px' },
-              { key: 'process_name', label: '工序', width: '80px' },
-              { key: 'output_quantity', label: '产出', width: '60px' },
-              { key: 'operator_name', label: '操作人', width: '80px' },
-              { key: 'machine_name', label: '机台', width: '80px' },
-              { key: 'report_date', label: '日期', width: '100px' },
+              { key: 'machine_no', label: '机台', width: '120px' },
+              { key: 'order_no', label: '订单号', width: '150px' },
+              { key: 'process_name', label: '工序', width: '100px' },
+              { key: 'operator_name', label: '操作人', width: '90px' },
+              { key: 'status_text', label: '状态', width: '80px' },
+              { key: 'start_time', label: '开始时间', width: '150px' },
+              { key: 'end_time', label: '结束时间', width: '150px' },
+              { key: 'hours', label: '工时', width: '70px' },
             ], prodData)}
           </TabsContent>
 
@@ -177,7 +310,7 @@ export default function WebReportsPage() {
                   <Select value={attTeam} onValueChange={setAttTeam}>
                     <SelectTrigger style={{ width: '100px' }}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">全部班组</SelectItem>
+                      <SelectItem value="全部班组">全部班组</SelectItem>
                       <SelectItem value="A">A组</SelectItem>
                       <SelectItem value="B">B组</SelectItem>
                       <SelectItem value="C">C组</SelectItem>
@@ -197,15 +330,33 @@ export default function WebReportsPage() {
                 </View>
               </CardContent>
             </Card>
+            <View style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '12px', marginBottom: '16px' }}>
+              {[
+                { label: '应出勤人天', value: attSummary.expectedDays },
+                { label: '实际出勤人天', value: attSummary.actualDays },
+                { label: '出勤率', value: `${attSummary.attendanceRate}%` },
+                { label: '出勤人数', value: attSummary.actualEmployees },
+                { label: '在岗人数', value: attSummary.currentWorkingEmployees },
+                { label: '累计工时', value: `${attSummary.currentTotalHours}h` },
+              ].map((m) => (
+                <Card key={m.label}>
+                  <CardContent style={{ padding: '14px 16px' }}>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>{m.label}</Text>
+                    <Text style={{ display: 'block', fontSize: '20px', fontWeight: 700, color: '#152033', marginTop: '4px' }}>{m.value}</Text>
+                  </CardContent>
+                </Card>
+              ))}
+            </View>
             {renderTable([
               { key: 'employee_name', label: '姓名', width: '80px' },
-              { key: 'employee_no', label: '工号', width: '80px' },
-              { key: 'team', label: '班组', width: '60px' },
-              { key: 'shift', label: '班次', width: '60px' },
-              { key: 'work_date', label: '日期', width: '100px' },
-              { key: 'clock_in', label: '上班打卡', width: '100px' },
-              { key: 'clock_out', label: '下班打卡', width: '100px' },
-              { key: 'work_hours', label: '工时', width: '60px' },
+              { key: 'employee_no', label: '工号', width: '70px' },
+              { key: 'team_text', label: '班组', width: '60px' },
+              { key: 'shift_text', label: '班次', width: '60px' },
+              { key: 'expected_days', label: '应出勤', width: '70px' },
+              { key: 'actual_days', label: '实际出勤', width: '70px' },
+              { key: 'attendance_rate', label: '出勤率', width: '60px' },
+              { key: 'late_count', label: '迟到', width: '50px' },
+              { key: 'total_hours', label: '工时', width: '1fr' },
             ], attData)}
           </TabsContent>
 
@@ -226,14 +377,31 @@ export default function WebReportsPage() {
                 </View>
               </CardContent>
             </Card>
+            <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '16px' }}>
+              {[
+                { label: '作业记录', value: matSummary.totalRecords },
+                { label: '总产出', value: matSummary.totalOutput },
+                { label: '涉及订单', value: matSummary.uniqueOrders },
+                { label: '涉及料号', value: matSummary.uniqueParts },
+              ].map((m) => (
+                <Card key={m.label}>
+                  <CardContent style={{ padding: '14px 16px' }}>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>{m.label}</Text>
+                    <Text style={{ display: 'block', fontSize: '20px', fontWeight: 700, color: '#152033', marginTop: '4px' }}>{m.value}</Text>
+                  </CardContent>
+                </Card>
+              ))}
+            </View>
             {renderTable([
-              { key: 'order_no', label: '订单号', width: '140px' },
-              { key: 'part_number', label: '料号', width: '100px' },
-              { key: 'material_name', label: '物料名', width: '120px' },
-              { key: 'quantity', label: '数量', width: '60px' },
-              { key: 'unit', label: '单位', width: '50px' },
-              { key: 'status', label: '状态', width: '80px' },
-              { key: 'remark', label: '备注', width: '1fr' },
+              { key: 'order_no', label: '订单号', width: '150px' },
+              { key: 'part_number', label: '料号', width: '110px' },
+              { key: 'process_name', label: '工序', width: '90px' },
+              { key: 'machine_no', label: '机台', width: '90px' },
+              { key: 'operator_name', label: '操作人', width: '80px' },
+              { key: 'output', label: '产出', width: '60px' },
+              { key: 'progress', label: '订单进度', width: '80px' },
+              { key: 'start_time', label: '开始时间', width: '150px' },
+              { key: 'status', label: '状态', width: '1fr' },
             ], matData)}
           </TabsContent>
 
@@ -258,15 +426,34 @@ export default function WebReportsPage() {
                 </View>
               </CardContent>
             </Card>
+            <View style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '12px', marginBottom: '16px' }}>
+              {[
+                { label: '设备总数', value: eqSummary.totalEquipment },
+                { label: '运行中', value: eqSummary.runningEquipment },
+                { label: '待机/调机', value: eqSummary.setupEquipment },
+                { label: '开机率', value: `${eqSummary.runningRate}%` },
+                { label: '作业记录', value: eqSummary.totalRecords },
+              ].map((m) => (
+                <Card key={m.label}>
+                  <CardContent style={{ padding: '14px 16px' }}>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>{m.label}</Text>
+                    <Text style={{ display: 'block', fontSize: '20px', fontWeight: 700, color: '#152033', marginTop: '4px' }}>{m.value}</Text>
+                  </CardContent>
+                </Card>
+              ))}
+            </View>
             {renderTable([
-              { key: 'machine_name', label: '机台名', width: '100px' },
-              { key: 'machine_no', label: '机台号', width: '80px' },
-              { key: 'run_hours', label: '运行时长', width: '80px' },
-              { key: 'idle_hours', label: '空闲时长', width: '80px' },
-              { key: 'maintenance_hours', label: '维护时长', width: '80px' },
-              { key: 'utilization', label: '利用率', width: '60px' },
+              { key: 'machine_no', label: '机台号', width: '90px' },
+              { key: 'machine_name', label: '机台名', width: '120px' },
+              { key: 'operator_name', label: '操作人', width: '80px' },
+              { key: 'team_text', label: '班组', width: '70px' },
+              { key: 'shift_text', label: '班次', width: '60px' },
+              { key: 'part_number', label: '料号', width: '100px' },
+              { key: 'output', label: '产出', width: '60px' },
+              { key: 'work_hours', label: '工时', width: '60px' },
               { key: 'status', label: '状态', width: '80px' },
-              { key: 'remark', label: '备注', width: '1fr' },
+              { key: 'start_time', label: '开始时间', width: '150px' },
+              { key: 'end_time', label: '结束时间', width: '1fr' },
             ], eqData)}
           </TabsContent>
         </Tabs>

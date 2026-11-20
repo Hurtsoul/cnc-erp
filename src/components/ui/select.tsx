@@ -13,6 +13,7 @@ type SelectContextValue = {
   triggerId: string
   selectedLabel?: string
   setSelectedLabel?: (label?: string) => void
+  labels?: Record<string, string>
 }
 
 const SelectContext = React.createContext<SelectContextValue | null>(null)
@@ -62,6 +63,31 @@ const Select: React.FC<SelectProps> = ({
     handleOpenChange(false)
   }
 
+  // 收集 SelectItem 的 value -> 文案映射：
+  // Taro 端 SelectContent 未展开时不渲染子节点，导致受控 value 无法反查文案，
+  // 这里直接从 children 树解析，保证触发器始终显示中文文案。
+  const labels = React.useMemo(() => {
+    const out: Record<string, string> = {}
+    const walk = (node: React.ReactNode) => {
+      React.Children.forEach(node, (child) => {
+        if (!React.isValidElement(child)) return
+        const childProps = child.props as { value?: unknown; children?: React.ReactNode }
+        const rawChildren = childProps.children
+        let labelText: string | undefined
+        if (typeof rawChildren === 'string') labelText = rawChildren
+        else if (Array.isArray(rawChildren) && rawChildren.every((c) => typeof c === 'string')) {
+          labelText = rawChildren.join('')
+        }
+        if (typeof childProps.value === 'string' && labelText) {
+          out[childProps.value] = labelText
+        }
+        if (rawChildren) walk(rawChildren)
+      })
+    }
+    walk(children)
+    return out
+  }, [children])
+
   return (
     <SelectContext.Provider
       value={{
@@ -72,6 +98,7 @@ const Select: React.FC<SelectProps> = ({
         triggerId: baseIdRef.current,
         selectedLabel,
         setSelectedLabel,
+        labels,
       }}
     >
       {children}
@@ -95,7 +122,10 @@ const SelectValue = React.forwardRef<
   const hasValue = !!context?.value
   const displayValue = children
     ? children
-    : context?.selectedLabel || context?.value || placeholder
+    : context?.selectedLabel ||
+      (context?.value ? context?.labels?.[context.value] : undefined) ||
+      context?.value ||
+      placeholder
 
   return (
     <View

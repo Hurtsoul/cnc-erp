@@ -137,13 +137,19 @@ export class WorkflowService {
    */
   async trackMaterial(trackingNo: string) {
     const supabase = getSupabaseClient()
-    const { data: order, error } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('tracking_no', trackingNo)
-      .single()
+    const keyword = (trackingNo || '').trim()
+    if (!keyword) throw new BadRequestException('请输入跟踪码或订单号')
 
-    if (error || !order) throw new BadRequestException('跟踪码不存在')
+    // 先按跟踪码查，未命中再按订单号查（现场常用订单号查询）
+    let order: Record<string, any> | null = null
+    const byTracking = await supabase.from('orders').select('*').eq('tracking_no', keyword).maybeSingle()
+    order = (byTracking.data as Record<string, any> | null) ?? null
+    if (!order) {
+      const byOrderNo = await supabase.from('orders').select('*').eq('order_no', keyword).maybeSingle()
+      order = (byOrderNo.data as Record<string, any> | null) ?? null
+    }
+
+    if (!order) throw new BadRequestException('未找到该单号，请检查跟踪码或订单号')
 
     // 获取工序
     const { data: processes } = await supabase

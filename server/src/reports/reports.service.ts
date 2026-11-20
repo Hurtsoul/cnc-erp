@@ -472,9 +472,11 @@ export class ReportsService {
       .select('*')
       .not('employee_no', 'in', `("${adminEmployeeNos.join('","')}")`);
     
-    // 如果指定了班组，进行过滤
-    if (team && team !== '全部班组') {
-      const teamValue = team.replace('班组', '');
+    // 如果指定了班组，进行过滤（兼容前端传入的 all / 全部班组 / 空值）
+    const teamFilter = (team || '').trim();
+    const skipTeamFilter = !teamFilter || teamFilter === '全部班组' || teamFilter.toLowerCase() === 'all';
+    if (!skipTeamFilter) {
+      const teamValue = teamFilter.replace('班组', '');
       employeesQuery = employeesQuery.eq('team', teamValue);
     }
     
@@ -737,7 +739,6 @@ export class ReportsService {
       // 使用北京时间（UTC+8）进行查询
       .gte('start_time', new Date(`${date}T00:00:00+08:00`).toISOString())
       .lte('start_time', new Date(`${date}T23:59:59+08:00`).toISOString())
-      .not('part_number', 'is', null)
       .order('start_time', { ascending: false });
 
     // 按订单筛选

@@ -22,6 +22,7 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
 export default function WebProcessPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const selectedOrderRef = useRef<Order | null>(null)
   const [processes, setProcesses] = useState<Process[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -36,7 +37,12 @@ export default function WebProcessPage() {
 
   const silentRef = useRef(false)
 
-  useLiveSync(['order_processes', 'attendance_records'], () => fetchOrders(), { silentRef })
+  const autoSelectedRef = useRef(false)
+
+  useLiveSync(['order_processes', 'attendance_records'], () => {
+    void fetchOrders()
+    if (selectedOrderRef.current) void handleSelectOrder(selectedOrderRef.current)
+  }, { silentRef })
 
 
   useDidShow(() => {
@@ -48,6 +54,11 @@ export default function WebProcessPage() {
       const res = await Network.request({ url: '/api/orders', method: 'GET' })
       const data: Order[] = res.data?.data || res.data || []
       setOrders(data)
+      // 首次进入自动选中第一张订单，避免右侧工序区空白
+      if (!autoSelectedRef.current && data.length > 0) {
+        autoSelectedRef.current = true
+        void handleSelectOrder(data[0])
+      }
     } catch (err) {
       console.error('[工序] 加载订单失败:', err)
     }
@@ -55,6 +66,7 @@ export default function WebProcessPage() {
 
   const handleSelectOrder = async (order: Order) => {
     setSelectedOrder(order)
+    selectedOrderRef.current = order
     if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })

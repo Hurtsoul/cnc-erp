@@ -12,6 +12,9 @@ interface DashboardStats {
   todayOutput: number
   attendanceCount: number
   machineUtilization: number
+  machineRate: number
+  runningMachines: number
+  totalMachines: number
 }
 
 interface OrderOverview {
@@ -48,6 +51,9 @@ export default function WebDashboardPage() {
     todayOutput: 0,
     attendanceCount: 0,
     machineUtilization: 0,
+    machineRate: 0,
+    runningMachines: 0,
+    totalMachines: 0,
   })
   const [orderOverview, setOrderOverview] = useState<OrderOverview>({
     total: 0,
@@ -78,36 +84,67 @@ export default function WebDashboardPage() {
   const fetchData = async () => {
     if (!silentRef.current) setLoading(true)
     try {
-      const [statsRes, overviewRes, trendRes, warningRes] = await Promise.allSettled([
+      const [statsRes, overviewRes, trendRes, warningRes, equipRes] = await Promise.allSettled([
         Network.request({ url: `/api/statistics/report?date=${currentDate}`, method: 'GET' }),
         Network.request({ url: '/api/orders/overview', method: 'GET' }),
         Network.request({ url: '/api/statistics/trend?days=7', method: 'GET' }),
         Network.request({ url: '/api/orders/delivery-warning?days=7', method: 'GET' }),
+        Network.request({ url: '/api/reports/equipment', method: 'POST', data: { date: currentDate, machineId: '' } }),
       ])
 
-      if (statsRes.status === 'fulfilled' && statsRes.value?.data?.data) {
-        const d = statsRes.value.data.data
+      // 7 日趋势（接口直接返回 { labels, orders, output, attendance }，无 data 包裹）
+      let todayOutput = 0
+      if (trendRes.status === 'fulfilled') {
+        const rawTrend = trendRes.value?.data?.data ?? trendRes.value?.data
+        if (rawTrend && Array.isArray(rawTrend.labels)) {
+          setTrend({
+            labels: rawTrend.labels || [],
+            orders: rawTrend.orders || [],
+            output: rawTrend.output || [],
+            attendance: rawTrend.attendance || [],
+          })
+          const outputs: number[] = rawTrend.output || []
+          todayOutput = Number(outputs[outputs.length - 1] ?? 0)
+        }
+      }
+
+      // 设备开机率（报表口径：运行中机台 / 设备总数）
+      let machineRate = 0
+      let runningMachines = 0
+      let totalMachines = 0
+      if (equipRes.status === 'fulfilled') {
+        const payload = equipRes.value?.data?.data ?? equipRes.value?.data ?? {}
+        const s: Record<string, any> = payload.summary || {}
+        runningMachines = Number(s.runningEquipment ?? 0)
+        totalMachines = Number(s.totalEquipment ?? 0)
+        machineRate = Number(s.runningRate ?? (totalMachines > 0 ? Math.round((runningMachines / totalMachines) * 100) : 0))
+      }
+
+      // 每日统计（结构：{ attendance, machine, order }）
+      if (statsRes.status === 'fulfilled') {
+        // statistics/report 直接返回统计对象（无 { code, data } 包裹）
+        const d = statsRes.value?.data?.data ?? statsRes.value?.data ?? {}
         setStats({
-          inProductionOrders: d.inProductionOrders || d.in_progress_orders || 0,
-          todayOutput: d.todayOutput || d.total_output || 0,
-          attendanceCount: d.attendanceCount || d.attendance_count || 0,
-          machineUtilization: d.machineUtilization || d.machine_utilization || 0,
+          inProductionOrders: Number(d.order?.activeOrdersCount ?? d.inProductionOrders ?? 0),
+          todayOutput,
+          attendanceCount: Number(d.attendance?.attendedEmployees ?? d.attendanceCount ?? 0),
+          machineUtilization: Math.round(Number(d.machine?.avgUtilizationRate ?? d.machineUtilization ?? 0) * 10) / 10,
+          machineRate,
+          runningMachines,
+          totalMachines: totalMachines || Number(d.machine?.totalMachines ?? 0),
         })
       }
 
-      if (overviewRes.status === 'fulfilled' && overviewRes.value?.data?.data) {
-        const d = overviewRes.value.data.data
+      // 订单概览（结构：{ overview: { today, yesterday, total }, pendingTasks, deadlineOverview }）
+      if (overviewRes.status === 'fulfilled') {
+        const d = overviewRes.value?.data?.data ?? {}
         setOrderOverview({
-          total: d.total || 0,
-          pending: d.pending || 0,
-          in_progress: d.in_progress || 0,
-          completed: d.completed || 0,
-          overdue: d.overdue || 0,
+          total: Number(d.overview?.total?.orderCount ?? d.total ?? 0),
+          pending: Number(d.pendingTasks?.pending ?? d.pending ?? 0),
+          in_progress: Number(d.pendingTasks?.producing ?? d.in_progress ?? 0),
+          completed: Number(d.pendingTasks?.completed ?? d.completed ?? 0),
+          overdue: Number(d.deadlineOverview?.overdue?.count ?? d.overdue ?? 0),
         })
-      }
-
-      if (trendRes.status === 'fulfilled' && trendRes.value?.data?.data) {
-        setTrend(trendRes.value.data.data)
       }
 
       if (warningRes.status === 'fulfilled' && warningRes.value?.data?.data) {
@@ -146,8 +183,8 @@ export default function WebDashboardPage() {
       onClick: () => Taro.redirectTo({ url: '/pages/web-reports/index' }),
     },
     {
-      title: '设备利用率',
-      value: `${stats.machineUtilization}%`,
+      title: '设备开机率',
+      value: `${stats.machineRate}%`,
       icon: Factory,
       color: '#8B5CF6',
       bgColor: '#EDE9FE',

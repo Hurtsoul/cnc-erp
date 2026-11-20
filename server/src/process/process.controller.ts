@@ -18,6 +18,21 @@ export class ProcessController {
     return this.processService.getActiveProcesses();
   }
 
+  // 排程列表（数据源：order_processes，与车间/小程序同源）
+  @Get('schedule')
+  async getScheduleList(
+    @Query('date') date?: string,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const data = await this.processService.getScheduleList({
+      date,
+      status,
+      limit: limit ? parseInt(limit, 10) : undefined,
+    });
+    return { code: 200, msg: 'success', data };
+  }
+
   // 创建工序
   @Post('order/:orderId')
   async createProcess(
@@ -41,7 +56,10 @@ export class ProcessController {
       process_name: string;
       sequence: number;
       status: string;
-      machine_id: number;
+      machine_id: number | null;
+      employee_id: number | null;
+      start_time: string | null;
+      end_time: string | null;
       output_quantity: number;
       notes: string;
     }>,

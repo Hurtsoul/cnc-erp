@@ -1,5 +1,4 @@
-import { useState, useRef } from 'react'
-import { useLiveSync } from '@/hooks/use-live-sync'
+import { useState, useEffect, useRef } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
@@ -10,78 +9,96 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Pencil, Trash2 } from 'lucide-react-taro'
+import { useLiveSync } from '@/hooks/use-live-sync'
+import { Pencil, RotateCcw, RefreshCw, ClipboardList } from 'lucide-react-taro'
 
-interface ScheduleItem {
+/** 排程数据源：订单工序（order_processes），与小程序车间作业同源 */
+interface ScheduleRow {
   id: number
   order_id: number
-  order_no?: string
-  machine_id: number
-  machine_name?: string
+  order_no?: string | null
+  customer_name?: string | null
   process_name: string
-  start_time: string
-  end_time: string
+  sequence?: number
   status: string
-  progress?: string
-  assigned_employee_id?: number
-  employee_name?: string
-  note?: string
+  machine_id?: number | null
+  machine_name?: string | null
+  machine_no?: string | null
+  employee_id?: number | null
+  employee_name?: string | null
+  start_time?: string | null
+  end_time?: string | null
+  output_quantity?: number
 }
 
-const SCHEDULE_STATUS: Record<string, { label: string; color: string }> = {
-  pending: { label: '待开始', color: '#F59E0B' },
-  in_progress: { label: '进行中', color: '#2F6BFF' },
-  completed: { label: '已完成', color: '#16A37B' },
-  cancelled: { label: '已取消', color: '#637089' },
+interface MachineOption {
+  id: number
+  name: string
+  machine_no?: string
+}
+
+interface EmployeeOption {
+  id: number
+  name: string
+  employee_no?: string
+}
+
+const STATUS_MAP: Record<string, { label: string; color: string }> = {
+  pending: { label: '待开工', color: '#637089' },
+  producing: { label: '生产中', color: '#2F6BFF' },
+  in_progress: { label: '生产中', color: '#2F6BFF' },
+  paused: { label: '已暂停', color: '#F59E0B' },
+  completed: { label: '已完成', color: '#16A34A' },
+}
+
+const fmtTime = (t?: string | null) => {
+  if (!t) return '-'
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return '-'
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
 export default function WebSchedulePage() {
-  const [schedules, setSchedules] = useState<ScheduleItem[]>([])
+  const [rows, setRows] = useState<ScheduleRow[]>([])
+  const [machines, setMachines] = useState<MachineOption[]>([])
+  const [employees, setEmployees] = useState<EmployeeOption[]>([])
   const [loading, setLoading] = useState(true)
-  const [dateFilter, setDateFilter] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  })
+  const [dateFilter, setDateFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [onlyScheduled, setOnlyScheduled] = useState(true)
 
-  // Dialog
   const [showFormDialog, setShowFormDialog] = useState(false)
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const [currentSchedule, setCurrentSchedule] = useState<ScheduleItem | null>(null)
-  const [isEditMode, setIsEditMode] = useState(false)
-
-  // Form
+  const [current, setCurrent] = useState<ScheduleRow | null>(null)
   const [formData, setFormData] = useState({
-    order_id: '',
     machine_id: '',
-    process_name: '',
+    employee_id: '',
     start_time: '',
     end_time: '',
-    assigned_employee_id: '',
-    note: '',
+    status: 'pending',
   })
 
-  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
-
   const silentRef = useRef(false)
-
-  useLiveSync(['schedules', 'orders'], () => fetchSchedules(), { silentRef })
-
+  useLiveSync(['order_processes'], () => fetchSchedules(), { silentRef })
 
   useDidShow(() => {
     fetchSchedules()
+    fetchOptions()
   })
+
+  useEffect(() => {
+    fetchSchedules()
+  }, [dateFilter, statusFilter])
 
   const fetchSchedules = async () => {
     if (!silentRef.current) setLoading(true)
     try {
-      const url = dateFilter ? `/api/schedules?date=${dateFilter}` : '/api/schedules'
+      const params: string[] = []
+      if (dateFilter) params.push(`date=${dateFilter}`)
+      if (statusFilter !== 'all') params.push(`status=${statusFilter}`)
+      const url = `/api/processes/schedule${params.length ? `?${params.join('&')}` : ''}`
       const res = await Network.request({ url, method: 'GET' })
-      let data: ScheduleItem[] = res.data?.data || res.data || []
-      if (statusFilter !== 'all') {
-        data = data.filter((s) => s.status === statusFilter)
-      }
-      setSchedules(data)
+      const data: ScheduleRow[] = res.data?.data || []
+      setRows(data)
     } catch (err) {
       console.error('[Web排程] 加载失败:', err)
     } finally {
@@ -89,184 +106,235 @@ export default function WebSchedulePage() {
     }
   }
 
-  const handleCreate = () => {
-    setIsEditMode(false)
-    setCurrentSchedule(null)
-    setFormData({ order_id: '', machine_id: '', process_name: '', start_time: '', end_time: '', assigned_employee_id: '', note: '' })
-    setShowFormDialog(true)
+  const fetchOptions = async () => {
+    try {
+      const [machineRes, employeeRes] = await Promise.all([
+        Network.request({ url: '/api/machines', method: 'GET' }),
+        Network.request({ url: '/api/auth/employees', method: 'GET' }),
+      ])
+      setMachines(machineRes.data?.data || [])
+      setEmployees(employeeRes.data?.data || [])
+    } catch (err) {
+      console.error('[Web排程] 选项加载失败:', err)
+    }
   }
 
-  const handleEdit = (item: ScheduleItem) => {
-    setIsEditMode(true)
-    setCurrentSchedule(item)
+  const visibleRows = onlyScheduled
+    ? rows.filter((r) => r.machine_id || r.employee_id || r.start_time)
+    : rows
+
+  const scheduledCount = rows.filter((r) => r.machine_id || r.employee_id || r.start_time).length
+  const todayStr = new Date().toISOString().split('T')[0]
+  const todayCount = rows.filter((r) => (r.start_time || '').startsWith(todayStr)).length
+
+  const handleEdit = (item: ScheduleRow) => {
+    setCurrent(item)
     setFormData({
-      order_id: String(item.order_id || ''),
-      machine_id: String(item.machine_id || ''),
-      process_name: item.process_name || '',
-      start_time: item.start_time ? item.start_time.substring(0, 16) : '',
-      end_time: item.end_time ? item.end_time.substring(0, 16) : '',
-      assigned_employee_id: String(item.assigned_employee_id || ''),
-      note: item.note || '',
+      machine_id: item.machine_id ? String(item.machine_id) : '',
+      employee_id: item.employee_id ? String(item.employee_id) : '',
+      start_time: item.start_time ? item.start_time.substring(0, 16).replace('T', ' ') : '',
+      end_time: item.end_time ? item.end_time.substring(0, 16).replace('T', ' ') : '',
+      status: item.status || 'pending',
     })
     setShowFormDialog(true)
   }
 
-  const handleDelete = (item: ScheduleItem) => {
-    setCurrentSchedule(item)
-    setShowDeleteDialog(true)
+  const toIso = (value: string): string | null => {
+    if (!value.trim()) return null
+    const normalized = value.trim().replace(' ', 'T')
+    const d = new Date(normalized)
+    return Number.isNaN(d.getTime()) ? null : d.toISOString()
   }
 
   const handleSave = async () => {
-    if (!formData.process_name || !formData.start_time || !formData.end_time) {
-      Taro.showToast({ title: '请填写必要信息', icon: 'none' })
+    if (!current) return
+    if (formData.start_time && !toIso(formData.start_time)) {
+      Taro.showToast({ title: '开始时间格式应为 2026-11-20 08:00', icon: 'none' })
+      return
+    }
+    if (formData.end_time && !toIso(formData.end_time)) {
+      Taro.showToast({ title: '结束时间格式应为 2026-11-20 17:00', icon: 'none' })
       return
     }
     try {
-      const userInfo = Taro.getStorageSync('userInfo')
-      const payload = {
-        order_id: Number(formData.order_id) || undefined,
-        machine_id: Number(formData.machine_id) || undefined,
-        process_name: formData.process_name,
-        start_time: formData.start_time,
-        end_time: formData.end_time,
-        assigned_employee_id: formData.assigned_employee_id ? Number(formData.assigned_employee_id) : undefined,
-        note: formData.note,
-        operator_id: userInfo?.id,
-      }
-      if (isEditMode && currentSchedule) {
-        await Network.request({
-          url: `/api/schedules/${currentSchedule.id}`,
-          method: 'PUT',
-          data: { ...payload, updated_by: userInfo?.id },
-        })
-      } else {
-        await Network.request({ url: '/api/schedules', method: 'POST', data: payload })
-      }
+      await Network.request({
+        url: `/api/processes/${current.id}`,
+        method: 'PUT',
+        data: {
+          machine_id: formData.machine_id ? Number(formData.machine_id) : null,
+          employee_id: formData.employee_id ? Number(formData.employee_id) : null,
+          start_time: toIso(formData.start_time),
+          end_time: toIso(formData.end_time),
+          status: formData.status,
+        },
+      })
       setShowFormDialog(false)
       fetchSchedules()
-      Taro.showToast({ title: '保存成功', icon: 'success' })
+      Taro.showToast({ title: '排程已保存', icon: 'success' })
     } catch (err) {
       console.error('[保存排程] 失败:', err)
       Taro.showToast({ title: '保存失败', icon: 'none' })
     }
   }
 
-  const confirmDelete = async () => {
-    if (!currentSchedule) return
+  const handleClear = async (item: ScheduleRow) => {
     try {
-      await Network.request({ url: `/api/schedules/${currentSchedule.id}`, method: 'DELETE' })
-      setShowDeleteDialog(false)
+      await Network.request({
+        url: `/api/processes/${item.id}`,
+        method: 'PUT',
+        data: { machine_id: null, employee_id: null, start_time: null, end_time: null },
+      })
       fetchSchedules()
-      Taro.showToast({ title: '删除成功', icon: 'success' })
+      Taro.showToast({ title: '已取消排程', icon: 'success' })
     } catch (err) {
-      console.error('[删除排程] 失败:', err)
-      Taro.showToast({ title: '删除失败', icon: 'none' })
+      console.error('[取消排程] 失败:', err)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
     }
   }
+
+  const metricCards = [
+    { title: '工序总数', value: rows.length },
+    { title: '已排程', value: scheduledCount },
+    { title: '今日排程', value: todayCount },
+  ]
 
   return (
     <WebLayout title="排程管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Filter bar */}
+        {/* Metrics */}
+        <View style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+          {metricCards.map((m) => (
+            <Card key={m.title}>
+              <CardContent style={{ padding: '18px 20px' }}>
+                <Text style={{ fontSize: '13px', color: '#637089' }}>{m.title}</Text>
+                <Text style={{ display: 'block', fontSize: '26px', fontWeight: 700, color: '#152033', marginTop: '6px' }}>
+                  {m.value}
+                </Text>
+              </CardContent>
+            </Card>
+          ))}
+        </View>
+
+        {/* Filters */}
         <Card>
-          <CardContent style={{ padding: '16px' }}>
+          <CardContent style={{ padding: '14px 20px' }}>
             <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
-              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
-                <Text style={{ fontSize: '13px', color: '#637089' }}>日期</Text>
+              <View style={{ width: '160px' }}>
                 <Input
-                  className="bg-transparent"
-                  style={{ width: '150px', fontSize: '13px', border: '1px solid #E6EAF2', borderRadius: '8px', padding: '6px 12px' }}
-                  placeholder="YYYY-MM-DD"
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="日期 2026-11-20"
                   value={dateFilter}
                   onInput={(e) => setDateFilter(e.detail.value)}
-                  onConfirm={fetchSchedules}
                 />
               </View>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger style={{ width: '120px' }}>
+                <SelectTrigger style={{ width: '130px' }}>
                   <SelectValue placeholder="状态" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部状态</SelectItem>
-                  <SelectItem value="pending">待开始</SelectItem>
-                  <SelectItem value="in_progress">进行中</SelectItem>
+                  <SelectItem value="pending">待开工</SelectItem>
+                  <SelectItem value="producing">生产中</SelectItem>
                   <SelectItem value="completed">已完成</SelectItem>
                 </SelectContent>
               </Select>
+              <Button
+                variant={onlyScheduled ? 'default' : 'outline'}
+                onClick={() => setOnlyScheduled((v) => !v)}
+                style={{ height: '36px' }}
+              >
+                <Text style={{ fontSize: '13px', color: onlyScheduled ? '#FFFFFF' : '#152033' }}>
+                  {onlyScheduled ? '仅看已排程' : '显示全部工序'}
+                </Text>
+              </Button>
               <Button variant="outline" onClick={fetchSchedules} style={{ height: '36px' }}>
-                <Text style={{ fontSize: '13px' }}>查询</Text>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <RefreshCw size={14} color="#152033" />
+                  <Text style={{ fontSize: '13px' }}>刷新</Text>
+                </View>
               </Button>
               <View style={{ flex: 1 }} />
-              <Button onClick={handleCreate} style={{ height: '36px' }}>
+              <Button
+                variant="outline"
+                onClick={() => Taro.redirectTo({ url: '/pages/web-orders/index' })}
+                style={{ height: '36px' }}
+              >
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
-                  <Plus size={14} color="#FFFFFF" />
-                  <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>新建排程</Text>
+                  <ClipboardList size={14} color="#152033" />
+                  <Text style={{ fontSize: '13px' }}>到订单里加工序</Text>
                 </View>
               </Button>
             </View>
+            <Text style={{ display: 'block', fontSize: '12px', color: '#8C97AB', marginTop: '10px' }}>
+              排程与车间小程序同源：这里为订单工序指派机台、操作人与起止时间，车间端立即同步
+            </Text>
           </CardContent>
         </Card>
 
-        {/* Schedule table */}
+        {/* Table */}
         <Card>
           <CardContent style={{ padding: '0' }}>
             <View
               style={{
                 display: 'grid',
-                gridTemplateColumns: '60px 120px 100px 80px 80px 140px 140px 70px 80px',
+                gridTemplateColumns: '70px 150px 110px 150px 100px 130px 130px 80px 90px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
                 gap: '8px',
               }}
             >
-              {['ID', '订单号', '工序', '机台', '操作人', '开始时间', '结束时间', '状态', '操作'].map((h) => (
-                <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{h}</Text>
+              {['工序ID', '订单号', '工序', '机台', '操作人', '开始时间', '结束时间', '状态', '操作'].map((h) => (
+                <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
+                  {h}
+                </Text>
               ))}
             </View>
             {loading ? (
               <View style={{ padding: '40px', textAlign: 'center' }}>
                 <Text style={{ fontSize: '13px', color: '#637089' }}>加载中...</Text>
               </View>
-            ) : schedules.length === 0 ? (
+            ) : visibleRows.length === 0 ? (
               <View style={{ padding: '40px', textAlign: 'center' }}>
-                <Text style={{ fontSize: '13px', color: '#637089' }}>暂无排程数据</Text>
+                <Text style={{ fontSize: '13px', color: '#637089' }}>
+                  {onlyScheduled ? '还没有排程，点击右侧「显示全部工序」为工序指派机台与操作人' : '暂无工序数据，请先在订单中创建工序'}
+                </Text>
               </View>
             ) : (
-              schedules.map((item) => {
-                const sInfo = SCHEDULE_STATUS[item.status] || SCHEDULE_STATUS.pending
+              visibleRows.map((item) => {
+                const sInfo = STATUS_MAP[item.status] || STATUS_MAP.pending
                 return (
                   <View
                     key={item.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '60px 120px 100px 80px 80px 140px 140px 70px 80px',
+                      gridTemplateColumns: '70px 150px 110px 150px 100px 130px 130px 80px 90px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
                       alignItems: 'center',
                     }}
                   >
-                    <Text style={{ fontSize: '13px', color: '#637089' }}>{item.id}</Text>
+                    <Text style={{ fontSize: '13px', color: '#637089' }}>#{item.id}</Text>
                     <Text style={{ fontSize: '13px', color: '#2F6BFF' }}>{item.order_no || '-'}</Text>
-                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.process_name}</Text>
-                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.machine_name || '-'}</Text>
-                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.employee_name || '-'}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089' }}>
-                      {item.start_time ? new Date(item.start_time).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
+                    <Text style={{ fontSize: '13px', color: '#152033' }}>
+                      {item.process_name}
+                      {item.sequence !== undefined ? ` (${item.sequence})` : ''}
                     </Text>
-                    <Text style={{ fontSize: '12px', color: '#637089' }}>
-                      {item.end_time ? new Date(item.end_time).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
-                    </Text>
+                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.machine_name || '未指派'}</Text>
+                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.employee_name || '未指派'}</Text>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>{fmtTime(item.start_time)}</Text>
+                    <Text style={{ fontSize: '12px', color: '#637089' }}>{fmtTime(item.end_time)}</Text>
                     <Badge variant="outline" style={{ borderColor: sInfo.color, justifyContent: 'center' }}>
                       <Text style={{ fontSize: '11px', color: sInfo.color }}>{sInfo.label}</Text>
                     </Badge>
-                    <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
+                    <View style={{ display: 'flex', flexDirection: 'row', gap: '10px' }}>
                       <View onClick={() => handleEdit(item)} style={{ padding: '4px', cursor: 'pointer' }}>
                         <Pencil size={14} color="#2F6BFF" />
                       </View>
-                      <View onClick={() => handleDelete(item)} style={{ padding: '4px', cursor: 'pointer' }}>
-                        <Trash2 size={14} color="#EF4444" />
+                      <View onClick={() => handleClear(item)} style={{ padding: '4px', cursor: 'pointer' }}>
+                        <RotateCcw size={14} color="#EF4444" />
                       </View>
                     </View>
                   </View>
@@ -277,61 +345,101 @@ export default function WebSchedulePage() {
         </Card>
       </View>
 
-      {/* Create/Edit Dialog */}
+      {/* Edit Dialog */}
       <Dialog open={showFormDialog} onOpenChange={setShowFormDialog}>
-        <DialogContent style={{ maxWidth: '480px' }}>
+        <DialogContent style={{ maxWidth: '520px' }}>
           <DialogHeader>
-            <DialogTitle>{isEditMode ? '编辑排程' : '新建排程'}</DialogTitle>
+            <DialogTitle>
+              排程 {current?.order_no ? `${current.order_no} · ` : ''}
+              {current?.process_name}
+            </DialogTitle>
           </DialogHeader>
           <View style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '8px 0' }}>
-            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>工序名称 *</Text>
-              <Input className="w-full" style={{ fontSize: '13px' }} placeholder="如：粗车、精铣" value={formData.process_name} onInput={(e) => setFormData({ ...formData, process_name: e.detail.value })} />
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>机台</Text>
+                <Select
+                  value={formData.machine_id || 'none'}
+                  onValueChange={(v) => setFormData({ ...formData, machine_id: v === 'none' ? '' : v })}
+                >
+                  <SelectTrigger style={{ width: '100%' }}>
+                    <SelectValue placeholder="选择机台" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不指派</SelectItem>
+                    {machines.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.name}
+                        {m.machine_no ? ` (${m.machine_no})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </View>
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>操作人</Text>
+                <Select
+                  value={formData.employee_id || 'none'}
+                  onValueChange={(v) => setFormData({ ...formData, employee_id: v === 'none' ? '' : v })}
+                >
+                  <SelectTrigger style={{ width: '100%' }}>
+                    <SelectValue placeholder="选择操作人" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不指派</SelectItem>
+                    {employees.map((e) => (
+                      <SelectItem key={e.id} value={String(e.id)}>
+                        {e.name}
+                        {e.employee_no ? ` (${e.employee_no})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </View>
             </View>
             <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>订单ID</Text>
-                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="订单ID" type="number" value={formData.order_id} onInput={(e) => setFormData({ ...formData, order_id: e.detail.value })} />
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>开始时间</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="2026-11-20 08:00"
+                  value={formData.start_time}
+                  onInput={(e) => setFormData({ ...formData, start_time: e.detail.value })}
+                />
               </View>
               <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>机台ID</Text>
-                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="机台ID" type="number" value={formData.machine_id} onInput={(e) => setFormData({ ...formData, machine_id: e.detail.value })} />
-              </View>
-            </View>
-            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>开始时间 *</Text>
-                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="2025-01-15 08:00" value={formData.start_time} onInput={(e) => setFormData({ ...formData, start_time: e.detail.value })} />
-              </View>
-              <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>结束时间 *</Text>
-                <Input className="w-full" style={{ fontSize: '13px' }} placeholder="2025-01-15 17:00" value={formData.end_time} onInput={(e) => setFormData({ ...formData, end_time: e.detail.value })} />
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>结束时间</Text>
+                <Input
+                  className="w-full"
+                  style={{ fontSize: '13px' }}
+                  placeholder="2026-11-20 17:00"
+                  value={formData.end_time}
+                  onInput={(e) => setFormData({ ...formData, end_time: e.detail.value })}
+                />
               </View>
             </View>
             <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>备注</Text>
-              <Input className="w-full" style={{ fontSize: '13px' }} placeholder="备注信息" value={formData.note} onInput={(e) => setFormData({ ...formData, note: e.detail.value })} />
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>状态</Text>
+              <Select value={formData.status} onValueChange={(v) => setFormData({ ...formData, status: v })}>
+                <SelectTrigger style={{ width: '100%' }}>
+                  <SelectValue placeholder="状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">待开工</SelectItem>
+                  <SelectItem value="producing">生产中</SelectItem>
+                  <SelectItem value="completed">已完成</SelectItem>
+                </SelectContent>
+              </Select>
             </View>
           </View>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowFormDialog(false)}><Text>取消</Text></Button>
-            <Button onClick={handleSave}><Text style={{ color: '#FFFFFF' }}>保存</Text></Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirm Dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent style={{ maxWidth: '360px' }}>
-          <DialogHeader>
-            <DialogTitle>确认删除</DialogTitle>
-          </DialogHeader>
-          <Text style={{ fontSize: '14px', color: '#637089', padding: '8px 0' }}>
-            确认删除排程 #{currentSchedule?.id}（{currentSchedule?.process_name}）？此操作不可撤销。
-          </Text>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}><Text>取消</Text></Button>
-            <Button variant="destructive" onClick={confirmDelete}><Text style={{ color: '#FFFFFF' }}>删除</Text></Button>
+            <Button variant="outline" onClick={() => setShowFormDialog(false)}>
+              <Text>取消</Text>
+            </Button>
+            <Button onClick={handleSave}>
+              <Text style={{ color: '#FFFFFF' }}>保存</Text>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

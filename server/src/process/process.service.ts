@@ -91,7 +91,10 @@ export class ProcessService {
     process_name: string;
     sequence: number;
     status: string;
-    machine_id: number;
+    machine_id: number | null;
+    employee_id: number | null;
+    start_time: string | null;
+    end_time: string | null;
     output_quantity: number;
     notes: string;
   }>) {
@@ -357,5 +360,72 @@ export class ProcessService {
 
     if (error) throw error;
     return data || [];
+  }
+
+  /**
+   * 排程视图：以订单工序（order_processes）为唯一数据源
+   * 支持按天（start_time）/状态过滤，附带订单号、机台名、操作人姓名
+   */
+  async getScheduleList(params: { date?: string; status?: string; limit?: number }) {
+    const limit = Math.min(params.limit ?? 300, 500);
+    let query = this.supabase
+      .from('order_processes')
+      .select('*')
+      .order('start_time', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .limit(limit);
+
+    if (params.date) {
+      query = query
+        .gte('start_time', `${params.date}T00:00:00`)
+        .lte('start_time', `${params.date}T23:59:59`);
+    }
+    if (params.status && params.status !== 'all') {
+      query = query.eq('status', params.status);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const rows = (data || []) as Record<string, any>[];
+    const uniq = (key: string) =>
+      Array.from(new Set(rows.map((r) => r[key]).filter((v) => v !== null && v !== undefined)));
+
+    const orderIds = uniq('order_id');
+    const machineIds = uniq('machine_id');
+    const employeeIds = uniq('employee_id');
+
+    const [ordersRes, machinesRes, employeesRes] = await Promise.all([
+      orderIds.length
+        ? this.supabase.from('orders').select('id, order_no, customer_name').in('id', orderIds)
+        : Promise.resolve({ data: [] as Record<string, any>[] }),
+      machineIds.length
+        ? this.supabase.from('cnc_machines').select('id, name, machine_no').in('id', machineIds)
+        : Promise.resolve({ data: [] as Record<string, any>[] }),
+      employeeIds.length
+        ? this.supabase.from('employees').select('id, name, employee_no').in('id', employeeIds)
+        : Promise.resolve({ data: [] as Record<string, any>[] }),
+    ]);
+
+    const orderMap = new Map<number, Record<string, any>>();
+    ((ordersRes as any).data || []).forEach((o: Record<string, any>) => orderMap.set(o.id, o));
+    const machineMap = new Map<number, Record<string, any>>();
+    ((machinesRes as any).data || []).forEach((m: Record<string, any>) => machineMap.set(m.id, m));
+    const employeeMap = new Map<number, Record<string, any>>();
+    ((employeesRes as any).data || []).forEach((e: Record<string, any>) => employeeMap.set(e.id, e));
+
+    return rows.map((row) => {
+      const order = orderMap.get(row.order_id);
+      const machine = machineMap.get(row.machine_id);
+      const employee = employeeMap.get(row.employee_id);
+      return {
+        ...row,
+        order_no: order?.order_no ?? null,
+        customer_name: order?.customer_name ?? null,
+        machine_name: machine?.name ?? null,
+        machine_no: machine?.machine_no ?? null,
+        employee_name: employee?.name ?? employee?.employee_no ?? null,
+      };
+    });
   }
 }

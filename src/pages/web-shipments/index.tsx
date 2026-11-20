@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { View, Text } from '@tarojs/components'
 import { Network } from '@/network'
 import { WebLayout } from '@/web/layout'
@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Truck, Plus, Search, PackageCheck, ClipboardList } from 'lucide-react-taro'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -62,6 +63,7 @@ export default function WebShipments() {
   const [showDetail, setShowDetail] = useState(false)
 
   const [orderId, setOrderId] = useState('')
+  const [orderOptions, setOrderOptions] = useState<Record<string, any>[]>([])
   const [shipmentDate, setShipmentDate] = useState(new Date().toISOString().slice(0, 10))
   const [quantity, setQuantity] = useState('')
   const [logisticsCompany, setLogisticsCompany] = useState('')
@@ -90,6 +92,22 @@ export default function WebShipments() {
   }, [keyword, statusFilter])
 
   const handleSearch = () => fetchData()
+
+  // 加载可关联的订单（新建出货单时下拉选择，避免手填订单 ID）
+  const loadOrderOptions = async () => {
+    try {
+      const res = await Network.request({ url: '/api/orders?limit=50' })
+      const raw = res.data?.data ?? []
+      const rows: Record<string, any>[] = Array.isArray(raw) ? raw : (raw?.list || raw?.orders || [])
+      setOrderOptions(rows)
+    } catch (err) { console.error('load orders failed:', err) }
+  }
+
+  // 首次进入（PC 端直接打开/刷新）立即加载出货单列表
+  useDidShow(() => {
+    void fetchData()
+    void loadOrderOptions()
+  })
 
   const handleCreate = async () => {
     if (!orderId || !shipmentDate) {
@@ -315,13 +333,23 @@ export default function WebShipments() {
           </DialogHeader>
           <View className="space-y-3 max-h-[60vh] overflow-y-auto">
             <View>
-              <Label>关联订单 ID</Label>
-              <Input
-                placeholder="输入订单 ID"
-                value={orderId}
-                onInput={(e) => setOrderId(e.detail.value)}
-                type="number"
-              />
+              <Label>关联订单</Label>
+              <Select value={orderId} onValueChange={setOrderId}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="选择要出货的订单" />
+                </SelectTrigger>
+                <SelectContent>
+                  {orderOptions.length === 0 ? (
+                    <SelectItem value="__empty__">暂无可关联订单</SelectItem>
+                  ) : (
+                    orderOptions.map((o) => (
+                      <SelectItem key={String(o.id)} value={String(o.id)}>
+                        {`${o.order_no} · ${o.customer_name || '未知客户'}`}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
             </View>
             <View>
               <Label>出货日期</Label>

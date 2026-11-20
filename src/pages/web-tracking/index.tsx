@@ -1,6 +1,6 @@
 import { useState } from 'react'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { View, Text } from '@tarojs/components'
-import Taro from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -28,17 +28,34 @@ export default function WebTrackingPage() {
   const [result, setResult] = useState<TrackingResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [candidates, setCandidates] = useState<Record<string, any>[]>([])
 
-  const handleSearch = async () => {
-    if (!trackingNo.trim()) {
-      Taro.showToast({ title: '请输入跟踪码', icon: 'none' })
+  // 进入页面即加载最近订单，避免只有一个空搜索框
+  const loadCandidates = async () => {
+    try {
+      const res = await Network.request({ url: '/api/orders?limit=8' })
+      const raw = res.data?.data ?? []
+      const rows: Record<string, any>[] = Array.isArray(raw) ? raw : (raw?.list || raw?.orders || [])
+      setCandidates(rows)
+    } catch (err) { console.error('[物料跟踪] 候选订单加载失败:', err) }
+  }
+
+  useDidShow(() => {
+    void loadCandidates()
+  })
+
+  const handleSearch = async (code?: string) => {
+    const keyword = (typeof code === 'string' && code ? code : trackingNo).trim()
+    if (!keyword) {
+      Taro.showToast({ title: '请输入跟踪码或订单号', icon: 'none' })
       return
     }
+    if (keyword !== trackingNo) setTrackingNo(keyword)
     setLoading(true)
     setError('')
     setResult(null)
     try {
-      const res = await Network.request({ url: `/api/workflow/track/${trackingNo.trim()}`, method: 'GET' })
+      const res = await Network.request({ url: `/api/workflow/track/${encodeURIComponent(keyword)}`, method: 'GET' })
       if (res.data?.code === 200 && res.data?.data) {
         setResult(res.data.data)
       } else {
@@ -64,16 +81,33 @@ export default function WebTrackingPage() {
                 <Input
                   className="w-full bg-transparent border-none"
                   style={{ width: '100%', fontSize: '14px' }}
-                  placeholder="输入跟踪码（如 MT-20250115-0023）"
+                  placeholder="输入跟踪码或订单号（如 PO-20261120-001）"
                   value={trackingNo}
                   onInput={(e) => setTrackingNo(e.detail.value)}
-                  onConfirm={handleSearch}
+                  onConfirm={() => handleSearch()}
                 />
               </View>
-              <Button onClick={handleSearch} style={{ height: '36px' }}>
+              <Button onClick={() => handleSearch()} style={{ height: '36px' }}>
                 <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>查询</Text>
               </Button>
             </View>
+            {candidates.length > 0 ? (
+              <View style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <Text style={{ fontSize: '12px', color: '#637089' }}>最近订单（点击直接查询进度）</Text>
+                <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '8px' }}>
+                  {candidates.map((c) => (
+                    <Button
+                      key={String(c.id || c.order_no)}
+                      variant="outline"
+                      onClick={() => handleSearch(String(c.order_no || ''))}
+                      style={{ height: '32px' }}
+                    >
+                      <Text style={{ fontSize: '12px' }}>{c.order_no}</Text>
+                    </Button>
+                  ))}
+                </View>
+              </View>
+            ) : null}
           </CardContent>
         </Card>
 

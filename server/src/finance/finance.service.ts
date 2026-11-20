@@ -189,6 +189,17 @@ export class FinanceService {
     };
   }
 
+  /** 时间段过滤：优先开票日期，其次下单日期 */
+  private inRange(row: { invoice_date?: string | null; order_date?: string | null }, start?: string, end?: string) {
+    if (!start && !end) return true;
+    const raw = row.invoice_date || row.order_date || null;
+    if (!raw) return false;
+    const day = String(raw).slice(0, 10);
+    if (start && day < start) return false;
+    if (end && day > end) return false;
+    return true;
+  }
+
   /**
    * 读取系统里的零件明细，按「订单号 + 料号」索引。
    * 订单按料号拆单后 order_no 形如 PO号-料号，所以同时用 po_no 建一套索引。
@@ -348,14 +359,16 @@ export class FinanceService {
   }
 
   /** 对账明细 + 差异汇总 + 系统侧漏对账订单 */
-  async getReconcile(period?: string) {
+  async getReconcile(params?: { period?: string; start?: string; end?: string }) {
+    const { period, start, end } = params || {};
     const client = getSupabaseClient();
     let query = client.from('finance_statement_items').select('*').order('order_no', { ascending: true });
-    if (period) query = query.eq('period', period);
+    if (period && !start && !end) query = query.eq('period', period);
     const { data, error } = await query;
     if (error) throw new HttpException(`查询对账明细失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = (data || []) as any[];
+    const allRows = (data || []) as any[];
+    const rows = allRows.filter((row) => this.inRange(row, start, end));
 
     const statementTotal = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
     const materialTotal = rows.reduce((sum, row) => sum + Number(row.sys_amount || 0), 0);
@@ -376,7 +389,8 @@ export class FinanceService {
     });
 
     return {
-      period: period || null,
+      period: start || end ? null : period || null,
+      range: start || end ? { start: start || null, end: end || null } : null,
       summary: {
         row_count: rows.length,
         order_count: new Set(rows.map((row) => row.order_no)).size,
@@ -392,14 +406,16 @@ export class FinanceService {
   }
 
   /** 财务统计：对账销售额 - 采购成本 = 毛利（按料号匹配 purchase_items） */
-  async getSummary(period?: string) {
+  async getSummary(params?: { period?: string; start?: string; end?: string }) {
+    const { period, start, end } = params || {};
     const client = getSupabaseClient();
     let query = client.from('finance_statement_items').select('*');
-    if (period) query = query.eq('period', period);
+    if (period && !start && !end) query = query.eq('period', period);
     const { data, error } = await query;
     if (error) throw new HttpException(`查询对账明细失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = (data || []) as any[];
+    const allRows = (data || []) as any[];
+    const rows = allRows.filter((row) => this.inRange(row, start, end));
 
     const { data: purchaseData } = await client.from('purchase_items').select('line_no, category, quantity, unit_price, amount');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -502,13 +518,19 @@ export class FinanceService {
   }
 
   /** 员工贡献统计：按人汇总工序数、产出件数、参与订单、工时 */
-  async getEmployeeContribution(period?: string) {
+  async getEmployeeContribution(params?: { period?: string; start?: string; end?: string }) {
+    const { period, start, end } = params || {};
     const client = getSupabaseClient();
     let query = client
       .from('order_processes')
       .select('id, order_id, process_name, status, employee_id, operator_name, output_quantity, start_time, end_time');
-    if (period) {
+    if (start) {
+      query = query.gte('start_time', `${start}T00:00:00`);
+    } else if (period) {
       query = query.gte('start_time', `${period}-01`).lt('start_time', `${period}-32`);
+    }
+    if (end) {
+      query = query.lte('start_time', `${end}T23:59:59`);
     }
     const { data, error } = await query;
     if (error) throw new HttpException(`查询工序记录失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);

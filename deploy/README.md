@@ -191,3 +191,4 @@ mkdir -p /var/log/cnc-erp
 - 物料跟踪页：查询订单后展示同样的工艺要求，供车间对照执行。
 - 工序更新接口 `PUT /api/processes/:id` 与批量接口 `POST /api/processes/batch-update` 均支持 `requirement_checked` / `requirement_note`。
 - 财务管理对账明细新增「订单下达日期 / 发货日期 / 开票日期 / 交期」四列；按订单统计新增「下达日期 / 开票日期」。解析逻辑兼容 Excel 日期序列号、`2026-11-06`、`2026年11月6日`、`11/6/26` 等格式；源表为空的显示「—」（未发货/未开票）。
+- 财务页筛选由「账期单月」改为**时间段**：`start_date` / `end_date`（YYYY-MM-DD），过滤口径为「开票日期优先，无开票退回下单日期」；员工贡献按工序 `start_time` 落在区间内统计。接口 `GET /api/finance/{reconcile|summary|employee-contribution}?start_date=&end_date=`（不传则全部，仍兼容旧的 `period`）。前端提供 本月 / 上月 / 近30天 / 全部 快捷按钮。

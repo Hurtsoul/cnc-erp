@@ -157,6 +157,8 @@ const STAFF_COLUMNS = '1fr 84px 1.2fr 70px 70px 76px 66px'
 export default function WebFinancePage() {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [period, setPeriod] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [tab, setTab] = useState('reconcile')
   const [loading, setLoading] = useState(false)
   const [parsing, setParsing] = useState(false)
@@ -180,10 +182,18 @@ export default function WebFinancePage() {
     }
   }, [])
 
-  const loadAll = useCallback(async (targetPeriod?: string) => {
+  const loadAll = useCallback(
+    async (options?: { period?: string; start?: string; end?: string }) => {
     setLoading(true)
     try {
-      const query = targetPeriod ? `?period=${encodeURIComponent(targetPeriod)}` : ''
+      const params: string[] = []
+      if (options?.start || options?.end) {
+        if (options.start) params.push(`start_date=${encodeURIComponent(options.start)}`)
+        if (options.end) params.push(`end_date=${encodeURIComponent(options.end)}`)
+      } else if (options?.period) {
+        params.push(`period=${encodeURIComponent(options.period)}`)
+      }
+      const query = params.length ? `?${params.join('&')}` : ''
       const [reconcileRes, summaryRes, contributionRes] = await Promise.all([
         Network.request({ url: `/api/finance/reconcile${query}`, method: 'GET' }),
         Network.request({ url: `/api/finance/summary${query}`, method: 'GET' }),
@@ -198,7 +208,9 @@ export default function WebFinancePage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+    },
+    [],
+  )
 
   useEffect(() => {
     void loadStatements()
@@ -210,6 +222,43 @@ export default function WebFinancePage() {
       Taro.redirectTo({ url: '/pages/web-login/index' })
     }
   })
+
+  /** 快捷时间段 */
+  const applyRange = (preset: 'thisMonth' | 'lastMonth' | 'last30' | 'all') => {
+    if (preset === 'all') {
+      setStartDate('')
+      setEndDate('')
+      void loadAll()
+      return
+    }
+    const today = new Date()
+    const fmt = (date: Date) => {
+      const year = date.getFullYear()
+      const month = String(date.getMonth() + 1).padStart(2, '0')
+      const day = String(date.getDate()).padStart(2, '0')
+      return `${year}-${month}-${day}`
+    }
+    if (preset === 'thisMonth') {
+      const start = new Date(today.getFullYear(), today.getMonth(), 1)
+      const end = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+      setStartDate(fmt(start))
+      setEndDate(fmt(end))
+      void loadAll({ start: fmt(start), end: fmt(end) })
+      return
+    }
+    if (preset === 'lastMonth') {
+      const start = new Date(today.getFullYear(), today.getMonth() - 1, 1)
+      const end = new Date(today.getFullYear(), today.getMonth(), 0)
+      setStartDate(fmt(start))
+      setEndDate(fmt(end))
+      void loadAll({ start: fmt(start), end: fmt(end) })
+      return
+    }
+    const start = new Date(today.getTime() - 29 * 24 * 3600 * 1000)
+    setStartDate(fmt(start))
+    setEndDate(fmt(today))
+    void loadAll({ start: fmt(start), end: fmt(today) })
+  }
 
   const handlePickFile = () => {
     fileRef.current?.click()
@@ -264,7 +313,7 @@ export default function WebFinancePage() {
       setShowImport(false)
       setPreview(null)
       await loadStatements()
-      await loadAll(period || preview.period || undefined)
+      await loadAll({ period: startDate || endDate ? undefined : period || preview.period || undefined, start: startDate || undefined, end: endDate || undefined })
     } catch (err) {
       console.error('[finance import] 失败', err)
       Taro.showToast({ title: '导入失败', icon: 'none' })
@@ -278,7 +327,7 @@ export default function WebFinancePage() {
       await Network.request({ url: `/api/finance/statements/${id}?operator_id=${userInfo?.id || ''}`, method: 'DELETE' })
       Taro.showToast({ title: '已删除', icon: 'success' })
       await loadStatements()
-      await loadAll(period || undefined)
+      await loadAll({ start: startDate || undefined, end: endDate || undefined })
     } catch {
       Taro.showToast({ title: '删除失败', icon: 'none' })
     }
@@ -306,17 +355,40 @@ export default function WebFinancePage() {
                 <Wallet size={18} color="#2F6BFF" />
                 <Text style={{ fontSize: '15px', fontWeight: 600, color: '#1B2437' }}>财务核对与统计</Text>
               </View>
-              <View style={{ width: '140px' }}>
-                <Input
-                  value={period}
-                  placeholder="账期 如 2026-11"
-                  onInput={(event) => setPeriod(event.detail.value)}
-                  style={{ height: '34px', fontSize: '13px', backgroundColor: '#F6F8FB', borderRadius: '8px', padding: '0 10px' }}
-                />
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                <View style={{ width: '126px' }}>
+                  <Input
+                    value={startDate}
+                    placeholder="开始 2026-11-01"
+                    onInput={(event) => setStartDate(event.detail.value)}
+                    style={{ height: '34px', fontSize: '12px', backgroundColor: '#F6F8FB', borderRadius: '8px', padding: '0 8px' }}
+                  />
+                </View>
+                <Text style={{ fontSize: '12px', color: '#8A94A6' }}>至</Text>
+                <View style={{ width: '126px' }}>
+                  <Input
+                    value={endDate}
+                    placeholder="结束 2026-11-30"
+                    onInput={(event) => setEndDate(event.detail.value)}
+                    style={{ height: '34px', fontSize: '12px', backgroundColor: '#F6F8FB', borderRadius: '8px', padding: '0 8px' }}
+                  />
+                </View>
               </View>
+              <Button variant="outline" size="sm" onClick={() => applyRange('thisMonth')} style={{ height: '32px' }}>
+                <Text style={{ fontSize: '12px' }}>本月</Text>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => applyRange('lastMonth')} style={{ height: '32px' }}>
+                <Text style={{ fontSize: '12px' }}>上月</Text>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => applyRange('last30')} style={{ height: '32px' }}>
+                <Text style={{ fontSize: '12px' }}>近30天</Text>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => applyRange('all')} style={{ height: '32px' }}>
+                <Text style={{ fontSize: '12px' }}>全部</Text>
+              </Button>
               <Button
                 variant="outline"
-                onClick={() => void loadAll(period || undefined)}
+                onClick={() => void loadAll({ start: startDate || undefined, end: endDate || undefined, period: startDate || endDate ? undefined : period || undefined })}
                 style={{ height: '36px' }}
               >
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
@@ -506,7 +578,7 @@ export default function WebFinancePage() {
               <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '12px 16px', borderBottom: '1px solid #E6EAF2' }}>
                 <Text style={{ fontSize: '13px', fontWeight: 600, color: '#1B2437' }}>员工产出与贡献（按工序记录汇总）</Text>
                 <Text style={{ fontSize: '11px', color: '#8A94A6' }}>
-                  {period ? `账期 ${period}` : '全部时间'} · 可作为计件工资参考
+                  {startDate || endDate ? `${startDate || '不限'} 至 ${endDate || '不限'}` : '全部时间'} · 可作为计件工资参考
                 </Text>
               </View>
               <View style={{ overflowX: 'auto' }}>

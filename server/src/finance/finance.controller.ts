@@ -65,20 +65,32 @@ export class FinanceController {
 
   /** 对账明细 + 差异 + 系统侧漏对账项 */
   @Get('reconcile')
-  async getReconcile(@Query('period') period?: string) {
-    return { code: 200, msg: 'success', data: await this.financeService.getReconcile(period) };
+  async getReconcile(
+    @Query('period') period?: string,
+    @Query('start_date') startDate?: string,
+    @Query('end_date') endDate?: string,
+  ) {
+    return { code: 200, msg: 'success', data: await this.financeService.getReconcile({ period, start: startDate, end: endDate }) };
   }
 
   /** 财务统计（销售额 / 成本 / 毛利） */
   @Get('summary')
-  async getSummary(@Query('period') period?: string) {
-    return { code: 200, msg: 'success', data: await this.financeService.getSummary(period) };
+  async getSummary(
+    @Query('period') period?: string,
+    @Query('start_date') startDate?: string,
+    @Query('end_date') endDate?: string,
+  ) {
+    return { code: 200, msg: 'success', data: await this.financeService.getSummary({ period, start: startDate, end: endDate }) };
   }
 
   /** 员工贡献统计 */
   @Get('employee-contribution')
-  async getEmployeeContribution(@Query('period') period?: string) {
-    return { code: 200, msg: 'success', data: await this.financeService.getEmployeeContribution(period) };
+  async getEmployeeContribution(
+    @Query('period') period?: string,
+    @Query('start_date') startDate?: string,
+    @Query('end_date') endDate?: string,
+  ) {
+    return { code: 200, msg: 'success', data: await this.financeService.getEmployeeContribution({ period, start: startDate, end: endDate }) };
   }
 
   /** 人工修正对账明细 */

@@ -183,3 +183,10 @@ mkdir -p /var/log/cnc-erp
   - 员工贡献：按 `order_processes.employee_id` 汇总工序数、完成数、产出件数、订单数、工时（计件工资参考）
   - 数据表：`finance_statements`、`finance_statement_items`（含 sys_* 系统侧快照与 check_status/check_note）
 - 注意：员工贡献依赖工序记录里填了操作人，未指派操作人的工序会归到「未指定操作人」。
+
+### 零件工艺要求进入流程（2026-11 第三批）
+
+- 导入零件明细时自动解析「材料颜色 / 后处理 / 粗糙度 / 雕刻要求 / 备注要求」（字段已在 `order_items`：`material_color`、`surface_treatment`、`roughness`、`engraving_requirement`、`remark_requirement`），照片与单价同样入表。
+- 工序管理页：选中订单后展示「零件工艺要求」卡片（每个料号的 材料+颜色/后处理/粗糙度/雕刻/检验，缺失标橙「未注明」），每道工序新增「要求核对」列（`order_processes.requirement_checked` / `requirement_checked_at` / `requirement_checked_by`），确认后写回，作为流程节点。
+- 物料跟踪页：查询订单后展示同样的工艺要求，供车间对照执行。
+- 工序更新接口 `PUT /api/processes/:id` 与批量接口 `POST /api/processes/batch-update` 均支持 `requirement_checked` / `requirement_note`。

@@ -15,6 +15,19 @@ import { BatchBar } from '@/web/batch-bar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Order, Process } from '@/components/orders/types'
 
+/** 零件工艺要求（跟随工序流转） */
+type PartRequirement = {
+  id: number
+  item_no: string | null
+  material: string | null
+  material_color: string | null
+  surface_treatment: string | null
+  roughness: string | null
+  engraving_requirement: string | null
+  remark_requirement: string | null
+  quantity: number
+}
+
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待处理', color: '#F59E0B' },
   in_progress: { label: '进行中', color: '#2F6BFF' },
@@ -29,6 +42,8 @@ export default function WebProcessPage() {
   const [processes, setProcesses] = useState<Process[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
+  const [parts, setParts] = useState<PartRequirement[]>([])
+  const [showRequirements, setShowRequirements] = useState(true)
 
   // 批量修改工序
   const [batchMode, setBatchMode] = useState(false)
@@ -82,6 +97,8 @@ export default function WebProcessPage() {
     try {
       const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })
       setProcesses(res.data?.data || res.data || [])
+      const itemsRes = await Network.request({ url: `/api/order-items?order_id=${order.id}`, method: 'GET' })
+      setParts(itemsRes.data?.data || itemsRes.data || [])
     } catch (err) {
       console.error('[工序] 加载失败:', err)
       setProcesses([])
@@ -145,6 +162,28 @@ export default function WebProcessPage() {
     }
     buttons.push({ label: '异常', type: 'exception', color: '#EF4444' })
     return buttons
+  }
+
+  /** 工序级「工艺要求已核对」确认，形成流程节点 */
+  const toggleRequirementCheck = async (proc: Process) => {
+    const next = !proc.requirement_checked
+    const userInfo = Taro.getStorageSync('userInfo')
+    try {
+      await Network.request({
+        url: `/api/processes/${proc.id}`,
+        method: 'PUT',
+        data: {
+          requirement_checked: next,
+          requirement_checked_at: next ? new Date().toISOString() : null,
+          requirement_checked_by: next ? userInfo?.name || '' : null,
+        },
+      })
+      setProcesses((prev) => prev.map((row) => (row.id === proc.id ? { ...row, requirement_checked: next } : row)))
+      Taro.showToast({ title: next ? '已确认工艺要求' : '已取消确认', icon: 'none' })
+    } catch (err) {
+      console.error('[工序] 工艺要求确认失败:', err)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
   }
 
   // ===== 批量修改工序 =====
@@ -280,6 +319,61 @@ export default function WebProcessPage() {
           </CardContent>
         </Card>
 
+        {/* 零件工艺要求（随工序流转，操作工按此执行） */}
+        {selectedOrder && parts.length > 0 && (
+          <Card>
+            <CardContent style={{ padding: '0' }}>
+              <View
+                onClick={() => setShowRequirements((prev) => !prev)}
+                style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: showRequirements ? '1px solid #E6EAF2' : 'none', cursor: 'pointer' }}
+              >
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#1B2437' }}>
+                  零件工艺要求（{parts.length} 个料号）
+                </Text>
+                <Text style={{ fontSize: '12px', color: '#637089' }}>{showRequirements ? '收起' : '展开'}</Text>
+              </View>
+              {showRequirements && (
+                <View>
+                  {parts.map((part) => (
+                    <View
+                      key={part.id}
+                      style={{ padding: '10px 16px', borderBottom: '1px solid #F0F3F7' }}
+                    >
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <Text style={{ fontSize: '13px', fontWeight: 600, color: '#2F6BFF' }}>{part.item_no || '-'}</Text>
+                        <Text style={{ fontSize: '11px', color: '#637089' }}>数量 {part.quantity}</Text>
+                      </View>
+                      <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '6px' }}>
+                        {[
+                          { label: '材料', value: [part.material, part.material_color].filter(Boolean).join(' ') },
+                          { label: '后处理', value: part.surface_treatment },
+                          { label: '粗糙度', value: part.roughness },
+                          { label: '雕刻', value: part.engraving_requirement },
+                          { label: '检验', value: part.remark_requirement },
+                        ].map((field) => (
+                          <View
+                            key={field.label}
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: '10px',
+                              backgroundColor: field.value ? '#F0F5FF' : '#FFF7ED',
+                              border: `1px solid ${field.value ? '#D9E6FF' : '#FDE7C7'}`,
+                            }}
+                          >
+                            <Text style={{ fontSize: '11px', color: field.value ? '#2F6BFF' : '#B45309' }}>
+                              {field.label}：{field.value || '未注明'}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Process table */}
         {!selectedOrder ? (
           <Card>
@@ -294,8 +388,8 @@ export default function WebProcessPage() {
                 style={{
                   display: 'grid',
                   gridTemplateColumns: batchMode
-                    ? '28px 50px 120px 70px 80px 80px 80px 80px 120px 120px 160px'
-                    : '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
+                    ? '28px 50px 120px 70px 80px 80px 80px 80px 120px 120px 84px 150px'
+                    : '50px 120px 70px 80px 80px 80px 80px 120px 120px 84px 150px',
                   padding: '12px 16px',
                   backgroundColor: '#F6F8FB',
                   borderBottom: '1px solid #E6EAF2',
@@ -308,7 +402,7 @@ export default function WebProcessPage() {
                     onCheckedChange={toggleSelectAll}
                   />
                 )}
-                {['序号', '工序名', '状态', '机台', '操作人', '产出/计划', '开始时间', '完成时间', '异常备注', '操作'].map((h) => (
+                {['序号', '工序名', '状态', '机台', '操作人', '产出/计划', '开始时间', '完成时间', '异常备注', '要求核对', '操作'].map((h) => (
                   <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{h}</Text>
                 ))}
               </View>
@@ -361,6 +455,15 @@ export default function WebProcessPage() {
                       <Text style={{ fontSize: '11px', color: proc.exception_note ? '#EF4444' : '#637089' }} numberOfLines={1}>
                         {proc.exception_note || '-'}
                       </Text>
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '2px' }}>
+                        <Checkbox
+                          checked={!!proc.requirement_checked}
+                          onCheckedChange={() => void toggleRequirementCheck(proc)}
+                        />
+                        <Text style={{ fontSize: '10px', color: proc.requirement_checked ? '#16A37B' : '#B45309' }}>
+                          {proc.requirement_checked ? '已确认' : '待确认'}
+                        </Text>
+                      </View>
                       <View style={{ display: 'flex', flexDirection: 'row', gap: '4px', flexWrap: 'wrap' }}>
                         {actions.map((btn) => (
                           <View

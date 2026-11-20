@@ -42,6 +42,10 @@ export interface Process {
   machine_name?: string
   start_time?: string
   end_time?: string
+  requirement_checked?: boolean
+  requirement_note?: string
+  requirement_checked_at?: string | null
+  requirement_checked_by?: string | null
   reports?: ProcessReport[]
 }
 

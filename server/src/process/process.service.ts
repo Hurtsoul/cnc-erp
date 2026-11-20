@@ -97,6 +97,10 @@ export class ProcessService {
     end_time: string | null;
     output_quantity: number;
     notes: string;
+    requirement_checked: boolean;
+    requirement_note: string;
+    requirement_checked_at: string | null;
+    requirement_checked_by: string | null;
   }>) {
     const { data, error } = await this.supabase
       .from('order_processes')
@@ -118,6 +122,8 @@ export class ProcessService {
     machine_id: number | null;
     employee_id: number | null;
     notes: string;
+    requirement_checked: boolean;
+    requirement_note: string;
   }>) {
     if (!ids || !ids.length) {
       throw new HttpException('请选择要修改的工序', HttpStatus.BAD_REQUEST);

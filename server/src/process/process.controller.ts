@@ -62,6 +62,10 @@ export class ProcessController {
       end_time: string | null;
       output_quantity: number;
       notes: string;
+      requirement_checked: boolean;
+      requirement_note: string;
+      requirement_checked_at: string | null;
+      requirement_checked_by: string | null;
     }>,
   ) {
     return this.processService.updateProcess(parseInt(id), updateData);

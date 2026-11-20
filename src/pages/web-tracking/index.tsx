@@ -29,6 +29,7 @@ export default function WebTrackingPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [candidates, setCandidates] = useState<Record<string, any>[]>([])
+  const [parts, setParts] = useState<Record<string, any>[]>([])
 
   // 进入页面即加载最近订单，避免只有一个空搜索框
   const loadCandidates = async () => {
@@ -54,10 +55,22 @@ export default function WebTrackingPage() {
     setLoading(true)
     setError('')
     setResult(null)
+    setParts([])
     try {
       const res = await Network.request({ url: `/api/workflow/track/${encodeURIComponent(keyword)}`, method: 'GET' })
       if (res.data?.code === 200 && res.data?.data) {
         setResult(res.data.data)
+        const orderId = res.data.data?.order?.id
+        if (orderId) {
+          Network.request({ url: `/api/order-items?order_id=${orderId}`, method: 'GET' })
+            .then((itemsRes) => {
+              const list = itemsRes.data?.data || itemsRes.data || []
+              setParts(Array.isArray(list) ? list : [])
+            })
+            .catch(() => setParts([]))
+        } else {
+          setParts([])
+        }
       } else {
         setError(res.data?.msg || '跟踪码不存在')
       }
@@ -149,6 +162,53 @@ export default function WebTrackingPage() {
                 </View>
               </CardContent>
             </Card>
+
+            {/* 零件工艺要求：材料/颜色/后处理/粗糙度/雕刻/检验 */}
+            {parts.length > 0 && (
+              <Card>
+                <CardContent style={{ padding: '20px' }}>
+                  <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033', display: 'block', marginBottom: '12px' }}>
+                    零件工艺要求
+                  </Text>
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {parts.map((part) => (
+                      <View key={String(part.id)} style={{ border: '1px solid #E6EAF2', borderRadius: '8px', padding: '10px 12px' }}>
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                          <Badge>
+                            <Text style={{ fontSize: '11px', color: '#FFFFFF' }}>{part.item_no || '-'}</Text>
+                          </Badge>
+                          <Text style={{ fontSize: '12px', color: '#637089' }}>{part.drawing_no || ''}</Text>
+                          <Text style={{ fontSize: '12px', color: '#637089' }}>数量 {part.quantity}</Text>
+                        </View>
+                        <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '6px' }}>
+                          {[
+                            { label: '材料', value: [part.material, part.material_color].filter(Boolean).join(' ') },
+                            { label: '后处理', value: part.surface_treatment },
+                            { label: '粗糙度', value: part.roughness },
+                            { label: '雕刻', value: part.engraving_requirement },
+                            { label: '检验', value: part.remark_requirement },
+                          ].map((field) => (
+                            <View
+                              key={field.label}
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: '10px',
+                                backgroundColor: field.value ? '#F0F5FF' : '#FFF7ED',
+                                border: `1px solid ${field.value ? '#D9E6FF' : '#FDE7C7'}`,
+                              }}
+                            >
+                              <Text style={{ fontSize: '11px', color: field.value ? '#2F6BFF' : '#B45309' }}>
+                                {field.label}：{field.value || '未注明'}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Lifecycle progress */}
             <Card>

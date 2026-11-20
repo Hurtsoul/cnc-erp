@@ -144,3 +144,10 @@ mkdir -p /var/log/cnc-erp
 | `deploy/deploy.sh` | 一键部署脚本 |
 | `deploy/nginx.conf` | Nginx 配置文件 |
 | `deploy/ecosystem.config.js` | PM2 进程管理配置 |
+
+## 已知运维事实（2026-11 更新）
+
+- 新机 `47.94.176.144`（生产入口）、旧机 `8.134.23.169`（备用）：两台均已配置 ed25519 公钥免密登录与 `*/5` 自动更新 cron，日志在 `/var/log/cnc-erp/auto-update.log`。
+- nginx 证书固定使用 `/etc/nginx/ssl/erp.cn.crt` 与 `erp.cn.key`（CN=erp.humcolor.cn）。旧机证书由新机同步复制，续期后需重新 `scp` 覆盖并 `systemctl reload nginx`。
+- 发布新版本：本地 `H5_PC_ENTRY=1 pnpm build:web` + `pnpm build:server` → 把 `dist-web`、`server/dist` 与源码打成一个 tar 上传到对象存储 `erp-deploy/cnc-erp-update.tar.gz`，同时写 `cnc-erp-version.txt` → 服务器 5 分钟内自动拉取、SKIP_BUILD 部署（包内自带产物，不占用服务器内存构建）。
+- 严禁在未确认更新包可下载的情况下先 `rm -rf /var/www/erp/*`：这会导致 nginx 直接 403、后端 dist 缺失导致 502。

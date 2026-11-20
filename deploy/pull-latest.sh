@@ -14,6 +14,7 @@ set -e
 PKG_URL="${CNC_ERP_PKG_URL:-https://br-savvy-wren-8f434a84.supabase2.aidap-global.cn-beijing.volces.com/storage/v1/object/public/erp-deploy/cnc-erp-update.tar.gz}"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_PKG="/tmp/cnc-erp-update.tar.gz"
+VERSION_URL="${CNC_ERP_VERSION_URL:-https://br-savvy-wren-8f434a84.supabase2.aidap-global.cn-beijing.volces.com/storage/v1/object/public/erp-deploy/cnc-erp-version.txt}"
 
 echo "=============================================="
 echo "  CNC ERP 增量更新"
@@ -43,6 +44,11 @@ fi
 
 echo "[4/5] 解压覆盖代码..."
 tar -xzf "$TMP_PKG" -C "$PROJECT_DIR"
+REMOTE_VERSION="$(curl -sf --max-time 15 "$VERSION_URL" | tr -d '\r\n' | head -c 64)"
+if [ -n "$REMOTE_VERSION" ]; then
+  echo "$REMOTE_VERSION" > "$PROJECT_DIR/.deploy-version"
+  echo "      当前版本标记: $REMOTE_VERSION"
+fi
 
 echo "[5/5] 执行部署脚本（安装依赖 + 构建前后端 + 重启 PM2 + 重载 Nginx）..."
 cd "$PROJECT_DIR"

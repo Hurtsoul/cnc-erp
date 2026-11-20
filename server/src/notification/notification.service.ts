@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { releaseMachines } from '../utils/machine-release'
 import { Cron, CronExpression } from '@nestjs/schedule';
 import * as nodemailer from 'nodemailer';
 import { getSupabaseClient } from '../storage/database/supabase-client';
@@ -1124,12 +1125,9 @@ CNC工厂每日综合日报 - ${date}
               } else {
                 this.logger.log(`机器 ${machineInfo?.machine_no} (操作员: ${empInfo?.name || '未知'}) 已自动下机`);
                 
-                // 更新机台状态为空闲
+                // 更新机台状态为空闲，并复位「开机」工作状态
                 if (machine.machine_id) {
-                  await client
-                    .from('cnc_machines')
-                    .update({ status: 'idle' })
-                    .eq('id', machine.machine_id);
+                  await releaseMachines(client, [machine.machine_id]);
                 }
               }
             } catch (machineErr) {
@@ -1252,12 +1250,9 @@ CNC工厂每日综合日报 - ${date}
         } else {
           this.logger.log(`机台 ${machineInfo?.machine_no} 已自动下机`);
           
-          // 更新机台状态为空闲
+          // 更新机台状态为空闲，并复位「开机」工作状态
           if (machine.machine_id) {
-            const { error: machineUpdateError } = await client
-              .from('cnc_machines')
-              .update({ status: 'idle' })
-              .eq('id', machine.machine_id);
+            const machineUpdateError = await releaseMachines(client, [machine.machine_id]);
             
             if (machineUpdateError) {
               this.logger.error(`更新机台 ${machineInfo?.machine_no} 状态失败: ${machineUpdateError.message}`);

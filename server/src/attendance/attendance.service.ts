@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { releaseMachines } from '../utils/machine-release'
 import { NotificationService } from '../notification/notification.service';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
@@ -156,11 +157,8 @@ export class AttendanceService {
         throw new Error(`下机失败: ${updateError.message}`);
       }
 
-      // 更新机台状态为空闲
-      await client
-        .from('cnc_machines')
-        .update({ status: 'idle' })
-        .eq('id', machineId);
+      // 更新机台状态为空闲，并复位「开机」工作状态（否则报表会一直显示运行中）
+      await releaseMachines(client, [machineId]);
 
       return {
         code: 200,
@@ -622,10 +620,7 @@ export class AttendanceService {
     if (activeMachines && activeMachines.length > 0) {
       const machineIds = activeMachines.map(m => m.machine_id).filter(Boolean);
       if (machineIds.length > 0) {
-        const { error: statusError } = await client
-          .from('cnc_machines')
-          .update({ status: 'idle' })
-          .in('id', machineIds);
+        const statusError = await releaseMachines(client, machineIds);
         if (statusError) {
           console.error('批量更新机器状态为空闲失败:', statusError);
         }
@@ -885,10 +880,7 @@ export class AttendanceService {
     // 更新相关机台状态为 idle
     const machineIds = [...new Set(orphanRecords.map(r => r.machine_id))];
     if (machineIds.length > 0) {
-      await client
-        .from('cnc_machines')
-        .update({ status: 'idle' })
-        .in('id', machineIds);
+      await releaseMachines(client, machineIds);
     }
 
     return {

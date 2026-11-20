@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { releaseMachines } from '../utils/machine-release'
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { NotificationService } from '../notification/notification.service';
 
@@ -726,12 +727,15 @@ export class MachineService {
       }
     }
     
-    // 2. 将所有机器状态设置为idle
-    const { error: machineError, count: machineCount } = await client
+    // 2. 将所有机器状态设置为 idle，并复位「开机」工作状态
+    const { data: activeMachineRows } = await client
       .from('cnc_machines')
-      .update({ status: 'idle' })
+      .select('id')
       .eq('is_active', true);
-    
+
+    const machineError = await releaseMachines(client, (activeMachineRows || []).map(m => m.id));
+    const machineCount = activeMachineRows?.length || 0;
+
     if (machineError) {
       throw new Error(`重置机器状态失败: ${machineError.message}`);
     }
@@ -891,11 +895,8 @@ export class MachineService {
       }
     }
     
-    // 3. 将该机器状态设置为idle
-    const { error: statusError } = await client
-      .from('cnc_machines')
-      .update({ status: 'idle' })
-      .eq('id', machineId);
+    // 3. 将该机器状态设置为 idle，并复位「开机」工作状态
+    const statusError = await releaseMachines(client, [machineId]);
     
     if (statusError) {
       throw new Error(`重置机器状态失败: ${statusError.message}`);

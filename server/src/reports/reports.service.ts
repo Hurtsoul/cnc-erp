@@ -970,26 +970,23 @@ export class ReportsService {
         workHours = Math.min(workHours, 24); // 限制最大24小时
       }
 
-      // 确定记录状态（基于机器状态判定，而非上下机会话状态）
-      // 机器状态语义：开机→运行中、调机→调机中、修机/维修→修机、其他→停机
+      // 确定记录状态：先看作业记录是否仍在进行中（end_time 为空）
+      // 注意 machine_status（开机/调机/修机）是人工标记，员工下机后不会自动复位，
+      // 不能单独用它判断「运行中」，否则已下机的机台会一直显示运行中。
+      const isOperating = !op.end_time;
       let recordStatus: string;
-      switch (machineData?.machine_status) {
-        case '开机':
-          recordStatus = '运行中';
-          runningCount++;
-          break;
-        case '调机':
-          recordStatus = '调机中';
-          setupCount++;
-          break;
-        case '修机':
-        case '维修':
-          recordStatus = '修机';
-          completedCount++;
-          break;
-        default:
-          recordStatus = '停机';
-          completedCount++;
+      if (machineData?.machine_status === '调机') {
+        recordStatus = '调机中';
+        setupCount++;
+      } else if (machineData?.machine_status === '修机' || machineData?.machine_status === '维修') {
+        recordStatus = '修机';
+        completedCount++;
+      } else if (isOperating) {
+        recordStatus = '运行中';
+        runningCount++;
+      } else {
+        recordStatus = '空闲';
+        completedCount++;
       }
       
       machineSet.add(op.machine_id);
@@ -1041,21 +1038,32 @@ export class ReportsService {
     const repairMachineIds = new Set<number>();  // 修机/维修
     const idleMachineIds = new Set<number>();  // 停机/空闲
 
+    // 以「是否有进行中作业」判定运行中：调机 / 修机 以人工标记优先
+    const activeMachineIds = new Set<number>();
+    machineOps?.forEach(op => {
+      if (!op.end_time) activeMachineIds.add(op.machine_id);
+    });
+    // 补充跨天未下机的作业（当天查询条件可能取不到）
+    const { data: openOps } = await client
+      .from('employee_machines')
+      .select('machine_id')
+      .filter('end_time', 'is', null);
+    openOps?.forEach((op: { machine_id: number }) => activeMachineIds.add(op.machine_id));
+
     machines?.forEach(m => {
-      switch (m.machine_status) {
-        case '开机':
-          runningMachineIds.add(m.id);
-          break;
-        case '调机':
-          setupMachineIds.add(m.id);
-          break;
-        case '修机':
-        case '维修':
-          repairMachineIds.add(m.id);
-          break;
-        default:
-          idleMachineIds.add(m.id);
+      if (m.machine_status === '调机') {
+        setupMachineIds.add(m.id);
+        return;
       }
+      if (m.machine_status === '修机' || m.machine_status === '维修') {
+        repairMachineIds.add(m.id);
+        return;
+      }
+      if (activeMachineIds.has(m.id)) {
+        runningMachineIds.add(m.id);
+        return;
+      }
+      idleMachineIds.add(m.id);
     });
 
     // 运行设备：开机状态机器；调机设备：调机状态机器

@@ -283,7 +283,14 @@ export default function WebDashboardPage() {
     return Array.from(latest.values()).sort((a, b) => String(a.machineNo).localeCompare(String(b.machineNo)))
   }, [equipRecords])
 
-  const isRunning = (r: EquipRecord) => String(r.status || '').includes('运行') || String(r.machineStatus || '') === '开机'
+  // 运行中判定：必须「作业记录未结束」，避免机台工作状态（开机）残留导致误判运行
+  const isRunning = (r: EquipRecord) => {
+    const st = String(r.status || '')
+    if (st.includes('空闲') || st.includes('停机')) return false
+    const finished = Boolean(r.endTime) && String(r.endTime) !== '-'
+    if (finished) return false
+    return st.includes('运行') || String(r.machineStatus || '') === '开机'
+  }
 
   const visibleMachines = machineCards.filter((r) => {
     if (machineFilter === 'running') return isRunning(r)

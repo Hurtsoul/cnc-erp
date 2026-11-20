@@ -20,6 +20,8 @@ export interface Order {
   material_status?: 'pending_arrival' | 'arrived' | 'in_production' | 'completed'
   arrival_date?: string
   completed_quantity?: number
+  /** 零件缩略图（dataURL 或对象存储签名地址） */
+  thumbnail?: string
 }
 
 export interface Process {

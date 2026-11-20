@@ -37,6 +37,7 @@ const OrdersPage = () => {
   const [orders, setOrders] = useState<Order[]>([])
   const [allOrders, setAllOrders] = useState<Order[]>([]) // 保存全部订单用于筛选
   const [loading, setLoading] = useState(true)
+  const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [canManage, setCanManage] = useState(false)
 
   // 视图模式：list（列表）或 timeline（时间线）
@@ -155,6 +156,15 @@ const OrdersPage = () => {
         setAllOrders(allOrdersData)
         updateStats(allOrdersData)
         filterOrders(allOrdersData, activeTab, searchKeyword)
+        // 批量拉取料号缩略图（每单取该料号明细的图片）
+        const ids = allOrdersData
+          .map((o) => o.id)
+          .filter((v) => typeof v === 'number')
+        if (ids.length) {
+          Network.request({ url: `/api/order-items/thumbs?order_ids=${ids.join(',')}`, method: 'GET' })
+            .then((thumbRes) => setThumbs((thumbRes.data?.data as Record<string, string>) || {}))
+            .catch(() => undefined)
+        }
       }
     } catch (error) {
       console.error('获取订单失败:', error)
@@ -1129,7 +1139,7 @@ const OrdersPage = () => {
             </View>
           ) : (
             <OrderKanban 
-              orders={orders}
+              orders={orders.map((o) => ({ ...o, thumbnail: thumbs[String(o.id)] }))}
               onOrderClick={(order) => {
                 // 在看板中点击订单，切换到列表视图并高亮该订单
                 setViewMode('list')
@@ -1178,6 +1188,7 @@ const OrdersPage = () => {
                     material_status: order.material_status,
                     arrival_date: order.arrival_date,
                     completed_quantity: order.completed_quantity,
+                    thumbnail: thumbs[String(order.id)],
                   }}
                   batchMode={batchMode}
                   selected={selectedOrders.includes(order.id)}

@@ -452,7 +452,7 @@ export default function WebOrdersPage() {
             <View
               style={{
                 display: 'grid',
-                gridTemplateColumns: '44px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                gridTemplateColumns: '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
@@ -485,7 +485,7 @@ export default function WebOrdersPage() {
                     key={order.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '44px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                      gridTemplateColumns: '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
@@ -498,10 +498,10 @@ export default function WebOrdersPage() {
                     {thumbs[String(order.id)] ? (
                       <img
                         src={thumbs[String(order.id)]}
-                        style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #E6EAF2' }}
+                        style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #E6EAF2' }}
                       />
                     ) : (
-                      <View style={{ width: '32px', height: '32px', borderRadius: '4px', backgroundColor: '#F6F8FB', border: '1px dashed #D6DEEA' }} />
+                      <View style={{ width: '40px', height: '40px', borderRadius: '6px', backgroundColor: '#F6F8FB', border: '1px dashed #D6DEEA' }} />
                     )}
                     <Text style={{ fontSize: '13px', fontWeight: 500, color: '#2F6BFF' }}>{order.order_no}</Text>
                     <Text style={{ fontSize: '13px', color: '#152033' }} numberOfLines={1}>{order.customer_name}</Text>

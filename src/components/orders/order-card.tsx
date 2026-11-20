@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Image } from '@tarojs/components'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,8 @@ interface OrderCardProps {
   onMoreClick?: () => void
   onProcessAction?: (process: Process, action: string) => void
   onArriveConfirm?: (orderId: number) => void
+  /** 零件缩略图 */
+  thumbnail?: string
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -81,7 +83,8 @@ export function OrderCard({
   onToggleSelect,
   onMoreClick,
   onProcessAction,
-  onArriveConfirm
+  onArriveConfirm,
+  thumbnail
 }: OrderCardProps) {
   const [expanded, setExpanded] = useState(false)
 
@@ -147,7 +150,22 @@ export function OrderCard({
       )}
       <View className="flex-1 p-4 overflow-hidden" style={{ minWidth: 0 }}>
         {/* 顶部：订单号 + 状态 + 更多按钮 */}
-        <View className="flex items-center mb-3" style={{ gap: '8px' }}>
+        <View className="flex items-center mb-3" style={{ gap: '10px' }}>
+          {/* 料号缩略图（左上角） */}
+          {thumbnail ? (
+            <Image
+              src={thumbnail}
+              mode="aspectFill"
+              style={{ width: '52px', height: '52px', borderRadius: '8px', flexShrink: 0, border: '1px solid #E6EAF2', backgroundColor: '#F6F8FB' }}
+            />
+          ) : (
+            <View
+              className="flex items-center justify-center"
+              style={{ width: '52px', height: '52px', borderRadius: '8px', flexShrink: 0, backgroundColor: '#F6F8FB', border: '1px solid #E6EAF2' }}
+            >
+              <Package size={20} color="#B0B8C6" />
+            </View>
+          )}
           <Text className="text-lg font-semibold text-on-surface truncate" style={{ flex: 1, minWidth: 0 }}>
             {order.order_no}
           </Text>

@@ -1,4 +1,4 @@
-import { View, Text } from '@tarojs/components'
+import { View, Text, Image } from '@tarojs/components'
 import { Package, Clock, CircleCheck, TriangleAlert } from 'lucide-react-taro'
 import type { Order } from './types'
 
@@ -111,8 +111,22 @@ export function OrderKanban({ orders, onOrderClick }: OrderKanbanProps) {
                         onClick={() => onOrderClick(order)}
                         className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 active:scale-98 transition-transform"
                       >
-                        {/* 顶部：订单号 + 优先级 */}
-                        <View className="flex items-center justify-between mb-2">
+                        {/* 顶部：缩略图 + 订单号 + 优先级 */}
+                        <View className="flex items-center justify-between mb-2" style={{ gap: '8px' }}>
+                          {order.thumbnail ? (
+                            <Image
+                              src={order.thumbnail}
+                              mode="aspectFill"
+                              style={{ width: '40px', height: '40px', borderRadius: '6px', flexShrink: 0, border: '1px solid #E6EAF2', backgroundColor: '#F6F8FB' }}
+                            />
+                          ) : (
+                            <View
+                              className="flex items-center justify-center"
+                              style={{ width: '40px', height: '40px', borderRadius: '6px', flexShrink: 0, backgroundColor: '#F6F8FB', border: '1px solid #E6EAF2' }}
+                            >
+                              <Package size={16} color="#B0B8C6" />
+                            </View>
+                          )}
                           <Text className="text-xs font-medium text-gray-900 truncate flex-1">
                             {order.order_no}
                           </Text>

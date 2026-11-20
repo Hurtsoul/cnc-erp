@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface StatementItem {
   order_no: string
@@ -159,6 +160,7 @@ export default function WebFinancePage() {
   const [period, setPeriod] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const [dateField, setDateField] = useState('invoice_date')
   const [tab, setTab] = useState('reconcile')
   const [loading, setLoading] = useState(false)
   const [parsing, setParsing] = useState(false)
@@ -172,6 +174,13 @@ export default function WebFinancePage() {
   const [onlyDiff, setOnlyDiff] = useState(true)
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null)
   const userInfo = Taro.getStorageSync('userInfo')
+  const DATE_FIELD_LABELS: Record<string, string> = {
+    invoice_date: '开票日期',
+    invoice_date_fallback: '开票日期(无则下单)',
+    order_date: '下单日期',
+    ship_date: '发货日期',
+    delivery_date: '交货日期',
+  }
 
   const loadStatements = useCallback(async () => {
     try {
@@ -183,13 +192,15 @@ export default function WebFinancePage() {
   }, [])
 
   const loadAll = useCallback(
-    async (options?: { period?: string; start?: string; end?: string }) => {
+    async (options?: { period?: string; start?: string; end?: string; dateField?: string }) => {
     setLoading(true)
     try {
+      const field = options?.dateField || dateField
       const params: string[] = []
       if (options?.start || options?.end) {
         if (options.start) params.push(`start_date=${encodeURIComponent(options.start)}`)
         if (options.end) params.push(`end_date=${encodeURIComponent(options.end)}`)
+        params.push(`date_field=${encodeURIComponent(field)}`)
       } else if (options?.period) {
         params.push(`period=${encodeURIComponent(options.period)}`)
       }
@@ -209,7 +220,7 @@ export default function WebFinancePage() {
       setLoading(false)
     }
     },
-    [],
+    [dateField],
   )
 
   useEffect(() => {
@@ -305,15 +316,17 @@ export default function WebFinancePage() {
         },
       })
       console.log('[finance import]', res.data)
-      const data = res.data?.data as { row_count: number; matched_count: number; mismatch_count: number } | undefined
+      const data = res.data?.data as { row_count: number; matched_count: number; mismatch_count: number; created?: number; updated?: number } | undefined
       Taro.showToast({
-        title: data ? `已导入 ${data.row_count} 行，差异 ${data.mismatch_count} 行` : '导入成功',
+        title: data
+          ? `新增 ${data.created ?? data.row_count} 行 / 更新 ${data.updated ?? 0} 行，重复料号以本次为准`
+          : '导入成功',
         icon: 'success',
       })
       setShowImport(false)
       setPreview(null)
       await loadStatements()
-      await loadAll({ period: startDate || endDate ? undefined : period || preview.period || undefined, start: startDate || undefined, end: endDate || undefined })
+      await loadAll({ period: startDate || endDate ? undefined : period || preview.period || undefined, start: startDate || undefined, end: endDate || undefined, dateField })
     } catch (err) {
       console.error('[finance import] 失败', err)
       Taro.showToast({ title: '导入失败', icon: 'none' })
@@ -355,6 +368,24 @@ export default function WebFinancePage() {
                 <Wallet size={18} color="#2F6BFF" />
                 <Text style={{ fontSize: '15px', fontWeight: 600, color: '#1B2437' }}>财务核对与统计</Text>
               </View>
+              <Select
+                value={dateField}
+                onValueChange={(value: string) => {
+                  setDateField(value)
+                  void loadAll({ start: startDate || undefined, end: endDate || undefined, dateField: value })
+                }}
+              >
+                <SelectTrigger style={{ width: '132px', height: '34px' }}>
+                  <SelectValue placeholder="日期类型" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="invoice_date">开票日期</SelectItem>
+                  <SelectItem value="invoice_date_fallback">开票(无则下单)</SelectItem>
+                  <SelectItem value="order_date">下单日期</SelectItem>
+                  <SelectItem value="ship_date">发货日期</SelectItem>
+                  <SelectItem value="delivery_date">交货日期</SelectItem>
+                </SelectContent>
+              </Select>
               <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
                 <View style={{ width: '126px' }}>
                   <Input
@@ -388,7 +419,7 @@ export default function WebFinancePage() {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => void loadAll({ start: startDate || undefined, end: endDate || undefined, period: startDate || endDate ? undefined : period || undefined })}
+                onClick={() => void loadAll({ start: startDate || undefined, end: endDate || undefined, dateField, period: startDate || endDate ? undefined : period || undefined })}
                 style={{ height: '36px' }}
               >
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
@@ -578,7 +609,7 @@ export default function WebFinancePage() {
               <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '12px 16px', borderBottom: '1px solid #E6EAF2' }}>
                 <Text style={{ fontSize: '13px', fontWeight: 600, color: '#1B2437' }}>员工产出与贡献（按工序记录汇总）</Text>
                 <Text style={{ fontSize: '11px', color: '#8A94A6' }}>
-                  {startDate || endDate ? `${startDate || '不限'} 至 ${endDate || '不限'}` : '全部时间'} · 可作为计件工资参考
+                  {startDate || endDate ? `${startDate || '不限'} 至 ${endDate || '不限'}（按${DATE_FIELD_LABELS[dateField] || '开票日期'}）` : '全部时间'} · 可作为计件工资参考
                 </Text>
               </View>
               <View style={{ overflowX: 'auto' }}>

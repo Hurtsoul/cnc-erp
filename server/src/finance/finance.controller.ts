@@ -69,8 +69,9 @@ export class FinanceController {
     @Query('period') period?: string,
     @Query('start_date') startDate?: string,
     @Query('end_date') endDate?: string,
+    @Query('date_field') dateField?: string,
   ) {
-    return { code: 200, msg: 'success', data: await this.financeService.getReconcile({ period, start: startDate, end: endDate }) };
+    return { code: 200, msg: 'success', data: await this.financeService.getReconcile({ period, start: startDate, end: endDate, dateField }) };
   }
 
   /** 财务统计（销售额 / 成本 / 毛利） */
@@ -79,8 +80,9 @@ export class FinanceController {
     @Query('period') period?: string,
     @Query('start_date') startDate?: string,
     @Query('end_date') endDate?: string,
+    @Query('date_field') dateField?: string,
   ) {
-    return { code: 200, msg: 'success', data: await this.financeService.getSummary({ period, start: startDate, end: endDate }) };
+    return { code: 200, msg: 'success', data: await this.financeService.getSummary({ period, start: startDate, end: endDate, dateField }) };
   }
 
   /** 员工贡献统计 */

@@ -189,10 +189,28 @@ export class FinanceService {
     };
   }
 
-  /** 时间段过滤：优先开票日期，其次下单日期 */
-  private inRange(row: { invoice_date?: string | null; order_date?: string | null }, start?: string, end?: string) {
+  /** 时间段过滤：默认按开票日期（无开票退回下单日期），也可指定日期类型 */
+  private inRange(
+    row: { invoice_date?: string | null; order_date?: string | null; ship_date?: string | null; delivery_date?: string | null },
+    start?: string,
+    end?: string,
+    dateField?: string,
+  ) {
     if (!start && !end) return true;
-    const raw = row.invoice_date || row.order_date || null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const source = row as any;
+    // 默认严格按开票日期；invoice_date_fallback 表示开票为空时退回下单日期
+    const key = dateField || 'invoice_date';
+    if (key === 'invoice_date_fallback') {
+      const fallback = row.invoice_date || row.order_date || null;
+      if (!fallback) return false;
+      const day = String(fallback).slice(0, 10);
+      if (start && day < start) return false;
+      if (end && day > end) return false;
+      return true;
+    }
+    const field = ['invoice_date', 'order_date', 'ship_date', 'delivery_date'].includes(key) ? key : 'invoice_date';
+    const raw = source[field] || null;
     if (!raw) return false;
     const day = String(raw).slice(0, 10);
     if (start && day < start) return false;
@@ -326,11 +344,48 @@ export class FinanceService {
       check_note: row.check_note,
     }));
 
-    const { error: itemsError } = await client.from('finance_statement_items').insert(records);
-    if (itemsError) throw new HttpException(`保存对账明细失败: ${itemsError.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    // 去重：同一「订单号 + 料号」以本次导入为最新，覆盖旧记录
+    const orderNos = Array.from(new Set(records.map((row) => row.order_no).filter(Boolean)));
+    const existingMap = new Map<string, number>();
+    if (orderNos.length) {
+      const { data: existingRows } = await client
+        .from('finance_statement_items')
+        .select('id, order_no, part_no')
+        .in('order_no', orderNos as string[]);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (existingRows || []).forEach((row: any) => {
+        existingMap.set(`${row.order_no}::${row.part_no ?? ''}`, Number(row.id));
+      });
+    }
+
+    const toInsert: typeof records = [];
+    const toUpdate: Array<{ id: number; record: (typeof records)[number] }> = [];
+    records.forEach((record) => {
+      const key = `${record.order_no}::${record.part_no ?? ''}`;
+      const existingId = existingMap.get(key);
+      if (existingId) {
+        toUpdate.push({ id: existingId, record });
+      } else {
+        toInsert.push(record);
+      }
+    });
+
+    for (const row of toUpdate) {
+      const { error: updateError } = await client.from('finance_statement_items').update(row.record).eq('id', row.id);
+      if (updateError) throw new HttpException(`更新对账明细失败: ${updateError.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+    if (toInsert.length) {
+      const { error: itemsError } = await client.from('finance_statement_items').insert(toInsert);
+      if (itemsError) throw new HttpException(`保存对账明细失败: ${itemsError.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    // 重算各对账单的统计数据，并清理已经没有任何明细的空账单
+    await this.refreshStatementStats();
 
     return {
       statement_id: statement.id,
+      created: toInsert.length,
+      updated: toUpdate.length,
       period,
       row_count: records.length,
       total_amount: Math.round(totalAmount * 100) / 100,
@@ -340,6 +395,34 @@ export class FinanceService {
   }
 
   /** 对账单列表 */
+  /** 重算每张对账单的行数/金额/一致数，并删除空账单 */
+  private async refreshStatementStats() {
+    const client = getSupabaseClient();
+    const { data: statements } = await client.from('finance_statements').select('id');
+    for (const statement of (statements || []) as Array<{ id: number }>) {
+      const { data: rows } = await client
+        .from('finance_statement_items')
+        .select('amount, check_status')
+        .eq('statement_id', statement.id);
+      const list = (rows || []) as Array<{ amount: number; check_status: string | null }>;
+      if (!list.length) {
+        await client.from('finance_statements').delete().eq('id', statement.id);
+        continue;
+      }
+      const total = list.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+      const matched = list.filter((row) => row.check_status === 'matched').length;
+      await client
+        .from('finance_statements')
+        .update({
+          row_count: list.length,
+          total_amount: Math.round(total * 100) / 100,
+          matched_count: matched,
+          mismatch_count: list.length - matched,
+        })
+        .eq('id', statement.id);
+    }
+  }
+
   async listStatements(period?: string) {
     const client = getSupabaseClient();
     let query = client.from('finance_statements').select('*').order('id', { ascending: false });
@@ -359,8 +442,8 @@ export class FinanceService {
   }
 
   /** 对账明细 + 差异汇总 + 系统侧漏对账订单 */
-  async getReconcile(params?: { period?: string; start?: string; end?: string }) {
-    const { period, start, end } = params || {};
+  async getReconcile(params?: { period?: string; start?: string; end?: string; dateField?: string }) {
+    const { period, start, end, dateField } = params || {};
     const client = getSupabaseClient();
     let query = client.from('finance_statement_items').select('*').order('order_no', { ascending: true });
     if (period && !start && !end) query = query.eq('period', period);
@@ -368,7 +451,7 @@ export class FinanceService {
     if (error) throw new HttpException(`查询对账明细失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const allRows = (data || []) as any[];
-    const rows = allRows.filter((row) => this.inRange(row, start, end));
+    const rows = allRows.filter((row) => this.inRange(row, start, end, dateField));
 
     const statementTotal = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
     const materialTotal = rows.reduce((sum, row) => sum + Number(row.sys_amount || 0), 0);
@@ -390,7 +473,7 @@ export class FinanceService {
 
     return {
       period: start || end ? null : period || null,
-      range: start || end ? { start: start || null, end: end || null } : null,
+      range: start || end ? { start: start || null, end: end || null, date_field: dateField || 'invoice_date' } : null,
       summary: {
         row_count: rows.length,
         order_count: new Set(rows.map((row) => row.order_no)).size,
@@ -406,8 +489,8 @@ export class FinanceService {
   }
 
   /** 财务统计：对账销售额 - 采购成本 = 毛利（按料号匹配 purchase_items） */
-  async getSummary(params?: { period?: string; start?: string; end?: string }) {
-    const { period, start, end } = params || {};
+  async getSummary(params?: { period?: string; start?: string; end?: string; dateField?: string }) {
+    const { period, start, end, dateField } = params || {};
     const client = getSupabaseClient();
     let query = client.from('finance_statement_items').select('*');
     if (period && !start && !end) query = query.eq('period', period);
@@ -415,7 +498,7 @@ export class FinanceService {
     if (error) throw new HttpException(`查询对账明细失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const allRows = (data || []) as any[];
-    const rows = allRows.filter((row) => this.inRange(row, start, end));
+    const rows = allRows.filter((row) => this.inRange(row, start, end, dateField));
 
     const { data: purchaseData } = await client.from('purchase_items').select('line_no, category, quantity, unit_price, amount');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

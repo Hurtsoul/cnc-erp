@@ -23,6 +23,7 @@ import {
 } from '@/components/orders'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 import type { Order, Process, ProcessActionData, TimelineEvent } from '@/components/orders/types'
+import { normalizeThumbMap } from '@/utils/thumb-cache'
 
 // 状态筛选映射
 const STATUS_TAB_MAP: Record<string, string | null> = {
@@ -162,7 +163,10 @@ const OrdersPage = () => {
           .filter((v) => typeof v === 'number')
         if (ids.length) {
           Network.request({ url: `/api/order-items/thumbs?order_ids=${ids.join(',')}`, method: 'GET' })
-            .then((thumbRes) => setThumbs((thumbRes.data?.data as Record<string, string>) || {}))
+            .then(async (thumbRes) => {
+              const raw = (thumbRes.data?.data as Record<string, string>) || {}
+              setThumbs(await normalizeThumbMap(raw))
+            })
             .catch(() => undefined)
         }
       }

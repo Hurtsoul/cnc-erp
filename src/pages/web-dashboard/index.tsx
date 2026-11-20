@@ -508,17 +508,17 @@ export default function WebDashboardPage() {
 
         {/* 机台运行实况 */}
         <Card>
-          <CardContent style={{ padding: '20px' }}>
-            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap' as const, gap: '12px' }}>
-              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-                <Factory size={18} color="#2F6BFF" />
-                <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033' }}>机台运行实况</Text>
-                <Text style={{ fontSize: '12px', color: '#637089' }}>
+          <CardContent style={{ padding: '14px 16px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap' as const, gap: '8px' }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                <Factory size={15} color="#2F6BFF" />
+                <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>机台运行实况</Text>
+                <Text style={{ fontSize: '11px', color: '#637089' }}>
                   运行 {equipSummary.runningEquipment ?? machineCards.filter(isRunning).length} / 共 {equipSummary.totalEquipment ?? machineCards.length} 台
                   {equipSummary.idleEquipment ? ` · 待机 ${equipSummary.idleEquipment}` : ''}
                 </Text>
               </View>
-              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
                 {([
                   { key: 'all', label: '全部' },
                   { key: 'running', label: '运行中' },
@@ -528,70 +528,62 @@ export default function WebDashboardPage() {
                     key={tab.key}
                     onClick={() => setMachineFilter(tab.key)}
                     style={{
-                      padding: '5px 12px', borderRadius: '14px', cursor: 'pointer',
+                      padding: '3px 10px', borderRadius: '10px', cursor: 'pointer',
                       backgroundColor: machineFilter === tab.key ? '#2F6BFF' : '#F0F3F7',
-                      color: machineFilter === tab.key ? '#FFFFFF' : '#637089',
-                      fontSize: '12px', fontWeight: 600,
                     }}
                   >
-                    <Text style={{ fontSize: '12px', fontWeight: 600, color: machineFilter === tab.key ? '#FFFFFF' : '#637089' }}>
+                    <Text style={{ fontSize: '11px', fontWeight: 600, color: machineFilter === tab.key ? '#FFFFFF' : '#637089' }}>
                       {tab.label}
                     </Text>
                   </View>
                 ))}
-                <Button variant="outline" size="sm" onClick={openLabels} style={{ height: '30px' }}>
-                  <Text style={{ fontSize: '12px' }}>作业标签</Text>
+                <Button variant="outline" size="sm" onClick={openLabels} style={{ height: '26px', padding: '0 10px' }}>
+                  <Text style={{ fontSize: '11px' }}>作业标签</Text>
                 </Button>
               </View>
             </View>
 
             {loading ? (
-              <Text style={{ fontSize: '13px', color: '#637089' }}>加载中...</Text>
+              <Text style={{ fontSize: '12px', color: '#637089' }}>加载中...</Text>
             ) : visibleMachines.length === 0 ? (
-              <View style={{ padding: '24px', textAlign: 'center' as const }}>
-                <Text style={{ fontSize: '13px', color: '#9CA3AF' }}>今日暂无开机记录</Text>
+              <View style={{ padding: '16px', textAlign: 'center' as const }}>
+                <Text style={{ fontSize: '12px', color: '#9CA3AF' }}>今日暂无开机记录</Text>
               </View>
             ) : (
-              <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+              <View style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(126px, 1fr))', gap: '6px' }}>
                 {visibleMachines.map((m) => {
                   const running = isRunning(m)
                   const pieces = Number(m.outputQuantity || 0) * Math.max(Number(m.cavityCount || 1), 1)
+                  const clipStyle = { display: 'block', whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis' }
                   return (
                     <View
                       key={m.machineNo}
                       style={{
-                        border: `1px solid ${running ? '#BBF0DC' : '#E6EAF2'}`,
-                        backgroundColor: running ? '#F4FDF9' : '#FAFBFD',
-                        borderRadius: '10px', padding: '12px',
+                        border: `1px solid ${running ? '#C7F0E0' : '#E6EAF2'}`,
+                        backgroundColor: running ? '#F5FDFA' : '#FAFBFD',
+                        borderRadius: '7px', padding: '6px 8px',
                       }}
                     >
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
-                          <View style={{ width: '8px', height: '8px', borderRadius: '4px', backgroundColor: running ? '#16A37B' : '#9CA3AF' }} />
-                          <Text style={{ fontSize: '14px', fontWeight: 700, color: '#152033' }}>{m.machineNo}</Text>
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                          <View style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: running ? '#16A37B' : '#9CA3AF' }} />
+                          <Text style={{ fontSize: '12px', fontWeight: 700, color: '#152033', lineHeight: '16px' }}>{m.machineNo}</Text>
                         </View>
-                        <Text style={{ fontSize: '11px', fontWeight: 600, color: running ? '#16A37B' : '#9CA3AF' }}>
-                          {m.status || m.machineStatus || '-'}
+                        <Text style={{ fontSize: '10px', fontWeight: 600, color: running ? '#16A37B' : '#9CA3AF' }}>
+                          {formatHours(m.workHours)}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: '11px', color: '#637089', display: 'block', marginBottom: '2px' }}>
-                        料号 {partLabel(m.partNumber)}
+                      <Text style={{ ...clipStyle, fontSize: '10px', color: '#4B5563', lineHeight: '15px' }}>
+                        {partLabel(m.partNumber)}
+                        {m.processName && m.processName !== '-' ? ` · ${m.processName}` : ''}
                       </Text>
-                      <Text style={{ fontSize: '11px', color: '#637089', display: 'block', marginBottom: '2px' }}>
-                        工序 {m.processName && m.processName !== '-' ? m.processName : '-'}
-                      </Text>
-                      <Text style={{ fontSize: '11px', color: '#637089', display: 'block', marginBottom: '2px' }}>
-                        生产 {m.operatorName || '-'}{m.teamName ? ` · ${m.teamName}` : ''}
-                      </Text>
-                      <Text style={{ fontSize: '11px', color: '#637089', display: 'block', marginBottom: '8px' }}>
-                        调机 {m.setupPerson || m.submitter || '-'}
-                      </Text>
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: '8px', borderTop: '1px dashed #E6EAF2' }}>
-                        <Text style={{ fontSize: '11px', color: '#637089' }}>
-                          {formatTime(m.startTime)} 起 · {formatHours(m.workHours)}
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                        <Text style={{ ...clipStyle, fontSize: '10px', color: '#8A94A6', lineHeight: '15px', flex: 1 }}>
+                          {m.operatorName || '-'}
+                          {m.setupPerson && m.setupPerson !== '-' ? `/${m.setupPerson}` : ''}
                         </Text>
-                        <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF' }}>
-                          {pieces > 0 ? `${pieces} 件` : `${Number(m.outputQuantity || 0)} 模`}
+                        <Text style={{ fontSize: '10px', fontWeight: 600, color: pieces > 0 ? '#2F6BFF' : '#9CA3AF', whiteSpace: 'nowrap' as const }}>
+                          {pieces > 0 ? `${pieces}件` : `${Number(m.outputQuantity || 0)}模`}
                         </Text>
                       </View>
                     </View>

@@ -19,6 +19,7 @@ import { WorkflowModule } from '@/workflow/workflow.module';
 import { ShipmentModule } from '@/shipment/shipment.module';
 import { FeedbackModule } from '@/feedback/feedback.module';
 import { SyncModule } from '@/sync/sync.module';
+import { PurchaseModule } from '@/purchase/purchase.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { SyncModule } from '@/sync/sync.module';
     ShipmentModule,
     FeedbackModule,
     SyncModule,
+    PurchaseModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -152,3 +152,10 @@ mkdir -p /var/log/cnc-erp
 - 发布新版本：本地 `H5_PC_ENTRY=1 pnpm build:web` + `pnpm build:server` → 把 `dist-web`、`server/dist` 与源码打成一个 tar 上传到对象存储 `erp-deploy/cnc-erp-update.tar.gz`，同时写 `cnc-erp-version.txt` → 服务器 5 分钟内自动拉取、SKIP_BUILD 部署（包内自带产物，不占用服务器内存构建）。
 - 严禁在未确认更新包可下载的情况下先 `rm -rf /var/www/erp/*`：这会导致 nginx 直接 403、后端 dist 缺失导致 502。
 - 缩略图以 `thumbnail_data`（内联 dataURL）为主、对象存储 `thumbnail_key` 为辅：ECS 上没有 workload identity 凭证，`generatePresignedUrl` 会失败，接口会自动回退 dataURL，因此生产环境不依赖对象存储凭证即可显示图片。
+
+### 采购成本核算（2026-11）
+
+- 数据表 `purchase_items`（20 列）：`po_no` + `line_no` + `category`(`material`/`part`) 定位，`quantity × unit_price` 自动算 `amount`。
+- 表格来源：原材料采购明细（标题含 PO 号）、配件采购明细（标题含料号，PO 号留空时按 `line_no` 反查 `order_items.po_no` 自动归属）。
+- 接口：`POST /api/purchase/parse` 预览、`POST /api/purchase/import` 提交（默认整表替换该 PO 同类）、`GET /api/purchase/po-list`、`GET /api/purchase/costing?po_no=`、`PATCH /api/purchase/items/:id`。
+- 页面：`/pages/web-costing/index`（侧边栏「成本核算」）。原材料未报价时 `summary.unpriced_count` 会提示，毛利率虚高；录入单价后立即重算。

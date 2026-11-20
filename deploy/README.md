@@ -87,27 +87,47 @@ pm2 restart cnc-erp-api
 
 ## 增量上线（只更新构建产物）
 
-适用于只改了业务代码、不改服务器环境的情况。本地构建后只传两个压缩包即可：
+> 顺序铁律：**先确认压缩包已落到服务器 `/tmp`，再删旧目录**。
+> 若先 `rm -rf` 再发现包没传上去，会直接导致前端 403（目录为空）与后端 502（`server/dist` 被删）。
+> 一旦出现 403/502，按下面「紧急恢复」处理。
+
+适用于只改了业务代码、不改服务器环境的情况。本地构建后产出一个包：
 
 ```bash
 H5_PC_ENTRY=1 pnpm build:web     # 产物 dist-web
 pnpm build:server                # 产物 server/dist
-tar czf dist-web.tar.gz -C dist-web .
-tar czf server-dist.tar.gz -C server dist
+tar czf cnc-erp-update.tar.gz --exclude=node_modules --exclude=.git -C dist-web . --transform 's,^,dist-web/,'
 ```
 
-上传并生效（新机 `47.94.176.144`，旧机 `8.134.23.169` 步骤相同）：
+### 紧急恢复（前端 403 / 后端 502）
+
+不需要任何本地文件，包已在对象存储上，服务器执行一条命令即可：
 
 ```bash
-scp dist-web.tar.gz server-dist.tar.gz root@47.94.176.144:/tmp/
-ssh root@47.94.176.144 '
-  rm -rf /var/www/erp/* && tar xzf /tmp/dist-web.tar.gz -C /var/www/erp && chmod -R 755 /var/www/erp &&
-  rm -rf /opt/cnc-erp/server/dist && tar xzf /tmp/server-dist.tar.gz -C /opt/cnc-erp/server &&
-  pm2 restart cnc-erp-api --update-env
-'
+curl -sfL -o /tmp/u.tar.gz "https://br-savvy-wren-8f434a84.supabase2.aidap-global.cn-beijing.volces.com/storage/v1/object/public/erp-deploy/cnc-erp-update.tar.gz" \
+  && tar xzf /tmp/u.tar.gz -C /opt/cnc-erp \
+  && cd /opt/cnc-erp && SKIP_BUILD=1 bash deploy/deploy.sh
 ```
 
-验证：`curl -I http://127.0.0.1/`（前端 200）、`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/orders`（接口 200）。
+`SKIP_BUILD=1` 表示直接使用包内的预构建产物（不在这台机器上编译），部署约 10 秒。
+
+### 对象存储发布通道（推荐日常使用）
+
+更新包统一放在对象存储 `erp-deploy` 桶：
+
+- 包：`erp-deploy/cnc-erp-update.tar.gz`（顶层为项目根结构，内含 `dist-web/` 与 `server/dist/`）
+- 版本号：`erp-deploy/cnc-erp-version.txt`（内容如 `8f72296-202611202229`）
+
+服务器端用 `bash deploy/auto-update.sh` 比对版本号→下载→解压→调用 `deploy.sh`（已有产物时自动 `SKIP_BUILD=1`），幂等可重复执行；`--force` 可强制重装。
+
+一次性开通自动更新（装 cron，之后只要上传新包，5 分钟内自动上线）：
+
+```bash
+mkdir -p /var/log/cnc-erp
+(crontab -l 2>/dev/null | grep -v 'deploy/auto-update.sh'; echo "*/5 * * * * cd /opt/cnc-erp && bash deploy/auto-update.sh >> /var/log/cnc-erp/auto-update.log 2>&1") | crontab -
+```
+
+验证：`curl -I http://127.0.0.1/`（前端 200）、`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/orders`（接口 200）、`cat /opt/cnc-erp/.deploy-version`（当前版本号）。
 
 ## 零件明细导入（order_items）
 

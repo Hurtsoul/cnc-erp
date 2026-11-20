@@ -53,6 +53,13 @@ if ! tar -xzf /tmp/cnc-erp-update.tar.gz -C "$PROJECT_DIR"; then
 fi
 echo "$remote" > "$STAMP_FILE"
 
+# 更新包内已带预构建产物（dist-web / server/dist）时直接复用，实现秒级上线；
+# 包内缺少产物才回退为服务器本地构建（低配机器构建慢且易 OOM）。
+if [ -d "$PROJECT_DIR/dist-web" ] && [ -d "$PROJECT_DIR/server/dist" ]; then
+  export SKIP_BUILD=1
+  log "检测到预构建产物，跳过本地构建（SKIP_BUILD=1）"
+fi
+
 if bash "$PROJECT_DIR/deploy/deploy.sh"; then
   log "部署完成，当前版本 $remote"
 else

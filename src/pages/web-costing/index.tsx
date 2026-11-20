@@ -23,6 +23,7 @@ import {
   FileUp,
   Package,
   PiggyBank,
+  Plus,
   RefreshCw,
   RotateCw,
   Save,
@@ -112,7 +113,35 @@ interface ParseResult {
   warnings: string[]
 }
 
-const COLUMNS = '44px 96px 120px 56px 84px 96px 84px 84px 92px 88px 96px 70px 64px'
+interface AddForm {
+  po_no: string
+  line_no: string
+  category: string
+  supplier: string
+  purchase_no: string
+  material_type: string
+  spec: string
+  unit: string
+  quantity: string
+  unit_price: string
+  remark: string
+}
+
+const EMPTY_FORM: AddForm = {
+  po_no: '',
+  line_no: '',
+  category: 'material',
+  supplier: '',
+  purchase_no: '',
+  material_type: '',
+  spec: '',
+  unit: '',
+  quantity: '1',
+  unit_price: '',
+  remark: '',
+}
+
+const COLUMNS = '44px 96px 120px 56px 84px 96px 100px 100px 100px 88px 96px 70px 64px'
 
 function money(value: number | null | undefined): string {
   const num = Number(value || 0)
@@ -121,6 +150,11 @@ function money(value: number | null | undefined): string {
 
 function percent(value: number | null | undefined): string {
   return `${Number(value || 0).toFixed(1)}%`
+}
+
+/** 单价是否尚未回签（0 或空都算未报价） */
+function isUnpriced(row: PurchaseRow): boolean {
+  return Number(row.unit_price || 0) <= 0
 }
 
 export default function WebCostingPage() {
@@ -138,6 +172,10 @@ export default function WebCostingPage() {
   const [parsing, setParsing] = useState(false)
   const [importing, setImporting] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
+
+  const [showAdd, setShowAdd] = useState(false)
+  const [addForm, setAddForm] = useState<AddForm>(EMPTY_FORM)
+  const [savingAdd, setSavingAdd] = useState(false)
 
   const loadPoOptions = useCallback(async () => {
     try {
@@ -242,13 +280,72 @@ export default function WebCostingPage() {
     }
   }
 
+  /** 打开「新增成本」弹窗：默认带上当前 PO 与对应料号 */
+  const openAddDialog = (line?: CostLine, category?: string) => {
+    setAddForm({
+      ...EMPTY_FORM,
+      po_no: activePo,
+      line_no: line?.item_no || '',
+      category: category || 'material',
+      material_type: line?.material || '',
+      quantity: line ? String(line.quantity) : '1',
+    })
+    setShowAdd(true)
+  }
+
+  const handleAddSubmit = async () => {
+    if (!addForm.po_no.trim()) {
+      Taro.showToast({ title: '请填写 PO 单号', icon: 'none' })
+      return
+    }
+    if (!addForm.line_no.trim()) {
+      Taro.showToast({ title: '请填写料号', icon: 'none' })
+      return
+    }
+    if (Number(addForm.quantity || 0) <= 0) {
+      Taro.showToast({ title: '数量必须大于 0', icon: 'none' })
+      return
+    }
+    setSavingAdd(true)
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      await Network.request({
+        url: '/api/purchase/items',
+        method: 'POST',
+        data: {
+          po_no: addForm.po_no.trim(),
+          line_no: addForm.line_no.trim(),
+          category: addForm.category,
+          supplier: addForm.supplier.trim(),
+          purchase_no: addForm.purchase_no.trim(),
+          material_type: addForm.material_type.trim(),
+          spec: addForm.spec.trim(),
+          unit: addForm.unit.trim(),
+          quantity: Number(addForm.quantity || 0),
+          unit_price: Number(addForm.unit_price || 0),
+          remark: addForm.remark.trim(),
+          operator_id: userInfo?.id,
+        },
+      })
+      Taro.showToast({ title: '已新增成本', icon: 'success' })
+      setShowAdd(false)
+      setAddForm(EMPTY_FORM)
+      await loadPoOptions()
+      await loadCosting(activePo)
+    } catch {
+      Taro.showToast({ title: '新增失败', icon: 'none' })
+    } finally {
+      setSavingAdd(false)
+    }
+  }
+
   const handleDraftChange = (row: PurchaseRow, field: 'unit_price' | 'amount', value: string) => {
     if (!row.id) return
     setDrafts((prev) => ({
       ...prev,
       [row.id as number]: {
-        unit_price: prev[row.id as number]?.unit_price ?? String(row.unit_price ?? ''),
-        amount: prev[row.id as number]?.amount ?? String(row.amount ?? ''),
+        unit_price: prev[row.id as number]?.unit_price ?? String(row.unit_price || ''),
+        amount: prev[row.id as number]?.amount ?? String(row.amount || ''),
         [field]: value,
       },
     }))
@@ -287,13 +384,44 @@ export default function WebCostingPage() {
   }
 
   const summary = costing?.summary
+  const noPurchase = (summary?.line_count || 0) > 0 && !costing?.lines.some((line) => line.purchase_count > 0)
   const summaryCards = [
-    { label: '销售额', value: money(summary?.revenue), color: '#2F6BFF', icon: Coins },
-    { label: '材料成本', value: money(summary?.material_cost), color: '#F59E0B', icon: Package },
-    { label: '配件成本', value: money(summary?.part_cost), color: '#8B5CF6', icon: Wrench },
-    { label: '总成本', value: money(summary?.total_cost), color: '#0F766E', icon: Calculator },
-    { label: '毛利', value: money(summary?.gross_profit), color: '#10B981', icon: PiggyBank },
-    { label: '毛利率', value: percent(summary?.gross_margin), color: '#EF4444', icon: RotateCw },
+    { label: '销售额', value: money(summary?.revenue), color: '#2F6BFF', icon: Coins, hint: '' },
+    {
+      label: '材料成本',
+      value: money(summary?.material_cost),
+      color: '#F59E0B',
+      icon: Package,
+      hint: (summary?.unpriced_count || 0) > 0 ? '含待报价行' : '',
+    },
+    {
+      label: '配件成本',
+      value: money(summary?.part_cost),
+      color: '#8B5CF6',
+      icon: Wrench,
+      hint: '',
+    },
+    {
+      label: '总成本',
+      value: money(summary?.total_cost),
+      color: '#0F766E',
+      icon: Calculator,
+      hint: (summary?.unpriced_count || 0) > 0 ? '未含待报价' : '',
+    },
+    {
+      label: '毛利',
+      value: money(summary?.gross_profit),
+      color: '#10B981',
+      icon: PiggyBank,
+      hint: (summary?.unpriced_count || 0) > 0 ? '估算值' : '',
+    },
+    {
+      label: '毛利率',
+      value: percent(summary?.gross_margin),
+      color: (summary?.unpriced_count || 0) > 0 ? '#B45309' : '#EF4444',
+      icon: RotateCw,
+      hint: (summary?.unpriced_count || 0) > 0 ? '待补价后重算' : '',
+    },
   ]
 
   return (
@@ -308,12 +436,12 @@ export default function WebCostingPage() {
                 <Text style={{ fontSize: '15px', fontWeight: 600, color: '#1B2437' }}>采购成本核算</Text>
               </View>
               <Select value={activePo} onValueChange={(value) => setActivePo(value)}>
-                <SelectTrigger style={{ width: '260px', height: '36px' }}>
+                <SelectTrigger style={{ width: '300px', height: '36px' }}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {poOptions.length === 0 ? (
-                    <SelectItem value="__empty__">暂无采购记录</SelectItem>
+                    <SelectItem value="__empty__">暂无订单</SelectItem>
                   ) : (
                     poOptions.map((option) => (
                       <SelectItem key={option.po_no} value={option.po_no}>
@@ -328,6 +456,12 @@ export default function WebCostingPage() {
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <RefreshCw size={14} color="#637089" />
                   <Text style={{ fontSize: '13px' }}>刷新</Text>
+                </View>
+              </Button>
+              <Button variant="outline" onClick={() => openAddDialog()} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>新增成本</Text>
                 </View>
               </Button>
               <Button onClick={() => setShowImport(true)} style={{ height: '36px' }}>
@@ -357,6 +491,11 @@ export default function WebCostingPage() {
                   >
                     {card.value}
                   </Text>
+                  {!!card.hint && (
+                    <Text className="block" style={{ marginTop: '2px', fontSize: '11px', color: '#B45309' }}>
+                      {card.hint}
+                    </Text>
+                  )}
                 </CardContent>
               </Card>
             )
@@ -378,8 +517,8 @@ export default function WebCostingPage() {
           >
             <TriangleAlert size={16} color="#F59E0B" />
             <Text style={{ fontSize: '13px', color: '#92400E' }}>
-              有 {summary.unpriced_count} 行采购还没有单价（待供应商报价回签），当前毛利率
-              {' '}{percent(summary.gross_margin)} 偏高，补录单价后会自动重算
+              有 {summary.unpriced_count} 行采购还没有单价（待供应商报价回签），这些行的成本暂按「待报价」显示、不计入合计；
+              补录单价后毛利与毛利率会自动重算
             </Text>
           </View>
         )}
@@ -388,7 +527,7 @@ export default function WebCostingPage() {
         <Card>
           <CardContent style={{ padding: '0' }}>
             <View style={{ overflowX: 'auto' }}>
-              <View style={{ minWidth: '1080px' }}>
+              <View style={{ minWidth: '1120px' }}>
                 <View
                   style={{
                     display: 'grid',
@@ -399,7 +538,7 @@ export default function WebCostingPage() {
                     borderBottom: '1px solid #E6EAF2',
                   }}
                 >
-                  {['图', '料号', '图纸号', '数量', '单价', '销售额', '材料', '配件', '总成本', '单件成本', '毛利', '毛利率', '采购'].map(
+                  {['图', '料号', '图纸号', '数量', '售价', '销售额', '材料成本', '配件成本', '总成本', '单件成本', '毛利', '毛利率', '采购'].map(
                     (header) => (
                       <Text key={header} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                         {header}
@@ -418,7 +557,7 @@ export default function WebCostingPage() {
                   <View style={{ padding: '44px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                     <Calculator size={26} color="#C7D0DE" />
                     <Text style={{ fontSize: '13px', color: '#8A94A6' }}>
-                      还没有成本数据，点右上角「导入采购表」把原料/配件采购明细导进来
+                      该 PO 还没有零件明细，先到「订单管理」导入零件明细后再核算成本
                     </Text>
                   </View>
                 )}
@@ -427,6 +566,11 @@ export default function WebCostingPage() {
                   costing?.lines.map((line) => {
                     const key = String(line.order_item_id)
                     const open = !!expanded[key]
+                    const materialRows = line.purchases.filter((row) => (row.category || 'material') !== 'part')
+                    const partRows = line.purchases.filter((row) => (row.category || 'material') === 'part')
+                    const materialUnpriced = materialRows.some(isUnpriced)
+                    const partUnpriced = partRows.some(isUnpriced)
+                    const lineUnpriced = materialUnpriced || partUnpriced
                     return (
                       <View key={key} style={{ borderBottom: '1px solid #F1F4F9' }}>
                         <View
@@ -462,18 +606,39 @@ export default function WebCostingPage() {
                           <Text style={{ fontSize: '12px', color: '#1B2437' }}>{line.quantity}</Text>
                           <Text style={{ fontSize: '12px', color: '#1B2437' }}>{money(line.unit_price)}</Text>
                           <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF' }}>{money(line.revenue)}</Text>
-                          <Text style={{ fontSize: '12px', color: '#B45309' }}>{money(line.material_cost)}</Text>
-                          <Text style={{ fontSize: '12px', color: '#7C3AED' }}>{money(line.part_cost)}</Text>
-                          <Text style={{ fontSize: '12px', color: '#0F766E' }}>{money(line.total_cost)}</Text>
-                          <Text style={{ fontSize: '12px', color: '#0F766E' }}>{money(line.cost_per_unit)}</Text>
+
+                          {/* 材料成本 */}
+                          {materialUnpriced ? (
+                            <Text style={{ fontSize: '12px', color: '#B45309' }}>
+                              {line.material_cost > 0 ? `${money(line.material_cost)} +待报价` : '待报价'}
+                            </Text>
+                          ) : (
+                            <Text style={{ fontSize: '12px', color: '#B45309' }}>{money(line.material_cost)}</Text>
+                          )}
+
+                          {/* 配件成本 */}
+                          {partUnpriced ? (
+                            <Text style={{ fontSize: '12px', color: '#7C3AED' }}>
+                              {line.part_cost > 0 ? `${money(line.part_cost)} +待报价` : '待报价'}
+                            </Text>
+                          ) : (
+                            <Text style={{ fontSize: '12px', color: '#7C3AED' }}>{money(line.part_cost)}</Text>
+                          )}
+
+                          <Text style={{ fontSize: '12px', color: '#0F766E' }}>
+                            {lineUnpriced ? '估算中' : money(line.total_cost)}
+                          </Text>
+                          <Text style={{ fontSize: '12px', color: '#0F766E' }}>
+                            {lineUnpriced ? '—' : money(line.cost_per_unit)}
+                          </Text>
                           <Text
                             style={{
                               fontSize: '12px',
                               fontWeight: 600,
-                              color: line.gross_profit >= 0 ? '#10B981' : '#EF4444',
+                              color: lineUnpriced ? '#8A94A6' : line.gross_profit >= 0 ? '#10B981' : '#EF4444',
                             }}
                           >
-                            {money(line.gross_profit)}
+                            {lineUnpriced ? '—' : money(line.gross_profit)}
                           </Text>
                           <Badge
                             style={{
@@ -505,6 +670,7 @@ export default function WebCostingPage() {
                               line.purchases.map((row) => {
                                 const draft = row.id ? drafts[row.id] : undefined
                                 const isPart = (row.category || 'material') === 'part'
+                                const unpriced = isUnpriced(row)
                                 return (
                                   <View
                                     key={String(row.id)}
@@ -527,13 +693,13 @@ export default function WebCostingPage() {
                                       {isPart ? '配件' : '原料'}
                                     </Badge>
                                     <Text style={{ fontSize: '12px', color: '#1B2437' }}>
-                                      {(row.supplier || '-').slice(0, 16)}
+                                      {(row.supplier || '未填供应商').slice(0, 16)}
                                     </Text>
                                     <Text style={{ fontSize: '11px', color: '#8A94A6' }}>
-                                      {row.purchase_no || '-'}
+                                      {row.purchase_no || '—'}
                                     </Text>
                                     <Text style={{ fontSize: '11px', color: '#637089' }}>
-                                      {(row.material_type || row.spec || '-').slice(0, 22)}
+                                      {(row.material_type || row.spec || '—').slice(0, 22)}
                                     </Text>
                                     <Text style={{ fontSize: '12px', color: '#1B2437' }}>
                                       {row.quantity}
@@ -541,18 +707,18 @@ export default function WebCostingPage() {
                                     </Text>
                                     <View>
                                       <Input
-                                        value={draft?.unit_price ?? String(row.unit_price ?? '')}
+                                        value={draft?.unit_price ?? (unpriced ? '' : String(row.unit_price ?? ''))}
                                         type="digit"
-                                        placeholder="单价"
+                                        placeholder="待报价"
                                         onInput={(event) => handleDraftChange(row, 'unit_price', event.detail.value)}
                                         style={{ height: '28px', fontSize: '12px' }}
                                       />
                                     </View>
                                     <View>
                                       <Input
-                                        value={draft?.amount ?? String(row.amount ?? '')}
+                                        value={draft?.amount ?? (unpriced ? '' : String(row.amount ?? ''))}
                                         type="digit"
-                                        placeholder="金额"
+                                        placeholder="自动计算"
                                         onInput={(event) => handleDraftChange(row, 'amount', event.detail.value)}
                                         style={{ height: '28px', fontSize: '12px' }}
                                       />
@@ -565,13 +731,29 @@ export default function WebCostingPage() {
                                     >
                                       <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '3px' }}>
                                         <Save size={11} color={draft ? '#FFFFFF' : '#637089'} />
-                                        <Text style={{ fontSize: '11px', color: draft ? '#FFFFFF' : '#637089' }}>保存</Text>
+                                        <Text style={{ fontSize: '11px', color: draft ? '#FFFFFF' : '#637089' }}>
+                                          {unpriced ? '补价' : '保存'}
+                                        </Text>
                                       </View>
                                     </Button>
                                   </View>
                                 )
                               })
                             )}
+                            <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', paddingTop: '10px' }}>
+                              <Button variant="outline" size="sm" onClick={() => openAddDialog(line, 'material')} style={{ height: '28px' }}>
+                                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '3px' }}>
+                                  <Plus size={11} color="#637089" />
+                                  <Text style={{ fontSize: '11px', color: '#637089' }}>加原料成本</Text>
+                                </View>
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={() => openAddDialog(line, 'part')} style={{ height: '28px' }}>
+                                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '3px' }}>
+                                  <Plus size={11} color="#637089" />
+                                  <Text style={{ fontSize: '11px', color: '#637089' }}>加配件成本</Text>
+                                </View>
+                              </Button>
+                            </View>
                           </View>
                         )}
                       </View>
@@ -581,7 +763,205 @@ export default function WebCostingPage() {
             </View>
           </CardContent>
         </Card>
+
+        {noPurchase && (
+          <View
+            style={{
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 14px',
+              borderRadius: '10px',
+              backgroundColor: '#F6F8FB',
+              border: '1px solid #E6EAF2',
+            }}
+          >
+            <TriangleAlert size={16} color="#637089" />
+            <Text style={{ fontSize: '13px', color: '#637089' }}>
+              这个 PO 还没有任何采购记录：可以点右上角「新增成本」逐条录入，或「导入采购表」用 Excel 批量导入
+            </Text>
+          </View>
+        )}
       </View>
+
+      {/* 新增成本弹窗 */}
+      <Dialog open={showAdd} onOpenChange={setShowAdd}>
+        <DialogContent style={{ maxWidth: '600px' }}>
+          <DialogHeader>
+            <DialogTitle>新增一条采购成本</DialogTitle>
+            <DialogDescription>单价可以留空（待供应商报价），先记数量与料号，后面再补价</DialogDescription>
+          </DialogHeader>
+
+          <View style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  PO 单号
+                </Text>
+                <Input
+                  value={addForm.po_no}
+                  placeholder="如 PO-C1632405-1026573"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, po_no: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  料号
+                </Text>
+                <Input
+                  value={addForm.line_no}
+                  placeholder="如 981226"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, line_no: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+                {(costing?.lines || []).length > 0 && (
+                  <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                    {(costing?.lines || []).slice(0, 8).map((line) => (
+                      <Button
+                        key={String(line.order_item_id)}
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setAddForm((prev) => ({
+                            ...prev,
+                            line_no: line.item_no || '',
+                            material_type: prev.material_type || line.material || '',
+                            quantity: prev.quantity === '1' ? String(line.quantity) : prev.quantity,
+                          }))
+                        }
+                        style={{ height: '22px', padding: '0 6px' }}
+                      >
+                        <Text style={{ fontSize: '11px', color: '#637089' }}>{line.item_no}</Text>
+                      </Button>
+                    ))}
+                  </View>
+                )}
+              </View>
+            </View>
+
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  成本类别
+                </Text>
+                <Select
+                  value={addForm.category}
+                  onValueChange={(value) => setAddForm((prev) => ({ ...prev, category: value }))}
+                >
+                  <SelectTrigger style={{ height: '34px' }}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="material">原材料</SelectItem>
+                    <SelectItem value="part">配件</SelectItem>
+                  </SelectContent>
+                </Select>
+              </View>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  供应商
+                </Text>
+                <Input
+                  value={addForm.supplier}
+                  placeholder="如 东莞市仟凯金属科技有限公司"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, supplier: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+            </View>
+
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  数量
+                </Text>
+                <Input
+                  value={addForm.quantity}
+                  type="digit"
+                  placeholder="数量"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, quantity: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  单价（可留空）
+                </Text>
+                <Input
+                  value={addForm.unit_price}
+                  type="digit"
+                  placeholder="待报价"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, unit_price: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  单位
+                </Text>
+                <Input
+                  value={addForm.unit}
+                  placeholder="件/个/张"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, unit: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+            </View>
+
+            <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  材料/名称
+                </Text>
+                <Input
+                  value={addForm.material_type}
+                  placeholder="如 铝合金6061-T6"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, material_type: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+              <View>
+                <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                  规格
+                </Text>
+                <Input
+                  value={addForm.spec}
+                  placeholder="如 50×50×120"
+                  onInput={(event) => setAddForm((prev) => ({ ...prev, spec: event.detail.value }))}
+                  style={{ height: '34px', fontSize: '13px' }}
+                />
+              </View>
+            </View>
+
+            <View>
+              <Text className="block" style={{ fontSize: '12px', color: '#637089', marginBottom: '4px' }}>
+                备注
+              </Text>
+              <Input
+                value={addForm.remark}
+                placeholder="如 淘宝采购、含运费"
+                onInput={(event) => setAddForm((prev) => ({ ...prev, remark: event.detail.value }))}
+                style={{ height: '34px', fontSize: '13px' }}
+              />
+            </View>
+
+            <Text style={{ fontSize: '12px', color: '#8A94A6' }}>
+              金额 = 数量 × 单价，留空即按数量自动计算
+            </Text>
+
+            <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'flex-end', gap: '8px' }}>
+              <Button variant="outline" onClick={() => setShowAdd(false)} style={{ height: '34px' }}>
+                <Text style={{ fontSize: '13px' }}>取消</Text>
+              </Button>
+              <Button onClick={handleAddSubmit} disabled={savingAdd} style={{ height: '34px' }}>
+                <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>{savingAdd ? '保存中…' : '确认新增'}</Text>
+              </Button>
+            </View>
+          </View>
+        </DialogContent>
+      </Dialog>
 
       {/* 导入对话框 */}
       <Dialog open={showImport} onOpenChange={setShowImport}>
@@ -694,8 +1074,12 @@ export default function WebCostingPage() {
                       <Text style={{ fontSize: '11px', color: '#637089' }}>{(row.supplier || '-').slice(0, 14)}</Text>
                       <Text style={{ fontSize: '11px', color: '#637089' }}>{(row.material_type || '-').slice(0, 14)}</Text>
                       <Text style={{ fontSize: '11px', color: '#1B2437' }}>{row.quantity}</Text>
-                      <Text style={{ fontSize: '11px', color: '#1B2437' }}>{money(row.unit_price)}</Text>
-                      <Text style={{ fontSize: '11px', color: '#2F6BFF' }}>{money(row.amount)}</Text>
+                      <Text style={{ fontSize: '11px', color: isUnpriced(row) ? '#B45309' : '#1B2437' }}>
+                        {isUnpriced(row) ? '待报价' : money(row.unit_price)}
+                      </Text>
+                      <Text style={{ fontSize: '11px', color: isUnpriced(row) ? '#8A94A6' : '#2F6BFF' }}>
+                        {isUnpriced(row) ? '—' : money(row.amount)}
+                      </Text>
                     </View>
                   ))}
                 </View>

@@ -286,6 +286,57 @@ export class PurchaseService {
     };
   }
 
+  /** 手工新增一条采购成本（Excel 里没有的价格/临时采购也能补录） */
+  async createItem(payload: PurchaseRow) {
+    const client = getSupabaseClient();
+    const poNo = toText(payload.po_no);
+    const lineNo = toText(payload.line_no);
+    if (!poNo) throw new HttpException('请选择 PO 单号', HttpStatus.BAD_REQUEST);
+    if (!lineNo) throw new HttpException('请选择料号', HttpStatus.BAD_REQUEST);
+    const category: PurchaseCategory = payload.category === 'part' ? 'part' : 'material';
+    const quantity = toNumber(payload.quantity);
+    if (quantity <= 0) throw new HttpException('数量必须大于 0', HttpStatus.BAD_REQUEST);
+    const unitPrice = toNumber(payload.unit_price);
+    const amountInput = toText(payload.amount);
+    const amount = amountInput ? toNumber(amountInput) : Math.round(quantity * unitPrice * 100) / 100;
+
+    const { data: siblings } = await client
+      .from('purchase_items')
+      .select('seq')
+      .eq('po_no', poNo)
+      .eq('line_no', lineNo)
+      .eq('category', category);
+    const seq = (siblings || []).reduce((max, row) => Math.max(max, Number((row as { seq?: number }).seq || 0)), 0) + 1;
+
+    const now = new Date().toISOString();
+    const row = {
+      po_no: poNo,
+      line_no: lineNo,
+      category,
+      seq,
+      supplier: toText(payload.supplier) || null,
+      purchase_no: toText(payload.purchase_no) || null,
+      order_date: toDay(payload.order_date),
+      material_type: toText(payload.material_type) || null,
+      color: toText(payload.color) || null,
+      spec: toText(payload.spec) || null,
+      unit: toText(payload.unit) || null,
+      quantity,
+      unit_price: unitPrice,
+      amount,
+      tax_rate: toText(payload.tax_rate) || null,
+      delivery_date: toDay(payload.delivery_date),
+      remark: toText(payload.remark) || null,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const { data, error } = await client.from('purchase_items').insert(row).select('*').single();
+    if (error) throw new HttpException(`新增采购明细失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    this.logger.log(`[采购新增] ${poNo} ${lineNo} ${category} ${quantity}${row.unit || ''} ¥${toMoneyText(amount)}`);
+    return data;
+  }
+
   /** 采购明细查询 */
   async listItems(params: { poNo?: string; lineNo?: string; category?: string }) {
     const client = getSupabaseClient();
@@ -363,6 +414,20 @@ export class PurchaseService {
       if (record.line_no) entry.lines.add(record.line_no);
       if (record.category === 'part') entry.has_part = true;
       else entry.has_material = true;
+    });
+
+    // 订单里已经拆出来的 PO（哪怕还没有任何采购记录）也要出现在下拉里，
+    // 否则新订单根本进不了成本核算页，无法补录成本
+    const { data: orderItemRows } = await client.from('order_items').select('po_no, item_no');
+    (orderItemRows || []).forEach((row) => {
+      const record = row as { po_no?: string | null; item_no?: string | null };
+      const poNo = (record.po_no || '').trim();
+      if (!poNo) return;
+      if (!map.has(poNo)) {
+        map.set(poNo, { po_no: poNo, rows: 0, lines: new Set<string>(), amount: 0, has_material: false, has_part: false });
+      }
+      const entry = map.get(poNo)!;
+      if (record.item_no) entry.lines.add(record.item_no.trim());
     });
 
     return Array.from(map.values())

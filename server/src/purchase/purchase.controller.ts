@@ -81,6 +81,15 @@ export class PurchaseController {
     return { code: 200, msg: 'success', data };
   }
 
+  /** 手工新增一条采购成本 POST /api/purchase/items */
+  @Post('items')
+  @HttpCode(HttpStatus.OK)
+  async create(@Body() body: PurchaseRow & { operator_id?: number }) {
+    await this.assertManage(body?.operator_id);
+    const data = await this.purchaseService.createItem(body || {});
+    return { code: 200, msg: '新增成功', data };
+  }
+
   /** 更新采购明细 PATCH /api/purchase/items/:id */
   @Patch('items/:id')
   async update(@Param('id') id: string, @Body() body: PurchaseRow & { operator_id?: number }) {

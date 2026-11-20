@@ -283,6 +283,25 @@ export default function WebDashboardPage() {
     return Array.from(latest.values()).sort((a, b) => String(a.machineNo).localeCompare(String(b.machineNo)))
   }, [equipRecords])
 
+  /**
+   * 机台状态色板 —— 与排程页「机器状态」按钮完全一致：
+   * 开机(运行中)=emerald #10B981 / 调机=amber #F59E0B / 修机=red #EF4444 / 空闲=slate #9CA3AF
+   */
+  const machineStateMeta = (r: EquipRecord) => {
+    const st = String(r.status || '')
+    const ms = String(r.machineStatus || '')
+    if (st.includes('修机') || ms === '修机' || ms === '维修') {
+      return { label: '修机', color: '#EF4444', bg: '#FEF2F2', border: '#FECACA' }
+    }
+    if (st.includes('调机') || ms === '调机') {
+      return { label: '调机中', color: '#F59E0B', bg: '#FFFBEB', border: '#FDE68A' }
+    }
+    if (isRunning(r)) {
+      return { label: '运行中', color: '#10B981', bg: '#F0FDF9', border: '#A7F3D0' }
+    }
+    return { label: '空闲', color: '#9CA3AF', bg: '#FAFBFD', border: '#E6EAF2' }
+  }
+
   // 运行中判定：必须「作业记录未结束」，避免机台工作状态（开机）残留导致误判运行
   const isRunning = (r: EquipRecord) => {
     const st = String(r.status || '')
@@ -521,22 +540,24 @@ export default function WebDashboardPage() {
                 <Factory size={15} color="#2F6BFF" />
                 <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>机台运行实况</Text>
                 <Text style={{ fontSize: '11px', color: '#637089' }}>
-                  运行 {equipSummary.runningEquipment ?? machineCards.filter(isRunning).length} / 共 {equipSummary.totalEquipment ?? machineCards.length} 台
-                  {equipSummary.idleEquipment ? ` · 待机 ${equipSummary.idleEquipment}` : ''}
+                  <Text style={{ fontSize: '11px', fontWeight: 700, color: '#10B981' }}>运行 {equipSummary.runningEquipment ?? machineCards.filter(isRunning).length}</Text>
+                  {equipSummary.setupEquipment ? <Text style={{ fontSize: '11px', fontWeight: 700, color: '#F59E0B' }}> · 调机 {equipSummary.setupEquipment}</Text> : null}
+                  {equipSummary.stoppedEquipment ? <Text style={{ fontSize: '11px', fontWeight: 700, color: '#EF4444' }}> · 修机 {equipSummary.stoppedEquipment}</Text> : null}
+                  <Text style={{ fontSize: '11px', color: '#637089' }}> · 空闲 {equipSummary.idleEquipment ?? machineCards.filter((r) => !isRunning(r)).length} / 共 {equipSummary.totalEquipment ?? machineCards.length} 台</Text>
                 </Text>
               </View>
               <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
                 {([
-                  { key: 'all', label: '全部' },
-                  { key: 'running', label: '运行中' },
-                  { key: 'idle', label: '待机' },
+                  { key: 'all', label: '全部', color: '#2F6BFF' },
+                  { key: 'running', label: '运行中', color: '#10B981' },
+                  { key: 'idle', label: '空闲', color: '#9CA3AF' },
                 ] as const).map((tab) => (
                   <View
                     key={tab.key}
                     onClick={() => setMachineFilter(tab.key)}
                     style={{
                       padding: '3px 10px', borderRadius: '10px', cursor: 'pointer',
-                      backgroundColor: machineFilter === tab.key ? '#2F6BFF' : '#F0F3F7',
+                      backgroundColor: machineFilter === tab.key ? tab.color : '#F0F3F7',
                     }}
                   >
                     <Text style={{ fontSize: '11px', fontWeight: 600, color: machineFilter === tab.key ? '#FFFFFF' : '#637089' }}>
@@ -559,25 +580,27 @@ export default function WebDashboardPage() {
             ) : (
               <View style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(126px, 1fr))', gap: '6px' }}>
                 {visibleMachines.map((m) => {
-                  const running = isRunning(m)
+                  const state = machineStateMeta(m)
                   const pieces = Number(m.outputQuantity || 0) * Math.max(Number(m.cavityCount || 1), 1)
                   const clipStyle = { display: 'block', whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis' }
                   return (
                     <View
                       key={m.machineNo}
                       style={{
-                        border: `1px solid ${running ? '#C7F0E0' : '#E6EAF2'}`,
-                        backgroundColor: running ? '#F5FDFA' : '#FAFBFD',
+                        position: 'relative',
+                        border: `1px solid ${state.border}`,
+                        borderLeft: `3px solid ${state.color}`,
+                        backgroundColor: state.bg,
                         borderRadius: '7px', padding: '6px 8px',
                       }}
                     >
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
                         <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
-                          <View style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: running ? '#16A37B' : '#9CA3AF' }} />
+                          <View style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: state.color }} />
                           <Text style={{ fontSize: '12px', fontWeight: 700, color: '#152033', lineHeight: '16px' }}>{m.machineNo}</Text>
                         </View>
-                        <Text style={{ fontSize: '10px', fontWeight: 600, color: running ? '#16A37B' : '#9CA3AF' }}>
-                          {formatHours(m.workHours)}
+                        <Text style={{ fontSize: '10px', fontWeight: 700, color: state.color, whiteSpace: 'nowrap' as const }}>
+                          {state.label}
                         </Text>
                       </View>
                       <Text style={{ ...clipStyle, fontSize: '10px', color: '#4B5563', lineHeight: '15px' }}>
@@ -591,6 +614,9 @@ export default function WebDashboardPage() {
                         </Text>
                         <Text style={{ fontSize: '10px', fontWeight: 600, color: pieces > 0 ? '#2F6BFF' : '#9CA3AF', whiteSpace: 'nowrap' as const }}>
                           {pieces > 0 ? `${pieces}件` : `${Number(m.outputQuantity || 0)}模`}
+                        </Text>
+                        <Text style={{ fontSize: '10px', color: '#B0B8C6', whiteSpace: 'nowrap' as const }}>
+                          {formatHours(m.workHours)}
                         </Text>
                       </View>
                     </View>

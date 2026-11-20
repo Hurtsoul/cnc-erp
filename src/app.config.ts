@@ -28,6 +28,7 @@ const MINI_APP_PAGES = [
   'pages/web-tracking/index',
   'pages/web-shipments/index',
   'pages/web-costing/index',
+    'pages/web-finance/index',
 ]
 
 // H5 端把 Web 管理后台放到首位：访问根路径直接进入看板（未登录会自动跳登录页），

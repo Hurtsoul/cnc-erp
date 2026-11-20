@@ -172,3 +172,14 @@ mkdir -p /var/log/cnc-erp
   - `POST /api/customers/batch-update`（`{ids, patch}`）
   - `POST /api/auth/batch-update-employees`（`{admin_id, ids, patch}`，仅管理员，patch 允许 role/is_active/can_manage/position/department）
 - 通用组件：`src/web/batch-bar.tsx`，新页面可直接复用。
+
+### 采购核算 + 财务管理（2026-11 第二批）
+
+- 「成本核算」更名为「采购核算」：页面只做采购跟进（供应商、数量、交期、待报价标记），不再展示金额/毛利统计。
+- 新增「财务管理」`/pages/web-finance/index`：
+  - 导入供应商对账单（`POST /api/finance/statements/parse` 预览 → `/import` 落库 + 自动核对）
+  - 对账明细：与 `orders` + `order_items` 按「订单号 + 料号」比对（同时用 `order_items.po_no` 兼容按料号拆单的订单号），状态 matched / qty_diff / amount_diff / missing_in_system
+  - 按订单统计：销售额（对账金额）− 采购成本（`purchase_items` 按料号）→ 毛利、毛利率、待报价料号数
+  - 员工贡献：按 `order_processes.employee_id` 汇总工序数、完成数、产出件数、订单数、工时（计件工资参考）
+  - 数据表：`finance_statements`、`finance_statement_items`（含 sys_* 系统侧快照与 check_status/check_note）
+- 注意：员工贡献依赖工序记录里填了操作人，未指派操作人的工序会归到「未指定操作人」。

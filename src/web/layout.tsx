@@ -1,21 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import {
-  LayoutDashboard,
-  ClipboardList,
-  CalendarDays,
-  GitBranch,
-  ChartColumn,
-  LogOut,
-  Factory,
-  Users,
-  UserCog,
-  Workflow,
-  PackageSearch,
-  Truck,
-  Calculator,
-} from 'lucide-react-taro'
+import { LayoutDashboard, ClipboardList, CalendarDays, GitBranch, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, PackageSearch, Truck, Calculator, Wallet } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
@@ -34,7 +20,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: '工序管理', path: '/pages/web-process/index', icon: GitBranch },
   { label: '物料跟踪', path: '/pages/web-tracking/index', icon: PackageSearch },
   { label: '出货管理', path: '/pages/web-shipments/index', icon: Truck },
-  { label: '成本核算', path: '/pages/web-costing/index', icon: Calculator },
+  { label: '采购核算', path: '/pages/web-costing/index', icon: Calculator },
+  { label: '财务管理', path: '/pages/web-finance/index', icon: Wallet },
   { label: '客户管理', path: '/pages/web-customers/index', icon: Users },
   { label: '报表统计', path: '/pages/web-reports/index', icon: ChartColumn },
   { label: '员工管理', path: '/pages/web-employees/index', icon: UserCog, adminOnly: true },

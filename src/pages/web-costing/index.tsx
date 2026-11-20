@@ -20,14 +20,12 @@ import {
   Calculator,
   ChevronDown,
   ChevronUp,
-  Coins,
   FileUp,
   ListChecks,
   Package,
   PiggyBank,
   Plus,
   RefreshCw,
-  RotateCw,
   Save,
   Trash2,
   TriangleAlert,
@@ -145,15 +143,11 @@ const EMPTY_FORM: AddForm = {
   remark: '',
 }
 
-const COLUMNS = '44px 96px 120px 56px 84px 96px 100px 100px 100px 88px 96px 70px 64px'
+const COLUMNS = '44px 100px 120px 60px 78px 1.2fr 70px 60px'
 
 function money(value: number | null | undefined): string {
   const num = Number(value || 0)
   return `¥${num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-function percent(value: number | null | undefined): string {
-  return `${Number(value || 0).toFixed(1)}%`
 }
 
 /** 单价是否尚未回签（0 或空都算未报价） */
@@ -183,7 +177,6 @@ export default function WebCostingPage() {
 
   const [batchMode, setBatchMode] = useState(false)
   const [selected, setSelected] = useState<Record<number, boolean>>({})
-  const [batchPrice, setBatchPrice] = useState('')
   const [batchSupplier, setBatchSupplier] = useState('')
   const [batching, setBatching] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -430,7 +423,6 @@ export default function WebCostingPage() {
       })
       console.log('[purchase batch update]', res.data)
       Taro.showToast({ title: `已更新 ${selectedIds.length} 行`, icon: 'success' })
-      setBatchPrice('')
       setBatchSupplier('')
       setSelected({})
       await loadCosting(activePo)
@@ -466,47 +458,41 @@ export default function WebCostingPage() {
 
   const summary = costing?.summary
   const noPurchase = (summary?.line_count || 0) > 0 && !costing?.lines.some((line) => line.purchase_count > 0)
+  const allPurchaseRows = (costing?.lines || []).reduce<PurchaseRow[]>((acc, line) => acc.concat(line.purchases || []), [])
+  const supplierCount = new Set(allPurchaseRows.map((row) => (row.supplier || '').trim()).filter(Boolean)).size
   const summaryCards = [
-    { label: '销售额', value: money(summary?.revenue), color: '#2F6BFF', icon: Coins, hint: '' },
     {
-      label: '材料成本',
-      value: money(summary?.material_cost),
-      color: '#F59E0B',
+      label: '采购行数',
+      value: String(allPurchaseRows.length),
+      color: '#2F6BFF',
       icon: Package,
-      hint: (summary?.unpriced_count || 0) > 0 ? '含待报价行' : '',
-    },
-    {
-      label: '配件成本',
-      value: money(summary?.part_cost),
-      color: '#8B5CF6',
-      icon: Wrench,
       hint: '',
     },
     {
-      label: '总成本',
-      value: money(summary?.total_cost),
+      label: '料号数',
+      value: String(summary?.line_count || 0),
       color: '#0F766E',
       icon: Calculator,
-      hint: (summary?.unpriced_count || 0) > 0 ? '未含待报价' : '',
+      hint: '',
     },
     {
-      label: '毛利',
-      value: money(summary?.gross_profit),
-      color: '#10B981',
+      label: '供应商',
+      value: String(supplierCount),
+      color: '#7C3AED',
+      icon: Wrench,
+      hint: '家',
+    },
+    {
+      label: '待报价',
+      value: String(summary?.unpriced_count || 0),
+      color: (summary?.unpriced_count || 0) > 0 ? '#B45309' : '#10B981',
       icon: PiggyBank,
-      hint: (summary?.unpriced_count || 0) > 0 ? '估算值' : '',
-    },
-    {
-      label: '毛利率',
-      value: percent(summary?.gross_margin),
-      color: (summary?.unpriced_count || 0) > 0 ? '#B45309' : '#EF4444',
-      icon: RotateCw,
-      hint: (summary?.unpriced_count || 0) > 0 ? '待补价后重算' : '',
+      hint: (summary?.unpriced_count || 0) > 0 ? '行未回签单价' : '全部已回签',
     },
   ]
 
   return (
-    <WebLayout title="成本核算">
+    <WebLayout title="采购核算">
       <View style={{ padding: '20px', paddingBottom: batchMode ? '80px' : '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* 工具栏 */}
         <Card>
@@ -514,7 +500,7 @@ export default function WebCostingPage() {
             <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
               <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
                 <Calculator size={18} color="#2F6BFF" />
-                <Text style={{ fontSize: '15px', fontWeight: 600, color: '#1B2437' }}>采购成本核算</Text>
+                <Text style={{ fontSize: '15px', fontWeight: 600, color: '#1B2437' }}>采购核算</Text>
               </View>
               <Select value={activePo} onValueChange={(value) => setActivePo(value)}>
                 <SelectTrigger style={{ width: '300px', height: '36px' }}>
@@ -532,6 +518,9 @@ export default function WebCostingPage() {
                   )}
                 </SelectContent>
               </Select>
+              <Text style={{ fontSize: '12px', color: '#8A94A6' }}>
+                价格与毛利统计已移至「财务管理」
+              </Text>
               <View style={{ flex: 1 }} />
               <Button variant="outline" onClick={() => void loadCosting(activePo)} style={{ height: '36px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
@@ -551,7 +540,6 @@ export default function WebCostingPage() {
                   const next = !batchMode
                   setBatchMode(next)
                   setSelected({})
-                  setBatchPrice('')
                   setBatchSupplier('')
                   // 进入批量模式时展开所有料号，方便直接勾选采购行
                   setExpanded(
@@ -624,8 +612,8 @@ export default function WebCostingPage() {
           >
             <TriangleAlert size={16} color="#F59E0B" />
             <Text style={{ fontSize: '13px', color: '#92400E' }}>
-              有 {summary.unpriced_count} 行采购还没有单价（待供应商报价回签），这些行的成本暂按「待报价」显示、不计入合计；
-              补录单价后毛利与毛利率会自动重算
+              有 {summary.unpriced_count} 行采购还没有单价（待供应商报价回签），已按「待报价」标注；补录后金额自动计算，
+              销售额、成本与毛利统计请到「财务管理」查看
             </Text>
           </View>
         )}
@@ -645,7 +633,7 @@ export default function WebCostingPage() {
                     borderBottom: '1px solid #E6EAF2',
                   }}
                 >
-                  {['图', '料号', '图纸号', '数量', '售价', '销售额', '材料成本', '配件成本', '总成本', '单件成本', '毛利', '毛利率', '采购'].map(
+                  {['图', '料号', '图纸号', '数量', '采购行数', '供应商', '待报价', '操作'].map(
                     (header) => (
                       <Text key={header} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                         {header}
@@ -664,7 +652,7 @@ export default function WebCostingPage() {
                   <View style={{ padding: '44px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                     <Calculator size={26} color="#C7D0DE" />
                     <Text style={{ fontSize: '13px', color: '#8A94A6' }}>
-                      该 PO 还没有零件明细，先到「订单管理」导入零件明细后再核算成本
+                      该 PO 还没有零件明细，先到「订单管理」导入零件明细后再做采购跟进
                     </Text>
                   </View>
                 )}
@@ -673,11 +661,7 @@ export default function WebCostingPage() {
                   costing?.lines.map((line) => {
                     const key = String(line.order_item_id)
                     const open = !!expanded[key]
-                    const materialRows = line.purchases.filter((row) => (row.category || 'material') !== 'part')
-                    const partRows = line.purchases.filter((row) => (row.category || 'material') === 'part')
-                    const materialUnpriced = materialRows.some(isUnpriced)
-                    const partUnpriced = partRows.some(isUnpriced)
-                    const lineUnpriced = materialUnpriced || partUnpriced
+                    const lineUnpriced = line.purchases.some(isUnpriced)
                     return (
                       <View key={key} style={{ borderBottom: '1px solid #F1F4F9' }}>
                         <View
@@ -711,51 +695,15 @@ export default function WebCostingPage() {
                             {(line.drawing_no || '-').slice(0, 14)}
                           </Text>
                           <Text style={{ fontSize: '12px', color: '#1B2437' }}>{line.quantity}</Text>
-                          <Text style={{ fontSize: '12px', color: '#1B2437' }}>{money(line.unit_price)}</Text>
-                          <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF' }}>{money(line.revenue)}</Text>
-
-                          {/* 材料成本 */}
-                          {materialUnpriced ? (
-                            <Text style={{ fontSize: '12px', color: '#B45309' }}>
-                              {line.material_cost > 0 ? `${money(line.material_cost)} +待报价` : '待报价'}
-                            </Text>
-                          ) : (
-                            <Text style={{ fontSize: '12px', color: '#B45309' }}>{money(line.material_cost)}</Text>
-                          )}
-
-                          {/* 配件成本 */}
-                          {partUnpriced ? (
-                            <Text style={{ fontSize: '12px', color: '#7C3AED' }}>
-                              {line.part_cost > 0 ? `${money(line.part_cost)} +待报价` : '待报价'}
-                            </Text>
-                          ) : (
-                            <Text style={{ fontSize: '12px', color: '#7C3AED' }}>{money(line.part_cost)}</Text>
-                          )}
-
-                          <Text style={{ fontSize: '12px', color: '#0F766E' }}>
-                            {lineUnpriced ? '估算中' : money(line.total_cost)}
+                          <Text style={{ fontSize: '12px', color: '#1B2437' }}>{line.purchase_count}</Text>
+                          <Text style={{ fontSize: '12px', color: '#637089' }}>
+                            {(Array.from(new Set(line.purchases.map((row) => (row.supplier || '').trim()).filter(Boolean))).join('、') || '—').slice(0, 18)}
                           </Text>
-                          <Text style={{ fontSize: '12px', color: '#0F766E' }}>
-                            {lineUnpriced ? '—' : money(line.cost_per_unit)}
+                          <Text style={{ fontSize: '12px', color: lineUnpriced ? '#B45309' : '#10B981', fontWeight: 600 }}>
+                            {lineUnpriced
+                              ? `${line.purchases.filter(isUnpriced).length} 行待报价`
+                              : line.purchase_count > 0 ? '已回签' : '—'}
                           </Text>
-                          <Text
-                            style={{
-                              fontSize: '12px',
-                              fontWeight: 600,
-                              color: lineUnpriced ? '#8A94A6' : line.gross_profit >= 0 ? '#10B981' : '#EF4444',
-                            }}
-                          >
-                            {lineUnpriced ? '—' : money(line.gross_profit)}
-                          </Text>
-                          <Badge
-                            style={{
-                              backgroundColor: line.margin >= 30 ? '#ECFDF5' : line.margin >= 10 ? '#FFFBEB' : '#FEF2F2',
-                              color: line.margin >= 30 ? '#047857' : line.margin >= 10 ? '#B45309' : '#B91C1C',
-                              fontSize: '11px',
-                            }}
-                          >
-                            {percent(line.margin)}
-                          </Badge>
                           <Button
                             variant="outline"
                             size="sm"
@@ -905,32 +853,6 @@ export default function WebCostingPage() {
               <Text style={{ fontSize: '12px' }}>
                 {allPurchaseIds.length > 0 && selectedIds.length === allPurchaseIds.length ? '清空选择' : '全选'}
               </Text>
-            </Button>
-            <View style={{ width: '110px' }}>
-              <Input
-                value={batchPrice}
-                type="digit"
-                placeholder="批量单价"
-                onInput={(event) => setBatchPrice(event.detail.value)}
-                style={{ height: '28px', fontSize: '12px' }}
-              />
-            </View>
-            <Button
-              size="sm"
-              disabled={batching || !batchPrice}
-              onClick={() => void applyBatch({ unit_price: Number(batchPrice || 0) })}
-              style={{ height: '28px' }}
-            >
-              <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用单价</Text>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={batching}
-              onClick={() => void applyBatch({ unit_price: 0 })}
-              style={{ height: '28px' }}
-            >
-              <Text style={{ fontSize: '12px' }}>标记待报价</Text>
             </Button>
             <View style={{ width: '170px' }}>
               <Input

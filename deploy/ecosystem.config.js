@@ -22,8 +22,8 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: 3000,
         // 对外可访问地址（用于生成机台二维码等绝对链接）
-        // 域名 erp.humcolor.com 通过阿里云内地服务器访问需要完成 ICP 备案，
-        // 备案通过前先用公网 IP + HTTP；备案通过后改为 https://erp.humcolor.com
+        // 正式域名 erp.humcolor.cn（.cn）需完成 ICP 备案，备案通过前用公网 IP + HTTP；
+        // 备案通过后由 deploy/enable-https.sh 自动改为 https://erp.humcolor.cn
         // 对外地址由 .env 提供（PROJECT_DOMAIN / COZE_PROJECT_DOMAIN_ALL），
         // 这样换服务器或备案通过后只需改 .env，无需改代码
         PROJECT_DOMAIN: process.env.PROJECT_DOMAIN,

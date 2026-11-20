@@ -8,7 +8,7 @@
 
 set -e
 
-DOMAIN="erp.humcolor.com"
+DOMAIN="erp.humcolor.cn"
 SERVER_IP="${SERVER_IP:-47.94.176.144}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

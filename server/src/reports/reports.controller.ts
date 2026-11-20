@@ -27,28 +27,39 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Post('summary')
-  async getSummary(@Body() body: { date: string; shift: string }) {
-    return this.reportsService.getSummary(body.date, body.shift)
+  async getSummary(@Body() body: { date?: string; shift?: string }) {
+    return this.reportsService.getSummary(normalizeDate(body?.date), body?.shift ?? 'all')
   }
 
   @Post('production')
-  async getProductionReport(@Body() body: { date: string; shift: string; dimension: string }) {
-    return this.reportsService.getProductionReport(body.date, body.shift, body.dimension)
+  async getProductionReport(@Body() body: { date?: string; shift?: string; dimension?: string }) {
+    return this.reportsService.getProductionReport(normalizeDate(body?.date), body?.shift ?? 'all', body?.dimension ?? 'order')
   }
 
   @Post('attendance')
-  async getAttendanceReport(@Body() body: { team: string; startDate: string; endDate: string }) {
-    return this.reportsService.getAttendanceReport(body.team, body.startDate, body.endDate)
+  async getAttendanceReport(@Body() body: { team?: string; startDate?: string; endDate?: string }) {
+    const { startDate, endDate } = normalizeRange(body?.startDate, body?.endDate)
+    return this.reportsService.getAttendanceReport(body?.team ?? '全部班组', startDate, endDate)
   }
 
   @Post('material')
-  async getMaterialReport(@Body() body: { date: string; orderId?: string; partNumber?: string }) {
-    return this.reportsService.getMaterialReport(body.date, body.orderId, body.partNumber)
+  async getMaterialReport(
+    @Body() body: { date?: string; startDate?: string; endDate?: string; orderId?: string; partNumber?: string },
+  ) {
+    // 兼容前端传 date 或 startDate（单日/区间两种筛选方式）
+    const date = normalizeDate(body?.date || body?.startDate)
+    const endDate = body?.endDate && DATE_RE.test(body.endDate) ? body.endDate : undefined
+    return this.reportsService.getMaterialReport(date, body?.orderId, body?.partNumber, endDate)
   }
 
   @Post('equipment')
-  async getEquipmentReport(@Body() body: { date: string; machineId: string; operatorNo?: string; operatorName?: string }) {
-    return this.reportsService.getEquipmentReport(body.date, body.machineId, body.operatorNo ?? undefined, body.operatorName ?? undefined)
+  async getEquipmentReport(@Body() body: { date?: string; machineId?: string; operatorNo?: string; operatorName?: string }) {
+    return this.reportsService.getEquipmentReport(
+      normalizeDate(body?.date),
+      body?.machineId ?? 'all',
+      body?.operatorNo ?? undefined,
+      body?.operatorName ?? undefined,
+    )
   }
 
   // 获取所有员工班次安排

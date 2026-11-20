@@ -20,8 +20,8 @@
 ```bash
 cd /opt/cnc-erp
 
-# 修改域名
-sed -i 's/erp.humcolor.com/erp.你的实际域名.com/g' deploy/deploy.sh
+# 修改域名（默认已为 erp.humcolor.cn）
+sed -i 's/erp.humcolor.cn/erp.你的实际域名.cn/g' deploy/deploy.sh
 
 # 执行部署脚本
 bash deploy/deploy.sh
@@ -41,9 +41,31 @@ bash deploy/deploy.sh
 
 2. WordPress后台添加菜单链接：
    - 外观 → 菜单 → 自定义链接
-   - URL：`https://erp.humcolor.com`
+   - URL：`https://erp.humcolor.cn`
    - 文本：`ERP管理`
    - 勾选「在新窗口打开链接」
+
+## 域名备案与 HTTPS
+
+当前主域名：`erp.humcolor.cn`（`.cn` 已在备案流程中，`.com` 保留作为备用别名）。
+
+| 阶段 | 访问方式 | 做法 |
+|------|----------|------|
+| 备案审核中 | `http://47.94.176.144`（IP 直连） | 无需操作，先用 IP 访问 |
+| 备案通过 | `https://erp.humcolor.cn` | 执行 `bash deploy/enable-https.sh` 一键签发证书并切换 |
+
+备案通过前的必备动作（阿里云控制台）：
+1. **安全组放行 80 / 443**（入方向，0.0.0.0/0）——备案核验与证书签发的必要条件；
+2. **DNS 添加 A 记录**：`erp` → `47.94.176.144`；
+3. **备案接入信息**填写新服务器实例（公网 IP `47.94.176.144`）。
+
+备案通过后：
+```bash
+cd /opt/cnc-erp
+bash deploy/enable-https.sh     # 签证书 + 装证书 + nginx 换证书 + .env 改 https + 重启后端
+```
+再把微信小程序后台「request 合法域名」加入 `https://erp.humcolor.cn`，并用
+`PROJECT_DOMAIN=https://erp.humcolor.cn pnpm build:weapp` 重新构建上传小程序包。
 
 ## 部署后管理
 

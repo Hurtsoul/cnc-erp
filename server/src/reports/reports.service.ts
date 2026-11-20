@@ -1,4 +1,11 @@
 import { Injectable } from '@nestjs/common';
+
+/** 校验 YYYY-MM-DD，缺省/非法时回退到北京时间今天，避免 new Date(undefined) 抛 RangeError */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+function safeDay(d?: string): string {
+  if (d && DATE_RE.test(d)) return d
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { calculateWorkingHours } from '../utils/time';
 import * as PDFDocument from 'pdfkit';
@@ -253,8 +260,8 @@ export class ReportsService {
       .eq('schedule_date', date);
 
     // 当天的开始和结束时间
-    const dayStart = new Date(`${date}T00:00:00+08:00`);
-    const dayEnd = new Date(`${date}T23:59:59+08:00`);
+    const dayStart = new Date(`${safeDay(date)}T00:00:00+08:00`);
+    const dayEnd = new Date(`${safeDay(date)}T23:59:59+08:00`);
 
     // 计算开机率（当天有活动的机器数 / 总机器数）
     const todayActiveMachineIds = new Set(machineOps?.map(m => m.machine_id) || []);
@@ -716,8 +723,10 @@ export class ReportsService {
   }
 
   // 获取物料报表 - 关联订单数据
-  async getMaterialReport(date: string, orderId?: string, partNumber?: string) {
+  async getMaterialReport(date: string, orderId?: string, partNumber?: string, endDate?: string) {
     const client = getSupabaseClient();
+    const startDay = safeDay(date);
+    const endDay = endDate && DATE_RE.test(endDate) && endDate >= startDay ? endDate : startDay;
 
     // 构建查询 - 从员工机器操作记录获取实际生产数据
     let query = client
@@ -737,8 +746,8 @@ export class ReportsService {
         status
       `)
       // 使用北京时间（UTC+8）进行查询
-      .gte('start_time', new Date(`${date}T00:00:00+08:00`).toISOString())
-      .lte('start_time', new Date(`${date}T23:59:59+08:00`).toISOString())
+      .gte('start_time', new Date(`${startDay}T00:00:00+08:00`).toISOString())
+      .lte('start_time', new Date(`${endDay}T23:59:59+08:00`).toISOString())
       .order('start_time', { ascending: false });
 
     // 按订单筛选
@@ -2620,8 +2629,8 @@ export class ReportsService {
       const endTime = r.end_time ? new Date(r.end_time) : new Date();
       
       // 限制在当天范围内
-      const dayStart = new Date(`${date}T00:00:00`);
-      const dayEnd = new Date(`${date}T23:59:59`);
+      const dayStart = new Date(`${safeDay(date)}T00:00:00`);
+      const dayEnd = new Date(`${safeDay(date)}T23:59:59`);
       
       const effectiveStart = startTime < dayStart ? dayStart : startTime;
       const effectiveEnd = endTime > dayEnd ? dayEnd : endTime;
@@ -2911,8 +2920,8 @@ export class ReportsService {
 
     // 使用北京时间（UTC+8）进行查询
     // 将北京时间转换为 UTC 时间进行查询
-    const beijingStart = new Date(`${startDate}T00:00:00+08:00`)
-    const beijingEnd = new Date(`${endDate}T23:59:59+08:00`)
+    const beijingStart = new Date(`${safeDay(startDate)}T00:00:00+08:00`)
+    const beijingEnd = new Date(`${safeDay(endDate)}T23:59:59+08:00`)
 
     // 从 employee_machines 表查询装夹时间记录
     // 使用 start_time 字段进行日期过滤（与打卡界面保持一致）

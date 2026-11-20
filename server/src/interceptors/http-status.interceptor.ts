@@ -18,6 +18,12 @@ export class HttpStatusInterceptor implements NestInterceptor {
       response.status(200);
     }
 
+    // 业务接口一律禁止浏览器/代理缓存，保证多端数据即时可见
+    if (!response.getHeader('Cache-Control')) {
+      response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      response.setHeader('Pragma', 'no-cache');
+    }
+
     return next.handle();
   }
 }

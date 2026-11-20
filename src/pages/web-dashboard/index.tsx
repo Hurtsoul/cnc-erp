@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
@@ -63,12 +64,19 @@ export default function WebDashboardPage() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   })
 
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+
+  const silentRef = useRef(false)
+
+  useLiveSync(['orders', 'order_processes', 'attendance_records', 'schedules'], () => fetchData(), { silentRef })
+
+
   useDidShow(() => {
     fetchData()
   })
 
   const fetchData = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const [statsRes, overviewRes, trendRes, warningRes] = await Promise.allSettled([
         Network.request({ url: `/api/statistics/report?date=${currentDate}`, method: 'GET' }),

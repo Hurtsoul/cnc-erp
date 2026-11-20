@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import Taro from '@tarojs/taro'
 import { View, Text } from '@tarojs/components'
 import { Network } from '@/network'
@@ -48,6 +49,10 @@ interface Shipment {
 }
 
 export default function WebShipments() {
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+  const silentRef = useRef(false)
+  useLiveSync(['shipments', 'orders'], () => fetchData(), { silentRef })
+
   const [list, setList] = useState<Shipment[]>([])
   const [loading, setLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
@@ -67,7 +72,7 @@ export default function WebShipments() {
   const [remark, setRemark] = useState('')
 
   const fetchData = useCallback(async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const params: Record<string, string> = {}
       if (statusFilter !== 'all') params.status = statusFilter

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
@@ -60,12 +61,19 @@ export default function WebSchedulePage() {
     note: '',
   })
 
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+
+  const silentRef = useRef(false)
+
+  useLiveSync(['schedules', 'orders'], () => fetchSchedules(), { silentRef })
+
+
   useDidShow(() => {
     fetchSchedules()
   })
 
   const fetchSchedules = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const url = dateFilter ? `/api/schedules?date=${dateFilter}` : '/api/schedules'
       const res = await Network.request({ url, method: 'GET' })

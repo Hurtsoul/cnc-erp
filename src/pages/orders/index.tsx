@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { ensurePrivacyAuthorized } from '@/utils/privacy'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
@@ -138,9 +139,13 @@ const OrdersPage = () => {
   })
 
   // 获取订单
+  // 多端近实时同步：网页端/其他同事改动后自动静默刷新（15s 探测一次版本号）
+  const silentRef = useRef(false)
+  useLiveSync(['orders', 'order_processes'], () => fetchOrders(), { silentRef, interval: 15000 })
+
   const fetchOrders = async () => {
     try {
-      setLoading(true)
+      if (!silentRef.current) setLoading(true)
       const res = await Network.request({
         url: '/api/orders',
         method: 'GET',

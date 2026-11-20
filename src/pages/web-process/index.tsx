@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
@@ -31,6 +32,13 @@ export default function WebProcessPage() {
   const [currentProcess, setCurrentProcess] = useState<Process | null>(null)
   const [actionData, setActionData] = useState({ machineId: '', employeeId: '', outputQuantity: '', notes: '' })
 
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+
+  const silentRef = useRef(false)
+
+  useLiveSync(['order_processes', 'attendance_records'], () => fetchOrders(), { silentRef })
+
+
   useDidShow(() => {
     fetchOrders()
   })
@@ -47,7 +55,7 @@ export default function WebProcessPage() {
 
   const handleSelectOrder = async (order: Order) => {
     setSelectedOrder(order)
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: `/api/processes/order/${order.id}`, method: 'GET' })
       setProcesses(res.data?.data || res.data || [])

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
@@ -91,6 +92,13 @@ export default function WebOrdersPage() {
     description: '',
   })
 
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+
+  const silentRef = useRef(false)
+
+  useLiveSync(['orders', 'order_processes'], () => fetchOrders(), { silentRef })
+
+
   useDidShow(() => {
     fetchOrders()
   })
@@ -101,7 +109,7 @@ export default function WebOrdersPage() {
   }, [keyword, statusFilter, priorityFilter])
 
   const fetchOrders = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       let url = '/api/orders'
       const params: string[] = []

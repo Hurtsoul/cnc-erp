@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { WebLayout } from '@/web/layout'
@@ -53,10 +54,17 @@ export default function WebPipelinePage() {
   const [targetStatus, setTargetStatus] = useState('')
   const [note, setNote] = useState('')
 
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+
+  const silentRef = useRef(false)
+
+  useLiveSync(['orders', 'order_processes', 'schedules'], () => fetchPipeline(), { silentRef })
+
+
   useDidShow(() => { fetchPipeline() })
 
   const fetchPipeline = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/workflow/pipeline', method: 'GET' })
       setData(res.data?.data || res.data)

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
@@ -20,6 +21,10 @@ const weekAgoStr = () => {
 }
 
 export default function WebReportsPage() {
+  // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
+  const silentRef = useRef(false)
+  useLiveSync(['orders', 'order_processes', 'attendance_records'], () => { void fetchProduction(); void fetchAttendance(); void fetchMaterial(); void fetchEquipment(); }, { silentRef })
+
   const [activeTab, setActiveTab] = useState('production')
   const [loading, setLoading] = useState(false)
 
@@ -40,7 +45,7 @@ export default function WebReportsPage() {
   const [eqData, setEqData] = useState<Record<string, any>[]>([])
 
   const fetchProduction = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/production', method: 'POST', data: { date: prodDate, shift: prodShift, dimension: 'order' } })
       setProdData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
@@ -49,7 +54,7 @@ export default function WebReportsPage() {
   }
 
   const fetchAttendance = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/attendance', method: 'POST', data: { team: attTeam, startDate: attStart, endDate: attEnd } })
       setAttData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
@@ -58,7 +63,7 @@ export default function WebReportsPage() {
   }
 
   const fetchMaterial = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/material', method: 'POST', data: { date: matDate } })
       setMatData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])
@@ -67,7 +72,7 @@ export default function WebReportsPage() {
   }
 
   const fetchEquipment = async () => {
-    setLoading(true)
+    if (!silentRef.current) setLoading(true)
     try {
       const res = await Network.request({ url: '/api/reports/equipment', method: 'POST', data: { date: eqDate, machineId: eqMachine === 'all' ? '' : eqMachine } })
       setEqData(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [])

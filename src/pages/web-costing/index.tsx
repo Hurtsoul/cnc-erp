@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Network } from '@/network'
 import {
   Calculator,
@@ -21,14 +22,17 @@ import {
   ChevronUp,
   Coins,
   FileUp,
+  ListChecks,
   Package,
   PiggyBank,
   Plus,
   RefreshCw,
   RotateCw,
   Save,
+  Trash2,
   TriangleAlert,
   Wrench,
+  X,
 } from 'lucide-react-taro'
 
 interface PurchaseRow {
@@ -176,6 +180,13 @@ export default function WebCostingPage() {
   const [showAdd, setShowAdd] = useState(false)
   const [addForm, setAddForm] = useState<AddForm>(EMPTY_FORM)
   const [savingAdd, setSavingAdd] = useState(false)
+
+  const [batchMode, setBatchMode] = useState(false)
+  const [selected, setSelected] = useState<Record<number, boolean>>({})
+  const [batchPrice, setBatchPrice] = useState('')
+  const [batchSupplier, setBatchSupplier] = useState('')
+  const [batching, setBatching] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
   const loadPoOptions = useCallback(async () => {
     try {
@@ -383,6 +394,76 @@ export default function WebCostingPage() {
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
+  const allPurchaseIds = (costing?.lines || [])
+    .flatMap((line) => line.purchases.map((row) => row.id))
+    .filter((id): id is number => typeof id === 'number')
+  const selectedIds = Object.keys(selected)
+    .map((key) => Number(key))
+    .filter((id) => selected[id])
+
+  const toggleSelect = (id?: number) => {
+    if (!id) return
+    setSelected((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const toggleSelectAll = () => {
+    if (allPurchaseIds.length && selectedIds.length === allPurchaseIds.length) {
+      setSelected({})
+      return
+    }
+    setSelected(Object.fromEntries(allPurchaseIds.map((id) => [id, true])) as Record<number, boolean>)
+  }
+
+  /** 批量修改：同一个 patch 应用到所有勾选行（单价会按各自数量重算金额） */
+  const applyBatch = async (patch: PurchaseRow) => {
+    if (!selectedIds.length) {
+      Taro.showToast({ title: '请先勾选采购行', icon: 'none' })
+      return
+    }
+    setBatching(true)
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      const res = await Network.request({
+        url: '/api/purchase/items/batch',
+        method: 'PATCH',
+        data: { ids: selectedIds, patch, operator_id: userInfo?.id },
+      })
+      console.log('[purchase batch update]', res.data)
+      Taro.showToast({ title: `已更新 ${selectedIds.length} 行`, icon: 'success' })
+      setBatchPrice('')
+      setBatchSupplier('')
+      setSelected({})
+      await loadCosting(activePo)
+      await loadPoOptions()
+    } catch {
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatching(false)
+    }
+  }
+
+  const applyBatchDelete = async () => {
+    if (!selectedIds.length) return
+    setBatching(true)
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      await Network.request({
+        url: '/api/purchase/items/batch-delete',
+        method: 'POST',
+        data: { ids: selectedIds, operator_id: userInfo?.id },
+      })
+      Taro.showToast({ title: `已删除 ${selectedIds.length} 行`, icon: 'success' })
+      setShowDeleteConfirm(false)
+      setSelected({})
+      await loadCosting(activePo)
+      await loadPoOptions()
+    } catch {
+      Taro.showToast({ title: '批量删除失败', icon: 'none' })
+    } finally {
+      setBatching(false)
+    }
+  }
+
   const summary = costing?.summary
   const noPurchase = (summary?.line_count || 0) > 0 && !costing?.lines.some((line) => line.purchase_count > 0)
   const summaryCards = [
@@ -426,7 +507,7 @@ export default function WebCostingPage() {
 
   return (
     <WebLayout title="成本核算">
-      <View style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <View style={{ padding: '20px', paddingBottom: batchMode ? '80px' : '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* 工具栏 */}
         <Card>
           <CardContent style={{ padding: '16px' }}>
@@ -462,6 +543,32 @@ export default function WebCostingPage() {
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <Plus size={14} color="#637089" />
                   <Text style={{ fontSize: '13px' }}>新增成本</Text>
+                </View>
+              </Button>
+              <Button
+                variant={batchMode ? 'default' : 'outline'}
+                onClick={() => {
+                  const next = !batchMode
+                  setBatchMode(next)
+                  setSelected({})
+                  setBatchPrice('')
+                  setBatchSupplier('')
+                  // 进入批量模式时展开所有料号，方便直接勾选采购行
+                  setExpanded(
+                    next && costing
+                      ? (Object.fromEntries(
+                          costing.lines.map((line) => [String(line.order_item_id), true]),
+                        ) as Record<string, boolean>)
+                      : {},
+                  )
+                }}
+                style={{ height: '36px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ListChecks size={14} color={batchMode ? '#FFFFFF' : '#637089'} />
+                  <Text style={{ fontSize: '13px', color: batchMode ? '#FFFFFF' : '#1B2437' }}>
+                    {batchMode ? '退出批量' : '批量修改'}
+                  </Text>
                 </View>
               </Button>
               <Button onClick={() => setShowImport(true)} style={{ height: '36px' }}>
@@ -676,13 +783,21 @@ export default function WebCostingPage() {
                                     key={String(row.id)}
                                     style={{
                                       display: 'grid',
-                                      gridTemplateColumns: '58px 1.2fr 1.4fr 1.6fr 56px 84px 92px 96px',
+                                      gridTemplateColumns: batchMode
+                                        ? '24px 58px 1.2fr 1.4fr 1.6fr 56px 84px 92px 96px'
+                                        : '58px 1.2fr 1.4fr 1.6fr 56px 84px 92px 96px',
                                       gap: '8px',
                                       alignItems: 'center',
                                       padding: '8px 0',
                                       borderTop: '1px dashed #E6EAF2',
                                     }}
                                   >
+                                    {batchMode && (
+                                      <Checkbox
+                                        checked={!!selected[row.id as number]}
+                                        onCheckedChange={() => toggleSelect(row.id)}
+                                      />
+                                    )}
                                     <Badge
                                       style={{
                                         backgroundColor: isPart ? '#F5F3FF' : '#FFFBEB',
@@ -763,6 +878,121 @@ export default function WebCostingPage() {
             </View>
           </CardContent>
         </Card>
+
+        {/* 批量操作条（勾选采购行后固定在底部） */}
+        {batchMode && (
+          <View
+            style={{
+              position: 'fixed',
+              left: 220,
+              right: 0,
+              bottom: 0,
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 20px',
+              backgroundColor: '#FFFFFF',
+              borderTop: '1px solid #E6EAF2',
+              boxShadow: '0 -4px 16px rgba(15, 36, 68, 0.06)',
+              zIndex: 100,
+            }}
+          >
+            <Text style={{ fontSize: '13px', fontWeight: 600, color: '#1B2437' }}>
+              已选 {selectedIds.length} / {allPurchaseIds.length} 行
+            </Text>
+            <Button variant="outline" size="sm" onClick={toggleSelectAll} style={{ height: '28px' }}>
+              <Text style={{ fontSize: '12px' }}>
+                {allPurchaseIds.length > 0 && selectedIds.length === allPurchaseIds.length ? '清空选择' : '全选'}
+              </Text>
+            </Button>
+            <View style={{ width: '110px' }}>
+              <Input
+                value={batchPrice}
+                type="digit"
+                placeholder="批量单价"
+                onInput={(event) => setBatchPrice(event.detail.value)}
+                style={{ height: '28px', fontSize: '12px' }}
+              />
+            </View>
+            <Button
+              size="sm"
+              disabled={batching || !batchPrice}
+              onClick={() => void applyBatch({ unit_price: Number(batchPrice || 0) })}
+              style={{ height: '28px' }}
+            >
+              <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用单价</Text>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={batching}
+              onClick={() => void applyBatch({ unit_price: 0 })}
+              style={{ height: '28px' }}
+            >
+              <Text style={{ fontSize: '12px' }}>标记待报价</Text>
+            </Button>
+            <View style={{ width: '170px' }}>
+              <Input
+                value={batchSupplier}
+                placeholder="批量供应商"
+                onInput={(event) => setBatchSupplier(event.detail.value)}
+                style={{ height: '28px', fontSize: '12px' }}
+              />
+            </View>
+            <Button
+              size="sm"
+              disabled={batching || !batchSupplier.trim()}
+              onClick={() => void applyBatch({ supplier: batchSupplier.trim() })}
+              style={{ height: '28px' }}
+            >
+              <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用供应商</Text>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={batching}
+              onClick={() => void applyBatch({ category: 'material' })}
+              style={{ height: '28px' }}
+            >
+              <Text style={{ fontSize: '12px' }}>设为原料</Text>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={batching}
+              onClick={() => void applyBatch({ category: 'part' })}
+              style={{ height: '28px' }}
+            >
+              <Text style={{ fontSize: '12px' }}>设为配件</Text>
+            </Button>
+            <View style={{ flex: 1 }} />
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={batching || !selectedIds.length}
+              onClick={() => setShowDeleteConfirm(true)}
+              style={{ height: '28px' }}
+            >
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '3px' }}>
+                <Trash2 size={12} color="#FFFFFF" />
+                <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>批量删除</Text>
+              </View>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setBatchMode(false)
+                setSelected({})
+                setExpanded({})
+              }}
+              style={{ height: '28px', padding: '0 8px' }}
+            >
+              <X size={12} color="#637089" />
+            </Button>
+          </View>
+        )}
 
         {noPurchase && (
           <View
@@ -1096,6 +1326,23 @@ export default function WebCostingPage() {
                 </View>
               </>
             )}
+          </View>
+        </DialogContent>
+      </Dialog>
+      {/* 批量删除确认 */}
+      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <DialogContent style={{ maxWidth: '420px' }}>
+          <DialogHeader>
+            <DialogTitle>确认删除 {selectedIds.length} 条采购记录？</DialogTitle>
+            <DialogDescription>删除后这些成本不再计入该 PO 的核算，操作不可撤销</DialogDescription>
+          </DialogHeader>
+          <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'flex-end', gap: '8px' }}>
+            <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} style={{ height: '34px' }}>
+              <Text style={{ fontSize: '13px' }}>取消</Text>
+            </Button>
+            <Button variant="destructive" onClick={applyBatchDelete} disabled={batching} style={{ height: '34px' }}>
+              <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>{batching ? '删除中…' : '确认删除'}</Text>
+            </Button>
           </View>
         </DialogContent>
       </Dialog>

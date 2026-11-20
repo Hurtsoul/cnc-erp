@@ -90,6 +90,24 @@ export class PurchaseController {
     return { code: 200, msg: '新增成功', data };
   }
 
+  /** 批量修改采购明细 PATCH /api/purchase/items/batch（必须声明在 items/:id 之前） */
+  @Patch('items/batch')
+  @HttpCode(HttpStatus.OK)
+  async batchUpdate(@Body() body: { ids?: number[]; patch?: PurchaseRow; operator_id?: number }) {
+    await this.assertManage(body?.operator_id);
+    const data = await this.purchaseService.batchUpdate(body?.ids || [], body?.patch || {});
+    return { code: 200, msg: '批量修改成功', data };
+  }
+
+  /** 批量删除采购明细 POST /api/purchase/items/batch-delete */
+  @Post('items/batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async batchDelete(@Body() body: { ids?: number[]; operator_id?: number }) {
+    await this.assertManage(body?.operator_id);
+    const data = await this.purchaseService.batchDelete(body?.ids || []);
+    return { code: 200, msg: '批量删除成功', data };
+  }
+
   /** 更新采购明细 PATCH /api/purchase/items/:id */
   @Patch('items/:id')
   async update(@Param('id') id: string, @Body() body: PurchaseRow & { operator_id?: number }) {

@@ -159,3 +159,4 @@ mkdir -p /var/log/cnc-erp
 - 表格来源：原材料采购明细（标题含 PO 号）、配件采购明细（标题含料号，PO 号留空时按 `line_no` 反查 `order_items.po_no` 自动归属）。
 - 接口：`POST /api/purchase/parse` 预览、`POST /api/purchase/import` 提交（默认整表替换该 PO 同类）、`GET /api/purchase/po-list`、`GET /api/purchase/costing?po_no=`、`PATCH /api/purchase/items/:id`。
 - 页面：`/pages/web-costing/index`（侧边栏「成本核算」）。原材料未报价时 `summary.unpriced_count` 会提示，毛利率虚高；录入单价后立即重算。
+- 批量修改：成本核算页「批量修改」进入勾选模式（自动展开所有料号），底部操作条支持批量单价（各自按数量重算金额）、标记待报价、批量供应商、批量类别（原料/配件）、批量删除；接口 `PATCH /api/purchase/items/batch`（body `{ids, patch}`）与 `POST /api/purchase/items/batch-delete`（body `{ids}`）。

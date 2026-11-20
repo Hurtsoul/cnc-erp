@@ -349,6 +349,30 @@ export class PurchaseService {
     return data || [];
   }
 
+  /** 批量更新采购明细（同一批字段，比如统一改供应商 / 统一改单价 / 统一改类别） */
+  async batchUpdate(ids: number[], patch: PurchaseRow) {
+    const list = (ids || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (!list.length) throw new HttpException('请选择要修改的采购明细', HttpStatus.BAD_REQUEST);
+    const items: unknown[] = [];
+    for (const id of list) {
+      // 复用单条更新逻辑：单价变了会自动按「单价 × 数量」重算金额
+      items.push(await this.updateItem(id, patch));
+    }
+    this.logger.log(`[采购批量修改] ${list.length} 行：${Object.keys(patch || {}).join('/')}`);
+    return { count: list.length, items };
+  }
+
+  /** 批量删除采购明细 */
+  async batchDelete(ids: number[]) {
+    const list = (ids || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (!list.length) throw new HttpException('请选择要删除的采购明细', HttpStatus.BAD_REQUEST);
+    const client = getSupabaseClient();
+    const { error } = await client.from('purchase_items').delete().in('id', list);
+    if (error) throw new HttpException(`批量删除失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    this.logger.log(`[采购批量删除] ${list.length} 行`);
+    return { count: list.length, ids: list };
+  }
+
   /** 更新单条采购明细（报价回签后补单价/金额） */
   async updateItem(id: number, patch: PurchaseRow) {
     const client = getSupabaseClient();

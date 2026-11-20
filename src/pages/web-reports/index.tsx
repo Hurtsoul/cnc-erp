@@ -206,15 +206,20 @@ export default function WebReportsPage() {
   }
 
   const handleExport = (type: string) => {
-    if (typeof window !== 'undefined') {
-      const urlMap: Record<string, string> = {
-        production: '/api/reports/export/production',
-        attendance: '/api/reports/export/attendance',
-        material: '/api/reports/export/material',
-        equipment: '/api/reports/export/equipment',
-      }
-      window.open(urlMap[type] || '', '_blank')
+    if (typeof window === 'undefined') return
+    const query = (params: Record<string, string>) =>
+      Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+        .join('&')
+    const urlMap: Record<string, string> = {
+      production: `/api/reports/export/production?${query({ date: prodDate, shift: prodShift })}`,
+      attendance: `/api/reports/export/attendance?${query({ team: attTeam, startDate: attStart, endDate: attEnd })}`,
+      material: `/api/reports/export/material?${query({ date: matDate })}`,
+      equipment: `/api/reports/export/equipment?${query({ date: eqDate, machineId: eqMachine })}`,
     }
+    const url = urlMap[type]
+    if (url) window.open(url, '_blank')
   }
 
   const renderTable = (columns: { key: string; label: string; width?: string }[], data: Record<string, any>[]) => (

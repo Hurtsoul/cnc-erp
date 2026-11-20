@@ -3,6 +3,25 @@ import { Response } from 'express'
 import { ReportsService } from './reports.service'
 import * as XLSX from 'xlsx'
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** 取北京时间今天 YYYY-MM-DD */
+function todayDate(): string {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
+
+/** 规范化单日参数，缺省/非法时回退到今天，避免导出接口 500 */
+function normalizeDate(date?: string): string {
+  return date && DATE_RE.test(date) ? date : todayDate()
+}
+
+/** 规范化日期区间，缺省/非法时回退到今天 */
+function normalizeRange(startDate?: string, endDate?: string): { startDate: string; endDate: string } {
+  const end = endDate && DATE_RE.test(endDate) ? endDate : todayDate()
+  const start = startDate && DATE_RE.test(startDate) ? startDate : end
+  return { startDate: start, endDate: end }
+}
+
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
@@ -68,10 +87,11 @@ export class ReportsController {
   // 导出生产日报Excel
   @Get('export/production')
   async exportProductionReport(
-    @Query('date') date: string,
+    @Query('date') rawDate: string,
     @Query('shift') shift: string,
     @Res() res: Response
   ) {
+    const date = normalizeDate(rawDate)
     const data = await this.reportsService.getProductionReport(date, shift || 'day', 'day')
     const workbook = XLSX.utils.book_new()
     
@@ -120,10 +140,11 @@ export class ReportsController {
   @Get('export/attendance')
   async exportAttendanceReport(
     @Query('team') team: string,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query('startDate') rawStartDate: string,
+    @Query('endDate') rawEndDate: string,
     @Res() res: Response
   ) {
+    const { startDate, endDate } = normalizeRange(rawStartDate, rawEndDate)
     const buffer = await this.reportsService.exportAttendanceReport(startDate, endDate, team)
     const filename = encodeURIComponent(`人员考勤报表_${startDate}_${endDate}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -134,10 +155,11 @@ export class ReportsController {
   // 导出物料台账Excel
   @Get('export/material')
   async exportMaterialReport(
-    @Query('date') date: string,
+    @Query('date') rawDate: string,
     @Query('orderId') orderId: string,
     @Res() res: Response
   ) {
+    const date = normalizeDate(rawDate)
     const buffer = await this.reportsService.exportMaterialReport(date, '', orderId)
     const filename = encodeURIComponent(`物料台账_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -148,10 +170,11 @@ export class ReportsController {
   // 导出设备运行Excel
   @Get('export/equipment')
   async exportEquipmentReport(
-    @Query('date') date: string,
+    @Query('date') rawDate: string,
     @Query('status') status: string,
     @Res() res: Response
   ) {
+    const date = normalizeDate(rawDate)
     const buffer = await this.reportsService.exportEquipmentReport(date)
     const filename = encodeURIComponent(`设备运行报表_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

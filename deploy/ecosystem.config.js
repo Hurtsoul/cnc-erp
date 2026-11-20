@@ -24,8 +24,10 @@ module.exports = {
         // 对外可访问地址（用于生成机台二维码等绝对链接）
         // 域名 erp.humcolor.com 通过阿里云内地服务器访问需要完成 ICP 备案，
         // 备案通过前先用公网 IP + HTTP；备案通过后改为 https://erp.humcolor.com
-        PROJECT_DOMAIN: 'http://8.134.23.169',
-        COZE_PROJECT_DOMAIN_ALL: '["http://8.134.23.169","https://erp.humcolor.com"]',
+        // 对外地址由 .env 提供（PROJECT_DOMAIN / COZE_PROJECT_DOMAIN_ALL），
+        // 这样换服务器或备案通过后只需改 .env，无需改代码
+        PROJECT_DOMAIN: process.env.PROJECT_DOMAIN,
+        COZE_PROJECT_DOMAIN_ALL: process.env.COZE_PROJECT_DOMAIN_ALL,
       },
       error_file: '/var/log/cnc-erp/error.log',
       out_file: '/var/log/cnc-erp/out.log',

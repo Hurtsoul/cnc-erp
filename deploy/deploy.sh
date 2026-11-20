@@ -9,7 +9,8 @@
 set -e
 
 DOMAIN="erp.humcolor.com"
-SERVER_IP="8.134.23.169"
+SERVER_IP="${SERVER_IP:-47.94.176.144}"
+SKIP_BUILD="${SKIP_BUILD:-0}"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_DIR="/var/www/erp"
 LOG_DIR="/var/log/cnc-erp"
@@ -126,6 +127,13 @@ fi
 pnpm install --no-frozen-lockfile
 
 # ---------- 7. 构建 ----------
+if [ "$SKIP_BUILD" = "1" ]; then
+  echo ""
+  echo "[7/10] SKIP_BUILD=1，跳过本地构建，使用预构建产物 ..."
+  [ -d server/dist ] || { echo "[ERROR] 缺少 server/dist，无法跳过构建"; exit 1; }
+  [ -d dist-web ]    || { echo "[ERROR] 缺少 dist-web，无法跳过构建"; exit 1; }
+  echo "[INFO] server/dist 与 dist-web 已就绪"
+else
 echo ""
 echo "[7/10] 构建后端 (NestJS) ..."
 pnpm build:server
@@ -138,6 +146,7 @@ echo "[7/10] 构建前端 (Taro H5) ..."
 # H5_PC_ENTRY=1 表示这是正式 PC 网页端产物：入口页为 Web 管理后台
 # （不带该变量时是预览态，入口仍为小程序首页，方便预览小程序界面）。
 H5_PC_ENTRY=1 PROJECT_DOMAIN= COZE_PROJECT_DOMAIN_DEFAULT= pnpm build:web
+fi
 
 # ---------- 8. 部署静态文件 ----------
 echo ""

@@ -132,7 +132,7 @@ export class ReportsController {
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
     const filename = encodeURIComponent(`生产日报_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`)
     res.send(buffer)
   }
 
@@ -148,7 +148,7 @@ export class ReportsController {
     const buffer = await this.reportsService.exportAttendanceReport(startDate, endDate, team)
     const filename = encodeURIComponent(`人员考勤报表_${startDate}_${endDate}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`)
     res.send(buffer)
   }
 
@@ -163,7 +163,7 @@ export class ReportsController {
     const buffer = await this.reportsService.exportMaterialReport(date, '', orderId)
     const filename = encodeURIComponent(`物料台账_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`)
     res.send(buffer)
   }
 
@@ -178,7 +178,7 @@ export class ReportsController {
     const buffer = await this.reportsService.exportEquipmentReport(date)
     const filename = encodeURIComponent(`设备运行报表_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`)
     res.send(buffer)
   }
 
@@ -197,7 +197,7 @@ export class ReportsController {
       const buffer = await this.reportsService.generateEquipmentLabelPdf(recordId);
       const filename = encodeURIComponent(`设备标签_${recordId}.pdf`);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`);
       res.send(buffer);
     } catch (e) {
       const msg = e instanceof Error ? e.message : '标签生成失败';
@@ -253,7 +253,7 @@ export class ReportsController {
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
     const filename = encodeURIComponent(`排程记录_${date}.xlsx`)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`)
     res.send(buffer)
   }
 
@@ -357,8 +357,8 @@ export class ReportsController {
 
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' })
     const filename = encodeURIComponent(`综合统计报表_${date}.xlsx`)
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-offencedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${filename}`)
     res.send(buffer)
   }
 

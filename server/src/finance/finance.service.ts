@@ -420,7 +420,8 @@ export class FinanceService {
     // 按订单聚合
     const orderMap = new Map<string, {
       order_no: string; part_count: number; quantity: number; revenue: number;
-      material_cost: number; part_cost: number; status: string | null; invoice_date: string | null;
+      material_cost: number; part_cost: number; status: string | null;
+      order_date: string | null; ship_date: string | null; invoice_date: string | null; delivery_date: string | null;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       parts: any[];
     }>();
@@ -429,7 +430,9 @@ export class FinanceService {
       if (!orderNo) return;
       const entry = orderMap.get(orderNo) || {
         order_no: orderNo, part_count: 0, quantity: 0, revenue: 0,
-        material_cost: 0, part_cost: 0, status: row.order_status || null, invoice_date: row.invoice_date || null, parts: [] as any[],
+        material_cost: 0, part_cost: 0, status: row.order_status || null,
+        order_date: row.order_date || null, ship_date: row.ship_date || null,
+        invoice_date: row.invoice_date || null, delivery_date: row.delivery_date || null, parts: [] as any[],
       };
       const cost = costByPart.get(String(row.part_no || '').trim());
       entry.part_count += 1;

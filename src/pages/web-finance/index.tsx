@@ -56,7 +56,10 @@ interface ReconcileRow {
   check_status: string
   check_note: string | null
   order_status: string | null
+  order_date: string | null
+  ship_date: string | null
   invoice_date: string | null
+  delivery_date: string | null
 }
 
 interface ReconcileResp {
@@ -86,7 +89,10 @@ interface OrderFinance {
   margin: number
   unpriced_parts: number
   status: string | null
+  order_date: string | null
+  ship_date: string | null
   invoice_date: string | null
+  delivery_date: string | null
   parts: Array<{
     part_no: string | null
     part_name: string | null
@@ -144,8 +150,8 @@ function money(value: number | null | undefined): string {
   return `¥${num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-const DETAIL_COLUMNS = '1.3fr 92px 1fr 60px 90px 100px 100px 92px 1.2fr'
-const ORDER_COLUMNS = '1.4fr 60px 110px 110px 100px 110px 78px'
+const DETAIL_COLUMNS = '1.2fr 82px 1fr 46px 76px 88px 88px 88px 88px 88px 74px 78px 1fr'
+const ORDER_COLUMNS = '1.3fr 58px 88px 88px 96px 96px 88px 96px 72px'
 const STAFF_COLUMNS = '1fr 84px 1.2fr 70px 70px 76px 66px'
 
 export default function WebFinancePage() {
@@ -390,9 +396,9 @@ export default function WebFinancePage() {
                 )}
               </View>
               <View style={{ overflowX: 'auto' }}>
-                <View style={{ minWidth: '1080px' }}>
+                <View style={{ minWidth: '1380px' }}>
                   <View style={{ display: 'grid', gridTemplateColumns: DETAIL_COLUMNS, gap: '8px', padding: '10px 16px', backgroundColor: '#F6F8FB', borderBottom: '1px solid #E6EAF2' }}>
-                    {['订单号', '料号', '零件名称', '数量', '单价', '对账金额', '系统金额', '状态', '核对说明'].map((header) => (
+                    {['订单号', '料号', '零件名称', '数量', '单价', '对账金额', '系统金额', '下达日期', '发货日期', '开票日期', '交期', '状态', '核对说明'].map((header) => (
                       <Text key={header} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{header}</Text>
                     ))}
                   </View>
@@ -409,6 +415,10 @@ export default function WebFinancePage() {
                           <Text style={{ fontSize: '12px', color: '#1B2437' }}>{money(row.unit_price)}</Text>
                           <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF' }}>{money(row.amount)}</Text>
                           <Text style={{ fontSize: '12px', color: '#637089' }}>{row.sys_amount === null ? '—' : money(row.sys_amount)}</Text>
+                          <Text style={{ fontSize: '11px', color: '#1B2437' }}>{row.order_date || '—'}</Text>
+                          <Text style={{ fontSize: '11px', color: '#1B2437' }}>{row.ship_date || '—'}</Text>
+                          <Text style={{ fontSize: '11px', color: '#1B2437' }}>{row.invoice_date || '—'}</Text>
+                          <Text style={{ fontSize: '11px', color: '#8A94A6' }}>{row.delivery_date || '—'}</Text>
                           <Badge style={{ backgroundColor: status.bg, color: status.color, fontSize: '11px' }}>{status.text}</Badge>
                           <Text style={{ fontSize: '11px', color: '#8A94A6' }}>{row.check_note || '—'}</Text>
                         </View>
@@ -431,9 +441,9 @@ export default function WebFinancePage() {
           <Card>
             <CardContent style={{ padding: '0' }}>
               <View style={{ overflowX: 'auto' }}>
-                <View style={{ minWidth: '900px' }}>
+                <View style={{ minWidth: '1040px' }}>
                   <View style={{ display: 'grid', gridTemplateColumns: ORDER_COLUMNS, gap: '8px', padding: '10px 16px', backgroundColor: '#F6F8FB', borderBottom: '1px solid #E6EAF2' }}>
-                    {['订单号', '零件数', '销售额', '材料成本', '配件成本', '毛利', '毛利率'].map((header) => (
+                    {['订单号', '零件数', '下达日期', '开票日期', '销售额', '材料成本', '配件成本', '毛利', '毛利率'].map((header) => (
                       <Text key={header} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{header}</Text>
                     ))}
                   </View>
@@ -450,6 +460,8 @@ export default function WebFinancePage() {
                             <Text style={{ fontSize: '12px', color: '#1B2437' }}>{order.order_no}</Text>
                           </View>
                           <Text style={{ fontSize: '12px', color: '#637089' }}>{order.part_count}</Text>
+                          <Text style={{ fontSize: '11px', color: '#1B2437' }}>{order.order_date || '—'}</Text>
+                          <Text style={{ fontSize: '11px', color: '#1B2437' }}>{order.invoice_date || '—'}</Text>
                           <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF' }}>{money(order.revenue)}</Text>
                           <Text style={{ fontSize: '12px', color: '#B45309' }}>{money(order.material_cost)}</Text>
                           <Text style={{ fontSize: '12px', color: '#7C3AED' }}>{money(order.part_cost)}</Text>

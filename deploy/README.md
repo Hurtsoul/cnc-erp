@@ -190,3 +190,4 @@ mkdir -p /var/log/cnc-erp
 - 工序管理页：选中订单后展示「零件工艺要求」卡片（每个料号的 材料+颜色/后处理/粗糙度/雕刻/检验，缺失标橙「未注明」），每道工序新增「要求核对」列（`order_processes.requirement_checked` / `requirement_checked_at` / `requirement_checked_by`），确认后写回，作为流程节点。
 - 物料跟踪页：查询订单后展示同样的工艺要求，供车间对照执行。
 - 工序更新接口 `PUT /api/processes/:id` 与批量接口 `POST /api/processes/batch-update` 均支持 `requirement_checked` / `requirement_note`。
+- 财务管理对账明细新增「订单下达日期 / 发货日期 / 开票日期 / 交期」四列；按订单统计新增「下达日期 / 开票日期」。解析逻辑兼容 Excel 日期序列号、`2026-11-06`、`2026年11月6日`、`11/6/26` 等格式；源表为空的显示「—」（未发货/未开票）。

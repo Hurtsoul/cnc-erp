@@ -24,6 +24,22 @@ export class OrderItemsController {
   }
 
   /**
+   * 批量取订单缩略图（订单列表展示用）
+   * GET /api/order-items/thumbs?order_ids=1,2,3
+   */
+  @Get('thumbs')
+  async getThumbnails(@Query('order_ids') orderIds: string) {
+    const ids = (orderIds || '')
+      .split(',')
+      .map((value) => Number(value))
+      .filter((value) => Number.isFinite(value) && value > 0)
+      .slice(0, 200);
+    if (!ids.length) return { code: 200, msg: 'success', data: {} };
+    const data = await this.orderItemsService.getThumbnailsByOrders(ids);
+    return { code: 200, msg: 'success', data };
+  }
+
+  /**
    * 解析零件明细 Excel（仅预览，不落库）
    * POST /api/order-items/parse  multipart: file
    */

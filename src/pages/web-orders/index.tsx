@@ -82,6 +82,7 @@ export default function WebOrdersPage() {
   const [importResult, setImportResult] = useState<any>(null)
   // 零件明细表导入预览
   const [partsPreview, setPartsPreview] = useState<any>(null)
+  const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [partsParsing, setPartsParsing] = useState(false)
 
   // Form state
@@ -138,6 +139,15 @@ export default function WebOrdersPage() {
         data = data.filter((o) => o.priority === Number(priorityFilter))
       }
       setOrders(data)
+      // 批量取料号缩略图（订单列表左列预览）
+      if (data.length) {
+        const ids = data.map((o) => o.id).join(',')
+        Network.request({ url: `/api/order-items/thumbs?order_ids=${ids}`, method: 'GET' })
+          .then((thumbRes) => setThumbs(thumbRes.data?.data || {}))
+          .catch(() => undefined)
+      } else {
+        setThumbs({})
+      }
     } catch (err) {
       console.error('[Web订单] 加载失败:', err)
     } finally {
@@ -442,14 +452,14 @@ export default function WebOrdersPage() {
             <View
               style={{
                 display: 'grid',
-                gridTemplateColumns: '120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                gridTemplateColumns: '44px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
                 gap: '8px',
               }}
             >
-              {['订单号', '客户', '产品/料号', '数量', '优先级', '状态', '进度', '交期', '操作'].map((h) => (
+              {['图片', '订单号', '客户', '产品/料号', '数量', '优先级', '状态', '进度', '交期', '操作'].map((h) => (
                 <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                   {h}
                 </Text>
@@ -475,7 +485,7 @@ export default function WebOrdersPage() {
                     key={order.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                      gridTemplateColumns: '44px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
@@ -485,6 +495,14 @@ export default function WebOrdersPage() {
                     }}
                     onClick={() => handleViewDetail(order)}
                   >
+                    {thumbs[String(order.id)] ? (
+                      <img
+                        src={thumbs[String(order.id)]}
+                        style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #E6EAF2' }}
+                      />
+                    ) : (
+                      <View style={{ width: '32px', height: '32px', borderRadius: '4px', backgroundColor: '#F6F8FB', border: '1px dashed #D6DEEA' }} />
+                    )}
                     <Text style={{ fontSize: '13px', fontWeight: 500, color: '#2F6BFF' }}>{order.order_no}</Text>
                     <Text style={{ fontSize: '13px', color: '#152033' }} numberOfLines={1}>{order.customer_name}</Text>
                     <View>
@@ -857,14 +875,26 @@ export default function WebOrdersPage() {
                     ))}
                   </View>
 
+                  <View style={{ padding: '8px 10px', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px' }}>
+                    <Text style={{ fontSize: '11px', color: '#1D4ED8', display: 'block' }}>
+                      将按料号拆成 {partsPreview.items?.length || 0} 条订单，每个料号独立排程与跟进
+                      {partsPreview.image_count ? `；已从表格提取 ${partsPreview.image_count} 张料号图片作为缩略图` : ''}
+                    </Text>
+                  </View>
+
                   <View style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid #E6EAF2', borderRadius: '8px' }}>
-                    <View style={{ display: 'grid', gridTemplateColumns: '84px 96px 80px 52px 68px 76px 84px', gap: '6px', padding: '8px 10px', backgroundColor: '#F6F8FB' }}>
-                      {['零件号', '图纸号', '材料', '数量', '单价', '总价', '交期'].map((h) => (
+                    <View style={{ display: 'grid', gridTemplateColumns: '36px 84px 96px 80px 52px 68px 76px 84px', gap: '6px', padding: '8px 10px', backgroundColor: '#F6F8FB' }}>
+                      {['图片', '零件号', '图纸号', '材料', '数量', '单价', '总价', '交期'].map((h) => (
                         <Text key={h} style={{ fontSize: '11px', fontWeight: 600, color: '#637089' }}>{h}</Text>
                       ))}
                     </View>
                     {(partsPreview.items || []).map((item: any, idx: number) => (
-                      <View key={idx} style={{ display: 'grid', gridTemplateColumns: '84px 96px 80px 52px 68px 76px 84px', gap: '6px', padding: '6px 10px', borderTop: '1px solid #F0F3F7' }}>
+                      <View key={idx} style={{ display: 'grid', gridTemplateColumns: '36px 84px 96px 80px 52px 68px 76px 84px', gap: '6px', padding: '6px 10px', borderTop: '1px solid #F0F3F7', alignItems: 'center' }}>
+                        {item.thumbnail_data_url ? (
+                          <img src={item.thumbnail_data_url} style={{ width: '28px', height: '28px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #E6EAF2' }} />
+                        ) : (
+                          <View style={{ width: '28px', height: '28px', borderRadius: '4px', backgroundColor: '#F6F8FB', border: '1px dashed #D6DEEA' }} />
+                        )}
                         <Text style={{ fontSize: '11px', color: '#152033', fontWeight: 500 }} numberOfLines={1}>{item.item_no || '-'}</Text>
                         <Text style={{ fontSize: '11px', color: '#637089' }} numberOfLines={1}>{item.drawing_no || '-'}</Text>
                         <Text style={{ fontSize: '11px', color: '#637089' }} numberOfLines={1}>{item.material || '-'}</Text>
@@ -887,7 +917,7 @@ export default function WebOrdersPage() {
                   <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
                     <Button onClick={handlePartsCommit} disabled={importing} style={{ height: '36px' }}>
                       <Text style={{ fontSize: '13px', color: '#FFFFFF' }}>
-                        {importing ? '导入中...' : `确认导入 ${partsPreview.items?.length || 0} 项`}
+                        {importing ? '导入中...' : `确认导入 ${partsPreview.items?.length || 0} 个料号`}
                       </Text>
                     </Button>
                     <Button variant="outline" onClick={() => setPartsPreview(null)} style={{ height: '36px' }}>

@@ -151,3 +151,4 @@ mkdir -p /var/log/cnc-erp
 - nginx 证书固定使用 `/etc/nginx/ssl/erp.cn.crt` 与 `erp.cn.key`（CN=erp.humcolor.cn）。旧机证书由新机同步复制，续期后需重新 `scp` 覆盖并 `systemctl reload nginx`。
 - 发布新版本：本地 `H5_PC_ENTRY=1 pnpm build:web` + `pnpm build:server` → 把 `dist-web`、`server/dist` 与源码打成一个 tar 上传到对象存储 `erp-deploy/cnc-erp-update.tar.gz`，同时写 `cnc-erp-version.txt` → 服务器 5 分钟内自动拉取、SKIP_BUILD 部署（包内自带产物，不占用服务器内存构建）。
 - 严禁在未确认更新包可下载的情况下先 `rm -rf /var/www/erp/*`：这会导致 nginx 直接 403、后端 dist 缺失导致 502。
+- 缩略图以 `thumbnail_data`（内联 dataURL）为主、对象存储 `thumbnail_key` 为辅：ECS 上没有 workload identity 凭证，`generatePresignedUrl` 会失败，接口会自动回退 dataURL，因此生产环境不依赖对象存储凭证即可显示图片。

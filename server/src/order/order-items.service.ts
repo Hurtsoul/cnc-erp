@@ -58,8 +58,13 @@ export interface OrderItemRow {
   total_price?: number | null;
   order_date?: string | null;
   delivery_date?: string | null;
+  po_no?: string | null;
   thumbnail_key?: string | null;
   thumbnail_url?: string | null;
+  /** 解析阶段从 Excel 内嵌图片提取出的 dataURL，提交时转存对象存储 */
+  thumbnail_data_url?: string | null;
+  /** 内联图片（dataURL），对象存储不可用时的展示兜底 */
+  thumbnail_data?: string | null;
   status?: string | null;
   progress?: number | null;
   notes?: string | null;
@@ -107,6 +112,118 @@ function toText(value: unknown): string {
   return String(value).replace(/[\r\n]+/g, ' ').trim();
 }
 
+/** ---------- Excel 内嵌图片提取（OOXML drawing / WPS DISPIMG 兜底） ---------- */
+
+type ZipEntry = { content?: Buffer | string };
+type WorkbookFiles = Record<string, ZipEntry>;
+
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+};
+
+const MAX_EMBED_IMAGE_BYTES = 4 * 1024 * 1024;
+
+export interface EmbeddedImage {
+  row: number;
+  col: number;
+  dataUrl: string;
+}
+
+function readZipText(files: WorkbookFiles, path: string): string {
+  const entry = files[path];
+  if (!entry || !entry.content) return '';
+  return Buffer.isBuffer(entry.content) ? entry.content.toString('utf8') : String(entry.content);
+}
+
+function normalizeZipPath(baseDir: string, target: string): string {
+  if (target.startsWith('/')) return target.slice(1);
+  const segments = `${baseDir}/${target}`.split('/');
+  const stack: string[] = [];
+  segments.forEach((seg) => {
+    if (!seg || seg === '.') return;
+    if (seg === '..') stack.pop();
+    else stack.push(seg);
+  });
+  return stack.join('/');
+}
+
+function toDataUrl(mediaPath: string, content: Buffer): string {
+  const ext = (mediaPath.split('.').pop() || 'png').toLowerCase();
+  const mime = IMAGE_MIME_BY_EXT[ext] || 'image/png';
+  return `data:${mime};base64,${content.toString('base64')}`;
+}
+
+/**
+ * 读取工作表内嵌图片，返回「单元格行号(0基) -> dataURL」。
+ * 兼容 Excel（xl/drawings/*.xml + xl/media）与 WPS（dispimg 存 media）两种写法。
+ */
+export function extractSheetImages(workbook: xlsx.WorkBook, sheetName: string): EmbeddedImage[] {
+  const files = (workbook as unknown as { files?: WorkbookFiles }).files;
+  if (!files) return [];
+  const sheetIndex = workbook.SheetNames.indexOf(sheetName) + 1;
+  if (sheetIndex <= 0) return [];
+
+  const sheetRels = readZipText(files, `xl/worksheets/_rels/sheet${sheetIndex}.xml.rels`);
+  if (!sheetRels) return [];
+
+  const images: EmbeddedImage[] = [];
+  const drawingTargets = Array.from(sheetRels.matchAll(/Target="([^"]+)"/g))
+    .map((m) => m[1])
+    .filter((target) => target.includes('drawing'));
+
+  drawingTargets.forEach((target) => {
+    const drawingPath = normalizeZipPath('xl/worksheets', target);
+    const drawingXml = readZipText(files, drawingPath);
+    if (!drawingXml) return;
+
+    const slash = drawingPath.lastIndexOf('/');
+    const drawingDir = drawingPath.slice(0, slash);
+    const drawingName = drawingPath.slice(slash + 1);
+    const relsXml = readZipText(files, `${drawingDir}/_rels/${drawingName}.rels`);
+
+    const relMap = new Map<string, string>();
+    const collect = (id: string, relTarget: string) => relMap.set(id, normalizeZipPath(drawingDir, relTarget));
+    Array.from(relsXml.matchAll(/<Relationship[^>]*?Id="([^"]+)"[^>]*?Target="([^"]+)"/g)).forEach((m) =>
+      collect(m[1], m[2]),
+    );
+    Array.from(relsXml.matchAll(/<Relationship[^>]*?Target="([^"]+)"[^>]*?Id="([^"]+)"/g)).forEach((m) =>
+      collect(m[2], m[1]),
+    );
+
+    const blockRe =
+      /<(?:[a-zA-Z]+:)?(oneCellAnchor|twoCellAnchor)[\s\S]*?<\/(?:[a-zA-Z]+:)?(?:oneCellAnchor|twoCellAnchor)>/g;
+    let block = blockRe.exec(drawingXml);
+    while (block) {
+      const chunk = block[0];
+      const colMatch = chunk.match(/<(?:[a-zA-Z]+:)?col>(\d+)<\/(?:[a-zA-Z]+:)?col>/);
+      const rowMatch = chunk.match(/<(?:[a-zA-Z]+:)?row>(\d+)<\/(?:[a-zA-Z]+:)?row>/);
+      const embedMatch = chunk.match(/embed="([^"]+)"/);
+      if (colMatch && rowMatch && embedMatch) {
+        const mediaPath = relMap.get(embedMatch[1]);
+        const media = mediaPath ? files[mediaPath] : undefined;
+        if (mediaPath && media && media.content) {
+          const content = Buffer.isBuffer(media.content) ? media.content : Buffer.from(String(media.content), 'binary');
+          if (content.length > 0 && content.length <= MAX_EMBED_IMAGE_BYTES) {
+            images.push({
+              row: Number(rowMatch[1]),
+              col: Number(colMatch[1]),
+              dataUrl: toDataUrl(mediaPath, content),
+            });
+          }
+        }
+      }
+      block = blockRe.exec(drawingXml);
+    }
+  });
+
+  return images;
+}
+
 @Injectable()
 export class OrderItemsService {
   private readonly logger = new Logger(OrderItemsService.name);
@@ -117,7 +234,7 @@ export class OrderItemsService {
   async parseSheet(buffer: Buffer) {
     let workbook: xlsx.WorkBook;
     try {
-      workbook = xlsx.read(buffer, { type: 'buffer' });
+      workbook = xlsx.read(buffer, { type: 'buffer', bookFiles: true });
     } catch {
       throw new HttpException('Excel 解析失败，请确认文件格式', HttpStatus.BAD_REQUEST);
     }
@@ -146,10 +263,12 @@ export class OrderItemsService {
     const unknownHeaders: string[] = [];
     const IMAGE_KEYS = ['图片', '缩略图', '照片', 'productimage', 'image'];
     let hasImageColumn = false;
+    let imageCol = -1;
     headerCells.forEach((cell, index) => {
       if (!cell) return;
       if (IMAGE_KEYS.some((key) => cell.includes(normalizeHeader(key)))) {
         hasImageColumn = true;
+        if (imageCol < 0) imageCol = index;
         return;
       }
       // 订单号/客户列由表级逻辑处理，不算未识别列
@@ -175,6 +294,7 @@ export class OrderItemsService {
     }
 
     const items: OrderItemRow[] = [];
+    const embeddedImages = extractSheetImages(workbook, sheetName);
     let orderNo = '';
     let customerName = '';
     let supplier = '';
@@ -204,7 +324,12 @@ export class OrderItemsService {
       if (!item.supplier && supplier) item.supplier = supplier;
       if (item.supplier && !supplier) supplier = item.supplier;
 
-      // Excel 内嵌图片无法直接提取，提示用户导入后单独上传缩略图
+      // 单元格内嵌图片：优先取「图片」列，否则取该行任意图片
+      const rowImages = embeddedImages.filter((img) => img.row === r);
+      const rowImage =
+        (imageCol >= 0 ? rowImages.find((img) => img.col === imageCol) : undefined) ?? rowImages[0] ?? null;
+      if (rowImage) item.thumbnail_data_url = rowImage.dataUrl;
+
       item.status = 'pending';
       item.progress = 0;
       items.push(item);
@@ -255,8 +380,13 @@ export class OrderItemsService {
       }
     }
     if (!customerName) customerName = supplier;
+    const imageCount = items.filter((item) => item.thumbnail_data_url).length;
     if (hasImageColumn) {
-      warnings.push('检测到「图片」列，但 Excel 内嵌图片无法自动提取，导入后可在明细中逐项上传缩略图');
+      warnings.push(
+        imageCount
+          ? `已从表格中提取 ${imageCount} 张料号图片，导入后自动作为缩略图`
+          : '检测到「图片」列，但未读到内嵌图片（可能是链接或浮动对象），导入后可在明细中逐项上传',
+      );
     }
 
     const itemDates = items.map((i) => i.delivery_date).filter(Boolean) as string[];
@@ -274,6 +404,7 @@ export class OrderItemsService {
       total_amount: items.reduce((sum, i) => sum + (i.total_price || 0), 0),
       unknown_headers: unknownHeaders,
       has_image_column: hasImageColumn,
+      image_count: imageCount,
       warnings,
       items,
     };
@@ -292,75 +423,131 @@ export class OrderItemsService {
     operator_id?: number;
   }) {
     const client = getSupabaseClient();
-    const orderNo = (body.order_no || '').trim();
-    const items = (body.items || []).filter((i) => (i.item_no || i.drawing_no) && (i.item_no || '').trim());
-    if (!orderNo) throw new HttpException('缺少订单号（PO单号）', HttpStatus.BAD_REQUEST);
-    if (!items.length) throw new HttpException('没有可导入的零件明细', HttpStatus.BAD_REQUEST);
+    const poNo = (body.order_no || '').trim();
+    const items = (body.items || []).filter((item) => (item.item_no || '').trim());
+    if (!poNo) throw new HttpException('缺少订单号（PO单号）', HttpStatus.BAD_REQUEST);
+    if (!items.length) throw new HttpException('没有可导入的零件明细（缺少零件号/行项号）', HttpStatus.BAD_REQUEST);
 
     const customerName = (body.customer_name || body.supplier || '').trim();
-    const quantitySum = items.reduce((sum, i) => sum + toNumber(i.quantity), 0) || items.length;
-    const deliveryDates = items.map((i) => i.delivery_date).filter(Boolean) as string[];
-    const deadline = (body.delivery_date || (deliveryDates.length ? deliveryDates.sort().slice(-1)[0] : '')) || null;
-    const arrivalDate = body.order_date || items.find((i) => i.order_date)?.order_date || null;
-    const productName = items[0]?.material ? `零件加工（${items[0].material}）` : '零件加工';
-
-    const { data: existing } = await client
-      .from('orders')
-      .select('id')
-      .eq('order_no', orderNo)
-      .maybeSingle();
-
-    let orderId: number;
-    if (existing) {
-      orderId = (existing as { id: number }).id;
-      const { error } = await client
-        .from('orders')
-        .update({
-          customer_name: customerName || undefined,
-          quantity: quantitySum,
-          deadline,
-          arrival_date: arrivalDate || undefined,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', orderId);
-      if (error) throw new HttpException(`更新订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
-    } else {
-      const { data: created, error } = await client
-        .from('orders')
-        .insert({
-          order_no: orderNo,
-          customer_name: customerName || supplierFallback(items),
-          product_name: productName,
-          part_number: items[0]?.item_no || items[0]?.drawing_no || null,
-          quantity: quantitySum,
-          priority: 3,
-          status: 'pending',
-          deadline,
-          arrival_date: arrivalDate || new Date().toISOString().split('T')[0],
-          description: `由零件明细表导入，共 ${items.length} 项`,
-        })
-        .select('id')
-        .single();
-      if (error || !created) {
-        throw new HttpException(`创建订单失败: ${error?.message || '未知错误'}`, HttpStatus.INTERNAL_SERVER_ERROR);
-      }
-      orderId = (created as { id: number }).id;
-    }
-
-    // 查询已存在的明细，保留其缩略图与跟进信息
-    const { data: oldItems } = await client.from('order_items').select('*').eq('order_id', orderId);
-    const oldMap = new Map<string, OrderItemRow>();
-    (oldItems || []).forEach((row: OrderItemRow) => {
-      if (row.item_no) oldMap.set(String(row.item_no), row);
-    });
-
+    const fallbackDeadline = body.delivery_date || null;
+    const fallbackArrival = body.order_date || null;
     const now = new Date().toISOString();
-    const rows = items.map((item) => {
-      const key = String(item.item_no || '').trim();
-      const old = oldMap.get(key);
-      return {
+    const today = now.split('T')[0];
+
+    const createdOrders: string[] = [];
+    const updatedOrders: string[] = [];
+    const orderIds: number[] = [];
+    let totalQuantity = 0;
+    let imageCount = 0;
+
+    for (const item of items) {
+      const itemNo = String(item.item_no || '').trim();
+      const drawingNo = String(item.drawing_no || '').trim();
+      // 一个料号一条订单：PO 号-料号，便于排程/报工按料号推进
+      const lineOrderNo = itemNo && !poNo.endsWith(`-${itemNo}`) ? `${poNo}-${itemNo}` : poNo;
+      const quantity = toNumber(item.quantity);
+      totalQuantity += quantity;
+      const deadline = item.delivery_date || fallbackDeadline;
+      const arrivalDate = item.order_date || fallbackArrival || today;
+      const material = item.material || '';
+      const productName = drawingNo || (material ? `零件加工（${material}）` : '零件加工');
+
+      const { data: existing } = await client
+        .from('orders')
+        .select('id')
+        .eq('order_no', lineOrderNo)
+        .maybeSingle();
+
+      let orderId: number;
+      if (existing) {
+        orderId = (existing as { id: number }).id;
+        const { error } = await client
+          .from('orders')
+          .update({
+            customer_name: customerName || undefined,
+            part_number: itemNo || undefined,
+            product_name: productName,
+            quantity,
+            deadline,
+            arrival_date: arrivalDate,
+            updated_at: now,
+          })
+          .eq('id', orderId);
+        if (error) {
+          throw new HttpException(`更新订单 ${lineOrderNo} 失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        updatedOrders.push(lineOrderNo);
+      } else {
+        const description = [
+          `PO：${poNo}`,
+          drawingNo ? `图纸：${drawingNo}` : '',
+          material ? `材料：${material}${item.material_color ? ` ${item.material_color}` : ''}` : '',
+          item.surface_treatment ? `后处理：${item.surface_treatment}` : '',
+          item.roughness ? `粗糙度：${item.roughness}` : '',
+          item.part_id_internal ? `零件ID：${item.part_id_internal}` : '',
+        ]
+          .filter(Boolean)
+          .join('｜');
+        const { data: inserted, error } = await client
+          .from('orders')
+          .insert({
+            order_no: lineOrderNo,
+            customer_name: customerName || supplierFallback([item]),
+            product_name: productName,
+            part_number: itemNo || null,
+            quantity,
+            priority: 3,
+            status: 'pending',
+            deadline,
+            arrival_date: arrivalDate,
+            description,
+          })
+          .select('id')
+          .single();
+        if (error || !inserted) {
+          throw new HttpException(
+            `创建订单 ${lineOrderNo} 失败: ${error?.message || '未知错误'}`,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        }
+        orderId = (inserted as { id: number }).id;
+        createdOrders.push(lineOrderNo);
+      }
+      orderIds.push(orderId);
+
+      // 保留历史跟进信息
+      const { data: oldRow } = await client
+        .from('order_items')
+        .select('*')
+        .eq('order_id', orderId)
+        .eq('item_no', itemNo)
+        .maybeSingle();
+      const old = (oldRow as OrderItemRow | null) ?? null;
+
+      // Excel 内嵌图片：写入内联 dataURL（展示不依赖对象存储），并尝试转存对象存储
+      let thumbnailKey = old?.thumbnail_key || null;
+      let thumbnailData = old?.thumbnail_data || null;
+      if (item.thumbnail_data_url) {
+        thumbnailData = item.thumbnail_data_url;
+        imageCount += 1;
+        if (!thumbnailKey) {
+          const parsed = parseDataUrlImage(item.thumbnail_data_url);
+          if (parsed) {
+            thumbnailKey = await getStorage()
+              .uploadFile({
+                fileContent: parsed.buffer,
+                fileName: `order-items/${sanitizeSegment(lineOrderNo)}_${Date.now()}.${parsed.ext}`,
+                contentType: parsed.contentType,
+              })
+              .catch(() => null);
+          }
+        }
+      }
+
+      const row = {
         order_id: orderId,
-        item_no: key || null,
+        po_no: poNo,
+        item_no: itemNo || null,
         supplier: item.supplier || old?.supplier || null,
         drawing_no: item.drawing_no || old?.drawing_no || null,
         part_id_internal: item.part_id_internal || old?.part_id_internal || null,
@@ -370,7 +557,7 @@ export class OrderItemsService {
         roughness: item.roughness || old?.roughness || null,
         engraving_requirement: item.engraving_requirement || old?.engraving_requirement || null,
         remark_requirement: item.remark_requirement || old?.remark_requirement || null,
-        quantity: toNumber(item.quantity),
+        quantity,
         unit_price: toNumber(item.unit_price),
         total_price: toNumber(item.total_price),
         order_date: item.order_date || old?.order_date || null,
@@ -380,27 +567,39 @@ export class OrderItemsService {
         notes: old?.notes || null,
         followed_by: old?.followed_by || null,
         last_follow_up_at: old?.last_follow_up_at || null,
-        thumbnail_key: old?.thumbnail_key || null,
+        thumbnail_key: thumbnailKey,
+        thumbnail_data: thumbnailData,
         updated_at: now,
       };
-    });
 
-    const { error: upsertError } = await client
-      .from('order_items')
-      .upsert(rows, { onConflict: 'order_id,item_no' });
-    if (upsertError) {
-      throw new HttpException(`写入零件明细失败: ${upsertError.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+      const { error: upsertError } = await client
+        .from('order_items')
+        .upsert([row], { onConflict: 'order_id,item_no' });
+      if (upsertError) {
+        throw new HttpException(
+          `写入零件明细 ${itemNo} 失败: ${upsertError.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      }
     }
 
-    this.logger.log(`[零件明细导入] 订单 ${orderNo} 写入 ${rows.length} 项`);
+    this.logger.log(
+      `[零件明细导入] PO ${poNo} 拆分为 ${orderIds.length} 个料号订单（新建 ${createdOrders.length} / 更新 ${updatedOrders.length}），图片 ${imageCount} 张`,
+    );
 
     return {
-      order_id: orderId,
-      order_no: orderNo,
-      created: existing ? 0 : 1,
-      updated: existing ? 1 : 0,
-      item_count: rows.length,
-      total_quantity: quantitySum,
+      po_no: poNo,
+      order_no: poNo,
+      order_id: orderIds[0],
+      order_ids: orderIds,
+      split_count: orderIds.length,
+      created: createdOrders.length,
+      updated: updatedOrders.length,
+      created_orders: createdOrders,
+      updated_orders: updatedOrders,
+      item_count: items.length,
+      image_count: imageCount,
+      total_quantity: totalQuantity,
     };
   }
 
@@ -418,13 +617,7 @@ export class OrderItemsService {
 
     const rows = (data || []) as OrderItemRow[];
     const withUrls = await Promise.all(
-      rows.map(async (row) => {
-        if (!row.thumbnail_key) return row;
-        const url = await getStorage()
-          .generatePresignedUrl({ key: row.thumbnail_key, expireTime: THUMB_URL_EXPIRE })
-          .catch(() => null);
-        return { ...row, thumbnail_url: url };
-      }),
+      rows.map(async (row) => ({ ...row, thumbnail_url: await resolveThumbnailUrl(row) })),
     );
     return withUrls;
   }
@@ -464,11 +657,7 @@ export class OrderItemsService {
     if (!data) throw new HttpException('零件明细不存在', HttpStatus.NOT_FOUND);
 
     const row = data as OrderItemRow;
-    if (row.thumbnail_key) {
-      row.thumbnail_url = await getStorage()
-        .generatePresignedUrl({ key: row.thumbnail_key, expireTime: THUMB_URL_EXPIRE })
-        .catch(() => null);
-    }
+    row.thumbnail_url = await resolveThumbnailUrl(row);
     return row;
   }
 
@@ -484,21 +673,27 @@ export class OrderItemsService {
     const { data: existing } = await client.from('order_items').select('id').eq('id', itemId).maybeSingle();
     if (!existing) throw new HttpException('零件明细不存在', HttpStatus.NOT_FOUND);
 
-    const key = await getStorage().uploadFile({
-      fileContent: buffer,
-      fileName: `order-items/item_${itemId}_${Date.now()}.${meta.ext}`,
-      contentType: meta.contentType,
-    });
+    // 内联 dataURL：服务器无对象存储凭证时也能正常展示
+    const dataUrl = `data:${meta.contentType};base64,${buffer.toString('base64')}`;
+    const key = await getStorage()
+      .uploadFile({
+        fileContent: buffer,
+        fileName: `order-items/item_${itemId}_${Date.now()}.${meta.ext}`,
+        contentType: meta.contentType,
+      })
+      .catch(() => null);
 
     const { error } = await client
       .from('order_items')
-      .update({ thumbnail_key: key, updated_at: new Date().toISOString() })
+      .update({ thumbnail_key: key, thumbnail_data: dataUrl, updated_at: new Date().toISOString() })
       .eq('id', itemId);
     if (error) throw new HttpException(`保存缩略图失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
 
-    const url = await getStorage()
-      .generatePresignedUrl({ key, expireTime: THUMB_URL_EXPIRE })
-      .catch(() => null);
+    const url = key
+      ? ((await getStorage()
+          .generatePresignedUrl({ key, expireTime: THUMB_URL_EXPIRE })
+          .catch(() => null)) ?? dataUrl)
+      : dataUrl;
     return { thumbnail_key: key, thumbnail_url: url };
   }
 
@@ -510,8 +705,28 @@ export class OrderItemsService {
     return { id: itemId };
   }
 
-  /** 各跟进状态的数量统计（用于订单列表展示明细进度） */
-  async getSummaryByOrders(orderIds: number[]) {
+  /** 订单列表批量缩略图：orderId -> 图片地址（该订单首个料号的图） */
+  async getThumbnailsByOrders(orderIds: number[]) {
+    if (!orderIds.length) return {};
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('order_items')
+      .select('order_id, item_no, thumbnail_key, thumbnail_data')
+      .in('order_id', orderIds)
+      .order('item_no', { ascending: true });
+    if (error) return {};
+
+    const result: Record<string, string> = {};
+    for (const row of (data || []) as OrderItemRow[]) {
+      const key = String(row.order_id);
+      if (result[key]) continue;
+      const url = await resolveThumbnailUrl(row);
+      if (url) result[key] = url;
+    }
+    return result;
+  }
+
+  /** 各跟进状态的数量统计（用于订单列表展示明细进度） */  async getSummaryByOrders(orderIds: number[]) {
     if (!orderIds.length) return {};
     const client = getSupabaseClient();
     const { data, error } = await client
@@ -539,4 +754,34 @@ export class OrderItemsService {
 function supplierFallback(items: OrderItemRow[]): string {
   const supplier = items.find((i) => i.supplier)?.supplier;
   return supplier || '未填写客户';
+}
+
+/** dataURL -> Buffer（用于把 Excel 内嵌图片转存对象存储） */
+function parseDataUrlImage(dataUrl: string): { buffer: Buffer; contentType: string; ext: string } | null {
+  const matched = /^data:([^;]+);base64,(.+)$/.exec(dataUrl.trim());
+  if (!matched) return null;
+  const contentType = matched[1];
+  const meta = Object.values(ALLOWED_IMAGE_MIME).find((item) => item.contentType === contentType);
+  const buffer = Buffer.from(matched[2], 'base64');
+  if (!buffer.length || buffer.length > MAX_EMBED_IMAGE_BYTES) return null;
+  return { buffer, contentType, ext: meta?.ext || 'png' };
+}
+
+/** 对象存储文件名安全化 */
+function sanitizeSegment(value: string): string {
+  return value.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
+}
+
+/**
+ * 缩略图展示地址：优先对象存储签名 URL；
+ * 服务器环境可能没有对象存储凭证（拿不到 x-storage-token），此时回退表内内联 dataURL。
+ */
+async function resolveThumbnailUrl(row: OrderItemRow): Promise<string | null> {
+  if (row.thumbnail_key) {
+    const url = await getStorage()
+      .generatePresignedUrl({ key: row.thumbnail_key, expireTime: THUMB_URL_EXPIRE })
+      .catch(() => null);
+    if (url) return url;
+  }
+  return row.thumbnail_data || null;
 }

@@ -9,7 +9,10 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Network } from '@/network'
-import { Search } from 'lucide-react-taro'
+import { Search, ListChecks } from 'lucide-react-taro'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BatchBar } from '@/web/batch-bar'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Order, Process } from '@/components/orders/types'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -26,6 +29,14 @@ export default function WebProcessPage() {
   const [processes, setProcesses] = useState<Process[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
+
+  // 批量修改工序
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchStatus, setBatchStatus] = useState('')
+  const [batchMachine, setBatchMachine] = useState('')
+  const [batchEmployee, setBatchEmployee] = useState('')
 
   // Action dialog
   const [showActionDialog, setShowActionDialog] = useState(false)
@@ -136,6 +147,68 @@ export default function WebProcessPage() {
     return buttons
   }
 
+  // ===== 批量修改工序 =====
+  const selectedIdList = Object.keys(selectedIds)
+    .filter((key) => selectedIds[key])
+    .map((key) => Number(key))
+  const selectedCount = selectedIdList.length
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const toggleSelectAll = () => {
+    if (processes.length > 0 && selectedCount === processes.length) {
+      setSelectedIds({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    processes.forEach((proc) => {
+      next[String(proc.id)] = true
+    })
+    setSelectedIds(next)
+  }
+
+  const toggleBatchMode = () => {
+    setBatchMode((prev) => !prev)
+    setSelectedIds({})
+    setBatchStatus('')
+    setBatchMachine('')
+    setBatchEmployee('')
+  }
+
+  const handleBatchApply = async (patch: Record<string, unknown>) => {
+    if (!selectedIdList.length) {
+      Taro.showToast({ title: '请先选择工序', icon: 'none' })
+      return
+    }
+    if (!Object.keys(patch).length) {
+      Taro.showToast({ title: '请先选择要修改的内容', icon: 'none' })
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await Network.request({
+        url: '/api/processes/batch-update',
+        method: 'POST',
+        data: { ids: selectedIdList, patch },
+      })
+      const count = res.data?.data?.count ?? selectedIdList.length
+      Taro.showToast({ title: `已修改 ${count} 道工序`, icon: 'success' })
+      setSelectedIds({})
+      setBatchStatus('')
+      setBatchMachine('')
+      setBatchEmployee('')
+      await fetchOrders()
+      if (selectedOrderRef.current) await handleSelectOrder(selectedOrderRef.current)
+    } catch (err) {
+      console.error('[批量修改工序] 失败:', err)
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <WebLayout title="工序管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -160,6 +233,21 @@ export default function WebProcessPage() {
                     已选: {selectedOrder.order_no}
                   </Text>
                 </Badge>
+              )}
+              <View style={{ flex: 1 }} />
+              {selectedOrder && processes.length > 0 && (
+                <Button
+                  variant={batchMode ? 'default' : 'outline'}
+                  onClick={toggleBatchMode}
+                  style={{ height: '30px' }}
+                >
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                    <ListChecks size={13} color={batchMode ? '#FFFFFF' : '#637089'} />
+                    <Text style={{ fontSize: '12px', color: batchMode ? '#FFFFFF' : undefined }}>
+                      {batchMode ? '退出批量' : '批量修改'}
+                    </Text>
+                  </View>
+                </Button>
               )}
             </View>
             {/* Order list dropdown */}
@@ -205,13 +293,21 @@ export default function WebProcessPage() {
               <View
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
+                  gridTemplateColumns: batchMode
+                    ? '28px 50px 120px 70px 80px 80px 80px 80px 120px 120px 160px'
+                    : '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
                   padding: '12px 16px',
                   backgroundColor: '#F6F8FB',
                   borderBottom: '1px solid #E6EAF2',
                   gap: '8px',
                 }}
               >
+                {batchMode && (
+                  <Checkbox
+                    checked={processes.length > 0 && selectedCount === processes.length}
+                    onCheckedChange={toggleSelectAll}
+                  />
+                )}
                 {['序号', '工序名', '状态', '机台', '操作人', '产出/计划', '开始时间', '完成时间', '异常备注', '操作'].map((h) => (
                   <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{h}</Text>
                 ))}
@@ -233,13 +329,21 @@ export default function WebProcessPage() {
                       key={proc.id}
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
+                        gridTemplateColumns: batchMode
+                    ? '28px 50px 120px 70px 80px 80px 80px 80px 120px 120px 160px'
+                    : '50px 120px 70px 80px 80px 80px 80px 120px 120px 160px',
                         padding: '12px 16px',
                         borderBottom: '1px solid #F0F3F7',
                         gap: '8px',
                         alignItems: 'center',
                       }}
                     >
+                      {batchMode && (
+                        <Checkbox
+                          checked={!!selectedIds[String(proc.id)]}
+                          onCheckedChange={() => toggleSelect(proc.id)}
+                        />
+                      )}
                       <Text style={{ fontSize: '13px', color: '#637089' }}>{idx + 1}</Text>
                       <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033' }}>{proc.process_name}</Text>
                       <Badge variant="outline" style={{ borderColor: sInfo.color, justifyContent: 'center' }}>
@@ -281,6 +385,70 @@ export default function WebProcessPage() {
           </Card>
         )}
       </View>
+
+      {batchMode && (
+        <BatchBar
+          selectedCount={selectedCount}
+          total={processes.length}
+          busy={batchBusy}
+          onSelectAll={toggleSelectAll}
+          onExit={toggleBatchMode}
+        >
+          <Select value={batchStatus} onValueChange={setBatchStatus}>
+            <SelectTrigger style={{ width: '118px', height: '28px' }}>
+              <SelectValue placeholder="批量状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pending">待处理</SelectItem>
+              <SelectItem value="in_progress">进行中</SelectItem>
+              <SelectItem value="completed">已完成</SelectItem>
+              <SelectItem value="exception">异常</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchStatus}
+            onClick={() => void handleBatchApply({ status: batchStatus })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用状态</Text>
+          </Button>
+          <View style={{ width: '110px' }}>
+            <Input
+              value={batchMachine}
+              type="number"
+              placeholder="批量机台ID"
+              onInput={(e) => setBatchMachine(e.detail.value)}
+              style={{ height: '28px', fontSize: '12px' }}
+            />
+          </View>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchMachine}
+            onClick={() => void handleBatchApply({ machine_id: Number(batchMachine) })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用机台</Text>
+          </Button>
+          <View style={{ width: '120px' }}>
+            <Input
+              value={batchEmployee}
+              type="number"
+              placeholder="批量操作人ID"
+              onInput={(e) => setBatchEmployee(e.detail.value)}
+              style={{ height: '28px', fontSize: '12px' }}
+            />
+          </View>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchEmployee}
+            onClick={() => void handleBatchApply({ employee_id: Number(batchEmployee) })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用操作人</Text>
+          </Button>
+        </BatchBar>
+      )}
 
       {/* Action Dialog */}
       <Dialog open={showActionDialog} onOpenChange={setShowActionDialog}>

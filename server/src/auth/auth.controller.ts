@@ -215,6 +215,26 @@ export class AuthController {
   }
 
   /**
+   * 批量更新员工（角色 / 启用状态 / 管理权限，仅管理员）
+   * POST /api/auth/batch-update-employees
+   */
+  @UseGuards(JwtAuthGuard)
+  @RequireAdmin()
+  @Post('batch-update-employees')
+  @HttpCode(HttpStatus.OK)
+  async batchUpdateEmployees(
+    @Body() body: { admin_id?: number; ids?: number[]; patch?: Record<string, unknown> }
+  ) {
+    const result = await this.authService.batchUpdateEmployees(body.ids || [], body.patch || {})
+
+    return {
+      code: 200,
+      msg: '批量更新成功',
+      data: result,
+    }
+  }
+
+  /**
    * 授权管理权限（仅管理员，由 JwtAuthGuard 校验）
    * POST /api/auth/grant-manage-permission
    */

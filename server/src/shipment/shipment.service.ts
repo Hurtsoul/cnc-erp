@@ -147,6 +147,32 @@ export class ShipmentService {
     return data
   }
 
+  async batchUpdate(ids: number[], dto: Record<string, unknown>) {
+    const client = getSupabaseClient()
+    if (!client) {
+      throw new HttpException('Database not available', HttpStatus.INTERNAL_SERVER_ERROR)
+    }
+    if (!ids || !ids.length) {
+      throw new HttpException('请选择要修改的出货单', HttpStatus.BAD_REQUEST)
+    }
+
+    const payload: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    Object.keys(dto || {}).forEach((key) => {
+      if (dto[key] !== undefined) payload[key] = dto[key]
+    })
+
+    const { data, error } = await client
+      .from('shipments')
+      .update(payload)
+      .in('id', ids)
+      .select()
+
+    if (error) {
+      throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR)
+    }
+    return { count: (data || []).length, items: data || [] }
+  }
+
   async remove(id: number) {
     const client = getSupabaseClient()
     if (!client) {

@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Network } from '@/network'
-import { Plus, Search, Pencil, Trash2, Phone, MapPin, User } from 'lucide-react-taro'
+import { Plus, Search, Pencil, Trash2, Phone, MapPin, User, ListChecks } from 'lucide-react-taro'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BatchBar } from '@/web/batch-bar'
 
 interface Customer {
   id: number
@@ -32,6 +34,12 @@ export default function WebCustomersPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [currentCustomer, setCurrentCustomer] = useState<Customer | null>(null)
   const [isEditMode, setIsEditMode] = useState(false)
+
+  // 批量修改客户
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchRemark, setBatchRemark] = useState('')
 
   const [formData, setFormData] = useState({
     name: '',
@@ -129,6 +137,59 @@ export default function WebCustomersPage() {
     }
   }
 
+  // ===== 批量修改客户 =====
+  const selectedIdList = Object.keys(selectedIds)
+    .filter((key) => selectedIds[key])
+    .map((key) => Number(key))
+  const selectedCount = selectedIdList.length
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const toggleSelectAll = () => {
+    if (filteredCustomers.length > 0 && selectedCount === filteredCustomers.length) {
+      setSelectedIds({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    filteredCustomers.forEach((customer) => {
+      next[String(customer.id)] = true
+    })
+    setSelectedIds(next)
+  }
+
+  const toggleBatchMode = () => {
+    setBatchMode((prev) => !prev)
+    setSelectedIds({})
+    setBatchRemark('')
+  }
+
+  const handleBatchApply = async (patch: Record<string, unknown>) => {
+    if (!selectedIdList.length) {
+      Taro.showToast({ title: '请先选择客户', icon: 'none' })
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await Network.request({
+        url: '/api/customers/batch-update',
+        method: 'POST',
+        data: { ids: selectedIdList, patch },
+      })
+      const count = res.data?.data?.count ?? selectedIdList.length
+      Taro.showToast({ title: `已更新 ${count} 个客户`, icon: 'success' })
+      setSelectedIds({})
+      setBatchRemark('')
+      fetchCustomers()
+    } catch (err) {
+      console.error('[批量修改客户] 失败:', err)
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <WebLayout title="客户管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -141,6 +202,18 @@ export default function WebCustomersPage() {
                 <Input className="w-full bg-transparent border-none" style={{ width: '100%', fontSize: '13px' }} placeholder="搜索客户名、联系人、电话..." value={keyword} onInput={(e) => setKeyword(e.detail.value)} />
               </View>
               <View style={{ flex: 1 }} />
+              <Button
+                variant={batchMode ? 'default' : 'outline'}
+                onClick={toggleBatchMode}
+                style={{ height: '36px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ListChecks size={14} color={batchMode ? '#FFFFFF' : '#637089'} />
+                  <Text style={{ fontSize: '13px', color: batchMode ? '#FFFFFF' : undefined }}>
+                    {batchMode ? '退出批量' : '批量修改'}
+                  </Text>
+                </View>
+              </Button>
               <Button onClick={handleCreate} style={{ height: '36px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <Plus size={14} color="#FFFFFF" />
@@ -159,9 +232,23 @@ export default function WebCustomersPage() {
         ) : (
           <View style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
             {filteredCustomers.map((customer) => (
-              <Card key={customer.id} style={{ cursor: 'pointer' }}>
+              <Card
+                key={customer.id}
+                style={{
+                  cursor: 'pointer',
+                  borderColor: selectedIds[String(customer.id)] ? '#2F6BFF' : undefined,
+                }}
+                onClick={() => (batchMode ? toggleSelect(customer.id) : undefined)}
+              >
                 <CardContent style={{ padding: '20px' }}>
                   <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+                    <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', gap: '8px' }}>
+                      {batchMode && (
+                        <Checkbox
+                          checked={!!selectedIds[String(customer.id)]}
+                          onCheckedChange={() => toggleSelect(customer.id)}
+                        />
+                      )}
                     <View>
                       <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033', display: 'block' }}>{customer.name}</Text>
                       {customer.remark ? (
@@ -169,6 +256,7 @@ export default function WebCustomersPage() {
                           <Text style={{ fontSize: '10px', color: '#2F6BFF' }}>{customer.remark}</Text>
                         </Badge>
                       ) : null}
+                    </View>
                     </View>
                     <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
                       <View onClick={() => handleEdit(customer)} style={{ padding: '4px', cursor: 'pointer' }}>
@@ -258,6 +346,51 @@ export default function WebCustomersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {batchMode && (
+        <BatchBar
+          selectedCount={selectedCount}
+          total={filteredCustomers.length}
+          busy={batchBusy}
+          onSelectAll={toggleSelectAll}
+          onExit={toggleBatchMode}
+        >
+          <View style={{ width: '170px' }}>
+            <Input
+              value={batchRemark}
+              placeholder="批量备注标签"
+              onInput={(e) => setBatchRemark(e.detail.value)}
+              style={{ height: '28px', fontSize: '12px' }}
+            />
+          </View>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchRemark.trim()}
+            onClick={() => void handleBatchApply({ remark: batchRemark.trim() })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用备注</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ is_active: true })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>批量启用</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ is_active: false })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>批量停用</Text>
+          </Button>
+        </BatchBar>
+      )}
+
     </WebLayout>
   )
 }

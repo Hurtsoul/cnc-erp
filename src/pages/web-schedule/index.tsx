@@ -10,7 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
 import { useLiveSync } from '@/hooks/use-live-sync'
-import { Pencil, RotateCcw, RefreshCw, ClipboardList } from 'lucide-react-taro'
+import { Pencil, RotateCcw, RefreshCw, ClipboardList, ListChecks } from 'lucide-react-taro'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BatchBar } from '@/web/batch-bar'
 
 /** 排程数据源：订单工序（order_processes），与小程序车间作业同源 */
 interface ScheduleRow {
@@ -68,6 +70,14 @@ export default function WebSchedulePage() {
   const [onlyScheduled, setOnlyScheduled] = useState(true)
 
   const [showFormDialog, setShowFormDialog] = useState(false)
+
+  // 批量修改排程
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchStatus, setBatchStatus] = useState('')
+  const [batchMachine, setBatchMachine] = useState('')
+  const [batchEmployee, setBatchEmployee] = useState('')
   const [current, setCurrent] = useState<ScheduleRow | null>(null)
   const [formData, setFormData] = useState({
     machine_id: '',
@@ -198,6 +208,60 @@ export default function WebSchedulePage() {
     { title: '今日排程', value: todayCount },
   ]
 
+  // ===== 批量修改排程 =====
+  const selectedIdList = Object.keys(selectedIds)
+    .filter((key) => selectedIds[key])
+    .map((key) => Number(key))
+  const selectedCount = selectedIdList.length
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const toggleSelectAll = () => {
+    if (visibleRows.length > 0 && selectedCount === visibleRows.length) {
+      setSelectedIds({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    visibleRows.forEach((row) => {
+      next[String(row.id)] = true
+    })
+    setSelectedIds(next)
+  }
+
+  const toggleBatchMode = () => {
+    setBatchMode((prev) => !prev)
+    setSelectedIds({})
+    setBatchStatus('')
+    setBatchMachine('')
+    setBatchEmployee('')
+  }
+
+  const handleBatchApply = async (patch: Record<string, unknown>) => {
+    if (!selectedIdList.length) {
+      Taro.showToast({ title: '请先选择工序', icon: 'none' })
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await Network.request({
+        url: '/api/processes/batch-update',
+        method: 'POST',
+        data: { ids: selectedIdList, patch },
+      })
+      const count = res.data?.data?.count ?? selectedIdList.length
+      Taro.showToast({ title: `已更新 ${count} 道工序`, icon: 'success' })
+      setSelectedIds({})
+      fetchSchedules()
+    } catch (err) {
+      console.error('[批量修改排程] 失败:', err)
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <WebLayout title="排程管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -248,6 +312,18 @@ export default function WebSchedulePage() {
                   {onlyScheduled ? '仅看已排程' : '显示全部工序'}
                 </Text>
               </Button>
+              <Button
+                variant={batchMode ? 'default' : 'outline'}
+                onClick={toggleBatchMode}
+                style={{ height: '36px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ListChecks size={14} color={batchMode ? '#FFFFFF' : '#637089'} />
+                  <Text style={{ fontSize: '13px', color: batchMode ? '#FFFFFF' : undefined }}>
+                    {batchMode ? '退出批量' : '批量修改'}
+                  </Text>
+                </View>
+              </Button>
               <Button variant="outline" onClick={fetchSchedules} style={{ height: '36px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <RefreshCw size={14} color="#152033" />
@@ -278,13 +354,21 @@ export default function WebSchedulePage() {
             <View
               style={{
                 display: 'grid',
-                gridTemplateColumns: '70px 150px 110px 150px 100px 130px 130px 80px 90px',
+                gridTemplateColumns: batchMode
+                  ? '28px 70px 150px 110px 150px 100px 130px 130px 80px 90px'
+                  : '70px 150px 110px 150px 100px 130px 130px 80px 90px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
                 gap: '8px',
               }}
             >
+              {batchMode && (
+                <Checkbox
+                  checked={visibleRows.length > 0 && selectedCount === visibleRows.length}
+                  onCheckedChange={toggleSelectAll}
+                />
+              )}
               {['工序ID', '订单号', '工序', '机台', '操作人', '开始时间', '结束时间', '状态', '操作'].map((h) => (
                 <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                   {h}
@@ -309,13 +393,18 @@ export default function WebSchedulePage() {
                     key={item.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '70px 150px 110px 150px 100px 130px 130px 80px 90px',
+                      gridTemplateColumns: batchMode
+                        ? '28px 70px 150px 110px 150px 100px 130px 130px 80px 90px'
+                        : '70px 150px 110px 150px 100px 130px 130px 80px 90px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
                       alignItems: 'center',
                     }}
                   >
+                    {batchMode && (
+                      <Checkbox checked={!!selectedIds[String(item.id)]} onCheckedChange={() => toggleSelect(item.id)} />
+                    )}
                     <Text style={{ fontSize: '13px', color: '#637089' }}>#{item.id}</Text>
                     <Text style={{ fontSize: '13px', color: '#2F6BFF' }}>{item.order_no || '-'}</Text>
                     <Text style={{ fontSize: '13px', color: '#152033' }}>
@@ -443,6 +532,78 @@ export default function WebSchedulePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {batchMode && (
+        <BatchBar
+          selectedCount={selectedCount}
+          total={visibleRows.length}
+          busy={batchBusy}
+          onSelectAll={toggleSelectAll}
+          onExit={toggleBatchMode}
+        >
+          <Select value={batchStatus} onValueChange={setBatchStatus}>
+            <SelectTrigger style={{ width: '112px', height: '28px' }}>
+              <SelectValue placeholder="批量状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pending">待处理</SelectItem>
+              <SelectItem value="in_progress">进行中</SelectItem>
+              <SelectItem value="completed">已完成</SelectItem>
+              <SelectItem value="exception">异常</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchStatus}
+            onClick={() => void handleBatchApply({ status: batchStatus })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用状态</Text>
+          </Button>
+
+          <Select value={batchMachine} onValueChange={setBatchMachine}>
+            <SelectTrigger style={{ width: '140px', height: '28px' }}>
+              <SelectValue placeholder="批量机台" />
+            </SelectTrigger>
+            <SelectContent>
+              {machines.map((machine) => (
+                <SelectItem key={machine.id} value={String(machine.id)}>
+                  {machine.machine_no || machine.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchMachine}
+            onClick={() => void handleBatchApply({ machine_id: Number(batchMachine) })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用机台</Text>
+          </Button>
+
+          <Select value={batchEmployee} onValueChange={setBatchEmployee}>
+            <SelectTrigger style={{ width: '140px', height: '28px' }}>
+              <SelectValue placeholder="批量操作人" />
+            </SelectTrigger>
+            <SelectContent>
+              {employees.map((employee) => (
+                <SelectItem key={employee.id} value={String(employee.id)}>
+                  {employee.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchEmployee}
+            onClick={() => void handleBatchApply({ employee_id: Number(batchEmployee) })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用操作人</Text>
+          </Button>
+        </BatchBar>
+      )}
+
     </WebLayout>
   )
 }

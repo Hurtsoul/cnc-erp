@@ -12,9 +12,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2 } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2, ListChecks } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BatchBar } from '@/web/batch-bar'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -84,6 +86,14 @@ export default function WebOrdersPage() {
   const [partsPreview, setPartsPreview] = useState<any>(null)
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [partsParsing, setPartsParsing] = useState(false)
+
+  // 批量修改
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchStatus, setBatchStatus] = useState('')
+  const [batchPriority, setBatchPriority] = useState('')
+  const [batchDeadline, setBatchDeadline] = useState('')
 
   // Form state
   const [formData, setFormData] = useState({
@@ -378,6 +388,72 @@ export default function WebOrdersPage() {
     }
   }
 
+  // ===== 批量修改 =====
+  const selectedIdList = Object.keys(selectedIds)
+    .filter((key) => selectedIds[key])
+    .map((key) => Number(key))
+
+  const toggleBatchMode = () => {
+    setBatchMode((prev) => !prev)
+    setSelectedIds({})
+    setBatchStatus('')
+    setBatchPriority('')
+    setBatchDeadline('')
+  }
+
+  const toggleSelectOrder = (id: number) => {
+    setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const toggleSelectAllOrders = () => {
+    if (orders.length > 0 && selectedIdList.length === orders.length) {
+      setSelectedIds({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    orders.forEach((order) => {
+      next[String(order.id)] = true
+    })
+    setSelectedIds(next)
+  }
+
+  const handleBatchApply = async (fields: Record<string, unknown>) => {
+    if (!selectedIdList.length) {
+      Taro.showToast({ title: '请先选择订单', icon: 'none' })
+      return
+    }
+    if (!Object.keys(fields).length) {
+      Taro.showToast({ title: '请先选择要修改的内容', icon: 'none' })
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await Network.request({
+        url: '/api/orders/batch-update',
+        method: 'POST',
+        data: { ids: selectedIdList, fields },
+      })
+      const payload = res.data?.data || {}
+      const success = payload.success ?? selectedIdList.length
+      const failed = payload.failed ?? 0
+      Taro.showToast({
+        title: failed > 0 ? `成功 ${success} 条，失败 ${failed} 条` : `已修改 ${success} 条订单`,
+        icon: failed > 0 ? 'none' : 'success',
+      })
+      setSelectedIds({})
+      setBatchStatus('')
+      setBatchPriority('')
+      setBatchDeadline('')
+      await fetchOrders()
+      if (currentOrder) void handleViewDetail(currentOrder)
+    } catch (err) {
+      console.error('[批量修改订单] 失败:', err)
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <WebLayout title="订单管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -441,6 +517,18 @@ export default function WebOrdersPage() {
                   <Text style={{ fontSize: '13px' }}>导出</Text>
                 </View>
               </Button>
+              <Button
+                variant={batchMode ? 'default' : 'outline'}
+                onClick={toggleBatchMode}
+                style={{ height: '36px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ListChecks size={14} color={batchMode ? '#FFFFFF' : '#637089'} />
+                  <Text style={{ fontSize: '13px', color: batchMode ? '#FFFFFF' : undefined }}>
+                    {batchMode ? '退出批量' : '批量修改'}
+                  </Text>
+                </View>
+              </Button>
             </View>
           </CardContent>
         </Card>
@@ -452,13 +540,22 @@ export default function WebOrdersPage() {
             <View
               style={{
                 display: 'grid',
-                gridTemplateColumns: '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                gridTemplateColumns: batchMode
+                  ? '28px 52px 120px 100px 120px 100px 60px 60px 80px 80px 80px'
+                  : '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
                 gap: '8px',
+                alignItems: 'center',
               }}
             >
+              {batchMode && (
+                <Checkbox
+                  checked={orders.length > 0 && selectedIdList.length === orders.length}
+                  onCheckedChange={toggleSelectAllOrders}
+                />
+              )}
               {['图片', '订单号', '客户', '产品/料号', '数量', '优先级', '状态', '进度', '交期', '操作'].map((h) => (
                 <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                   {h}
@@ -485,16 +582,25 @@ export default function WebOrdersPage() {
                     key={order.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                      gridTemplateColumns: batchMode
+                        ? '28px 52px 120px 100px 120px 100px 60px 60px 80px 80px 80px'
+                        : '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
                       alignItems: 'center',
                       cursor: 'pointer',
                       transition: 'background-color 0.1s',
+                      backgroundColor: selectedIds[String(order.id)] ? '#F6FAFF' : 'transparent',
                     }}
-                    onClick={() => handleViewDetail(order)}
+                    onClick={() => (batchMode ? toggleSelectOrder(order.id) : handleViewDetail(order))}
                   >
+                    {batchMode && (
+                      <Checkbox
+                        checked={!!selectedIds[String(order.id)]}
+                        onCheckedChange={() => toggleSelectOrder(order.id)}
+                      />
+                    )}
                     {thumbs[String(order.id)] ? (
                       <img
                         src={thumbs[String(order.id)]}
@@ -540,6 +646,77 @@ export default function WebOrdersPage() {
           </CardContent>
         </Card>
       </View>
+
+      {batchMode && (
+        <BatchBar
+          selectedCount={selectedIdList.length}
+          total={orders.length}
+          busy={batchBusy}
+          onSelectAll={toggleSelectAllOrders}
+          onExit={toggleBatchMode}
+        >
+          <Select value={batchStatus} onValueChange={setBatchStatus}>
+            <SelectTrigger style={{ width: '118px', height: '28px' }}>
+              <SelectValue placeholder="批量状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pending">待接单</SelectItem>
+              <SelectItem value="review">评审中</SelectItem>
+              <SelectItem value="scheduled">已排产</SelectItem>
+              <SelectItem value="in_progress">生产中</SelectItem>
+              <SelectItem value="qc">质检中</SelectItem>
+              <SelectItem value="shipped">已出货</SelectItem>
+              <SelectItem value="completed">已完成</SelectItem>
+              <SelectItem value="cancelled">已取消</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchStatus}
+            onClick={() => void handleBatchApply({ status: batchStatus })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用状态</Text>
+          </Button>
+
+          <Select value={batchPriority} onValueChange={setBatchPriority}>
+            <SelectTrigger style={{ width: '112px', height: '28px' }}>
+              <SelectValue placeholder="批量优先级" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">紧急</SelectItem>
+              <SelectItem value="2">高</SelectItem>
+              <SelectItem value="3">中</SelectItem>
+              <SelectItem value="4">低</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchPriority}
+            onClick={() => void handleBatchApply({ priority: Number(batchPriority) })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用优先级</Text>
+          </Button>
+
+          <View style={{ width: '140px' }}>
+            <Input
+              value={batchDeadline}
+              placeholder="交期 2026-12-31"
+              onInput={(e) => setBatchDeadline(e.detail.value)}
+              style={{ height: '28px', fontSize: '12px' }}
+            />
+          </View>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchDeadline}
+            onClick={() => void handleBatchApply({ deadline: batchDeadline })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用交期</Text>
+          </Button>
+        </BatchBar>
+      )}
 
       {/* Create/Edit Dialog */}
       <Dialog open={showFormDialog} onOpenChange={setShowFormDialog}>

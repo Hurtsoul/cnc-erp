@@ -23,7 +23,9 @@ import {
 } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Truck, Plus, Search, PackageCheck, ClipboardList } from 'lucide-react-taro'
+import { Truck, Plus, Search, PackageCheck, ClipboardList, ListChecks } from 'lucide-react-taro'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BatchBar } from '@/web/batch-bar'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待发货', color: 'bg-gray-100 text-gray-700' },
@@ -72,6 +74,11 @@ export default function WebShipments() {
   const [recipientPhone, setRecipientPhone] = useState('')
   const [shippingAddress, setShippingAddress] = useState('')
   const [remark, setRemark] = useState('')
+
+  // 批量修改出货单
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [batchBusy, setBatchBusy] = useState(false)
 
   const fetchData = useCallback(async () => {
     if (!silentRef.current) setLoading(true)
@@ -190,6 +197,57 @@ export default function WebShipments() {
     signed: list.filter((s) => s.status === 'signed').length,
   }
 
+  // ===== 批量修改出货单 =====
+  const selectedIdList = Object.keys(selectedIds)
+    .filter((key) => selectedIds[key])
+    .map((key) => Number(key))
+  const selectedCount = selectedIdList.length
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const toggleSelectAll = () => {
+    if (list.length > 0 && selectedCount === list.length) {
+      setSelectedIds({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    list.forEach((item) => {
+      next[String(item.id)] = true
+    })
+    setSelectedIds(next)
+  }
+
+  const toggleBatchMode = () => {
+    setBatchMode((prev) => !prev)
+    setSelectedIds({})
+  }
+
+  const handleBatchApply = async (patch: Record<string, unknown>) => {
+    if (!selectedIdList.length) {
+      Taro.showToast({ title: '请先选择出货单', icon: 'none' })
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await Network.request({
+        url: '/api/shipments/batch-update',
+        method: 'POST',
+        data: { ids: selectedIdList, patch },
+      })
+      const count = res.data?.data?.count ?? selectedIdList.length
+      Taro.showToast({ title: `已更新 ${count} 张出货单`, icon: 'success' })
+      setSelectedIds({})
+      fetchData()
+    } catch (err) {
+      console.error('[批量修改出货单] 失败:', err)
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <WebLayout title="出货管理">
         <View className="mb-6">
@@ -258,6 +316,10 @@ export default function WebShipments() {
               </Button>
             ))}
           </View>
+          <Button size="sm" variant={batchMode ? 'default' : 'outline'} onClick={toggleBatchMode}>
+            <ListChecks size={16} color={batchMode ? '#fff' : '#637089'} className="mr-1" />
+            <Text>{batchMode ? '退出批量' : '批量修改'}</Text>
+          </Button>
           <Button size="sm" onClick={() => setShowCreate(true)}>
             <Plus size={16} color="#fff" className="mr-1" />
             <Text>新建出货单</Text>
@@ -278,7 +340,13 @@ export default function WebShipments() {
               </View>
             ) : (
               <View className="overflow-x-auto">
-                <View className="grid grid-cols-7 gap-2 px-4 py-3 border-b bg-gray-50">
+                <View className={batchMode ? 'grid grid-cols-8 gap-2 px-4 py-3 border-b bg-gray-50 items-center' : 'grid grid-cols-7 gap-2 px-4 py-3 border-b bg-gray-50'}>
+                  {batchMode && (
+                    <Checkbox
+                      checked={list.length > 0 && selectedCount === list.length}
+                      onCheckedChange={toggleSelectAll}
+                    />
+                  )}
                   <Text className="text-xs font-semibold text-gray-500">出货单号</Text>
                   <Text className="text-xs font-semibold text-gray-500">订单号</Text>
                   <Text className="text-xs font-semibold text-gray-500">出货日期</Text>
@@ -290,9 +358,12 @@ export default function WebShipments() {
                 {list.map((item) => (
                   <View
                     key={item.id}
-                    className="grid grid-cols-7 gap-2 px-4 py-3 border-b last:border-0 hover:bg-gray-50 cursor-pointer items-center"
-                    onClick={() => handleViewDetail(item)}
+                    className={batchMode ? 'grid grid-cols-8 gap-2 px-4 py-3 border-b last:border-0 hover:bg-gray-50 cursor-pointer items-center' : 'grid grid-cols-7 gap-2 px-4 py-3 border-b last:border-0 hover:bg-gray-50 cursor-pointer items-center'}
+                    onClick={() => (batchMode ? toggleSelect(item.id) : handleViewDetail(item))}
                   >
+                    {batchMode && (
+                      <Checkbox checked={!!selectedIds[String(item.id)]} onCheckedChange={() => toggleSelect(item.id)} />
+                    )}
                     <Text className="text-sm font-medium text-gray-800">{item.shipment_no}</Text>
                     <Text className="text-sm text-gray-600">{item.order?.order_no || '-'}</Text>
                     <Text className="text-sm text-gray-600">{item.shipment_date}</Text>
@@ -513,6 +584,43 @@ export default function WebShipments() {
           )}
         </SheetContent>
       </Sheet>
+      {batchMode && (
+        <BatchBar
+          selectedCount={selectedCount}
+          total={list.length}
+          busy={batchBusy}
+          onSelectAll={toggleSelectAll}
+          onExit={toggleBatchMode}
+        >
+          <Button
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ status: 'shipped' })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>标记已发货</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ status: 'signed' })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>标记已签收</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ status: 'pending' })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>改回待发货</Text>
+          </Button>
+        </BatchBar>
+      )}
+
     </WebLayout>
   )
 }

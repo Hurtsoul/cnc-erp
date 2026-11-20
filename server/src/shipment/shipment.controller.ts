@@ -51,6 +51,13 @@ export class ShipmentController {
     return { code: 200, msg: 'success', data }
   }
 
+  @Post('batch-update')
+  @HttpCode(HttpStatus.OK)
+  async batchUpdate(@Body() body: { ids?: number[]; patch?: Record<string, unknown> }) {
+    const data = await this.shipmentService.batchUpdate(body.ids || [], body.patch || {})
+    return { code: 200, msg: '批量更新成功', data }
+  }
+
   @Put(':id')
   @HttpCode(HttpStatus.OK)
   async update(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>) {

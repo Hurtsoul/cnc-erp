@@ -35,6 +35,13 @@ export class CustomerController {
     return { code: 200, msg: '创建成功', data }
   }
 
+  @Post('batch-update')
+  @HttpCode(HttpStatus.OK)
+  async batchUpdate(@Body() body: { ids?: number[]; patch?: Record<string, unknown> }) {
+    const data = await this.customerService.batchUpdate(body.ids || [], body.patch || {})
+    return { code: 200, msg: '批量更新成功', data }
+  }
+
   @Put(':id')
   @HttpCode(HttpStatus.OK)
   async update(@Param('id') id: string, @Body() body: Partial<{ name: string; contact_person: string; phone: string; email: string; address: string; remark: string; is_active: boolean }>) {

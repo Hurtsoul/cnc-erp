@@ -9,7 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Shield, UserCheck, UserX } from 'lucide-react-taro'
+import { Shield, UserCheck, UserX, ListChecks } from 'lucide-react-taro'
+import { Checkbox } from '@/components/ui/checkbox'
+import { BatchBar } from '@/web/batch-bar'
 
 interface Employee {
   id: number
@@ -27,6 +29,12 @@ export default function WebEmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
   const [roleFilter, setRoleFilter] = useState('all')
+
+  // 批量修改员工
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchRole, setBatchRole] = useState('')
 
   const [showRoleDialog, setShowRoleDialog] = useState(false)
   const [currentEmployee, setCurrentEmployee] = useState<Employee | null>(null)
@@ -107,6 +115,61 @@ export default function WebEmployeesPage() {
     }
   }
 
+  // ===== 批量修改员工 =====
+  const selectedIdList = Object.keys(selectedIds)
+    .filter((key) => selectedIds[key])
+    .map((key) => Number(key))
+  const selectedCount = selectedIdList.length
+
+  const currentUser = Taro.getStorageSync('userInfo')
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const toggleSelectAll = () => {
+    if (filteredEmployees.length > 0 && selectedCount === filteredEmployees.length) {
+      setSelectedIds({})
+      return
+    }
+    const next: Record<string, boolean> = {}
+    filteredEmployees.forEach((emp) => {
+      next[String(emp.id)] = true
+    })
+    setSelectedIds(next)
+  }
+
+  const toggleBatchMode = () => {
+    setBatchMode((prev) => !prev)
+    setSelectedIds({})
+    setBatchRole('')
+  }
+
+  const handleBatchApply = async (patch: Record<string, unknown>) => {
+    if (!selectedIdList.length) {
+      Taro.showToast({ title: '请先选择员工', icon: 'none' })
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await Network.request({
+        url: '/api/auth/batch-update-employees',
+        method: 'POST',
+        data: { admin_id: currentUser?.id, ids: selectedIdList, patch },
+      })
+      const count = res.data?.data?.count ?? selectedIdList.length
+      Taro.showToast({ title: `已更新 ${count} 人`, icon: 'success' })
+      setSelectedIds({})
+      setBatchRole('')
+      fetchEmployees()
+    } catch (err) {
+      console.error('[批量修改员工] 失败:', err)
+      Taro.showToast({ title: '批量修改失败', icon: 'none' })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <WebLayout title="员工管理">
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -126,6 +189,19 @@ export default function WebEmployeesPage() {
               <Text style={{ fontSize: '12px', color: '#637089', marginLeft: '8px' }}>
                 共 {filteredEmployees.length} 人
               </Text>
+              <View style={{ flex: 1 }} />
+              <Button
+                variant={batchMode ? 'default' : 'outline'}
+                onClick={toggleBatchMode}
+                style={{ height: '30px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ListChecks size={13} color={batchMode ? '#FFFFFF' : '#637089'} />
+                  <Text style={{ fontSize: '12px', color: batchMode ? '#FFFFFF' : undefined }}>
+                    {batchMode ? '退出批量' : '批量修改'}
+                  </Text>
+                </View>
+              </Button>
             </View>
           </CardContent>
         </Card>
@@ -133,7 +209,13 @@ export default function WebEmployeesPage() {
         {/* Employee table */}
         <Card>
           <CardContent style={{ padding: '0' }}>
-            <View style={{ display: 'grid', gridTemplateColumns: '60px 80px 80px 80px 80px 70px 80px 100px', padding: '12px 16px', backgroundColor: '#F6F8FB', borderBottom: '1px solid #E6EAF2', gap: '8px' }}>
+            <View style={{ display: 'grid', gridTemplateColumns: batchMode ? '28px 60px 80px 80px 80px 80px 70px 80px 100px' : '60px 80px 80px 80px 80px 70px 80px 100px', padding: '12px 16px', backgroundColor: '#F6F8FB', borderBottom: '1px solid #E6EAF2', gap: '8px', alignItems: 'center' }}>
+              {batchMode && (
+                <Checkbox
+                  checked={filteredEmployees.length > 0 && selectedCount === filteredEmployees.length}
+                  onCheckedChange={toggleSelectAll}
+                />
+              )}
               {['ID', '姓名', '工号', '职位', '角色', '状态', '电话', '操作'].map((h) => (
                 <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{h}</Text>
               ))}
@@ -144,7 +226,10 @@ export default function WebEmployeesPage() {
               <View style={{ padding: '40px', textAlign: 'center' }}><Text style={{ fontSize: '13px', color: '#637089' }}>暂无员工数据</Text></View>
             ) : (
               filteredEmployees.map((emp) => (
-                <View key={emp.id} style={{ display: 'grid', gridTemplateColumns: '60px 80px 80px 80px 80px 70px 80px 100px', padding: '12px 16px', borderBottom: '1px solid #F0F3F7', gap: '8px', alignItems: 'center' }}>
+                <View key={emp.id} style={{ display: 'grid', gridTemplateColumns: batchMode ? '28px 60px 80px 80px 80px 80px 70px 80px 100px' : '60px 80px 80px 80px 80px 70px 80px 100px', padding: '12px 16px', borderBottom: '1px solid #F0F3F7', gap: '8px', alignItems: 'center', backgroundColor: selectedIds[String(emp.id)] ? '#F6FAFF' : 'transparent' }}>
+                  {batchMode && (
+                    <Checkbox checked={!!selectedIds[String(emp.id)]} onCheckedChange={() => toggleSelect(emp.id)} />
+                  )}
                   <Text style={{ fontSize: '13px', color: '#637089' }}>{emp.id}</Text>
                   <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033' }}>{emp.name}</Text>
                   <Text style={{ fontSize: '13px', color: '#2F6BFF' }}>{emp.employee_no}</Text>
@@ -170,6 +255,70 @@ export default function WebEmployeesPage() {
           </CardContent>
         </Card>
       </View>
+
+      {batchMode && (
+        <BatchBar
+          selectedCount={selectedCount}
+          total={filteredEmployees.length}
+          busy={batchBusy}
+          onSelectAll={toggleSelectAll}
+          onExit={toggleBatchMode}
+        >
+          <Select value={batchRole} onValueChange={setBatchRole}>
+            <SelectTrigger style={{ width: '120px', height: '28px' }}>
+              <SelectValue placeholder="批量角色" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="admin">管理员</SelectItem>
+              <SelectItem value="employee">普通员工</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            disabled={batchBusy || !batchRole}
+            onClick={() => void handleBatchApply({ role: batchRole })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用角色</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ is_active: true })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>批量启用</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ is_active: false })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>批量停用</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ can_manage: true })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>授予管理权限</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => void handleBatchApply({ can_manage: false })}
+            style={{ height: '28px' }}
+          >
+            <Text style={{ fontSize: '12px' }}>取消管理权限</Text>
+          </Button>
+        </BatchBar>
+      )}
 
       {/* Role Change Dialog */}
       <Dialog open={showRoleDialog} onOpenChange={setShowRoleDialog}>

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, HttpException, HttpStatus } from '@nestjs/common'
 import { getSupabaseClient } from '../storage/database/supabase-client'
 
 @Injectable()
@@ -52,6 +52,27 @@ export class CustomerService {
       .single()
     if (error) throw new Error(error.message)
     return data
+  }
+
+  async batchUpdate(ids: number[], dto: Record<string, unknown>) {
+    if (!ids || !ids.length) {
+      throw new HttpException('请选择要修改的客户', HttpStatus.BAD_REQUEST)
+    }
+
+    const payload: Record<string, unknown> = {}
+    Object.keys(dto || {}).forEach((key) => {
+      if (dto[key] !== undefined) payload[key] = dto[key]
+    })
+    if (!Object.keys(payload).length) {
+      throw new HttpException('没有需要修改的字段', HttpStatus.BAD_REQUEST)
+    }
+
+    const client = getSupabaseClient()
+    const { data, error } = await client.from('customers').update(payload).in('id', ids).select()
+    if (error) {
+      throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR)
+    }
+    return { count: (data || []).length, items: data || [] }
   }
 
   async delete(id: number) {

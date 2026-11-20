@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
@@ -110,6 +110,34 @@ export class ProcessService {
 
     if (error) throw error;
     return data;
+  }
+
+  // 批量更新工序（一批工序应用相同字段）
+  async batchUpdate(ids: number[], updateData: Partial<{
+    status: string;
+    machine_id: number | null;
+    employee_id: number | null;
+    notes: string;
+  }>) {
+    if (!ids || !ids.length) {
+      throw new HttpException('请选择要修改的工序', HttpStatus.BAD_REQUEST);
+    }
+
+    const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    Object.keys(updateData || {}).forEach((key) => {
+      if (updateData[key as keyof typeof updateData] !== undefined) {
+        payload[key] = updateData[key as keyof typeof updateData];
+      }
+    });
+
+    const { data, error } = await this.supabase
+      .from('order_processes')
+      .update(payload)
+      .in('id', ids)
+      .select();
+
+    if (error) throw error;
+    return { count: (data || []).length, items: data || [] };
   }
 
   // 删除工序

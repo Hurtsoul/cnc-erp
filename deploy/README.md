@@ -160,3 +160,15 @@ mkdir -p /var/log/cnc-erp
 - 接口：`POST /api/purchase/parse` 预览、`POST /api/purchase/import` 提交（默认整表替换该 PO 同类）、`GET /api/purchase/po-list`、`GET /api/purchase/costing?po_no=`、`PATCH /api/purchase/items/:id`。
 - 页面：`/pages/web-costing/index`（侧边栏「成本核算」）。原材料未报价时 `summary.unpriced_count` 会提示，毛利率虚高；录入单价后立即重算。
 - 批量修改：成本核算页「批量修改」进入勾选模式（自动展开所有料号），底部操作条支持批量单价（各自按数量重算金额）、标记待报价、批量供应商、批量类别（原料/配件）、批量删除；接口 `PATCH /api/purchase/items/batch`（body `{ids, patch}`）与 `POST /api/purchase/items/batch-delete`（body `{ids}`）。
+
+### 批量修改（2026-11 第二批）
+
+- 覆盖页面：订单管理（状态/优先级/交期）、工序管理（状态/机台/操作人）、排程（状态/机台/操作人）、出货管理（状态）、员工管理（角色/启用停用/管理权限）、客户管理（备注/启用停用）。
+- 交互统一：页头「批量修改」进入勾选模式 → 底部固定操作条（已选数量、全选、各页自己的批量动作）→ 退出即清空选择。
+- 接口：
+  - `POST /api/orders/batch-update`（`{ids, fields}`，已有）
+  - `POST /api/processes/batch-update`（`{ids, patch}`）
+  - `POST /api/shipments/batch-update`（`{ids, patch}`）
+  - `POST /api/customers/batch-update`（`{ids, patch}`）
+  - `POST /api/auth/batch-update-employees`（`{admin_id, ids, patch}`，仅管理员，patch 允许 role/is_active/can_manage/position/department）
+- 通用组件：`src/web/batch-bar.tsx`，新页面可直接复用。

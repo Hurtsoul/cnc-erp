@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ProcessService } from './process.service';
 
 @Controller('processes')
@@ -71,6 +71,19 @@ export class ProcessController {
   @Delete(':id')
   async deleteProcess(@Param('id') id: string) {
     return this.processService.deleteProcess(parseInt(id));
+  }
+
+  // 批量更新工序（状态/机台/操作人/备注）
+  @Post('batch-update')
+  @HttpCode(HttpStatus.OK)
+  async batchUpdate(
+    @Body() body: {
+      ids?: number[];
+      patch?: Partial<{ status: string; machine_id: number | null; employee_id: number | null; notes: string }>;
+    },
+  ) {
+    const data = await this.processService.batchUpdate(body.ids || [], body.patch || {});
+    return { code: 200, msg: '批量更新成功', data };
   }
 
   // 开始工序

@@ -340,6 +340,37 @@ export class AuthService {
   }
 
   /**
+   * 批量更新员工角色 / 启用状态 / 管理权限（仅管理员）
+   */
+  async batchUpdateEmployees(ids: number[], patch: Record<string, unknown>) {
+    const supabase = getSupabaseClient()
+    if (!ids || !ids.length) {
+      throw new BadRequestException('请选择要修改的员工')
+    }
+
+    const allowed = ['role', 'is_active', 'can_manage', 'position', 'department']
+    const payload: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    Object.keys(patch || {}).forEach((key) => {
+      if (allowed.includes(key) && patch[key] !== undefined) payload[key] = patch[key]
+    })
+    if (Object.keys(payload).length <= 1) {
+      throw new BadRequestException('没有可批量修改的字段')
+    }
+
+    const { data, error } = await supabase
+      .from('employees')
+      .update(payload)
+      .in('id', ids)
+      .select('id, name, employee_no, role, is_active, can_manage, position, department')
+
+    if (error) {
+      throw new Error(`批量更新失败：${error.message}`)
+    }
+
+    return { count: (data || []).length, items: data || [] }
+  }
+
+  /**
    * 检查用户是否为管理员
    */
   async checkAdmin(employeeId: number) {

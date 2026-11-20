@@ -85,6 +85,38 @@ sudo cp -r dist-web/* /var/www/erp/
 pm2 restart cnc-erp-api
 ```
 
+## 增量上线（只更新构建产物）
+
+适用于只改了业务代码、不改服务器环境的情况。本地构建后只传两个压缩包即可：
+
+```bash
+H5_PC_ENTRY=1 pnpm build:web     # 产物 dist-web
+pnpm build:server                # 产物 server/dist
+tar czf dist-web.tar.gz -C dist-web .
+tar czf server-dist.tar.gz -C server dist
+```
+
+上传并生效（新机 `47.94.176.144`，旧机 `8.134.23.169` 步骤相同）：
+
+```bash
+scp dist-web.tar.gz server-dist.tar.gz root@47.94.176.144:/tmp/
+ssh root@47.94.176.144 '
+  rm -rf /var/www/erp/* && tar xzf /tmp/dist-web.tar.gz -C /var/www/erp && chmod -R 755 /var/www/erp &&
+  rm -rf /opt/cnc-erp/server/dist && tar xzf /tmp/server-dist.tar.gz -C /opt/cnc-erp/server &&
+  pm2 restart cnc-erp-api --update-env
+'
+```
+
+验证：`curl -I http://127.0.0.1/`（前端 200）、`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/orders`（接口 200）。
+
+## 零件明细导入（order_items）
+
+订单支持按客户 PO 零件明细表导入，每行零件可独立跟进状态/进度/备注与缩略图。
+
+- 数据表：`order_items`（`order_id` → `orders.id`，唯一键 `order_id + item_no`，含 17 列导入字段 + `thumbnail_key`/`status`/`progress`/`notes`/`followed_by`/`last_follow_up_at`）
+- 接口：`POST /api/order-items/parse`（上传 Excel 解析预览）、`POST /api/order-items/import`（按订单号幂等导入）、`GET /api/order-items?order_id=`、`PATCH /api/order-items/:id`、`POST /api/order-items/:id/thumbnail`、`DELETE /api/order-items/:id`
+- 页面：订单管理 → 导入 → 「零件明细表」；订单详情 → 「零件明细跟进」
+
 ## 文件说明
 
 | 文件 | 用途 |

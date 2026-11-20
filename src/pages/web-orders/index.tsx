@@ -12,8 +12,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2 } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
+import { OrderItemsPanel } from '@/web/order-items-panel'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -75,10 +76,13 @@ export default function WebOrdersPage() {
 
   // Import state
   const [showImportDialog, setShowImportDialog] = useState(false)
-  const [importMode, setImportMode] = useState<'file' | 'text'>('file')
+  const [importMode, setImportMode] = useState<'file' | 'text' | 'parts'>('parts')
   const [importText, setImportText] = useState('')
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState<any>(null)
+  // 零件明细表导入预览
+  const [partsPreview, setPartsPreview] = useState<any>(null)
+  const [partsParsing, setPartsParsing] = useState(false)
 
   // Form state
   const [formData, setFormData] = useState({
@@ -297,6 +301,67 @@ export default function WebOrdersPage() {
       }
     } catch (err) {
       console.error('[文本导入失败]', err)
+      setImportResult({ code: 500, msg: '导入失败' })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  // 零件明细表：解析（预览，不落库）
+  const handlePartsParse = async (file: File) => {
+    setPartsParsing(true)
+    setPartsPreview(null)
+    setImportResult(null)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/order-items/parse', { method: 'POST', body: fd })
+      const data = await res.json()
+      if (data?.code === 200) {
+        setPartsPreview(data.data)
+      } else {
+        setImportResult({ code: data?.code || 500, msg: data?.msg || '解析失败' })
+      }
+    } catch (err) {
+      console.error('[零件明细] 解析失败:', err)
+      setImportResult({ code: 500, msg: '解析失败，请检查文件格式' })
+    } finally {
+      setPartsParsing(false)
+    }
+  }
+
+  // 零件明细表：确认导入
+  const handlePartsCommit = async () => {
+    if (!partsPreview) return
+    if (!partsPreview.order_no) {
+      Taro.showToast({ title: '未识别到订单号（PO单号）', icon: 'none' })
+      return
+    }
+    setImporting(true)
+    setImportResult(null)
+    try {
+      const userInfo = Taro.getStorageSync('userInfo')
+      const res = await Network.request({
+        url: '/api/order-items/import',
+        method: 'POST',
+        data: {
+          order_no: partsPreview.order_no,
+          customer_name: partsPreview.customer_name,
+          supplier: partsPreview.supplier,
+          order_date: partsPreview.order_date,
+          delivery_date: partsPreview.delivery_date,
+          items: partsPreview.items,
+          operator_id: userInfo?.id,
+        },
+      })
+      const payload = res.data
+      setImportResult(payload)
+      if (payload?.code === 200) {
+        setPartsPreview(null)
+        fetchOrders()
+      }
+    } catch (err) {
+      console.error('[零件明细] 导入失败:', err)
       setImportResult({ code: 500, msg: '导入失败' })
     } finally {
       setImporting(false)
@@ -565,7 +630,7 @@ export default function WebOrdersPage() {
 
       {/* Detail Sheet */}
       <Sheet open={showDetailSheet} onOpenChange={setShowDetailSheet}>
-        <SheetContent style={{ width: '480px', maxWidth: '90vw' }}>
+        <SheetContent style={{ width: '820px', maxWidth: '95vw' }}>
           <SheetHeader>
             <SheetTitle>订单详情 - {currentOrder?.order_no}</SheetTitle>
           </SheetHeader>
@@ -702,6 +767,9 @@ export default function WebOrdersPage() {
                   </View>
                 )}
               </View>
+
+              {/* 零件明细跟进 */}
+              <OrderItemsPanel orderId={currentOrder.id} onChanged={fetchOrders} />
             </View>
           )}
         </SheetContent>
@@ -709,42 +777,141 @@ export default function WebOrdersPage() {
 
       {/* Import Dialog */}
       <Dialog open={showImportDialog} onOpenChange={setShowImportDialog}>
-        <DialogContent style={{ maxWidth: '560px' }}>
+        <DialogContent style={{ maxWidth: importMode === 'parts' ? '820px' : '560px' }}>
           <DialogHeader>
             <DialogTitle>
               <Text style={{ fontSize: '16px', fontWeight: 600 }}>批量导入订单</Text>
             </DialogTitle>
           </DialogHeader>
 
-          {/* Template download */}
-          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '12px', backgroundColor: '#F6F8FB', borderRadius: '8px' }}>
-            <FileDown size={16} color="#2F6BFF" />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: '13px', color: '#152033', display: 'block' }}>下载 Excel 导入模板</Text>
-              <Text style={{ fontSize: '11px', color: '#637089' }}>填写订单号、客户名称、产品名称等字段</Text>
-            </View>
-            <Button variant="outline" onClick={handleDownloadTemplate} style={{ height: '32px' }}>
-              <Text style={{ fontSize: '12px' }}>下载模板</Text>
-            </Button>
-          </View>
-
           {/* Mode switch */}
-          <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', marginTop: '12px' }}>
+          <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+            <Button
+              variant={importMode === 'parts' ? 'default' : 'outline'}
+              onClick={() => { setImportMode('parts'); setImportResult(null) }}
+              style={{ flex: 1, height: '36px' }}
+            >
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                <Table2 size={14} color={importMode === 'parts' ? '#FFFFFF' : '#637089'} />
+                <Text style={{ fontSize: '13px', color: importMode === 'parts' ? '#FFFFFF' : '#637089' }}>零件明细表</Text>
+              </View>
+            </Button>
             <Button
               variant={importMode === 'file' ? 'default' : 'outline'}
-              onClick={() => setImportMode('file')}
+              onClick={() => { setImportMode('file'); setImportResult(null) }}
               style={{ flex: 1, height: '36px' }}
             >
               <Text style={{ fontSize: '13px', color: importMode === 'file' ? '#FFFFFF' : '#637089' }}>Excel 导入</Text>
             </Button>
             <Button
               variant={importMode === 'text' ? 'default' : 'outline'}
-              onClick={() => setImportMode('text')}
+              onClick={() => { setImportMode('text'); setImportResult(null) }}
               style={{ flex: 1, height: '36px' }}
             >
               <Text style={{ fontSize: '13px', color: importMode === 'text' ? '#FFFFFF' : '#637089' }}>文本导入</Text>
             </Button>
           </View>
+
+          {/* 零件明细表模式 */}
+          {importMode === 'parts' ? (
+            <View style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <input
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) handlePartsParse(file)
+                }}
+                style={{
+                  width: '100%',
+                  padding: '18px',
+                  border: '2px dashed #D6DBE3',
+                  borderRadius: '8px',
+                  backgroundColor: '#FAFBFC',
+                  fontSize: '13px',
+                  color: '#637089',
+                  cursor: 'pointer',
+                }}
+              />
+              <Text style={{ fontSize: '11px', color: '#637089', display: 'block' }}>
+                支持客户 PO 零件明细表（自动识别：零件号、图纸号、供应商、材料、后处理、粗糙度、雕刻要求、备注、数量、单价、总价、接单/交货日期）。导入后每一项都可单独跟进状态与进度。
+              </Text>
+
+              {partsParsing && (
+                <Text style={{ fontSize: '12px', color: '#2F6BFF', display: 'block' }}>正在解析表格...</Text>
+              )}
+
+              {partsPreview && (
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', padding: '10px 12px', backgroundColor: '#F6F8FB', borderRadius: '8px' }}>
+                    {[
+                      { label: '订单号', value: partsPreview.order_no || '未识别' },
+                      { label: '客户/供应商', value: partsPreview.customer_name || '-' },
+                      { label: '零件项数', value: `${partsPreview.items?.length || 0} 项` },
+                      { label: '总数量 / 总金额', value: `${partsPreview.total_quantity || 0} / ¥${(partsPreview.total_amount || 0).toLocaleString('zh-CN')}` },
+                    ].map((cell) => (
+                      <View key={cell.label} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <Text style={{ fontSize: '10px', color: '#98A2B3' }}>{cell.label}</Text>
+                        <Text style={{ fontSize: '12px', color: '#152033', fontWeight: 600 }} numberOfLines={1}>{cell.value}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid #E6EAF2', borderRadius: '8px' }}>
+                    <View style={{ display: 'grid', gridTemplateColumns: '84px 96px 80px 52px 68px 76px 84px', gap: '6px', padding: '8px 10px', backgroundColor: '#F6F8FB' }}>
+                      {['零件号', '图纸号', '材料', '数量', '单价', '总价', '交期'].map((h) => (
+                        <Text key={h} style={{ fontSize: '11px', fontWeight: 600, color: '#637089' }}>{h}</Text>
+                      ))}
+                    </View>
+                    {(partsPreview.items || []).map((item: any, idx: number) => (
+                      <View key={idx} style={{ display: 'grid', gridTemplateColumns: '84px 96px 80px 52px 68px 76px 84px', gap: '6px', padding: '6px 10px', borderTop: '1px solid #F0F3F7' }}>
+                        <Text style={{ fontSize: '11px', color: '#152033', fontWeight: 500 }} numberOfLines={1}>{item.item_no || '-'}</Text>
+                        <Text style={{ fontSize: '11px', color: '#637089' }} numberOfLines={1}>{item.drawing_no || '-'}</Text>
+                        <Text style={{ fontSize: '11px', color: '#637089' }} numberOfLines={1}>{item.material || '-'}</Text>
+                        <Text style={{ fontSize: '11px', color: '#152033' }}>{item.quantity || 0}</Text>
+                        <Text style={{ fontSize: '11px', color: '#637089' }}>{item.unit_price ? `¥${item.unit_price}` : '-'}</Text>
+                        <Text style={{ fontSize: '11px', color: '#152033' }}>{item.total_price ? `¥${item.total_price}` : '-'}</Text>
+                        <Text style={{ fontSize: '11px', color: '#637089' }}>{item.delivery_date || '-'}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  {partsPreview.warnings?.length > 0 && (
+                    <View style={{ padding: '8px 10px', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '8px' }}>
+                      {partsPreview.warnings.slice(0, 3).map((warn: string, i: number) => (
+                        <Text key={i} style={{ fontSize: '11px', color: '#B45309', display: 'block' }}>{warn}</Text>
+                      ))}
+                    </View>
+                  )}
+
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                    <Button onClick={handlePartsCommit} disabled={importing} style={{ height: '36px' }}>
+                      <Text style={{ fontSize: '13px', color: '#FFFFFF' }}>
+                        {importing ? '导入中...' : `确认导入 ${partsPreview.items?.length || 0} 项`}
+                      </Text>
+                    </Button>
+                    <Button variant="outline" onClick={() => setPartsPreview(null)} style={{ height: '36px' }}>
+                      <Text style={{ fontSize: '13px' }}>重新选择</Text>
+                    </Button>
+                  </View>
+                </View>
+              )}
+            </View>
+          ) : null}
+
+          {/* 模板下载（普通 Excel 模式） */}
+          {importMode !== 'parts' && (
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '12px', backgroundColor: '#F6F8FB', borderRadius: '8px', marginTop: '12px' }}>
+              <FileDown size={16} color="#2F6BFF" />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: '13px', color: '#152033', display: 'block' }}>下载 Excel 导入模板</Text>
+                <Text style={{ fontSize: '11px', color: '#637089' }}>填写订单号、客户名称、产品名称等字段</Text>
+              </View>
+              <Button variant="outline" onClick={handleDownloadTemplate} style={{ height: '32px' }}>
+                <Text style={{ fontSize: '12px' }}>下载模板</Text>
+              </Button>
+            </View>
+          )}
 
           {/* Import content */}
           {importMode === 'file' ? (

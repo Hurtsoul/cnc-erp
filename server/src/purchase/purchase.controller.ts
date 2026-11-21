@@ -90,6 +90,15 @@ export class PurchaseController {
     return { code: 200, msg: '新增成功', data };
   }
 
+  /** 批量新增采购明细 POST /api/purchase/items/bulk */
+  @Post('items/bulk')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreate(@Body() body: { rows?: PurchaseRow[]; operator_id?: number }) {
+    await this.assertManage(body?.operator_id);
+    const data = await this.purchaseService.bulkCreateItems(body?.rows || []);
+    return { code: 200, msg: `新增 ${data.created} 条采购明细`, data };
+  }
+
   /** 批量修改采购明细 PATCH /api/purchase/items/batch（必须声明在 items/:id 之前） */
   @Patch('items/batch')
   @HttpCode(HttpStatus.OK)

@@ -9,9 +9,11 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Shield, UserCheck, UserX, ListChecks } from 'lucide-react-taro'
+import { Shield, UserCheck, UserX, ListChecks, UserPlus } from 'lucide-react-taro'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 
 interface Employee {
   id: number
@@ -35,6 +37,7 @@ export default function WebEmployeesPage() {
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchRole, setBatchRole] = useState('')
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
 
   const [showRoleDialog, setShowRoleDialog] = useState(false)
   const [currentEmployee, setCurrentEmployee] = useState<Employee | null>(null)
@@ -112,6 +115,22 @@ export default function WebEmployeesPage() {
     } catch (err) {
       console.error('[更新角色] 失败:', err)
       Taro.showToast({ title: '操作失败', icon: 'none' })
+    }
+  }
+
+  const handleBulkCreate = async (rows: Array<Record<string, string>>) => {
+    const data = await runBulkCreate('/api/auth/bulk-employees', rows)
+    if (data) fetchEmployees()
+  }
+
+  const handleBulkDelete = async () => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    const ok = await runBulkDelete('/api/auth/batch-delete-employees', selectedIdList, '员工', {
+      admin_id: userInfo?.id,
+    })
+    if (ok) {
+      setSelectedIds({})
+      fetchEmployees()
     }
   }
 
@@ -202,6 +221,12 @@ export default function WebEmployeesPage() {
                   </Text>
                 </View>
               </Button>
+              <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '30px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <UserPlus size={13} color="#637089" />
+                  <Text style={{ fontSize: '12px' }}>批量新增</Text>
+                </View>
+              </Button>
             </View>
           </CardContent>
         </Card>
@@ -255,6 +280,23 @@ export default function WebEmployeesPage() {
           </CardContent>
         </Card>
       </View>
+
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增员工"
+        description="一行一名员工，工号重复会自动失败并提示；初始密码默认 123456。"
+        fields={[
+          { key: 'name', label: '姓名', required: true },
+          { key: 'employee_no', label: '工号', required: true },
+          { key: 'position', label: '岗位' },
+          { key: 'phone', label: '手机号' },
+          { key: 'role', label: '角色', options: [{ label: '普通员工', value: 'employee' }, { label: '管理员', value: 'admin' }] },
+        ]}
+        sample={'王小明\t018\t操作员\t13800002222\t普通员工'}
+        hint="角色列可填「普通员工」或「管理员」，留空默认普通员工；新员工初始密码为 123456。"
+        onSubmit={handleBulkCreate}
+      />
 
       {batchMode && (
         <BatchBar
@@ -316,6 +358,15 @@ export default function WebEmployeesPage() {
             style={{ height: '28px' }}
           >
             <Text style={{ fontSize: '12px' }}>取消管理权限</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy || !selectedCount}
+            onClick={() => void handleBulkDelete()}
+            style={{ height: '28px', borderColor: '#FCA5A5' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#DC2626' }}>删除所选</Text>
           </Button>
         </BatchBar>
       )}

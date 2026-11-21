@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { runBulkDelete } from '@/web/bulk-actions'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -172,6 +174,8 @@ export default function WebFinancePage() {
   const [contributions, setContributions] = useState<Contribution[]>([])
   const [statements, setStatements] = useState<Array<{ id: number; statement_no: string; period: string; row_count: number; total_amount: number; matched_count: number; mismatch_count: number }>>([])
   const [onlyDiff, setOnlyDiff] = useState(true)
+  const [statementSelected, setStatementSelected] = useState<Record<string, boolean>>({})
+  const [statementBusy, setStatementBusy] = useState(false)
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null)
   const userInfo = Taro.getStorageSync('userInfo')
   const DATE_FIELD_LABELS: Record<string, string> = {
@@ -332,6 +336,30 @@ export default function WebFinancePage() {
       Taro.showToast({ title: '导入失败', icon: 'none' })
     } finally {
       setImporting(false)
+    }
+  }
+
+  const statementIdList = Object.keys(statementSelected)
+    .filter((key) => statementSelected[key])
+    .map((key) => Number(key))
+
+  const toggleStatement = (id: number) => {
+    setStatementSelected((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
+  }
+
+  const handleBulkDeleteStatements = async () => {
+    setStatementBusy(true)
+    try {
+      const ok = await runBulkDelete('/api/finance/statements/batch-delete', statementIdList, '对账单', {
+        operator_id: userInfo?.id,
+      })
+      if (ok) {
+        setStatementSelected({})
+        await loadStatements()
+        await loadAll({ start: startDate || undefined, end: endDate || undefined, dateField })
+      }
+    } finally {
+      setStatementBusy(false)
     }
   }
 
@@ -645,18 +673,47 @@ export default function WebFinancePage() {
         {tab === 'files' && (
           <Card>
             <CardContent style={{ padding: '0' }}>
-              <View style={{ display: 'grid', gridTemplateColumns: '1.4fr 100px 90px 120px 110px 70px', gap: '8px', padding: '10px 16px', backgroundColor: '#F6F8FB', borderBottom: '1px solid #E6EAF2' }}>
-                {['对账单', '账期', '行数', '合计金额', '差异', '操作'].map((header) => (
-                  <Text key={header} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>{header}</Text>
-                ))}
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px', padding: '10px 16px', backgroundColor: '#F6F8FB', borderBottom: '1px solid #E6EAF2' }}>
+                <Checkbox
+                  checked={statements.length > 0 && statementIdList.length === statements.length}
+                  onCheckedChange={() => {
+                    if (statements.length > 0 && statementIdList.length === statements.length) {
+                      setStatementSelected({})
+                      return
+                    }
+                    const next: Record<string, boolean> = {}
+                    statements.forEach((statement) => { next[String(statement.id)] = true })
+                    setStatementSelected(next)
+                  }}
+                />
+                <Text style={{ fontSize: '12px', fontWeight: 600, color: '#637089', flex: 1 }}>对账单</Text>
+                <Text style={{ fontSize: '12px', fontWeight: 600, color: '#637089', width: '100px' }}>账期</Text>
+                <Text style={{ fontSize: '12px', fontWeight: 600, color: '#637089', width: '90px' }}>行数</Text>
+                <Text style={{ fontSize: '12px', fontWeight: 600, color: '#637089', width: '120px' }}>合计金额</Text>
+                <Text style={{ fontSize: '12px', fontWeight: 600, color: '#637089', width: '110px' }}>差异</Text>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={statementBusy || !statementIdList.length}
+                  onClick={() => void handleBulkDeleteStatements()}
+                  style={{ height: '26px', borderColor: '#FCA5A5' }}
+                >
+                  <Text style={{ fontSize: '11px', color: '#DC2626' }}>
+                    批量删除{statementIdList.length ? ` (${statementIdList.length})` : ''}
+                  </Text>
+                </Button>
               </View>
               {statements.map((statement) => (
-                <View key={statement.id} style={{ display: 'grid', gridTemplateColumns: '1.4fr 100px 90px 120px 110px 70px', gap: '8px', padding: '10px 16px', borderBottom: '1px solid #F1F4F9', alignItems: 'center' }}>
-                  <Text style={{ fontSize: '12px', color: '#1B2437' }}>{statement.statement_no}</Text>
-                  <Text style={{ fontSize: '12px', color: '#637089' }}>{statement.period || '—'}</Text>
-                  <Text style={{ fontSize: '12px', color: '#1B2437' }}>{statement.row_count}</Text>
-                  <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF' }}>{money(statement.total_amount)}</Text>
-                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                <View key={statement.id} style={{ display: 'flex', flexDirection: 'row', gap: '12px', padding: '10px 16px', borderBottom: '1px solid #F1F4F9', alignItems: 'center' }}>
+                  <Checkbox
+                    checked={!!statementSelected[String(statement.id)]}
+                    onCheckedChange={() => toggleStatement(statement.id)}
+                  />
+                  <Text style={{ fontSize: '12px', color: '#1B2437', flex: 1 }}>{statement.statement_no}</Text>
+                  <Text style={{ fontSize: '12px', color: '#637089', width: '100px' }}>{statement.period || '—'}</Text>
+                  <Text style={{ fontSize: '12px', color: '#1B2437', width: '90px' }}>{statement.row_count}</Text>
+                  <Text style={{ fontSize: '12px', fontWeight: 600, color: '#2F6BFF', width: '120px' }}>{money(statement.total_amount)}</Text>
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', width: '110px' }}>
                     <Check size={12} color="#10B981" />
                     <Text style={{ fontSize: '11px', color: '#637089' }}>{statement.matched_count}</Text>
                     <TriangleAlert size={12} color="#F59E0B" />

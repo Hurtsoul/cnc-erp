@@ -363,6 +363,22 @@ export class PurchaseService {
   }
 
   /** 批量删除采购明细 */
+  /** 批量新增采购明细：逐条创建，返回成功数与失败明细 */
+  async bulkCreateItems(rows: PurchaseRow[]) {
+    const created: any[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || ({} as PurchaseRow)
+      try {
+        const item = await this.createItem(row)
+        created.push(item)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '创建失败' })
+      }
+    }
+    return { created: created.length, failed, items: created }
+  }
+
   async batchDelete(ids: number[]) {
     const list = (ids || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
     if (!list.length) throw new HttpException('请选择要删除的采购明细', HttpStatus.BAD_REQUEST);

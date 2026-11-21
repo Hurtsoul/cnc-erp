@@ -39,6 +39,34 @@ export class OrderController {
    * 批量修改订单
    * body: { ids: number[], operator_id?: number, fields?: {...}, replace_part_number?: { old_part_number, new_part_number } }
    */
+  /** 批量新增订单 POST /api/orders/bulk */
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreateOrders(@Body() body: { rows?: Array<Record<string, any>>; operator_id?: number }) {
+    if (body.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    const data = await this.orderService.bulkCreateOrders(body.rows || [])
+    return { code: 200, msg: `新增 ${data.created} 个订单`, data }
+  }
+
+  /** 批量删除订单 POST /api/orders/batch-delete */
+  @Post('batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async bulkDeleteOrders(@Body() body: { ids?: number[]; operator_id?: number }) {
+    if (body.operator_id) {
+      const permission = await this.authService.checkManagePermission(body.operator_id)
+      if (!permission.hasPermission) {
+        throw new HttpException(permission.reason || '您没有管理权限', HttpStatus.FORBIDDEN)
+      }
+    }
+    const data = await this.orderService.bulkDeleteOrders(body.ids || [], body.operator_id)
+    return { code: 200, msg: `已删除 ${data.deleted} 个订单`, data }
+  }
+
   @Post('batch-update')
   @HttpCode(HttpStatus.OK)
   async batchUpdateOrders(

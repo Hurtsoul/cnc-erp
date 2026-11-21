@@ -82,6 +82,44 @@ export class CustomerService {
     return { success: true }
   }
 
+  /** 批量新增客户：逐条创建，返回成功数与失败明细 */
+  async bulkCreate(rows: Array<{ name?: string; contact_person?: string; phone?: string; email?: string; address?: string; remark?: string }>) {
+    const created: any[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || {}
+      const name = (row.name || '').trim()
+      if (!name) {
+        failed.push({ index: index + 1, reason: '客户名称不能为空' })
+        continue
+      }
+      try {
+        const item = await this.create({
+          name,
+          contact_person: row.contact_person,
+          phone: row.phone,
+          email: row.email,
+          address: row.address,
+          remark: row.remark,
+        })
+        created.push(item)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '创建失败' })
+      }
+    }
+    return { created: created.length, failed, items: created }
+  }
+
+  /** 批量删除客户 */
+  async bulkDelete(ids: number[]) {
+    const supabase = getSupabaseClient()
+    const list = ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+    if (!list.length) return { deleted: 0 }
+    const { error } = await supabase.from('customers').delete().in('id', list)
+    if (error) throw new Error(error.message)
+    return { deleted: list.length }
+  }
+
   async getOrderStats(customerName: string) {
     const supabase = getSupabaseClient()
     const { data, error } = await supabase

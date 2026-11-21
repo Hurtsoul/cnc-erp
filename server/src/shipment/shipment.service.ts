@@ -70,6 +70,63 @@ export class ShipmentService {
     return { ...data, order }
   }
 
+  /** 批量新增出货：按订单号匹配订单，逐条创建，返回成功数与失败明细 */
+  async bulkCreate(rows: Array<{ order_no?: string; shipment_date?: string; quantity?: string | number; logistics_company?: string; tracking_number?: string; recipient?: string; recipient_phone?: string; shipping_address?: string; remark?: string }>) {
+    const client = getSupabaseClient()
+    if (!client) {
+      throw new HttpException('Database not available', HttpStatus.INTERNAL_SERVER_ERROR)
+    }
+    const orderNos = Array.from(new Set(rows.map((row) => (row.order_no || '').trim()).filter(Boolean)))
+    const orderMap = new Map<string, number>()
+    if (orderNos.length) {
+      const { data: orders } = await client.from('orders').select('id, order_no').in('order_no', orderNos)
+      ;(orders || []).forEach((order: any) => orderMap.set(String(order.order_no), Number(order.id)))
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const created: any[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || {}
+      const orderNo = (row.order_no || '').trim()
+      if (!orderNo) {
+        failed.push({ index: index + 1, reason: '订单号不能为空' })
+        continue
+      }
+      const orderId = orderMap.get(orderNo)
+      if (!orderId) {
+        failed.push({ index: index + 1, reason: `订单 ${orderNo} 不存在` })
+        continue
+      }
+      try {
+        const item = await this.create({
+          order_id: orderId,
+          shipment_date: (row.shipment_date || '').trim() || today,
+          quantity: row.quantity === undefined || row.quantity === '' ? undefined : Number(row.quantity),
+          logistics_company: row.logistics_company,
+          tracking_number: row.tracking_number,
+          recipient: row.recipient,
+          recipient_phone: row.recipient_phone,
+          shipping_address: row.shipping_address,
+          remark: row.remark,
+        })
+        created.push(item)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '创建失败' })
+      }
+    }
+    return { created: created.length, failed, items: created }
+  }
+
+  /** 批量删除出货单 */
+  async bulkDelete(ids: number[]) {
+    const client = getSupabaseClient()
+    const list = ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+    if (!list.length) return { deleted: 0 }
+    const { error } = await client.from('shipments').delete().in('id', list)
+    if (error) throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR)
+    return { deleted: list.length }
+  }
+
   async create(dto: {
     order_id: number
     shipment_date: string

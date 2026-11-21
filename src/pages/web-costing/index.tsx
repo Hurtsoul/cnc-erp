@@ -16,6 +16,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Network } from '@/network'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate } from '@/web/bulk-actions'
 import {
   Calculator,
   ChevronDown,
@@ -174,6 +176,7 @@ export default function WebCostingPage() {
   const [showAdd, setShowAdd] = useState(false)
   const [addForm, setAddForm] = useState<AddForm>(EMPTY_FORM)
   const [savingAdd, setSavingAdd] = useState(false)
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
 
   const [batchMode, setBatchMode] = useState(false)
   const [selected, setSelected] = useState<Record<number, boolean>>({})
@@ -191,6 +194,15 @@ export default function WebCostingPage() {
       Taro.showToast({ title: '采购单列表加载失败', icon: 'none' })
     }
   }, [])
+
+  const handleBulkCreate = async (rows: Array<Record<string, string>>) => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    const data = await runBulkCreate('/api/purchase/items/bulk', rows, { operator_id: userInfo?.id })
+    if (data) {
+      await loadPoOptions()
+      await loadCosting(activePo)
+    }
+  }
 
   const loadCosting = useCallback(async (poNo: string) => {
     setLoading(true)
@@ -532,6 +544,12 @@ export default function WebCostingPage() {
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <Plus size={14} color="#637089" />
                   <Text style={{ fontSize: '13px' }}>新增成本</Text>
+                </View>
+              </Button>
+              <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ListChecks size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>批量新增</Text>
                 </View>
               </Button>
               <Button
@@ -936,6 +954,26 @@ export default function WebCostingPage() {
           </View>
         )}
       </View>
+
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增采购明细"
+        fields={[
+          { key: 'po_no', label: 'PO 单号', required: true },
+          { key: 'line_no', label: '料号', required: true },
+          { key: 'category', label: '类别', options: [{ label: '原料', value: 'material' }, { label: '配件', value: 'part' }] },
+          { key: 'supplier', label: '供应商' },
+          { key: 'spec', label: '规格' },
+          { key: 'unit', label: '单位' },
+          { key: 'quantity', label: '数量', required: true },
+          { key: 'unit_price', label: '单价' },
+          { key: 'remark', label: '备注' },
+        ]}
+        sample={'PO-C123456-1000001\tPART-001\t原料\t宁波某某钢材\tΦ20*200\t件\t10\t12.5\t首批'}
+        hint="PO 单号、料号、数量必填；类别可填 原料/配件，留空默认原料；单价可留空（显示待报价）。"
+        onSubmit={handleBulkCreate}
+      />
 
       {/* 新增成本弹窗 */}
       <Dialog open={showAdd} onOpenChange={setShowAdd}>

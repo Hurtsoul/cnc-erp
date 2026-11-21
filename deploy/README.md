@@ -198,3 +198,18 @@ mkdir -p /var/log/cnc-erp
 - 财务页时间段筛选新增「日期类型」下拉，默认 **开票日期**（严格按开票日期过滤），可选：开票日期(无则下单) / 下单日期 / 发货日期 / 交货日期。接口参数 `date_field`：`invoice_date`（默认，严格）/ `invoice_date_fallback`（开票为空退回下单）/ `order_date` / `ship_date` / `delivery_date`；返回体 `range.date_field` 回显当前口径。
 - 对账单导入改为 **幂等 upsert**：以 `order_no + part_no` 为唯一键，同样料号重复导入只更新、不新增，数值以本次导入为最新；返回 `created` / `updated` 计数，前端提示「新增 X 行 / 更新 Y 行，重复料号以本次为准」。
 - 导入后按 `statement_id` 重算每张账单的 `row_count` / `total_amount` / `matched_count` / `mismatch_count`，明细被全部覆盖的旧账单自动删除，避免重复账单堆积（实测同表连续导入两次，`statements` 始终 1 条、总额不变）。
+
+### 全站批量新增 / 批量删除（2026-11 第五批）
+
+- 统一交互：每个管理页工具栏新增「批量新增」（粘贴多行文本，一行一条，支持 Excel 直接复制的 Tab 分隔，也支持竖线/逗号），弹窗内实时预览解析结果并校验必填项；进入批量模式后底部操作条新增「删除所选」，二次确认后提交。
+- 通用前端组件：`src/web/bulk-create-dialog.tsx`（批量新增弹窗）、`src/web/bulk-actions.ts`（批量提交/删除统一提示，支持 `failed` 逐行原因与 `warnings` 提示）。
+- 覆盖页面与接口：
+  - 客户：`POST /api/customers/bulk`、`POST /api/customers/batch-delete`
+  - 员工：`POST /api/auth/bulk-employees`（默认初始密码 123456，工号重复自动失败）、`POST /api/auth/batch-delete-employees`（自动跳过管理员与自己）
+  - 订单：`POST /api/orders/bulk`、`POST /api/orders/batch-delete`（删除前自动清理出货/工序/明细/生产记录，避免外键阻断）
+  - 工序：`POST /api/processes/order/:orderId/bulk`、`POST /api/processes/bulk`（按订单号跨订单录入，支持机台名称/编号、操作人姓名/工号解析，找不到仅提示不阻断）、`POST /api/processes/batch-delete`
+  - 排程：复用 `POST /api/processes/bulk` 与批量删除
+  - 出货：`POST /api/shipments/bulk`（按订单号匹配订单，日期留空默认今天）、`POST /api/shipments/batch-delete`
+  - 采购核算：`POST /api/purchase/items/bulk`（配合原有批量删除）
+  - 财务管理：对账单列表支持勾选批量删除 `POST /api/finance/statements/batch-delete`（不存在的账单会返回失败原因）
+- 批量新增返回统一结构：`{ created, failed: [{ index, reason }], warnings?: string[] }`，前端按行提示失败/警告原因。

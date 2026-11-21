@@ -12,6 +12,8 @@ import { Network } from '@/network'
 import { Plus, Search, Pencil, Trash2, Phone, MapPin, User, ListChecks } from 'lucide-react-taro'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 
 interface Customer {
   id: number
@@ -40,6 +42,7 @@ export default function WebCustomersPage() {
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchRemark, setBatchRemark] = useState('')
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -137,6 +140,19 @@ export default function WebCustomersPage() {
     }
   }
 
+  const handleBulkCreate = async (rows: Array<Record<string, string>>) => {
+    const data = await runBulkCreate('/api/customers/bulk', rows)
+    if (data) fetchCustomers()
+  }
+
+  const handleBulkDelete = async () => {
+    const ok = await runBulkDelete('/api/customers/batch-delete', selectedIdList, '客户')
+    if (ok) {
+      setSelectedIds({})
+      fetchCustomers()
+    }
+  }
+
   // ===== 批量修改客户 =====
   const selectedIdList = Object.keys(selectedIds)
     .filter((key) => selectedIds[key])
@@ -212,6 +228,12 @@ export default function WebCustomersPage() {
                   <Text style={{ fontSize: '13px', color: batchMode ? '#FFFFFF' : undefined }}>
                     {batchMode ? '退出批量' : '批量修改'}
                   </Text>
+                </View>
+              </Button>
+              <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>批量新增</Text>
                 </View>
               </Button>
               <Button onClick={handleCreate} style={{ height: '36px' }}>
@@ -346,6 +368,22 @@ export default function WebCustomersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增客户"
+        fields={[
+          { key: 'name', label: '客户名称', required: true },
+          { key: 'contact_person', label: '联系人' },
+          { key: 'phone', label: '电话' },
+          { key: 'address', label: '地址' },
+          { key: 'remark', label: '备注' },
+        ]}
+        sample={'上海某某机械有限公司\t李工\t13800001111\t上海市嘉定区xx路8号\t长期合作'}
+        hint="客户名称必填；其余列可留空（留空时该单元格保持为空）。"
+        onSubmit={handleBulkCreate}
+      />
+
       {batchMode && (
         <BatchBar
           selectedCount={selectedCount}
@@ -387,6 +425,15 @@ export default function WebCustomersPage() {
             style={{ height: '28px' }}
           >
             <Text style={{ fontSize: '12px' }}>批量停用</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy || !selectedCount}
+            onClick={() => void handleBulkDelete()}
+            style={{ height: '28px', borderColor: '#FCA5A5' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#DC2626' }}>删除所选</Text>
           </Button>
         </BatchBar>
       )}

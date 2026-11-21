@@ -13,6 +13,8 @@ import { useLiveSync } from '@/hooks/use-live-sync'
 import { Pencil, RotateCcw, RefreshCw, ClipboardList, ListChecks } from 'lucide-react-taro'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 
 /** 排程数据源：订单工序（order_processes），与小程序车间作业同源 */
 interface ScheduleRow {
@@ -78,6 +80,7 @@ export default function WebSchedulePage() {
   const [batchStatus, setBatchStatus] = useState('')
   const [batchMachine, setBatchMachine] = useState('')
   const [batchEmployee, setBatchEmployee] = useState('')
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
   const [current, setCurrent] = useState<ScheduleRow | null>(null)
   const [formData, setFormData] = useState({
     machine_id: '',
@@ -214,6 +217,19 @@ export default function WebSchedulePage() {
     .map((key) => Number(key))
   const selectedCount = selectedIdList.length
 
+  const handleBulkCreate = async (newRows: Array<Record<string, string>>) => {
+    const data = await runBulkCreate('/api/processes/bulk', newRows)
+    if (data) fetchSchedules()
+  }
+
+  const handleBulkDelete = async () => {
+    const ok = await runBulkDelete('/api/processes/batch-delete', selectedIdList, '工序')
+    if (ok) {
+      setSelectedIds({})
+      fetchSchedules()
+    }
+  }
+
   const toggleSelect = (id: number) => {
     setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
   }
@@ -322,6 +338,12 @@ export default function WebSchedulePage() {
                   <Text style={{ fontSize: '13px', color: batchMode ? '#FFFFFF' : undefined }}>
                     {batchMode ? '退出批量' : '批量修改'}
                   </Text>
+                </View>
+              </Button>
+              <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <ClipboardList size={14} color="#152033" />
+                  <Text style={{ fontSize: '13px' }}>批量新增工序</Text>
                 </View>
               </Button>
               <Button variant="outline" onClick={fetchSchedules} style={{ height: '36px' }}>
@@ -532,6 +554,23 @@ export default function WebSchedulePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增工序（可跨订单）"
+        fields={[
+          { key: 'order_no', label: '订单号', required: true },
+          { key: 'process_name', label: '工序名称', required: true },
+          { key: 'machine_name', label: '机台(名称/编号)' },
+          { key: 'operator_name', label: '操作人(姓名/工号)' },
+          { key: 'cavity_count', label: '模穴数' },
+          { key: 'notes', label: '备注' },
+        ]}
+        sample={'PO-C123456-1000001\t粗车\tCNC加工中心-01\t杨龙龙\t1\t按图纸加工'}
+        hint="订单号需已存在于系统；同一订单的多道工序可连续多行。"
+        onSubmit={handleBulkCreate}
+      />
+
       {batchMode && (
         <BatchBar
           selectedCount={selectedCount}
@@ -600,6 +639,15 @@ export default function WebSchedulePage() {
             style={{ height: '28px' }}
           >
             <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用操作人</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy || !selectedCount}
+            onClick={() => void handleBulkDelete()}
+            style={{ height: '28px', borderColor: '#FCA5A5' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#DC2626' }}>删除所选</Text>
           </Button>
         </BatchBar>
       )}

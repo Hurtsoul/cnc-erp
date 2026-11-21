@@ -441,6 +441,30 @@ export class FinanceService {
     return { id };
   }
 
+  /** 批量删除对账单 */
+  async bulkDeleteStatements(ids: number[]) {
+    const list = ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (!list.length) return { deleted: 0, failed: [] };
+    const client = getSupabaseClient();
+    const { data: existing } = await client.from('finance_statements').select('id').in('id', list);
+    const existingIds = new Set((existing || []).map((row: any) => Number(row.id)));
+    const deleted: number[] = [];
+    const failed: Array<{ index: number; reason: string }> = [];
+    for (let index = 0; index < list.length; index += 1) {
+      if (!existingIds.has(list[index])) {
+        failed.push({ index: index + 1, reason: `对账单 ${list[index]} 不存在` });
+        continue;
+      }
+      try {
+        await this.deleteStatement(list[index]);
+        deleted.push(list[index]);
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '删除失败' });
+      }
+    }
+    return { deleted: deleted.length, failed };
+  }
+
   /** 对账明细 + 差异汇总 + 系统侧漏对账订单 */
   async getReconcile(params?: { period?: string; start?: string; end?: string; dateField?: string }) {
     const { period, start, end, dateField } = params || {};

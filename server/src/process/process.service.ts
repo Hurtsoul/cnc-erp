@@ -86,6 +86,112 @@ export class ProcessService {
     return data;
   }
 
+  /** 批量新增工序（按订单号）：排程等页面使用 */
+  async bulkCreateByOrderNo(rows: Array<Record<string, any>>) {
+    const orderNos = Array.from(new Set(rows.map((row) => String(row.order_no || '').trim()).filter(Boolean)))
+    const orderMap = new Map<string, number>()
+    if (orderNos.length) {
+      const { data: orders } = await this.supabase.from('orders').select('id, order_no').in('order_no', orderNos)
+      ;(orders || []).forEach((order: any) => orderMap.set(String(order.order_no).trim(), Number(order.id)))
+    }
+    const grouped = new Map<number, Array<Record<string, any>>>()
+    const failed: Array<{ index: number; reason: string }> = []
+    rows.forEach((row, index) => {
+      const orderNo = String(row.order_no || '').trim()
+      if (!orderNo) {
+        failed.push({ index: index + 1, reason: '订单号不能为空' })
+        return
+      }
+      const orderId = orderMap.get(orderNo)
+      if (!orderId) {
+        failed.push({ index: index + 1, reason: `订单 ${orderNo} 不存在` })
+        return
+      }
+      const list = grouped.get(orderId) || []
+      list.push({ ...row, _rowIndex: index + 1 })
+      grouped.set(orderId, list)
+    })
+
+    let created = 0
+    const items: any[] = []
+    const warnings: string[] = []
+    for (const [orderId, list] of grouped.entries()) {
+      const result = await this.bulkCreateProcesses(orderId, list)
+      created += result.created
+      items.push(...result.items)
+      warnings.push(...(result.warnings || []))
+      result.failed.forEach((failure) => {
+        const rowIndex = Number(list[failure.index - 1]?._rowIndex || failure.index)
+        failed.push({ index: rowIndex, reason: failure.reason })
+      })
+    }
+    failed.sort((a, b) => a.index - b.index)
+    return { created, failed, warnings, items }
+  }
+
+  /** 批量新增工序：支持机台名称/操作人姓名解析为 ID */
+  async bulkCreateProcesses(orderId: number, rows: Array<Record<string, any>>) {
+    const { data: machines } = await this.supabase.from('cnc_machines').select('*')
+    const { data: employees } = await this.supabase.from('employees').select('*')
+    const machineMap = new Map<string, number>()
+    ;(machines || []).forEach((machine: any) => {
+      if (machine.name) machineMap.set(String(machine.name).trim(), Number(machine.id))
+      if (machine.code) machineMap.set(String(machine.code).trim(), Number(machine.id))
+    })
+    const employeeMap = new Map<string, number>()
+    ;(employees || []).forEach((employee: any) => {
+      if (employee.name) employeeMap.set(String(employee.name).trim(), Number(employee.id))
+      if (employee.employee_no) employeeMap.set(String(employee.employee_no).trim(), Number(employee.id))
+    })
+
+    const created: any[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    const warnings: string[] = []
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || {}
+      const processName = String(row.process_name || '').trim()
+      if (!processName) {
+        failed.push({ index: index + 1, reason: '工序名称不能为空' })
+        continue
+      }
+      const machineKey = String(row.machine_name || row.machine || '').trim()
+      const employeeKey = String(row.operator_name || row.operator || '').trim()
+      const machineId = machineKey ? machineMap.get(machineKey) : undefined
+      const employeeId = employeeKey ? employeeMap.get(employeeKey) : undefined
+      // 机台/操作人找不到时不阻断创建，仅提示，避免整批录入失败
+      if (machineKey && !machineId) {
+        warnings.push(`第 ${index + 1} 行机台「${machineKey}」未找到，已留空`)
+      }
+      if (employeeKey && !employeeId) {
+        warnings.push(`第 ${index + 1} 行操作人「${employeeKey}」未找到，已留空`)
+      }
+      try {
+        const item = await this.createProcess(orderId, {
+          process_name: processName,
+          machine_id: machineId,
+          cavity_count: row.cavity_count === undefined || row.cavity_count === '' ? undefined : Number(row.cavity_count),
+          notes: row.notes ? String(row.notes) : undefined,
+        })
+        if (employeeId && item?.id) {
+          await this.updateProcess(Number(item.id), { employee_id: employeeId })
+        }
+        created.push(item)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '创建失败' })
+      }
+    }
+    return { created: created.length, failed, warnings, items: created }
+  }
+
+  /** 批量删除工序 */
+  async bulkDeleteProcesses(ids: number[]) {
+    const list = ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+    if (!list.length) return { deleted: 0 }
+    const { error } = await this.supabase.from('order_processes').delete().in('id', list)
+    if (error) throw new Error(error.message)
+    return { deleted: list.length }
+  }
+
   // 更新工序
   async updateProcess(processId: number, updateData: Partial<{
     process_name: string;

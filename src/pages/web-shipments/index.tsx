@@ -26,6 +26,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Truck, Plus, Search, PackageCheck, ClipboardList, ListChecks } from 'lucide-react-taro'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待发货', color: 'bg-gray-100 text-gray-700' },
@@ -79,6 +81,7 @@ export default function WebShipments() {
   const [batchMode, setBatchMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [batchBusy, setBatchBusy] = useState(false)
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
 
   const fetchData = useCallback(async () => {
     if (!silentRef.current) setLoading(true)
@@ -203,6 +206,19 @@ export default function WebShipments() {
     .map((key) => Number(key))
   const selectedCount = selectedIdList.length
 
+  const handleBulkCreate = async (rows: Array<Record<string, string>>) => {
+    const data = await runBulkCreate('/api/shipments/bulk', rows)
+    if (data) fetchData()
+  }
+
+  const handleBulkDelete = async () => {
+    const ok = await runBulkDelete('/api/shipments/batch-delete', selectedIdList, '出货单')
+    if (ok) {
+      setSelectedIds({})
+      fetchData()
+    }
+  }
+
   const toggleSelect = (id: number) => {
     setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
   }
@@ -319,6 +335,10 @@ export default function WebShipments() {
           <Button size="sm" variant={batchMode ? 'default' : 'outline'} onClick={toggleBatchMode}>
             <ListChecks size={16} color={batchMode ? '#fff' : '#637089'} className="mr-1" />
             <Text>{batchMode ? '退出批量' : '批量修改'}</Text>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setShowBulkCreate(true)}>
+            <Plus size={16} color="#637089" className="mr-1" />
+            <Text>批量新增</Text>
           </Button>
           <Button size="sm" onClick={() => setShowCreate(true)}>
             <Plus size={16} color="#fff" className="mr-1" />
@@ -584,6 +604,23 @@ export default function WebShipments() {
           )}
         </SheetContent>
       </Sheet>
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增出货单"
+        fields={[
+          { key: 'order_no', label: '订单号', required: true },
+          { key: 'quantity', label: '数量' },
+          { key: 'shipment_date', label: '发货日期' },
+          { key: 'logistics_company', label: '物流公司' },
+          { key: 'tracking_number', label: '运单号' },
+          { key: 'recipient', label: '收件人' },
+        ]}
+        sample={'PO-C123456-1000001\t20\t2026-11-21\t顺丰\tSF1234567890\t李工'}
+        hint="订单号需已存在于系统；发货日期留空默认今天；数量留空则按整单。"
+        onSubmit={handleBulkCreate}
+      />
+
       {batchMode && (
         <BatchBar
           selectedCount={selectedCount}
@@ -617,6 +654,15 @@ export default function WebShipments() {
             style={{ height: '28px' }}
           >
             <Text style={{ fontSize: '12px' }}>改回待发货</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy || !selectedCount}
+            onClick={() => void handleBulkDelete()}
+            style={{ height: '28px', borderColor: '#FCA5A5' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#DC2626' }}>删除所选</Text>
           </Button>
         </BatchBar>
       )}

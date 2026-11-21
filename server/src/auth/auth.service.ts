@@ -514,6 +514,73 @@ export class AuthService {
   }
 
   /**
+   * 批量新增员工：工号重复自动跳过，默认初始密码 123456
+   */
+  async bulkCreateEmployees(rows: Array<{ name?: string; employee_no?: string; password?: string; phone?: string; position?: string; role?: string }>) {
+    const created: any[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || {}
+      const name = (row.name || '').trim()
+      const employeeNo = (row.employee_no || '').trim()
+      if (!name || !employeeNo) {
+        failed.push({ index: index + 1, reason: '姓名与工号均不能为空' })
+        continue
+      }
+      try {
+        const employee = await this.register(
+          name,
+          employeeNo,
+          (row.password || '').trim() || '123456',
+          (row.phone || '').trim() || undefined,
+          (row.position || '').trim() || undefined,
+        )
+        const role = (row.role || '').trim()
+        const employeeId = (employee as any)?.employee?.id
+        if (role && ['admin', 'employee'].includes(role) && employeeId) {
+          const supabase = getSupabaseClient()
+          await supabase.from('employees').update({ role }).eq('id', Number(employeeId))
+        }
+        created.push(employee)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '创建失败' })
+      }
+    }
+    return { created: created.length, failed, items: created }
+  }
+
+  /**
+   * 批量删除员工：自动跳过管理员与自己
+   */
+  async bulkDeleteEmployees(ids: number[], operatorId?: number) {
+    const deleted: number[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < ids.length; index += 1) {
+      const employeeId = Number(ids[index])
+      if (!Number.isFinite(employeeId) || employeeId <= 0) {
+        failed.push({ index: index + 1, reason: 'ID 无效' })
+        continue
+      }
+      if (operatorId && employeeId === Number(operatorId)) {
+        failed.push({ index: index + 1, reason: '不能删除自己的账户' })
+        continue
+      }
+      try {
+        const target = await this.getCurrentEmployee(employeeId)
+        if (target && target.role === 'admin') {
+          failed.push({ index: index + 1, reason: `${target.name} 是管理员，不能删除` })
+          continue
+        }
+        await this.deleteEmployee(employeeId)
+        deleted.push(employeeId)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '删除失败' })
+      }
+    }
+    return { deleted: deleted.length, failed }
+  }
+
+  /**
    * 更新个人资料（员工自己）
    */
   async updateProfile(

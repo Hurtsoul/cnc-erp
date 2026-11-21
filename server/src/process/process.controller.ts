@@ -48,6 +48,33 @@ export class ProcessController {
     return this.processService.createProcess(parseInt(orderId), processData);
   }
 
+  // 批量新增工序（按订单号，多订单混填）
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreateByOrderNo(@Body() body: { rows?: Array<Record<string, any>> }) {
+    const data = await this.processService.bulkCreateByOrderNo(body.rows || []);
+    return { code: 200, msg: `新增 ${data.created} 道工序`, data };
+  }
+
+  // 批量新增工序
+  @Post('order/:orderId/bulk')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreateProcesses(
+    @Param('orderId') orderId: string,
+    @Body() body: { rows?: Array<Record<string, any>> },
+  ) {
+    const data = await this.processService.bulkCreateProcesses(parseInt(orderId, 10), body.rows || []);
+    return { code: 200, msg: `新增 ${data.created} 道工序`, data };
+  }
+
+  // 批量删除工序
+  @Post('batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async bulkDeleteProcesses(@Body() body: { ids?: number[] }) {
+    const data = await this.processService.bulkDeleteProcesses(body.ids || []);
+    return { code: 200, msg: `已删除 ${data.deleted} 道工序`, data };
+  }
+
   // 更新工序
   @Put(':id')
   async updateProcess(

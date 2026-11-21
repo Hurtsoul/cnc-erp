@@ -17,6 +17,8 @@ import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -94,6 +96,7 @@ export default function WebOrdersPage() {
   const [batchStatus, setBatchStatus] = useState('')
   const [batchPriority, setBatchPriority] = useState('')
   const [batchDeadline, setBatchDeadline] = useState('')
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
 
   // Form state
   const [formData, setFormData] = useState({
@@ -388,10 +391,25 @@ export default function WebOrdersPage() {
     }
   }
 
+  const handleBulkCreate = async (rows: Array<Record<string, string>>) => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    const data = await runBulkCreate('/api/orders/bulk', rows, { operator_id: userInfo?.id })
+    if (data) fetchOrders()
+  }
+
   // ===== 批量修改 =====
   const selectedIdList = Object.keys(selectedIds)
     .filter((key) => selectedIds[key])
     .map((key) => Number(key))
+
+  const handleBulkDelete = async () => {
+    const userInfo = Taro.getStorageSync('userInfo')
+    const ok = await runBulkDelete('/api/orders/batch-delete', selectedIdList, '订单', { operator_id: userInfo?.id })
+    if (ok) {
+      setSelectedIds({})
+      fetchOrders()
+    }
+  }
 
   const toggleBatchMode = () => {
     setBatchMode((prev) => !prev)
@@ -499,6 +517,12 @@ export default function WebOrdersPage() {
 
               <View style={{ flex: 1 }} />
 
+              <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>批量新增</Text>
+                </View>
+              </Button>
               <Button onClick={handleCreate} style={{ height: '36px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <Plus size={14} color="#FFFFFF" />
@@ -647,6 +671,24 @@ export default function WebOrdersPage() {
         </Card>
       </View>
 
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增订单"
+        fields={[
+          { key: 'order_no', label: '订单号', required: true },
+          { key: 'customer_name', label: '客户', required: true },
+          { key: 'product_name', label: '产品名称' },
+          { key: 'part_number', label: '料号' },
+          { key: 'quantity', label: '数量' },
+          { key: 'priority', label: '优先级', options: [{ label: '紧急', value: '1' }, { label: '高', value: '2' }, { label: '中', value: '3' }, { label: '低', value: '4' }] },
+          { key: 'deadline', label: '交期' },
+        ]}
+        sample={'PO-C123456-1000001\t上海某某机械\t精密轴套\tPART-001\t100\t中\t2026-12-31'}
+        hint="订单号与客户必填；优先级可填 紧急/高/中/低（或 1-4），留空默认中；交期格式 2026-12-31。"
+        onSubmit={handleBulkCreate}
+      />
+
       {batchMode && (
         <BatchBar
           selectedCount={selectedIdList.length}
@@ -714,6 +756,15 @@ export default function WebOrdersPage() {
             style={{ height: '28px' }}
           >
             <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用交期</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy || !selectedIdList.length}
+            onClick={() => void handleBulkDelete()}
+            style={{ height: '28px', borderColor: '#FCA5A5' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#DC2626' }}>删除所选</Text>
           </Button>
         </BatchBar>
       )}

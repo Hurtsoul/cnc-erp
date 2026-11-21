@@ -50,6 +50,15 @@ export class FinanceController {
     return { code: 200, msg: 'success', data: await this.financeService.importStatement(body) };
   }
 
+  /** 批量删除对账单 POST /api/finance/statements/batch-delete */
+  @Post('statements/batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async bulkDeleteStatements(@Body() body: { ids?: number[]; operator_id?: number }) {
+    await this.assertManage(body?.operator_id);
+    const data = await this.financeService.bulkDeleteStatements(body?.ids || []);
+    return { code: 200, msg: `已删除 ${data.deleted} 张对账单`, data };
+  }
+
   /** 对账单列表 */
   @Get('statements')
   async listStatements(@Query('period') period?: string) {

@@ -9,9 +9,11 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Network } from '@/network'
-import { Search, ListChecks } from 'lucide-react-taro'
+import { Search, ListChecks, Plus } from 'lucide-react-taro'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Order, Process } from '@/components/orders/types'
 
@@ -52,6 +54,7 @@ export default function WebProcessPage() {
   const [batchStatus, setBatchStatus] = useState('')
   const [batchMachine, setBatchMachine] = useState('')
   const [batchEmployee, setBatchEmployee] = useState('')
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
 
   // Action dialog
   const [showActionDialog, setShowActionDialog] = useState(false)
@@ -192,6 +195,20 @@ export default function WebProcessPage() {
     .map((key) => Number(key))
   const selectedCount = selectedIdList.length
 
+  const handleBulkCreate = async (rows: Array<Record<string, string>>) => {
+    if (!selectedOrder) return
+    const data = await runBulkCreate(`/api/processes/order/${selectedOrder.id}/bulk`, rows)
+    if (data) await handleSelectOrder(selectedOrder)
+  }
+
+  const handleBulkDelete = async () => {
+    const ok = await runBulkDelete('/api/processes/batch-delete', selectedIdList, '工序')
+    if (ok) {
+      setSelectedIds({})
+      if (selectedOrderRef.current) await handleSelectOrder(selectedOrderRef.current)
+    }
+  }
+
   const toggleSelect = (id: number) => {
     setSelectedIds((prev) => ({ ...prev, [String(id)]: !prev[String(id)] }))
   }
@@ -274,6 +291,14 @@ export default function WebProcessPage() {
                 </Badge>
               )}
               <View style={{ flex: 1 }} />
+              {selectedOrder && (
+                <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '30px' }}>
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                    <Plus size={13} color="#637089" />
+                    <Text style={{ fontSize: '12px' }}>批量新增工序</Text>
+                  </View>
+                </Button>
+              )}
               {selectedOrder && processes.length > 0 && (
                 <Button
                   variant={batchMode ? 'default' : 'outline'}
@@ -489,6 +514,22 @@ export default function WebProcessPage() {
         )}
       </View>
 
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title={`批量新增工序${selectedOrder ? ` - ${selectedOrder.order_no}` : ''}`}
+        fields={[
+          { key: 'process_name', label: '工序名称', required: true },
+          { key: 'machine_name', label: '机台(名称/编号)' },
+          { key: 'operator_name', label: '操作人(姓名/工号)' },
+          { key: 'cavity_count', label: '模穴数' },
+          { key: 'notes', label: '备注' },
+        ]}
+        sample={'粗车\tCNC加工中心-01\t杨龙龙\t1\t按图纸加工'}
+        hint="工序名称必填；机台、操作人可留空，填写时需与系统中名称/编号一致，找不到会提示失败原因。"
+        onSubmit={handleBulkCreate}
+      />
+
       {batchMode && (
         <BatchBar
           selectedCount={selectedCount}
@@ -549,6 +590,15 @@ export default function WebProcessPage() {
             style={{ height: '28px' }}
           >
             <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>应用操作人</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={batchBusy || !selectedCount}
+            onClick={() => void handleBulkDelete()}
+            style={{ height: '28px', borderColor: '#FCA5A5' }}
+          >
+            <Text style={{ fontSize: '12px', color: '#DC2626' }}>删除所选</Text>
           </Button>
         </BatchBar>
       )}

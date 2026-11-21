@@ -220,6 +220,28 @@ export class AuthController {
    */
   @UseGuards(JwtAuthGuard)
   @RequireAdmin()
+  /**
+   * 批量新增员工 POST /api/auth/bulk-employees
+   */
+  @Post('bulk-employees')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreateEmployees(@Body() body: { rows?: Array<Record<string, string>> }) {
+    const data = await this.authService.bulkCreateEmployees(body.rows || [])
+    return { code: 200, msg: `新增 ${data.created} 名员工`, data }
+  }
+
+  /**
+   * 批量删除员工 POST /api/auth/batch-delete-employees
+   */
+  @Post('batch-delete-employees')
+  @HttpCode(HttpStatus.OK)
+  async bulkDeleteEmployees(@Body() body: { ids?: number[]; admin_id?: number }, @Req() req: any) {
+    const authUser: AuthUser | undefined = req.user
+    const operatorId = authUser?.employee_id || Number(body.admin_id) || undefined
+    const data = await this.authService.bulkDeleteEmployees(body.ids || [], operatorId)
+    return { code: 200, msg: `已删除 ${data.deleted} 名员工`, data }
+  }
+
   @Post('batch-update-employees')
   @HttpCode(HttpStatus.OK)
   async batchUpdateEmployees(

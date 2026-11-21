@@ -650,6 +650,59 @@ export class OrderService {
    * 1. 整体修改：对选中的所有订单统一设置 fields 中的字段
    * 2. 料号替换：将选中的订单中料号等于 old_part_number 的订单批量替换为 new_part_number
    */
+  /** 批量新增订单：逐条创建，返回成功数与失败明细 */
+  async bulkCreateOrders(rows: Array<Record<string, any>>) {
+    const created: any[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index] || {}
+      try {
+        const item = await this.createOrder({
+          order_no: String(row.order_no || '').trim(),
+          customer_name: String(row.customer_name || '').trim(),
+          product_name: row.product_name ? String(row.product_name).trim() : undefined,
+          part_number: row.part_number ? String(row.part_number).trim() : undefined,
+          quantity: row.quantity === undefined || row.quantity === '' ? undefined : Number(row.quantity),
+          priority: row.priority === undefined || row.priority === '' ? undefined : Number(row.priority),
+          description: row.description ? String(row.description) : undefined,
+          deadline: row.deadline ? String(row.deadline).trim() : undefined,
+          arrival_date: row.arrival_date ? String(row.arrival_date).trim() : undefined,
+          operator_id: row.operator_id ? Number(row.operator_id) : undefined,
+        })
+        created.push(item)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '创建失败' })
+      }
+    }
+    return { created: created.length, failed, items: created }
+  }
+
+  /** 批量删除订单 */
+  async bulkDeleteOrders(ids: number[], operatorId?: number) {
+    const deleted: number[] = []
+    const failed: Array<{ index: number; reason: string }> = []
+    for (let index = 0; index < ids.length; index += 1) {
+      const orderId = Number(ids[index])
+      if (!Number.isFinite(orderId) || orderId <= 0) {
+        failed.push({ index: index + 1, reason: 'ID 无效' })
+        continue
+      }
+      try {
+        // 先清理关联业务数据（出货/工序/明细/生产记录），否则外键会阻止删除
+        const client = getSupabaseClient();
+        for (const table of ['shipments', 'production_records', 'order_processes', 'order_items']) {
+          const { error: purgeError } = await client.from(table).delete().eq('order_id', orderId);
+          if (purgeError) console.warn(`[bulk delete order] 清理 ${table} 失败`, purgeError.message);
+        }
+        await this.deleteOrder(orderId, operatorId)
+        deleted.push(orderId)
+      } catch (error: any) {
+        failed.push({ index: index + 1, reason: error?.message || '删除失败' })
+      }
+    }
+    return { deleted: deleted.length, failed }
+  }
+
   async batchUpdateOrders(
     ids: number[],
     fields?: {

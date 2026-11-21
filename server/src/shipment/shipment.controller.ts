@@ -51,6 +51,22 @@ export class ShipmentController {
     return { code: 200, msg: 'success', data }
   }
 
+  /** 批量新增出货 POST /api/shipments/bulk */
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreate(@Body() body: { rows?: Array<Record<string, unknown>> }) {
+    const data = await this.shipmentService.bulkCreate((body.rows || []) as any)
+    return { code: 200, msg: `新增 ${data.created} 张出货单`, data }
+  }
+
+  /** 批量删除出货 POST /api/shipments/batch-delete */
+  @Post('batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async bulkDelete(@Body() body: { ids?: number[] }) {
+    const data = await this.shipmentService.bulkDelete(body.ids || [])
+    return { code: 200, msg: `已删除 ${data.deleted} 张出货单`, data }
+  }
+
   @Post('batch-update')
   @HttpCode(HttpStatus.OK)
   async batchUpdate(@Body() body: { ids?: number[]; patch?: Record<string, unknown> }) {

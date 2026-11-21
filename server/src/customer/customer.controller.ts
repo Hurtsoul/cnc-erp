@@ -35,6 +35,22 @@ export class CustomerController {
     return { code: 200, msg: '创建成功', data }
   }
 
+  /** 批量新增客户 POST /api/customers/bulk */
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  async bulkCreate(@Body() body: { rows?: Array<Record<string, string>> }) {
+    const data = await this.customerService.bulkCreate(body.rows || [])
+    return { code: 200, msg: `新增 ${data.created} 个客户`, data }
+  }
+
+  /** 批量删除客户 POST /api/customers/batch-delete */
+  @Post('batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async bulkDelete(@Body() body: { ids?: number[] }) {
+    const data = await this.customerService.bulkDelete(body.ids || [])
+    return { code: 200, msg: `已删除 ${data.deleted} 个客户`, data }
+  }
+
   @Post('batch-update')
   @HttpCode(HttpStatus.OK)
   async batchUpdate(@Body() body: { ids?: number[]; patch?: Record<string, unknown> }) {

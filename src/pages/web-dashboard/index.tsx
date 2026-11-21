@@ -637,7 +637,7 @@ export default function WebDashboardPage() {
                   <TriangleAlert size={18} color="#EF4444" />
                   <Text style={{ fontSize: '15px', fontWeight: 600, color: '#152033' }}>交期预警</Text>
                 </View>
-                <Text style={{ fontSize: '12px', color: '#637089' }}>7天内到期</Text>
+                <Text style={{ fontSize: '12px', color: '#637089' }}>已逾期 / 7天内到期</Text>
               </View>
 
               {loading ? (
@@ -670,7 +670,7 @@ export default function WebDashboardPage() {
                         <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '8px' }}>
                           <cfg.icon size={14} color={cfg.color} />
                           <Text style={{ fontSize: '12px', fontWeight: 600, color: cfg.color }}>
-                            {w.daysLeft <= 0 ? '今日' : `${w.daysLeft}天`}
+                            {w.daysLeft < 0 ? `逾期${Math.abs(w.daysLeft)}天` : w.daysLeft === 0 ? '今日到期' : `${w.daysLeft}天`}
                           </Text>
                         </View>
                       </View>

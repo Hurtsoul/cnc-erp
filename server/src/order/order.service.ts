@@ -2042,7 +2042,9 @@ export class OrderService {
   }
 
   /**
-   * 获取交期预警订单（未出货且临近交期）
+   * 获取交期预警订单（未完成且已逾期 / 临近交期）
+   * - 包含已逾期（deadline < 今天）的订单，避免逾期单从预警里消失
+   * - daysLeft 为负表示逾期天数
    */
   async getDeliveryWarning(daysAhead: number = 7) {
     const supabase = getSupabaseClient();
@@ -2056,22 +2058,27 @@ export class OrderService {
     const { data, error } = await supabase
       .from('orders')
       .select('id, order_no, customer_name, product_name, quantity, deadline, status, tracking_no')
-      .not('status', 'in', '(shipped,completed)')
+      .not('status', 'in', '(shipped,completed,cancelled)')
       .not('deadline', 'is', null)
-      .gte('deadline', todayStr)
       .lte('deadline', deadlineStr)
       .order('deadline', { ascending: true });
 
     if (error) throw error;
 
-    // 计算紧急程度
+    // 计算紧急程度（含逾期）
     const warnings = (data || []).map((order: any) => {
       const dl = new Date(order.deadline);
-      const diffDays = Math.ceil((dl.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      // 按北京时间自然日差计算，避免时区导致的 ±1 天误差
+      const dayStr = (ts: number) => new Date(ts + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const diffDays = Math.round(
+        (Date.parse(`${dayStr(dl.getTime())}T00:00:00Z`) - Date.parse(`${dayStr(today.getTime())}T00:00:00Z`)) /
+          (24 * 60 * 60 * 1000),
+      );
       return {
         ...order,
         daysLeft: diffDays,
-        urgency: diffDays <= 1 ? 'critical' : diffDays <= 3 ? 'urgent' : 'normal',
+        overdue: diffDays < 0,
+        urgency: diffDays < 0 || diffDays <= 1 ? 'critical' : diffDays <= 3 ? 'urgent' : 'normal',
       };
     });
 

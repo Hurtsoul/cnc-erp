@@ -213,3 +213,15 @@ mkdir -p /var/log/cnc-erp
   - 采购核算：`POST /api/purchase/items/bulk`（配合原有批量删除）
   - 财务管理：对账单列表支持勾选批量删除 `POST /api/finance/statements/batch-delete`（不存在的账单会返回失败原因）
 - 批量新增返回统一结构：`{ created, failed: [{ index, reason }], warnings?: string[] }`，前端按行提示失败/警告原因。
+
+### 交期预警改为以交期为核心（2026-11 第六批）
+
+- 问题：移动端订单页（`/pages/orders/index`）的交期预警只按「下单满 3 天未完成 / 物料满 5 天未到位」判定，完全没读 `deadline`，所以网页新增、刚下单但交期已到期/已逾期的订单不会出现在预警里。
+- `/api/notification/delivery-alert`（`classifyDeliveryAlerts`）改造为以交期为核心，命中任一条即进入「订单交期预警」：
+  - `overdue`：已过交期仍未完成（`days = 逾期 N 天`，前端红色）
+  - `due_soon`：交期在 3 天内到期（`days = 今日到期 / 剩 N 天`）
+  - `stale`：无交期（或交期还很远）但下单满 3 天仍未完成（`days = N天`，保留原规则）
+  - 排序：逾期 → 交期临近 → 下单较久；同组内交期越近越靠前；物料预警仍为 `pending_arrival` 满 5 天。
+  - 返回体新增 `remain_days`（负数为逾期天数）与 `reason`；`completed / cancelled` 订单不参与。
+- `/api/orders/delivery-warning`（PC 首页交期预警）同步改为包含已逾期订单（`deadline <= 今天+7`，状态排除 `shipped/completed/cancelled`），返回新增 `overdue`，`daysLeft` 为负表示逾期。
+- 单测 `server/test/delivery-alert.spec.ts` 补充逾期 / 今日到期 / 剩 N 天 / 排序 / 当天新建即预警等用例（12 例全通过）。

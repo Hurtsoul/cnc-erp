@@ -1066,7 +1066,7 @@ const OrdersPage = () => {
                 交期预警
               </Text>
               <Text className="block text-xs" style={{ color: '#B45309' }}>
-                物料 {deliveryAlert.material.length} 单 · 未完成 {deliveryAlert.order.length} 单
+                物料 {deliveryAlert.material.length} 单 · 交期 {deliveryAlert.order.length} 单
               </Text>
             </View>
             {showDeliverAlert
@@ -1091,13 +1091,18 @@ const OrdersPage = () => {
               )}
               {deliveryAlert.order.length > 0 && (
                 <>
-                  <Text className="block text-xs font-semibold mt-1" style={{ color: '#B45309' }}>⏰ 订单未完成（超3天）</Text>
+                  <Text className="block text-xs font-semibold mt-1" style={{ color: '#B45309' }}>⏰ 订单交期预警（逾期 / 3天内到期 / 超3天未完成）</Text>
                   {deliveryAlert.order.map((o: any) => (
                     <View key={`o-${o.id}`} className="flex items-center justify-between">
                       <Text className="flex-1 block text-xs" style={{ color: '#92400E' }}>
                         {o.order_no} · {o.customer_name} · {o.part_number}
                       </Text>
-                      <Text className="block text-xs font-medium" style={{ color: '#D97706' }}>{o.days}</Text>
+                      <Text
+                        className="block text-xs font-medium"
+                        style={{ color: o.reason === 'overdue' ? '#DC2626' : '#D97706' }}
+                      >
+                        {o.days}
+                      </Text>
                     </View>
                   ))}
                 </>

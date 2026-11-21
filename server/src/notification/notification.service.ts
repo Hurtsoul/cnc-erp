@@ -8,10 +8,13 @@ import { ReportsService } from '../reports/reports.service';
 
 // ================== 订单交期预警 ==================
 // 规则1: 物料5天未到位  → 企业微信通知
-// 规则2: 订单3天未完成  → 企业微信通知
+// 规则2: 订单交期预警  → 交期已逾期 / 交期在 N 天内到期 / 无交期且下单满 3 天未完成
+//        （以交期 deadline 为核心，网页/小程序新增订单只要填了交期即可立刻进入预警）
 
 export const MATERIAL_ALERT_DAYS = 5;
 export const ORDER_ALERT_DAYS = 3;
+/** 交期临近阈值：距交期 <= 3 天即预警 */
+export const ORDER_DEADLINE_WARN_DAYS = ORDER_ALERT_DAYS;
 
 export interface DeliveryAlertOrder {
   id: number;
@@ -40,26 +43,49 @@ export interface DeliveryAlertHit {
   tracking_no?: string;
   days: string;
   daysNum: number;
+  /** 距交期剩余天数（负数=已逾期；null=未填交期） */
+  remain_days?: number | null;
+  /** overdue=已逾期；due_soon=交期临近；stale=无交期且下单较久未完成 */
+  reason?: 'overdue' | 'due_soon' | 'stale';
   alert_type: 'material' | 'order';
   alerted?: boolean;
 }
 
-// 判定交期预警：返回物料预警 + 订单未完成预警（纯函数，无副作用，便于单元测试）
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 取某时刻对应的北京时间自然日（YYYY-MM-DD） */
+function beijingDay(ts: number): string {
+  return new Date(ts + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** 两个 YYYY-MM-DD 之间相差的天数（to - from） */
+function dayGap(fromDay: string, toDay: string): number {
+  return Math.round(
+    (Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / ONE_DAY_MS,
+  );
+}
+
+// 判定交期预警：返回物料预警 + 订单交期预警（纯函数，无副作用，便于单元测试）
 export function classifyDeliveryAlerts(
   orders: DeliveryAlertOrder[],
   now: number = Date.now(),
   alerted = new Map<string, Set<number>>(),
 ): { material: DeliveryAlertHit[]; order: DeliveryAlertHit[] } {
-  const fiveDays = MATERIAL_ALERT_DAYS * 24 * 60 * 60 * 1000;
-  const threeDays = ORDER_ALERT_DAYS * 24 * 60 * 60 * 1000;
+  const fiveDays = MATERIAL_ALERT_DAYS * ONE_DAY_MS;
+  const today = beijingDay(now);
   const material: DeliveryAlertHit[] = [];
   const order: DeliveryAlertHit[] = [];
 
   for (const it of orders) {
-    if (!it.created_at) continue;
-    const createdAt = new Date(it.created_at).getTime();
-    if (isNaN(createdAt)) continue;
-    const day = Math.floor((now - createdAt) / (24 * 60 * 60 * 1000));
+    const createdAt = it.created_at ? new Date(it.created_at).getTime() : NaN;
+    const createdOk = !isNaN(createdAt);
+    const deadlineTs = it.deadline ? new Date(it.deadline).getTime() : NaN;
+    const remainDays = isNaN(deadlineTs) ? null : dayGap(today, beijingDay(deadlineTs));
+    // 既无创建时间也无交期的订单无法判定，直接跳过
+    if (!createdOk && remainDays === null) continue;
+
+    const day = createdOk ? Math.floor((now - createdAt) / ONE_DAY_MS) : 0;
     const priorityDesc = it.priority ? `P${it.priority}` : '—';
     const base = {
       id: it.id,
@@ -74,24 +100,67 @@ export function classifyDeliveryAlerts(
       tracking_no: it.tracking_no,
       days: `${day}天`,
       daysNum: day,
+      remain_days: remainDays,
     };
 
-    if (it.material_status === 'pending_arrival' && now - createdAt >= fiveDays) {
+    if (createdOk && it.material_status === 'pending_arrival' && now - createdAt >= fiveDays) {
       material.push({
         ...base,
         alert_type: 'material',
         alerted: alerted.get('material')?.has(it.id) || false,
       });
     }
+
     const notDone = !['completed', 'cancelled'].includes(it.status || '');
-    if (notDone && now - createdAt >= threeDays) {
+    if (!notDone) continue;
+
+    let hit = false;
+    let daysText = `${day}天`;
+    let reason: 'overdue' | 'due_soon' | 'stale' = 'stale';
+
+    if (remainDays !== null && remainDays < 0) {
+      // 已过交期仍未完成（逾期订单必须报警，之前被过滤掉了）
+      hit = true;
+      reason = 'overdue';
+      daysText = `逾期 ${-remainDays} 天`;
+    } else if (remainDays !== null && remainDays <= ORDER_DEADLINE_WARN_DAYS) {
+      // 交期在 N 天内 / 今天到期
+      hit = true;
+      reason = 'due_soon';
+      daysText = remainDays === 0 ? '今日到期' : `剩 ${remainDays} 天`;
+    } else if (createdOk && day >= ORDER_ALERT_DAYS) {
+      // 无交期（或交期还很远）但下单已满 N 天仍未完成
+      hit = true;
+      reason = 'stale';
+      daysText = `${day}天`;
+    }
+
+    if (hit) {
       order.push({
         ...base,
+        days: daysText,
+        reason,
         alert_type: 'order',
         alerted: alerted.get('order')?.has(it.id) || false,
       });
     }
   }
+
+  // 物料：等待越久的排前面
+  material.sort((a, b) => b.daysNum - a.daysNum);
+  // 订单：逾期 > 交期临近 > 下单较久；同组内交期越近越靠前
+  const rank = { overdue: 0, due_soon: 1, stale: 2 } as const;
+  order.sort((a, b) => {
+    const ra = rank[a.reason || 'stale'];
+    const rb = rank[b.reason || 'stale'];
+    if (ra !== rb) return ra - rb;
+    const da = a.remain_days;
+    const db = b.remain_days;
+    if (da !== null && da !== undefined && db !== null && db !== undefined && da !== db) {
+      return da - db;
+    }
+    return b.daysNum - a.daysNum;
+  });
 
   return { material, order };
 }
@@ -1760,13 +1829,25 @@ CNC工厂设备运行日报
     ].join('\n');
   }
 
-  // 订单未完成预警 Markdown
+  // 订单交期预警 Markdown
   private buildOrderAlertMd(o: any): string {
     const deadlineStr = o.deadline ? new Date(o.deadline).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
+    const headline =
+      o.reason === 'overdue'
+        ? `**订单 ${o.order_no}** 交期已 **${o.days}**（交期 ${deadlineStr}），仍未完成，请立即协调！`
+        : o.reason === 'due_soon'
+          ? `**订单 ${o.order_no}** 交期临近（${o.days}，交期 ${deadlineStr}），请确认生产进度！`
+          : `**订单 ${o.order_no}** 已 **${o.days}** 未完成，请关注生产进度！`;
+    const tip =
+      o.reason === 'overdue'
+        ? '> 已超过交期仍未完工，请优先处理'
+        : o.reason === 'due_soon'
+          ? '> 交期在 3 天内到期，请确认物料与产能'
+          : '> 下单至今已超过 3 天仍未完成';
     return [
       `## ⏰ 订单交期预警`,
       ``,
-      `**订单 ${o.order_no}** 已 **${o.days}** 未完成，请关注生产进度！`,
+      headline,
       ``,
       `- 客户: ${o.customer_name || '—'}`,
       `- 产品: ${o.product_name || '—'}`,
@@ -1775,7 +1856,7 @@ CNC工厂设备运行日报
       `- 当前状态: ${o.status || 'pending'}`,
       `- 交期: ${deadlineStr}`,
       ``,
-      `> 下单至今已超过 3 天仍未完成`,
+      tip,
       ``,
       `— 来自申请单号: ${o.order_no}`,
     ].join('\n');

@@ -225,3 +225,8 @@ mkdir -p /var/log/cnc-erp
   - 返回体新增 `remain_days`（负数为逾期天数）与 `reason`；`completed / cancelled` 订单不参与。
 - `/api/orders/delivery-warning`（PC 首页交期预警）同步改为包含已逾期订单（`deadline <= 今天+7`，状态排除 `shipped/completed/cancelled`），返回新增 `overdue`，`daysLeft` 为负表示逾期。
 - 单测 `server/test/delivery-alert.spec.ts` 补充逾期 / 今日到期 / 剩 N 天 / 排序 / 当天新建即预警等用例（12 例全通过）。
+
+### 订单批量删除外键冲突修复（2026-11 第六批补丁）
+
+- 问题：网页端批量删除订单时报 `order_status_log_order_id_fkey` 外键冲突，因为订单状态流转日志表未清理。
+- 修复：`bulkDeleteOrders` 清理列表新增 `order_status_log`（状态变更日志）与 `order_alert_records`（交期预警已通知记录），删除订单前一并清理，避免外键阻断。

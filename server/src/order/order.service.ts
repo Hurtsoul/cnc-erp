@@ -690,7 +690,15 @@ export class OrderService {
       try {
         // 先清理关联业务数据（出货/工序/明细/生产记录），否则外键会阻止删除
         const client = getSupabaseClient();
-        for (const table of ['shipments', 'production_records', 'order_processes', 'order_items']) {
+        // 先清理关联业务数据（出货/工序/明细/生产记录/状态日志/预警记录），否则外键会阻止删除
+        for (const table of [
+          'shipments',
+          'production_records',
+          'order_processes',
+          'order_items',
+          'order_status_log',
+          'order_alert_records'
+        ]) {
           const { error: purgeError } = await client.from(table).delete().eq('order_id', orderId);
           if (purgeError) console.warn(`[bulk delete order] 清理 ${table} 失败`, purgeError.message);
         }

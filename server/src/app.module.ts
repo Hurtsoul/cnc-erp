@@ -21,6 +21,8 @@ import { FeedbackModule } from '@/feedback/feedback.module';
 import { SyncModule } from '@/sync/sync.module';
 import { PurchaseModule } from '@/purchase/purchase.module';
 import { FinanceModule } from '@/finance/finance.module';
+import { PartsModule } from '@/parts/parts.module';
+import { SuppliersModule } from '@/suppliers/suppliers.module';
 
 @Module({
   imports: [
@@ -44,6 +46,8 @@ import { FinanceModule } from '@/finance/finance.module';
     SyncModule,
     PurchaseModule,
     FinanceModule,
+    PartsModule,
+    SuppliersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

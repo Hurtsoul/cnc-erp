@@ -15,6 +15,7 @@ const MINI_APP_PAGES = [
   'pages/attendance-report/index',
   'pages/material-report/index',
   'pages/equipment-report/index',
+  'pages/warehouse/index',
   // Web 管理后台页面
   'pages/web-login/index',
   'pages/web-dashboard/index',
@@ -31,6 +32,8 @@ const MINI_APP_PAGES = [
     'pages/web-finance/index',
   'pages/web-parts/index',
   'pages/web-suppliers/index',
+  'pages/web-purchase/index',
+  'pages/web-warehouse/index',
 ]
 
 // H5 端把 Web 管理后台放到首位：访问根路径直接进入看板（未登录会自动跳登录页），
@@ -76,10 +79,10 @@ export default defineAppConfig({
         selectedIconPath: './assets/tabbar/gantt-chart-active.png'
       },
       {
-        pagePath: 'pages/orders/index',
-        text: '订单',
-        iconPath: './assets/tabbar/clipboard-list.png',
-        selectedIconPath: './assets/tabbar/clipboard-list-active.png'
+        pagePath: 'pages/warehouse/index',
+        text: '仓库',
+        iconPath: './assets/tabbar/warehouse.png',
+        selectedIconPath: './assets/tabbar/warehouse-active.png'
       },
       {
         pagePath: 'pages/profile/index',

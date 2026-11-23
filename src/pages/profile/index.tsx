@@ -310,6 +310,12 @@ const ProfilePage = () => {
       path: '/pages/production-report/index'
     },
     {
+      icon: <ClipboardList size={24} color="#1E40AF" />,
+      title: '订单管理',
+      subtitle: '订单列表、工序管理、生产记录',
+      path: '/pages/orders/index'
+    },
+    {
       icon: <ChartBar size={24} color="#1E40AF" />,
       title: '统计报表',
       subtitle: '生产日报、人员考勤、物料台账报表',

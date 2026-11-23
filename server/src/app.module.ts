@@ -23,6 +23,7 @@ import { PurchaseModule } from '@/purchase/purchase.module';
 import { FinanceModule } from '@/finance/finance.module';
 import { PartsModule } from '@/parts/parts.module';
 import { SuppliersModule } from '@/suppliers/suppliers.module';
+import { OrderStatusModule } from '@/order-status/order-status.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { SuppliersModule } from '@/suppliers/suppliers.module';
     FinanceModule,
     PartsModule,
     SuppliersModule,
+    OrderStatusModule,
   ],
   controllers: [AppController],
   providers: [AppService],

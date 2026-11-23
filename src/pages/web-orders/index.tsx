@@ -19,6 +19,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
 import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
+import { OrderStatusManager } from '@/web/order-status/order-status-manager'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -882,6 +883,23 @@ export default function WebOrdersPage() {
           </SheetHeader>
           {currentOrder && (
             <View style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px 0' }}>
+              {/* 状态管理 */}
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '12px', backgroundColor: '#F6F8FB', borderRadius: '8px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                  <Text style={{ fontSize: '13px', color: '#637089' }}>订单状态：</Text>
+                  <OrderStatusManager
+                    orderId={currentOrder.id}
+                    orderNo={currentOrder.order_no}
+                    currentStatus={currentOrder.status}
+                    onStatusChange={async () => {
+                      fetchOrders()
+                      const lcRes = await Network.request({ url: `/api/orders/${currentOrder.id}/lifecycle` })
+                      setLifecycleData(lcRes.data?.data || null)
+                    }}
+                  />
+                </View>
+              </View>
+
               {/* Basic info */}
               <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 {[

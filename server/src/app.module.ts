@@ -24,6 +24,11 @@ import { FinanceModule } from '@/finance/finance.module';
 import { PartsModule } from '@/parts/parts.module';
 import { SuppliersModule } from '@/suppliers/suppliers.module';
 import { OrderStatusModule } from '@/order-status/order-status.module';
+import { ProcessRouteModule } from '@/process-route/process-route.module';
+import { OutsourceModule } from '@/outsource/outsource.module';
+import { DeliveryModule } from '@/delivery/delivery.module';
+import { InvoiceModule } from '@/invoice/invoice.module';
+import { PartCostModule } from '@/part-cost/part-cost.module';
 
 @Module({
   imports: [
@@ -50,6 +55,11 @@ import { OrderStatusModule } from '@/order-status/order-status.module';
     PartsModule,
     SuppliersModule,
     OrderStatusModule,
+    ProcessRouteModule,
+    OutsourceModule,
+    DeliveryModule,
+    InvoiceModule,
+    PartCostModule,
   ],
   controllers: [AppController],
   providers: [AppService],

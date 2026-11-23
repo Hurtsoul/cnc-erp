@@ -1,8 +1,8 @@
 # CNC 工厂管理系统 — 项目交接文档
 
-> 版本：v3.2 | 更新日期：2026-11-13
+> 版本：v4.0 | 更新日期：2026-11-24
 
-> 最近更新：① 设备操作记录产量修改按**总数**（当班产量×一模出几个）口径，触发企业微信群通知并红字高亮修改数量；② 设备运行报表邮件支持配置趋势天数（默认30天），自动发送**延后一天**推送前一天数据；③ 设备标签二维码放大；④ 操作记录装夹时间改为小时单位（装夹×当班产量÷3600，保留2位）；⑤ 员工删除/多机并存等交互修复；⑥ 上线部署最终检查清单见 §7.4；⑦（v3.2）设备报表无记录日期补齐"员工汇总/料号工序统计/设备效率统计"工作表，有/无数据导出结构统一为5张；⑧ 上线清单 §7.4 A 项自动验证全量通过（2026-11-13）。
+> 最近更新：① 设备操作记录产量修改按**总数**（当班产量×一模出几个）口径，触发企业微信群通知并红字高亮修改数量；② 设备运行报表邮件支持配置趋势天数（默认30天），自动发送**延后一天**推送前一天数据；③ 设备标签二维码放大；④ 操作记录装夹时间改为小时单位（装夹×当班产量÷3600，保留2位）；⑤ 员工删除/多机并存等交互修复；⑥ 上线部署最终检查清单见 §7.4；⑦（v3.2）设备报表无记录日期补齐"员工汇总/料号工序统计/设备效率统计"工作表，有/无数据导出结构统一为5张；⑧ 上线清单 §7.4 A 项自动验证全量通过（2026-11-13）；⑨（v4.0）新增**闭环生产管理系统**：工艺路线、外发管理、包装发货、开票回款、成本归集，支持订单8状态流转（pending→producing→to_outsource→outsourced→to_pack→shipped→invoiced→paid）+ 异常状态（暂停/取消）+ 全链路留痕 + 企业微信通知。
 
 ---
 
@@ -78,6 +78,17 @@ CNC 加工中心车间管理系统，覆盖**员工打卡、排程调度、订�
 | `pages/attendance-report/index` | - | 考勤报表 |
 | `pages/material-report/index` | - | 物料报表（料号汇总） |
 | `pages/equipment-report/index` | - | 设备报表 |
+| `pages/warehouse/index` | 仓库 | 仓库管理（库存、出入库） |
+| `pages/web-parts/index` | - | [网页端] 零件主数据管理 |
+| `pages/web-suppliers/index` | - | [网页端] 供应商管理 |
+| `pages/web-purchase/index` | - | [网页端] 采购管理 |
+| `pages/web-warehouse/index` | - | [网页端] 仓库管理 |
+| `pages/web-orders/index` | - | [网页端] 订单管理（含状态流转） |
+| `pages/web-process-routes/index` | - | [网页端] 工艺路线管理 |
+| `pages/web-outsource/index` | - | [网页端] 外发管理 |
+| `pages/web-deliveries/index` | - | [网页端] 包装发货管理 |
+| `pages/web-invoices/index` | - | [网页端] 开票回款管理 |
+| `pages/web-part-costs/index` | - | [网页端] 成本归集 |
 
 ### 3.2 组件库
 
@@ -110,6 +121,15 @@ CNC 加工中心车间管理系统，覆盖**员工打卡、排程调度、订�
 | `/api/notification` | notification | 通知设置、企业微信推送 |
 | `/api/qrcode` | qrcode | 二维码生成 |
 | `/api/export` | export | Excel 导出 |
+| `/api/parts` | parts | 零件主数据 CRUD |
+| `/api/suppliers` | suppliers | 供应商管理 CRUD |
+| `/api/purchase` | purchase | 采购订单管理、状态流转 |
+| `/api/order-status` | order-status | 订单状态推进、暂停/恢复/取消、操作日志 |
+| `/api/process-route` | process-route | 工艺路线定义、工序管理 |
+| `/api/outsource` | outsource | 外发订单管理（支持并行） |
+| `/api/delivery` | delivery | 包装发货管理 |
+| `/api/invoice` | invoice | 开票回款管理 |
+| `/api/part-costs` | part-cost | 零件成本归集 |
 
 ### 4.2 数据库表结构（Supabase PostgreSQL）
 
@@ -125,6 +145,15 @@ CNC 加工中心车间管理系统，覆盖**员工打卡、排程调度、订�
 | `production_records` | 生产记录 | id, schedule_id, quantity, setup_time, created_at |
 | `machine_production_info` | 机台生产信息 | id, machine_id, employee_id, date, quantity, setup_time |
 | `notification_settings` | 通知配置 | id, webhook_url, daily_enabled, weekly_enabled |
+| `parts` | 零件主数据 | id, part_id, part_name, material, process, cycle_time |
+| `suppliers` | 供应商 | id, name, contact_name, contact_phone, address |
+| `purchase_orders` | 采购订单 | id, order_no, supplier_id, material, quantity, unit_price, status |
+| `status_logs` | 订单状态日志 | id, order_id, from_status, to_status, operator, remark |
+| `process_routes` | 工艺路线 | id, part_id, process_name, sequence, is_required, estimated_time |
+| `outsource_orders` | 外发订单 | id, order_id, supplier_id, process_name, quantity, unit_price, status |
+| `deliveries` | 发货记录 | id, order_id, delivery_no, quantity, delivery_date, logistics_info |
+| `invoices` | 开票记录 | id, order_id, invoice_no, amount, tax_rate, invoice_date, payment_status |
+| `part_costs` | 零件成本 | id, part_id, material_cost, post_cost, outsource_cost, scrap_recover, labor_cost, operation_cost, transport_cost, total_cost, utilization |
 
 ### 4.3 Cron 定时任务
 
@@ -387,3 +416,56 @@ pnpm build               # 全量（web + weapp + tt + server）
 ---
 
 *文档生成时间：2026-08-07*
+
+---
+
+## 十二、闭环生产管理系统（v4.0 新增）
+
+### 12.1 系统概述
+
+基于现有数据整合，设计完整的闭环流程：**采购 → 订单 → 生产 → 外发 → 包装 → 税务**
+
+### 12.2 订单状态机
+
+```
+pending（待生产）
+  ↓
+producing（生产中）
+  ↓
+to_outsource（待外发）
+  ↓
+outsourced（已外发）
+  ↓
+to_pack（待包装）
+  ↓
+shipped（已发货）
+  ↓
+invoiced（已开票）
+  ↓
+paid（已回款）
+
+异常状态：paused（暂停）、cancelled（已取消）
+```
+
+### 12.3 核心功能
+
+| 模块 | 功能 | 关键特性 |
+|------|------|----------|
+| 工艺路线 | 定义零件加工工序 | 支持可选工序、多厂协同 |
+| 外发管理 | 管理外发订单 | 支持并行外发、指定负责人 |
+| 包装发货 | 管理发货流程 | 物流信息记录 |
+| 开票回款 | 管理发票和回款 | 税率计算、回款跟踪 |
+| 成本归集 | 按零件维度归集成本 | 材料/后处理/外发/废渣回收/人工/运营/运输 |
+| 状态管理 | 订单状态流转 | 全链路留痕、企业微信通知 |
+
+### 12.4 通知机制
+
+- 订单状态变更时自动发送企业微信通知
+- 通知相关人员（负责人、操作员）
+- 支持群发通知
+
+### 12.5 数据留痕
+
+- `status_logs` 表记录所有订单状态变更
+- 记录操作人、操作时间、备注
+- 支持追溯任意时间点的状态历史

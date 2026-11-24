@@ -1,9 +1,11 @@
 import { View, Text, ScrollView } from '@tarojs/components'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Taro from '@tarojs/taro'
-import { Search, Plus, Package, CircleCheck, Clock, CircleX, ShoppingCart } from 'lucide-react-taro'
+import { Search, Plus, Package, CircleCheck, Clock, CircleX, ShoppingCart, Upload, FileSpreadsheet, Download } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { Input } from '@/components/ui/input'
+import { BulkCreateDialog } from '@/web/bulk-create-dialog'
+import * as XLSX from 'xlsx'
 import './index.css'
 
 interface PurchaseLine {
@@ -41,7 +43,10 @@ export default function WebPurchasePage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
+  const [showBulkCreate, setShowBulkCreate] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [currentOrder, setCurrentOrder] = useState<PurchaseOrder | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // 创建表单
   const [formData, setFormData] = useState({
@@ -98,6 +103,103 @@ export default function WebPurchasePage() {
       console.error('创建采购单失败:', error)
       Taro.showToast({ title: '创建失败', icon: 'none' })
     }
+  }
+
+  // 批量创建处理
+  const handleBulkCreate = async (rows: Record<string, string>[]) => {
+    try {
+      const res = await Network.request({
+        url: '/api/purchase/batch',
+        method: 'POST',
+        data: { orders: rows }
+      })
+      if (res.data.code === 200) {
+        Taro.showToast({ title: `成功创建 ${rows.length} 条采购单`, icon: 'success' })
+        loadOrders()
+      } else {
+        Taro.showToast({ title: res.data.msg || '批量创建失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('批量创建失败:', error)
+      Taro.showToast({ title: '批量创建失败', icon: 'none' })
+    }
+  }
+
+  // Excel 导入处理
+  const handleExcelImport = async (e: any) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    try {
+      const data = await file.arrayBuffer()
+      const workbook = XLSX.read(data)
+      const sheetName = workbook.SheetNames[0]
+      const sheet = workbook.Sheets[sheetName]
+      const jsonData = XLSX.utils.sheet_to_json(sheet)
+
+      // 转换数据格式
+      const importOrders = jsonData.map((row: any) => ({
+        po_no: row['采购单号'] || row['po_no'] || '',
+        supplier_id: row['供应商ID'] || row['supplier_id'] || 0,
+        order_date: row['下单日期'] || row['order_date'] || '',
+        assigned_to: row['负责人'] || row['assigned_to'] || '',
+        remark: row['备注'] || row['remark'] || '',
+        lines: []
+      }))
+
+      if (importOrders.length === 0) {
+        Taro.showToast({ title: 'Excel 中没有有效数据', icon: 'none' })
+        return
+      }
+
+      // 批量导入
+      const res = await Network.request({
+        url: '/api/purchase/batch',
+        method: 'POST',
+        data: { orders: importOrders }
+      })
+
+      if (res.data.code === 200) {
+        Taro.showToast({ title: `成功导入 ${importOrders.length} 条采购单`, icon: 'success' })
+        setShowImportModal(false)
+        loadOrders()
+      } else {
+        Taro.showToast({ title: res.data.msg || '导入失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('导入失败:', error)
+      Taro.showToast({ title: '导入失败', icon: 'none' })
+    }
+
+    // 清空 input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  // 下载 Excel 模板
+  const downloadTemplate = () => {
+    const templateData = [
+      {
+        '采购单号': 'PO-2026-001',
+        '供应商ID': 1,
+        '下单日期': '2026-11-24',
+        '负责人': '张三',
+        '备注': '铝合金材料采购'
+      },
+      {
+        '采购单号': 'PO-2026-002',
+        '供应商ID': 2,
+        '下单日期': '2026-11-25',
+        '负责人': '李四',
+        '备注': '钢材采购'
+      }
+    ]
+
+    const ws = XLSX.utils.json_to_sheet(templateData)
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '采购单模板')
+    XLSX.writeFile(wb, '采购单导入模板.xlsx')
   }
 
   const handleViewDetail = (order: PurchaseOrder) => {
@@ -184,12 +286,28 @@ export default function WebPurchasePage() {
             <Text className="text-2xl font-bold text-gray-900 block">采购管理</Text>
             <Text className="text-sm text-gray-500 block mt-1">管理采购订单和入库</Text>
           </View>
-          <View 
-            className="bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-blue-600"
-            onClick={() => setShowCreateModal(true)}
-          >
-            <Plus size={16} color="#FFFFFF" />
-            <Text>新建采购单</Text>
+          <View className="flex gap-2">
+            <View 
+              className="bg-green-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-green-600"
+              onClick={() => setShowImportModal(true)}
+            >
+              <Upload size={16} color="#FFFFFF" />
+              <Text>导入 Excel</Text>
+            </View>
+            <View 
+              className="bg-purple-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-purple-600"
+              onClick={() => setShowBulkCreate(true)}
+            >
+              <Plus size={16} color="#FFFFFF" />
+              <Text>批量新增</Text>
+            </View>
+            <View 
+              className="bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-blue-600"
+              onClick={() => setShowCreateModal(true)}
+            >
+              <Plus size={16} color="#FFFFFF" />
+              <Text>新建采购单</Text>
+            </View>
           </View>
         </View>
 
@@ -348,6 +466,84 @@ export default function WebPurchasePage() {
                 onClick={handleCreate}
               >
                 <Text>创建</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* 批量创建弹窗 */}
+      <BulkCreateDialog
+        open={showBulkCreate}
+        onOpenChange={setShowBulkCreate}
+        title="批量新增采购单"
+        description="一行一条采购单，从 Excel 复制粘贴即可（支持 Tab/竖线/逗号分隔）"
+        fields={[
+          { key: 'po_no', label: '采购单号', required: true, placeholder: 'PO-2026-001' },
+          { key: 'supplier_id', label: '供应商ID', required: true, placeholder: '1' },
+          { key: 'order_date', label: '下单日期', required: true, placeholder: '2026-11-24' },
+          { key: 'assigned_to', label: '负责人', placeholder: '张三' },
+          { key: 'remark', label: '备注', placeholder: '材料采购' },
+        ]}
+        sample="PO-2026-001	1	2026-11-24	张三	铝合金采购"
+        hint="支持从 Excel 直接复制粘贴，列之间用 Tab 分隔"
+        onSubmit={handleBulkCreate}
+      />
+
+      {/* 导入 Excel 弹窗 */}
+      {showImportModal && (
+        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <View className="bg-white rounded-lg w-[500px]">
+            <View className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+              <Text className="text-xl font-semibold text-gray-900">导入 Excel</Text>
+              <View 
+                className="text-gray-500 cursor-pointer hover:text-gray-700"
+                onClick={() => setShowImportModal(false)}
+              >
+                <CircleX size={24} color="#6B7280" />
+              </View>
+            </View>
+            <View className="px-6 py-6 space-y-4">
+              <View className="bg-blue-50 rounded-lg p-4">
+                <Text className="text-sm text-blue-700 block mb-2">导入说明：</Text>
+                <Text className="text-sm text-blue-600 block">1. 请先下载模板，按照模板格式填写数据</Text>
+                <Text className="text-sm text-blue-600 block">2. 必填字段：采购单号、供应商ID、下单日期</Text>
+                <Text className="text-sm text-blue-600 block">3. 支持 .xlsx 和 .xls 格式</Text>
+              </View>
+              
+              <View 
+                className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <FileSpreadsheet size={48} color="#9CA3AF" className="mx-auto mb-3" />
+                <Text className="text-gray-600 block mb-2">点击选择 Excel 文件</Text>
+                <Text className="text-sm text-gray-400 block">或将文件拖拽到此处</Text>
+              </View>
+              
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                onChange={handleExcelImport}
+              />
+
+              <View className="flex justify-center">
+                <View 
+                  className="flex items-center gap-2 text-blue-500 cursor-pointer hover:text-blue-600"
+                  onClick={downloadTemplate}
+                >
+                  <Download size={16} color="#3B82F6" />
+                  <Text className="text-sm">下载导入模板</Text>
+                </View>
+              </View>
+            </View>
+            <View className="px-6 py-4 border-t border-gray-200 flex justify-end">
+              <View 
+                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg cursor-pointer hover:bg-gray-200"
+                onClick={() => setShowImportModal(false)}
+              >
+                <Text>关闭</Text>
               </View>
             </View>
           </View>

@@ -83,4 +83,17 @@ export class PurchaseController {
     const data = await this.purchaseService.updateStatus(id, status);
     return { code: 200, msg: '状态更新成功', data };
   }
+
+  @Post('batch')
+  @HttpCode(HttpStatus.OK)
+  async batchCreate(@Body() body: { orders: Array<{
+    po_no: string;
+    supplier_id: number;
+    order_date?: string;
+    assigned_to?: string;
+    remark?: string;
+  }> }) {
+    const data = await this.purchaseService.batchCreate(body.orders);
+    return { code: 200, msg: '批量创建成功', data };
+  }
 }

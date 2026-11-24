@@ -207,4 +207,40 @@ export class PurchaseService {
 
     return Array.from(inventoryMap.values());
   }
+
+  async batchCreate(orders: Array<{
+    po_no: string;
+    supplier_id: number;
+    order_date?: string;
+    assigned_to?: string;
+    remark?: string;
+  }>) {
+    const supabase = getSupabaseClient();
+    const results: any[] = [];
+    
+    for (const order of orders) {
+      if (!order.po_no || !order.supplier_id) {
+        continue; // 跳过无效数据
+      }
+      
+      const { data, error } = await supabase
+        .from('purchase_orders')
+        .insert({
+          po_no: order.po_no,
+          supplier_id: order.supplier_id,
+          order_date: order.order_date || new Date().toISOString().split('T')[0],
+          status: 'ordered',
+          assigned_to: order.assigned_to || '',
+          remark: order.remark || '',
+        })
+        .select()
+        .single();
+      
+      if (!error && data) {
+        results.push(data);
+      }
+    }
+    
+    return results;
+  }
 }

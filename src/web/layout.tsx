@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { LayoutDashboard, ClipboardList, CalendarDays, GitBranch, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, PackageSearch, Truck, Calculator, Wallet } from 'lucide-react-taro'
+import { LayoutDashboard, ClipboardList, CalendarDays, GitBranch, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, PackageSearch, Truck, Calculator, Wallet, Warehouse, Route, Send, Package, FileText, Coins, PackagePlus } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
@@ -25,6 +25,15 @@ const NAV_ITEMS: NavItem[] = [
   { label: '客户管理', path: '/pages/web-customers/index', icon: Users },
   { label: '报表统计', path: '/pages/web-reports/index', icon: ChartColumn },
   { label: '员工管理', path: '/pages/web-employees/index', icon: UserCog, adminOnly: true },
+  { label: '仓库管理', path: '/pages/web-warehouse/index', icon: Warehouse },
+  { label: '工艺路线', path: '/pages/web-process-routes/index', icon: Route },
+  { label: '外发管理', path: '/pages/web-outsource/index', icon: Send },
+  { label: '包装发货', path: '/pages/web-deliveries/index', icon: Package },
+  { label: '开票回款', path: '/pages/web-invoices/index', icon: FileText },
+  { label: '成本归集', path: '/pages/web-part-costs/index', icon: Coins },
+  { label: '零件管理', path: '/pages/web-parts/index', icon: PackagePlus },
+  { label: '供应商管理', path: '/pages/web-suppliers/index', icon: Users },
+  { label: '采购管理', path: '/pages/web-purchase/index', icon: PackageSearch },
 ]
 
 interface WebLayoutProps {

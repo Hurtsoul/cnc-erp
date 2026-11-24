@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { LayoutDashboard, ClipboardList, CalendarDays, GitBranch, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, PackageSearch, Truck, Calculator, Wallet, Warehouse, Route, Send, Package, FileText, Coins, PackagePlus } from 'lucide-react-taro'
+import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, Send, Package, FileText, Coins, PackagePlus, Warehouse, Route } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
@@ -13,18 +13,16 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  // 核心功能
   { label: '看板', path: '/pages/web-dashboard/index', icon: LayoutDashboard },
   { label: '全流程', path: '/pages/web-pipeline/index', icon: Workflow },
   { label: '订单管理', path: '/pages/web-orders/index', icon: ClipboardList },
   { label: '排程管理', path: '/pages/web-schedule/index', icon: CalendarDays },
-  { label: '工序管理', path: '/pages/web-process/index', icon: GitBranch },
-  { label: '物料跟踪', path: '/pages/web-tracking/index', icon: PackageSearch },
-  { label: '出货管理', path: '/pages/web-shipments/index', icon: Truck },
-  { label: '采购核算', path: '/pages/web-costing/index', icon: Calculator },
-  { label: '财务管理', path: '/pages/web-finance/index', icon: Wallet },
   { label: '客户管理', path: '/pages/web-customers/index', icon: Users },
   { label: '报表统计', path: '/pages/web-reports/index', icon: ChartColumn },
   { label: '员工管理', path: '/pages/web-employees/index', icon: UserCog, adminOnly: true },
+  
+  // 闭环生产管理
   { label: '仓库管理', path: '/pages/web-warehouse/index', icon: Warehouse },
   { label: '工艺路线', path: '/pages/web-process-routes/index', icon: Route },
   { label: '外发管理', path: '/pages/web-outsource/index', icon: Send },
@@ -33,7 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '成本归集', path: '/pages/web-part-costs/index', icon: Coins },
   { label: '零件管理', path: '/pages/web-parts/index', icon: PackagePlus },
   { label: '供应商管理', path: '/pages/web-suppliers/index', icon: Users },
-  { label: '采购管理', path: '/pages/web-purchase/index', icon: PackageSearch },
+  { label: '采购管理', path: '/pages/web-purchase/index', icon: PackagePlus },
 ]
 
 interface WebLayoutProps {

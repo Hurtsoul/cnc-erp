@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
@@ -424,6 +424,8 @@ export function WebPartsContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebPartsPage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebPartsContent />
+    </WebLayout>
   )
 }

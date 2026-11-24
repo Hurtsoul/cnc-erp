@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { useState, useEffect, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, Picker } from '@tarojs/components'
@@ -1276,6 +1276,8 @@ export function WebOrdersContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebOrdersPage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebOrdersContent />
+    </WebLayout>
   )
 }

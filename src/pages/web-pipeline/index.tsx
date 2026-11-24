@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, ScrollView } from '@tarojs/components'
@@ -274,6 +274,8 @@ export function WebPipelineContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebPipelinePage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebPipelineContent />
+    </WebLayout>
   )
 }

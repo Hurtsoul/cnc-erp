@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { useState, useEffect, useRef } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
@@ -659,6 +659,8 @@ export function WebScheduleContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebSchedulePage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebScheduleContent />
+    </WebLayout>
   )
 }

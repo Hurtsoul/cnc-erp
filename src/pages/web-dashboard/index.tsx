@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { useState, useRef, useMemo } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, Image } from '@tarojs/components'
@@ -1171,6 +1171,8 @@ export function WebDashboardContent() {
 // 默认导出：带 WebLayout 的完整页面（用于独立访问）
 export default function WebDashboardPage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebDashboardContent />
+    </WebLayout>
   )
 }

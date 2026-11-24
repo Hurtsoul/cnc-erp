@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useState, useEffect } from 'react'
 import Taro from '@tarojs/taro'
@@ -316,6 +316,8 @@ export function WebWarehouseContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebWarehousePage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebWarehouseContent />
+    </WebLayout>
   )
 }

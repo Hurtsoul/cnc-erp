@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useState, useEffect, useRef } from 'react'
 import Taro from '@tarojs/taro'
@@ -648,6 +648,8 @@ export function WebPurchaseContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebPurchasePage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebPurchaseContent />
+    </WebLayout>
   )
 }

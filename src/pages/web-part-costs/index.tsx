@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useState, useEffect } from 'react';
@@ -271,6 +271,8 @@ export function WebPartCostsContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebPartCosts() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebPartCostsContent />
+    </WebLayout>
   )
 }

@@ -1,4 +1,4 @@
-import WebLayout from '@/web/layout'
+import { WebLayout } from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useDidShow } from '@tarojs/taro'
 import { useLiveSync } from '@/hooks/use-live-sync'
@@ -470,6 +470,8 @@ export function WebReportsContent() {
 // 默认导出：带 WebLayout 的完整页面
 export default function WebReportsPage() {
   return (
-    <WebLayout />
+    <WebLayout>
+      <WebReportsContent />
+    </WebLayout>
   )
 }

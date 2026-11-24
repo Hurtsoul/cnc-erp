@@ -1,3 +1,4 @@
+import WebLayout from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useState, useEffect, useRef } from 'react'
 import Taro from '@tarojs/taro'
@@ -36,7 +37,7 @@ interface PurchaseOrder {
   lines: PurchaseLine[]
 }
 
-export default function WebPurchasePage() {
+export function WebPurchaseContent() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -641,5 +642,12 @@ export default function WebPurchasePage() {
         </View>
       )}
     </View>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebPurchasePage() {
+  return (
+    <WebLayout />
   )
 }

@@ -6,7 +6,7 @@ import {
   TriangleAlert, Trash2, TrendingUp, UsersRound, Wallet,
 } from 'lucide-react-taro'
 import { Network } from '@/network'
-import { WebLayout } from '@/web/layout'
+import WebLayout from '@/web/layout'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'

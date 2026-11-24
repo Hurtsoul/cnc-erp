@@ -1,57 +1,81 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode, lazy, Suspense } from 'react'
 import { View, Text } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro from '@tarojs/taro'
 import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, Send, Package, FileText, Coins, PackagePlus, Warehouse, Route } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
+// 懒加载各页面内容组件（不带 WebLayout）
+const WebDashboardContent = lazy(() => import('@/pages/web-dashboard/index').then(m => ({ default: m.WebDashboardContent })))
+const WebPipelineContent = lazy(() => import('@/pages/web-pipeline/index').then(m => ({ default: m.WebPipelineContent })))
+const WebOrdersContent = lazy(() => import('@/pages/web-orders/index').then(m => ({ default: m.WebOrdersContent })))
+const WebScheduleContent = lazy(() => import('@/pages/web-schedule/index').then(m => ({ default: m.WebScheduleContent })))
+const WebCustomersContent = lazy(() => import('@/pages/web-customers/index').then(m => ({ default: m.WebCustomersContent })))
+const WebReportsContent = lazy(() => import('@/pages/web-reports/index').then(m => ({ default: m.WebReportsContent })))
+const WebEmployeesContent = lazy(() => import('@/pages/web-employees/index').then(m => ({ default: m.WebEmployeesContent })))
+const WebWarehouseContent = lazy(() => import('@/pages/web-warehouse/index').then(m => ({ default: m.WebWarehouseContent })))
+const WebProcessRoutesContent = lazy(() => import('@/pages/web-process-routes/index').then(m => ({ default: m.WebProcessRoutesContent })))
+const WebOutsourceContent = lazy(() => import('@/pages/web-outsource/index').then(m => ({ default: m.WebOutsourceContent })))
+const WebDeliveriesContent = lazy(() => import('@/pages/web-deliveries/index').then(m => ({ default: m.WebDeliveriesContent })))
+const WebInvoicesContent = lazy(() => import('@/pages/web-invoices/index').then(m => ({ default: m.WebInvoicesContent })))
+const WebPartCostsContent = lazy(() => import('@/pages/web-part-costs/index').then(m => ({ default: m.WebPartCostsContent })))
+const WebPartsContent = lazy(() => import('@/pages/web-parts/index').then(m => ({ default: m.WebPartsContent })))
+const WebSuppliersContent = lazy(() => import('@/pages/web-suppliers/index').then(m => ({ default: m.WebSuppliersContent })))
+const WebPurchaseContent = lazy(() => import('@/pages/web-purchase/index').then(m => ({ default: m.WebPurchaseContent })))
+
 interface NavItem {
   label: string
-  path: string
+  key: string
   icon: typeof LayoutDashboard
   adminOnly?: boolean
+  component: React.LazyExoticComponent<() => ReactNode>
 }
 
 const NAV_ITEMS: NavItem[] = [
   // 核心功能
-  { label: '看板', path: '/pages/web-dashboard/index', icon: LayoutDashboard },
-  { label: '全流程', path: '/pages/web-pipeline/index', icon: Workflow },
-  { label: '订单管理', path: '/pages/web-orders/index', icon: ClipboardList },
-  { label: '排程管理', path: '/pages/web-schedule/index', icon: CalendarDays },
-  { label: '客户管理', path: '/pages/web-customers/index', icon: Users },
-  { label: '报表统计', path: '/pages/web-reports/index', icon: ChartColumn },
-  { label: '员工管理', path: '/pages/web-employees/index', icon: UserCog, adminOnly: true },
+  { label: '看板', key: 'dashboard', icon: LayoutDashboard, component: WebDashboardContent },
+  { label: '全流程', key: 'pipeline', icon: Workflow, component: WebPipelineContent },
+  { label: '订单管理', key: 'orders', icon: ClipboardList, component: WebOrdersContent },
+  { label: '排程管理', key: 'schedule', icon: CalendarDays, component: WebScheduleContent },
+  { label: '客户管理', key: 'customers', icon: Users, component: WebCustomersContent },
+  { label: '报表统计', key: 'reports', icon: ChartColumn, component: WebReportsContent },
+  { label: '员工管理', key: 'employees', icon: UserCog, adminOnly: true, component: WebEmployeesContent },
   
   // 闭环生产管理
-  { label: '仓库管理', path: '/pages/web-warehouse/index', icon: Warehouse },
-  { label: '工艺路线', path: '/pages/web-process-routes/index', icon: Route },
-  { label: '外发管理', path: '/pages/web-outsource/index', icon: Send },
-  { label: '包装发货', path: '/pages/web-deliveries/index', icon: Package },
-  { label: '开票回款', path: '/pages/web-invoices/index', icon: FileText },
-  { label: '成本归集', path: '/pages/web-part-costs/index', icon: Coins },
-  { label: '零件管理', path: '/pages/web-parts/index', icon: PackagePlus },
-  { label: '供应商管理', path: '/pages/web-suppliers/index', icon: Users },
-  { label: '采购管理', path: '/pages/web-purchase/index', icon: PackagePlus },
+  { label: '仓库管理', key: 'warehouse', icon: Warehouse, component: WebWarehouseContent },
+  { label: '工艺路线', key: 'process-routes', icon: Route, component: WebProcessRoutesContent },
+  { label: '外发管理', key: 'outsource', icon: Send, component: WebOutsourceContent },
+  { label: '包装发货', key: 'deliveries', icon: Package, component: WebDeliveriesContent },
+  { label: '开票回款', key: 'invoices', icon: FileText, component: WebInvoicesContent },
+  { label: '成本归集', key: 'part-costs', icon: Coins, component: WebPartCostsContent },
+  { label: '零件管理', key: 'parts', icon: PackagePlus, component: WebPartsContent },
+  { label: '供应商管理', key: 'suppliers', icon: Users, component: WebSuppliersContent },
+  { label: '采购管理', key: 'purchase', icon: PackagePlus, component: WebPurchaseContent },
 ]
 
+// 加载占位组件
+function LoadingPlaceholder() {
+  return (
+    <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '200px' }}>
+      <Text style={{ color: '#637089', fontSize: '14px' }}>加载中...</Text>
+    </View>
+  )
+}
+
 interface WebLayoutProps {
-  children: ReactNode
+  children?: ReactNode
   title?: string
 }
 
-export function WebLayout({ children, title }: WebLayoutProps) {
-  const [activePath, setActivePath] = useState('')
+export default function WebLayout({ children, title }: WebLayoutProps) {
+  const [activeKey, setActiveKey] = useState(() => {
+    // 依据当前路由推导激活项，保证直接访问子路由时高亮正确
+    const route = Taro.getCurrentInstance()?.router?.path || ''
+    const matched = NAV_ITEMS.find((item) => route.includes(`web-${item.key}`))
+    return matched?.key || 'dashboard'
+  })
   const [userName, setUserName] = useState('')
   const [userRole, setUserRole] = useState('')
-
-  useDidShow(() => {
-    const pages = Taro.getCurrentPages()
-    const currentPage = pages.length > 0 ? pages[pages.length - 1]?.route : ''
-    setActivePath('/' + currentPage)
-    const userInfo = Taro.getStorageSync('userInfo')
-    setUserName(userInfo?.name || '')
-    setUserRole(userInfo?.role || 'employee')
-  })
 
   useEffect(() => {
     const userInfo = Taro.getStorageSync('userInfo')
@@ -61,14 +85,33 @@ export function WebLayout({ children, title }: WebLayoutProps) {
       setUserName(userInfo.name || '')
       setUserRole(userInfo.role || 'employee')
     }
+    
+    // 从 URL hash 读取初始页面
+    const hash = window.location.hash
+    if (hash) {
+      const pageKey = hash.replace('#/', '')
+      const found = NAV_ITEMS.find(item => item.key === pageKey)
+      if (found) {
+        setActiveKey(pageKey)
+      }
+    }
   }, [])
 
   const isAdmin = userRole === 'admin'
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin)
 
-  const handleNav = (path: string) => {
-    if (path === activePath) return
-    Taro.redirectTo({ url: path })
+  const handleNav = (key: string) => {
+    if (key === activeKey) return
+    if (children) {
+      // 旧版页面（自带内容，通过路由承载）：走路由跳转
+      Taro.redirectTo({ url: `/pages/web-${key}/index` })
+      return
+    }
+    // 新版外壳：原地切换内容，不刷新整页
+    setActiveKey(key)
+    if (typeof window !== 'undefined') {
+      window.location.hash = `#/${key}`
+    }
   }
 
   const handleLogout = () => {
@@ -76,6 +119,10 @@ export function WebLayout({ children, title }: WebLayoutProps) {
     Taro.removeStorageSync('token')
     Taro.redirectTo({ url: '/pages/web-login/index' })
   }
+
+  // 当前激活的页面组件
+  const ActiveComponent = NAV_ITEMS.find(item => item.key === activeKey)?.component || WebDashboardContent
+  const activeLabel = title || NAV_ITEMS.find(item => item.key === activeKey)?.label || '看板'
 
   return (
     <View style={{ display: 'flex', minHeight: '100vh', backgroundColor: '#F6F8FB' }}>
@@ -106,13 +153,13 @@ export function WebLayout({ children, title }: WebLayoutProps) {
         <Separator />
 
         {/* Navigation */}
-        <View style={{ flex: 1, padding: '8px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        <View style={{ flex: 1, padding: '8px', display: 'flex', flexDirection: 'column', gap: '2px', overflowY: 'auto' }}>
           {visibleNavItems.map((item) => {
-            const isActive = activePath === item.path
+            const isActive = activeKey === item.key
             return (
               <View
-                key={item.path}
-                onClick={() => handleNav(item.path)}
+                key={item.key}
+                onClick={() => handleNav(item.key)}
                 style={{
                   display: 'flex',
                   flexDirection: 'row',
@@ -192,7 +239,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
           }}
         >
           <Text style={{ fontSize: '16px', fontWeight: 600, color: '#152033' }}>
-            {title || visibleNavItems.find((i) => i.path === activePath)?.label || 'CNC 工厂管理'}
+            {activeLabel}
           </Text>
           <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
             <Text style={{ fontSize: '13px', color: '#637089' }}>
@@ -202,8 +249,16 @@ export function WebLayout({ children, title }: WebLayoutProps) {
         </View>
 
         {/* Page content */}
-        <View style={{ flex: 1, padding: '24px', overflow: 'auto' }}>
-          <PageErrorBoundary fallbackTitle="页面渲染出错">{children}</PageErrorBoundary>
+        <View style={{ flex: 1, padding: '24px' }}>
+          <PageErrorBoundary>
+            {children ? (
+              children
+            ) : (
+              <Suspense fallback={<LoadingPlaceholder />}>
+                <ActiveComponent />
+              </Suspense>
+            )}
+          </PageErrorBoundary>
         </View>
       </View>
     </View>

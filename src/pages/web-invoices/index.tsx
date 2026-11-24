@@ -1,3 +1,4 @@
+import WebLayout from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useState, useEffect } from 'react';
@@ -27,7 +28,7 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   paid: { label: '已收款', color: 'bg-green-100 text-green-700' },
 };
 
-export default function WebInvoices() {
+export function WebInvoicesContent() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -273,4 +274,11 @@ export default function WebInvoices() {
       )}
     </View>
   );
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebInvoices() {
+  return (
+    <WebLayout />
+  )
 }

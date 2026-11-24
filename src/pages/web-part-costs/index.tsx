@@ -1,3 +1,4 @@
+import WebLayout from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useState, useEffect } from 'react';
@@ -23,7 +24,7 @@ interface PartCost {
   parts?: { part_id: string; part_name: string };
 }
 
-export default function WebPartCosts() {
+export function WebPartCostsContent() {
   const [costs, setCosts] = useState<PartCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -265,4 +266,11 @@ export default function WebPartCosts() {
       )}
     </View>
   );
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebPartCosts() {
+  return (
+    <WebLayout />
+  )
 }

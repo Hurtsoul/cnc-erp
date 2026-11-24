@@ -1,7 +1,7 @@
+import WebLayout from '@/web/layout'
 import { useState, useEffect, useRef } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -62,7 +62,7 @@ const fmtTime = (t?: string | null) => {
   return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-export default function WebSchedulePage() {
+export function WebScheduleContent() {
   const [rows, setRows] = useState<ScheduleRow[]>([])
   const [machines, setMachines] = useState<MachineOption[]>([])
   const [employees, setEmployees] = useState<EmployeeOption[]>([])
@@ -279,7 +279,7 @@ export default function WebSchedulePage() {
   }
 
   return (
-    <WebLayout title="排程管理">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Metrics */}
         <View style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
@@ -652,6 +652,13 @@ export default function WebSchedulePage() {
         </BatchBar>
       )}
 
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebSchedulePage() {
+  return (
+    <WebLayout />
   )
 }

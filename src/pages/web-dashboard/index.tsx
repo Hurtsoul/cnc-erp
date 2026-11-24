@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useRef, useMemo } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, Image } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
@@ -137,7 +137,7 @@ function formatHours(hours?: number): string {
   return `${h.toFixed(1)}h`
 }
 
-export default function WebDashboardPage() {
+export function WebDashboardContent() {
   const [stats, setStats] = useState<DashboardStats>({
     inProductionOrders: 0,
     todayOutput: 0,
@@ -507,7 +507,7 @@ export default function WebDashboardPage() {
   }
 
   return (
-    <WebLayout title="数据看板">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         {/* Metric cards */}
         <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
@@ -1164,6 +1164,13 @@ export default function WebDashboardPage() {
           </DialogContent>
         </Dialog>
       )}
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面（用于独立访问）
+export default function WebDashboardPage() {
+  return (
+    <WebLayout />
   )
 }

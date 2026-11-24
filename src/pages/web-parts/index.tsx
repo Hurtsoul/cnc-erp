@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,7 +26,7 @@ interface Part {
   created_at: string
 }
 
-export default function WebPartsPage() {
+export function WebPartsContent() {
   const [parts, setParts] = useState<Part[]>([])
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
@@ -181,7 +181,7 @@ export default function WebPartsPage() {
   }
 
   return (
-    <WebLayout>
+    <>
       <View className="p-6 space-y-4">
         {/* 标题栏 */}
         <View className="flex items-center justify-between">
@@ -417,6 +417,13 @@ export default function WebPartsPage() {
           </DialogContent>
         </Dialog>
       </View>
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebPartsPage() {
+  return (
+    <WebLayout />
   )
 }

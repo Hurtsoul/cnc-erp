@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -27,7 +27,7 @@ interface Employee {
   created_at: string
 }
 
-export default function WebEmployeesPage() {
+export function WebEmployeesContent() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
   const [roleFilter, setRoleFilter] = useState('all')
@@ -190,7 +190,7 @@ export default function WebEmployeesPage() {
   }
 
   return (
-    <WebLayout title="员工管理">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Filter */}
         <Card>
@@ -396,6 +396,13 @@ export default function WebEmployeesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebEmployeesPage() {
+  return (
+    <WebLayout />
   )
 }

@@ -1,3 +1,4 @@
+import WebLayout from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useState, useEffect } from 'react';
@@ -23,7 +24,7 @@ interface ProcessRoute {
   suppliers?: { id: number; name: string };
 }
 
-export default function WebProcessRoutes() {
+export function WebProcessRoutesContent() {
   const [routes, setRoutes] = useState<ProcessRoute[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -307,4 +308,11 @@ export default function WebProcessRoutes() {
       )}
     </View>
   );
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebProcessRoutes() {
+  return (
+    <WebLayout />
+  )
 }

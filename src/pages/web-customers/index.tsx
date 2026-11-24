@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,7 +27,7 @@ interface Customer {
   created_at: string
 }
 
-export default function WebCustomersPage() {
+export function WebCustomersContent() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
@@ -207,7 +207,7 @@ export default function WebCustomersPage() {
   }
 
   return (
-    <WebLayout title="客户管理">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Filter bar */}
         <Card>
@@ -438,6 +438,13 @@ export default function WebCustomersPage() {
         </BatchBar>
       )}
 
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebCustomersPage() {
+  return (
+    <WebLayout />
   )
 }

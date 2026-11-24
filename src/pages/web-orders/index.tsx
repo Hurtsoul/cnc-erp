@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useEffect, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -62,7 +62,7 @@ const PRIORITY_MAP: Record<number, { label: string; color: string }> = {
   4: { label: '低', color: '#637089' },
 }
 
-export default function WebOrdersPage() {
+export function WebOrdersContent() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
@@ -474,7 +474,7 @@ export default function WebOrdersPage() {
   }
 
   return (
-    <WebLayout title="订单管理">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Filter bar */}
         <Card>
@@ -1269,6 +1269,13 @@ export default function WebOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebOrdersPage() {
+  return (
+    <WebLayout />
   )
 }

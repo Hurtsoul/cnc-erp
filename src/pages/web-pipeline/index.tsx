@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -44,7 +44,7 @@ interface PipelineData {
   total: number
 }
 
-export default function WebPipelinePage() {
+export function WebPipelineContent() {
   const [data, setData] = useState<PipelineData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -122,7 +122,7 @@ export default function WebPipelinePage() {
   const getPriorityColor = (p: number) => ({ 1: '#EF4444', 2: '#F59E0B', 3: '#2F6BFF', 4: '#637089' }[p] || '#2F6BFF')
 
   return (
-    <WebLayout title="全流程看板">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Pipeline header bar */}
         <Card>
@@ -267,6 +267,13 @@ export default function WebPipelinePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebPipelinePage() {
+  return (
+    <WebLayout />
   )
 }

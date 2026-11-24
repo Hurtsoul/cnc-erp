@@ -1,3 +1,4 @@
+import WebLayout from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useState, useEffect } from 'react'
 import Taro from '@tarojs/taro'
@@ -38,7 +39,7 @@ interface InventoryItem {
   records: InventoryRecord[]
 }
 
-export default function WebWarehousePage() {
+export function WebWarehouseContent() {
   const [inventory, setInventory] = useState<InventoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -309,5 +310,12 @@ export default function WebWarehousePage() {
         </View>
       </View>
     </View>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebWarehousePage() {
+  return (
+    <WebLayout />
   )
 }

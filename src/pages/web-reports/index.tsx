@@ -1,8 +1,8 @@
+import WebLayout from '@/web/layout'
 import { useState, useRef } from 'react'
 import { useDidShow } from '@tarojs/taro'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text } from '@tarojs/components'
-import { WebLayout } from '@/web/layout'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,7 +21,7 @@ const weekAgoStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export default function WebReportsPage() {
+export function WebReportsContent() {
   // 多端近实时同步：其他端（小程序/同事）改动后自动静默刷新
   const silentRef = useRef(false)
   useLiveSync(['orders', 'order_processes', 'attendance_records'], () => { void fetchProduction(); void fetchAttendance(); void fetchMaterial(); void fetchEquipment(); }, { silentRef })
@@ -244,7 +244,7 @@ export default function WebReportsPage() {
   )
 
   return (
-    <WebLayout title="报表统计">
+    <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList style={{ marginBottom: '16px' }}>
@@ -463,6 +463,13 @@ export default function WebReportsPage() {
           </TabsContent>
         </Tabs>
       </View>
-    </WebLayout>
+    </>
+  )
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebReportsPage() {
+  return (
+    <WebLayout />
   )
 }

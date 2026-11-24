@@ -1,3 +1,4 @@
+import WebLayout from '@/web/layout'
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useState, useEffect } from 'react';
@@ -30,7 +31,7 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   signed: { label: '已签收', color: 'bg-green-100 text-green-700' },
 };
 
-export default function WebDeliveries() {
+export function WebDeliveriesContent() {
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -276,4 +277,11 @@ export default function WebDeliveries() {
       )}
     </View>
   );
+}
+
+// 默认导出：带 WebLayout 的完整页面
+export default function WebDeliveries() {
+  return (
+    <WebLayout />
+  )
 }

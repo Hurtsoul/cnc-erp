@@ -1,21 +1,39 @@
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useState, useEffect } from 'react'
 import Taro from '@tarojs/taro'
-import { Search, TrendingDown, Warehouse } from 'lucide-react-taro'
+import { Search, Warehouse, Package } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { Input } from '@/components/ui/input'
 import './index.css'
 
-interface InventoryItem {
+interface InventoryRecord {
+  id: number
+  po_id: number
   material: string
   material_size: string
   color: string
-  total_quantity: number
+  quantity: number
   unit: string
+  amount: number
+  weight_kg: number
+  receipt_status: boolean
+  receipt_time: string
+  receipt_by: string
+  delivery_date: string
+  purchase_orders?: {
+    po_no: string
+    order_date: string
+    supplier_id: number
+  }
+  supplier_name?: string
+}
+
+interface InventoryItem {
+  material: string
+  total_quantity: number
+  total_weight: number
   total_amount: number
-  total_weight_kg: number
-  stocked_quantity: number
-  pending_quantity: number
+  records: InventoryRecord[]
 }
 
 export default function WebWarehousePage() {
@@ -45,9 +63,9 @@ export default function WebWarehousePage() {
         
         // 计算统计
         const totalMaterials = data.length
-        const totalQuantity = data.reduce((sum, item) => sum + (item.stocked_quantity || 0), 0)
+        const totalQuantity = data.reduce((sum, item) => sum + (item.total_quantity || 0), 0)
         const totalAmount = data.reduce((sum, item) => sum + (item.total_amount || 0), 0)
-        const totalWeight = data.reduce((sum, item) => sum + (item.total_weight_kg || 0), 0)
+        const totalWeight = data.reduce((sum, item) => sum + (item.total_weight || 0), 0)
         
         setStats({
           totalMaterials,
@@ -69,8 +87,11 @@ export default function WebWarehousePage() {
     const keyword = searchKeyword.toLowerCase()
     return (
       item.material?.toLowerCase().includes(keyword) ||
-      item.material_size?.toLowerCase().includes(keyword) ||
-      item.color?.toLowerCase().includes(keyword)
+      item.records?.some(r => 
+        r.material_size?.toLowerCase().includes(keyword) ||
+        r.color?.toLowerCase().includes(keyword) ||
+        r.supplier_name?.toLowerCase().includes(keyword)
+      )
     )
   })
 
@@ -104,65 +125,100 @@ export default function WebWarehousePage() {
             <Text className="text-3xl font-bold block mt-2">{stats.totalQuantity}</Text>
           </View>
           <View className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-lg p-4 text-white">
-            <Text className="text-sm opacity-90 block">总价值</Text>
-            <Text className="text-3xl font-bold block mt-2">¥{stats.totalAmount.toLocaleString()}</Text>
+            <Text className="text-sm opacity-90 block">总重量</Text>
+            <Text className="text-3xl font-bold block mt-2">{(stats.totalWeight || 0).toFixed(0)}kg</Text>
           </View>
           <View className="bg-gradient-to-br from-orange-500 to-orange-600 rounded-lg p-4 text-white">
-            <Text className="text-sm opacity-90 block">总重量</Text>
-            <Text className="text-3xl font-bold block mt-2">{stats.totalWeight.toFixed(1)}kg</Text>
+            <Text className="text-sm opacity-90 block">总价值</Text>
+            <Text className="text-3xl font-bold block mt-2">¥{(stats.totalAmount || 0).toLocaleString()}</Text>
           </View>
         </View>
 
-        {/* 搜索 */}
-        <View className="relative">
-          <Search size={16} color="#637089" className="absolute left-3 top-1/2 -translate-y-1/2" />
+        {/* 搜索框 */}
+        <View className="flex items-center gap-2 bg-gray-100 rounded-lg px-4 py-2">
+          <Search size={16} color="#637089" />
           <Input
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg"
-            placeholder="搜索材料、规格、颜色..."
+            placeholder="搜索材料名称、规格、颜色、供应商..."
             value={searchKeyword}
             onInput={(e) => setSearchKeyword(e.detail.value)}
+            className="flex-1 bg-transparent"
           />
         </View>
       </View>
 
       {/* 库存列表 */}
-      <ScrollView scrollY className="h-[calc(100vh-320px)] px-6 py-4">
+      <ScrollView scrollY className="h-[calc(100vh-280px)] px-6 py-4">
         {filteredInventory.length === 0 ? (
           <View className="bg-white rounded-lg p-12 text-center">
             <Warehouse size={48} color="#9CA3AF" className="mx-auto mb-2" />
-            <Text className="text-gray-500 block">暂无库存</Text>
+            <Text className="text-gray-500 block">
+              {searchKeyword ? '未找到匹配的材料' : '暂无库存'}
+            </Text>
           </View>
         ) : (
-          <View className="bg-white rounded-lg overflow-hidden">
-            <View className="bg-gray-50 px-4 py-3 grid grid-cols-7 gap-4 text-sm font-semibold text-gray-700 border-b border-gray-200">
-              <Text>材料</Text>
-              <Text>规格</Text>
-              <Text>颜色</Text>
-              <Text>库存数量</Text>
-              <Text>单位</Text>
-              <Text>总价值</Text>
-              <Text>总重量</Text>
-            </View>
+          <View className="space-y-4">
             {filteredInventory.map((item, index) => (
-              <View 
-                key={index} 
-                className="px-4 py-4 grid grid-cols-7 gap-4 text-sm border-b border-gray-100 hover:bg-gray-50"
-              >
-                <Text className="text-gray-900 font-medium">{item.material}</Text>
-                <Text className="text-gray-600">{item.material_size}</Text>
-                <Text className="text-gray-600">{item.color}</Text>
-                <View className="flex items-center gap-2">
-                  <Text className="text-gray-900 font-semibold">{item.stocked_quantity}</Text>
-                  {item.pending_quantity > 0 && (
-                    <View className="flex items-center gap-1 text-xs text-orange-600">
-                      <TrendingDown size={12} color="#EA580C" />
-                      <Text>{item.pending_quantity}待入库</Text>
+              <View key={index} className="bg-white rounded-lg shadow-sm overflow-hidden">
+                {/* 材料汇总信息 */}
+                <View className="bg-gray-50 px-6 py-4 border-b border-gray-100">
+                  <View className="flex items-center justify-between">
+                    <View className="flex items-center gap-3">
+                      <Package size={24} color="#2F6BFF" />
+                      <Text className="text-xl font-semibold text-gray-900 block">{item.material}</Text>
                     </View>
-                  )}
+                    <View className="flex items-center gap-6">
+                      <View className="text-center">
+                        <Text className="text-2xl font-bold text-blue-600 block">{item.total_quantity}</Text>
+                        <Text className="text-xs text-gray-500 block">总数量</Text>
+                      </View>
+                      <View className="text-center">
+                        <Text className="text-lg font-semibold text-gray-900 block">{(item.total_weight || 0).toFixed(1)}kg</Text>
+                        <Text className="text-xs text-gray-500 block">总重量</Text>
+                      </View>
+                      <View className="text-center">
+                        <Text className="text-lg font-semibold text-gray-900 block">¥{(item.total_amount || 0).toLocaleString()}</Text>
+                        <Text className="text-xs text-gray-500 block">总价值</Text>
+                      </View>
+                    </View>
+                  </View>
                 </View>
-                <Text className="text-gray-600">{item.unit}</Text>
-                <Text className="text-gray-900 font-semibold">¥{item.total_amount.toLocaleString()}</Text>
-                <Text className="text-gray-600">{item.total_weight_kg.toFixed(1)}kg</Text>
+
+                {/* 详细记录 */}
+                <View className="divide-y divide-gray-100">
+                  {item.records.map((record) => (
+                    <View key={record.id} className="px-6 py-4 hover:bg-gray-50">
+                      <View className="flex items-start justify-between">
+                        <View className="flex-1">
+                          <View className="flex items-center gap-3 mb-2">
+                            <Text className="text-base font-medium text-gray-900 block">
+                              {record.material_size} {record.color}
+                            </Text>
+                            <Text className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded">
+                              已入库
+                            </Text>
+                          </View>
+                          <View className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm text-gray-600">
+                            <Text>供应商: {record.supplier_name || '未知'}</Text>
+                            <Text>采购单号: {record.purchase_orders?.po_no || '-'}</Text>
+                            <Text>入库时间: {record.receipt_time ? new Date(record.receipt_time).toLocaleDateString() : '-'}</Text>
+                            <Text>操作人: {record.receipt_by || '-'}</Text>
+                          </View>
+                        </View>
+                        <View className="text-right ml-6">
+                          <Text className="text-xl font-semibold text-gray-900 block">
+                            {record.quantity} {record.unit}
+                          </Text>
+                          <Text className="text-sm text-gray-600 block">
+                            ¥{(record.amount || 0).toLocaleString()}
+                          </Text>
+                          <Text className="text-xs text-gray-400 block">
+                            {(record.weight_kg || 0).toFixed(1)}kg
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                </View>
               </View>
             ))}
           </View>

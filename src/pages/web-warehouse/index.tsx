@@ -1,7 +1,7 @@
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useState, useEffect } from 'react'
 import Taro from '@tarojs/taro'
-import { Search, Package, TrendingUp, DollarSign, Weight, Box } from 'lucide-react-taro'
+import { Search, Package, DollarSign, Weight, Box } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'

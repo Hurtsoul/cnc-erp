@@ -15,6 +15,7 @@ import { Network } from '@/network'
 import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2, ListChecks } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
+import { OrderFlowPanel } from '@/web/order-flow-panel'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
@@ -31,6 +32,14 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   completed: { label: '已完成', color: '#16A37B' },
   cancelled: { label: '已取消', color: '#637089' },
   overdue: { label: '已逾期', color: '#EF4444' },
+  // 闭环状态机新增状态
+  producing: { label: '生产中', color: '#3B82F6' },
+  to_outsource: { label: '待外发', color: '#8B5CF6' },
+  outsourced: { label: '外发中', color: '#A855F7' },
+  to_pack: { label: '待包装', color: '#F97316' },
+  invoiced: { label: '已开票', color: '#0EA5E9' },
+  paid: { label: '已回款', color: '#16A37B' },
+  paused: { label: '已暂停', color: '#637089' },
 }
 
 const LIFECYCLE_STAGES = [
@@ -1030,6 +1039,20 @@ export function WebOrdersContent() {
                     })}
                   </View>
                 )}
+              </View>
+
+              {/* 闭环流程：状态推进 / 外发 / 发货 / 开票 / 成本 */}
+              <View style={{ marginTop: '16px' }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', display: 'block', marginBottom: '10px' }}>
+                  生产闭环管理
+                </Text>
+                <OrderFlowPanel
+                  orderId={currentOrder.id}
+                  orderNo={currentOrder.order_no}
+                  currentStatus={currentOrder.status}
+                  partId={currentOrder.part_number}
+                  onChanged={fetchOrders}
+                />
               </View>
 
               {/* 零件明细跟进 */}

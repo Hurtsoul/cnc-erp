@@ -23,6 +23,9 @@ export class OutsourceService {
     if (filters?.supplier_id) {
       query = query.eq('supplier_id', filters.supplier_id);
     }
+    if (filters?.order_id) {
+      query = query.eq('order_id', filters.order_id);
+    }
 
     const { data, error } = await query;
     if (error) throw error;
@@ -46,7 +49,35 @@ export class OutsourceService {
     return { code: 200, msg: 'success', data };
   }
 
+  /**
+   * 零件号不存在时自动建档，避免外发单因外键约束创建失败
+   */
+  private async ensurePart(partId: string, orderId?: number) {
+    const { data: exist } = await this.supabase
+      .from('parts')
+      .select('part_id')
+      .eq('part_id', partId)
+      .maybeSingle();
+    if (exist) return;
+
+    let partName = partId;
+    if (orderId) {
+      const { data: order } = await this.supabase
+        .from('orders')
+        .select('product_name')
+        .eq('id', orderId)
+        .maybeSingle();
+      if (order?.product_name) partName = order.product_name;
+    }
+    await this.supabase
+      .from('parts')
+      .insert({ part_id: partId, part_no: partId, part_name: partName });
+  }
+
   async create(body: any) {
+    if (body?.part_id) {
+      await this.ensurePart(body.part_id, body.order_id);
+    }
     const { data, error } = await this.supabase
       .from('outsource_orders')
       .insert(body)

@@ -107,7 +107,16 @@ const ORDER_STATUS_TEXT: Record<string, string> = {
   scheduled: '已排程',
   in_progress: '生产中',
   producing: '生产中',
+  to_outsource: '待外发',
+  outsourced: '外发中',
+  to_pack: '待包装',
+  shipped: '已发货',
+  invoiced: '已开票',
+  paid: '已回款',
+  paused: '已暂停',
   completed: '已完成',
+  qc: '质检中',
+  overdue: '已逾期',
   cancelled: '已取消',
 }
 
@@ -463,7 +472,7 @@ export function WebDashboardContent() {
       icon: ClipboardList,
       color: '#2F6BFF',
       bgColor: '#E8F0FF',
-      onClick: () => Taro.redirectTo({ url: '/pages/web-orders/index?status=in_progress' }),
+      onClick: () => Taro.redirectTo({ url: '/pages/web-orders/index?status=producing' }),
     },
     {
       title: '今日产出',
@@ -493,7 +502,7 @@ export function WebDashboardContent() {
 
   const statusItems = [
     { label: '待处理', count: orderOverview.pending, color: '#F59E0B', status: 'pending' },
-    { label: '生产中', count: orderOverview.in_progress, color: '#2F6BFF', status: 'in_progress' },
+    { label: '生产中', count: orderOverview.in_progress, color: '#2F6BFF', status: 'producing' },
     { label: '已完成', count: orderOverview.completed, color: '#16A37B', status: 'completed' },
     { label: '已逾期', count: orderOverview.overdue, color: '#EF4444', status: 'overdue' },
   ]

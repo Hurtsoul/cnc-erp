@@ -469,3 +469,18 @@ paid（已回款）
 - `status_logs` 表记录所有订单状态变更
 - 记录操作人、操作时间、备注
 - 支持追溯任意时间点的状态历史
+
+
+## v4.1 订单与闭环流程合并（2026-11-26）
+
+### 打通点
+- `src/pages/web-orders/index.tsx`：STATUS_MAP 补全新状态机（producing / to_outsource / outsourced / to_pack / shipped / invoiced / paid / paused / qc / overdue）；订单详情 Sheet 内嵌「生产闭环管理」区块 `src/web/order-flow-panel.tsx`
+- `src/web/order-flow-panel.tsx`：8 步进度条 + 状态推进/暂停/取消（复用 OrderStatusManager，全链路写 status_logs）+ 外发/包装发货/开票回款/成本归集四块明细，每块带「去登记」跳转
+- 后端 `outsource / delivery / invoice` 的 findAll 支持 `order_id` 过滤；真实路由为 `/api/outsource-orders`、`/api/deliveries`、`/api/invoices`、`/api/part-costs/:partId`
+- `server/src/order-status/order-status.service.ts`：advance 前做旧状态映射（review/scheduled→pending，in_progress/qc/overdue→producing，completed→shipped），历史订单也能推进
+- `server/src/outsource/outsource.service.ts`：create 前自动为不存在的 part_id 建档（parts 外键），避免 500
+- `src/pages/web-dashboard/index.tsx`：状态文案补新状态，「生产中」筛选改 producing
+
+### 数据
+- 历史状态归一化 SQL（review/scheduled→pending、in_progress/qc/overdue→producing、completed→shipped），当前库内订单已统一
+- 示例订单：PO-DEMO-2601(to_outsource)、PO-DEMO-2602(producing)、PO-DEMO-2603(to_pack)，并带有外发单/发货单/开票记录/状态日志

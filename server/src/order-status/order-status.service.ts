@@ -117,8 +117,19 @@ export class OrderStatusService {
       };
     }
 
+    // 兼容历史状态（旧版本订单）：先映射到新状态机再推进
+    const LEGACY_STATUS_MAP: Record<string, string> = {
+      review: ORDER_STATUS.PENDING,
+      scheduled: ORDER_STATUS.PENDING,
+      in_progress: ORDER_STATUS.PRODUCING,
+      qc: ORDER_STATUS.PRODUCING,
+      completed: ORDER_STATUS.SHIPPED,
+      overdue: ORDER_STATUS.PRODUCING,
+    };
+    const normalizedStatus = LEGACY_STATUS_MAP[currentStatus] || currentStatus;
+
     // 找到当前状态在正常流程中的位置
-    const currentIndex = NORMAL_FLOW.indexOf(currentStatus as any);
+    const currentIndex = NORMAL_FLOW.indexOf(normalizedStatus as any);
     if (currentIndex === -1) {
       throw new Error('当前状态无法推进');
     }

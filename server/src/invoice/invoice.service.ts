@@ -14,6 +14,9 @@ export class InvoiceService {
     if (filters?.status) {
       query = query.eq('status', filters.status);
     }
+    if (filters?.order_id) {
+      query = query.eq('order_id', filters.order_id);
+    }
 
     const { data, error } = await query;
     if (error) throw error;

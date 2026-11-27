@@ -24,6 +24,8 @@ interface OrderFlowPanelProps {
   orderNo: string
   currentStatus: string
   partId?: string
+  quantity?: number
+  totalAmount?: number
   onChanged?: () => void
 }
 
@@ -47,7 +49,7 @@ const STATUS_LABEL: Record<string, string> = {
   paid: '已回款',
 }
 
-export function OrderFlowPanel({ orderId, orderNo, currentStatus, partId, onChanged }: OrderFlowPanelProps) {
+export function OrderFlowPanel({ orderId, orderNo, currentStatus, partId, quantity, totalAmount, onChanged }: OrderFlowPanelProps) {
   const [outsources, setOutsources] = useState<FlowRecord[]>([])
   const [deliveries, setDeliveries] = useState<FlowRecord[]>([])
   const [invoices, setInvoices] = useState<FlowRecord[]>([])
@@ -86,6 +88,58 @@ export function OrderFlowPanel({ orderId, orderNo, currentStatus, partId, onChan
   const handleStatusChange = () => {
     loadAll()
     onChanged?.()
+  }
+
+  /** 由订单直接生成下游单据，避免同一批数据反复手工录入 */
+  const quickCreate = async (kind: 'outsource' | 'delivery' | 'invoice') => {
+    try {
+      if (kind === 'outsource') {
+        if (!partId) {
+          Taro.showToast({ title: '该订单未绑定零件号', icon: 'none' })
+          return
+        }
+        await Network.request({
+          url: '/api/outsource-orders',
+          method: 'POST',
+          data: {
+            order_id: orderId,
+            part_id: partId,
+            status: 'pending',
+            quantity: quantity ?? 0,
+            remark: `由订单 ${orderNo} 自动生成`,
+          },
+        })
+      } else if (kind === 'delivery') {
+        await Network.request({
+          url: '/api/deliveries',
+          method: 'POST',
+          data: {
+            order_id: orderId,
+            delivery_no: `DN-${orderNo}`,
+            status: 'to_pack',
+            remark: `由订单 ${orderNo} 自动生成`,
+          },
+        })
+      } else {
+        await Network.request({
+          url: '/api/invoices',
+          method: 'POST',
+          data: {
+            order_id: orderId,
+            invoice_no: `INV-${orderNo}`,
+            invoice_amount: totalAmount ?? 0,
+            status: 'unpaid',
+            remark: `由订单 ${orderNo} 自动生成`,
+          },
+        })
+      }
+      Taro.showToast({ title: '已生成单据', icon: 'success' })
+      loadAll()
+      onChanged?.()
+    } catch (err) {
+      console.error('[订单闭环] 自动生成失败:', err)
+      Taro.showToast({ title: '生成失败，请重试', icon: 'none' })
+    }
   }
 
   const gotoPage = (path: string) => {
@@ -199,7 +253,12 @@ export function OrderFlowPanel({ orderId, orderNo, currentStatus, partId, onChan
           <Package size={16} color="#8B5CF6" />
           <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>外发加工</Text>
           <Text style={{ fontSize: '12px', color: '#8A93A6' }}>共 {outsources.length} 单</Text>
-          <View style={{ marginLeft: 'auto' }}>
+          <View style={{ marginLeft: 'auto', display: 'flex', flexDirection: 'row', gap: '6px' }}>
+            {outsources.length === 0 ? (
+              <Button size="sm" onClick={() => quickCreate('outsource')}>
+                <Text style={{ fontSize: '12px' }}>一键生成外发单</Text>
+              </Button>
+            ) : null}
             <Button size="sm" variant="outline" onClick={() => gotoPage('/pages/web-outsource/index')}>
               <Text style={{ fontSize: '12px' }}>去登记</Text>
             </Button>
@@ -221,7 +280,12 @@ export function OrderFlowPanel({ orderId, orderNo, currentStatus, partId, onChan
           <Truck size={16} color="#F97316" />
           <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>包装发货</Text>
           <Text style={{ fontSize: '12px', color: '#8A93A6' }}>共 {deliveries.length} 单</Text>
-          <View style={{ marginLeft: 'auto' }}>
+          <View style={{ marginLeft: 'auto', display: 'flex', flexDirection: 'row', gap: '6px' }}>
+            {deliveries.length === 0 ? (
+              <Button size="sm" onClick={() => quickCreate('delivery')}>
+                <Text style={{ fontSize: '12px' }}>一键生成发货单</Text>
+              </Button>
+            ) : null}
             <Button size="sm" variant="outline" onClick={() => gotoPage('/pages/web-deliveries/index')}>
               <Text style={{ fontSize: '12px' }}>去登记</Text>
             </Button>
@@ -240,7 +304,12 @@ export function OrderFlowPanel({ orderId, orderNo, currentStatus, partId, onChan
           <FileText size={16} color="#0EA5E9" />
           <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>开票与回款</Text>
           <Text style={{ fontSize: '12px', color: '#8A93A6' }}>共 {invoices.length} 张</Text>
-          <View style={{ marginLeft: 'auto' }}>
+          <View style={{ marginLeft: 'auto', display: 'flex', flexDirection: 'row', gap: '6px' }}>
+            {invoices.length === 0 ? (
+              <Button size="sm" onClick={() => quickCreate('invoice')}>
+                <Text style={{ fontSize: '12px' }}>一键生成开票单</Text>
+              </Button>
+            ) : null}
             <Button size="sm" variant="outline" onClick={() => gotoPage('/pages/web-invoices/index')}>
               <Text style={{ fontSize: '12px' }}>去登记</Text>
             </Button>

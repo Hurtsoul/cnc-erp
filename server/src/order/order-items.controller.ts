@@ -77,7 +77,11 @@ export class OrderItemsController {
       }
     }
     const data = await this.orderItemsService.commitImport(body || {});
-    return { code: 200, msg: '导入成功', data };
+    return {
+      code: 200,
+      msg: `导入成功：已生成 ${data?.split_count ?? 0} 个料号订单，后续外发/发货/开票/成本在订单详情内推进即可，无需再次导入`,
+      data,
+    };
   }
 
   /**

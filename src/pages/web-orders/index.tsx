@@ -1051,6 +1051,8 @@ export function WebOrdersContent() {
                   orderNo={currentOrder.order_no}
                   currentStatus={currentOrder.status}
                   partId={currentOrder.part_number}
+                  quantity={currentOrder.quantity}
+                  totalAmount={currentOrder.total_amount}
                   onChanged={fetchOrders}
                 />
               </View>

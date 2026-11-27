@@ -22,6 +22,8 @@ export interface Order {
   completed_quantity?: number
   /** 零件缩略图（dataURL 或对象存储签名地址） */
   thumbnail?: string
+  /** 订单金额（导入明细时按 Σ总价 汇总） */
+  total_amount?: number
 }
 
 export interface Process {

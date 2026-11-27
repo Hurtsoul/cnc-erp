@@ -484,3 +484,12 @@ paid（已回款）
 ### 数据
 - 历史状态归一化 SQL（review/scheduled→pending、in_progress/qc/overdue→producing、completed→shipped），当前库内订单已统一
 - 示例订单：PO-DEMO-2601(to_outsource)、PO-DEMO-2602(producing)、PO-DEMO-2603(to_pack)，并带有外发单/发货单/开票记录/状态日志
+
+
+## v4.2 订单明细一次导入 + 下游单据一键生成（2026-11-27）
+
+- 导入入口：订单管理 → 导入 → 「零件明细表」tab（`/api/order-items/parse` 预览 + `/api/order-items/import` 落库）
+- 导入行为：按 PO 号 + 料号拆单（order_no = PO-料号），写 order_items（图纸号/材料/后处理/粗糙度/数量/单价/总价/交期/内嵌图片缩略图），并回写 orders.total_amount
+- 新增：导入时同步 upsert `parts` 零件档案（part_id = 料号），外发/成本归集可直接按零件号关联，不再因外键报错
+- 新增：`src/web/order-flow-panel.tsx` 支持「一键生成外发单 / 发货单 / 开票单」，按订单数据自动填充，避免重复录入
+- 重复导入同一 PO 会按 order_id + item_no upsert 更新，不会重复建单

@@ -468,6 +468,7 @@ export class OrderItemsService {
             part_number: itemNo || undefined,
             product_name: productName,
             quantity,
+            total_amount: toNumber(item.total_price),
             deadline,
             arrival_date: arrivalDate,
             updated_at: now,
@@ -498,6 +499,7 @@ export class OrderItemsService {
             quantity,
             priority: 3,
             status: 'pending',
+            total_amount: toNumber(item.total_price),
             deadline,
             arrival_date: arrivalDate,
             description,
@@ -514,6 +516,31 @@ export class OrderItemsService {
         createdOrders.push(lineOrderNo);
       }
       orderIds.push(orderId);
+
+      // 同步零件档案：后续外发/成本归集都按零件号关联，避免重复建档
+      if (itemNo) {
+        const { error: partError } = await client
+          .from('parts')
+          .upsert(
+            [
+              {
+                part_id: itemNo,
+                part_no: itemNo,
+                drawing_no: drawingNo || null,
+                part_name: drawingNo || itemNo,
+                material: item.material || null,
+                material_color: item.material_color || null,
+                remark: [item.surface_treatment, item.roughness, item.remark_requirement]
+                  .filter(Boolean)
+                  .join(' | ') || null,
+              },
+            ],
+            { onConflict: 'part_id' },
+          );
+        if (partError) {
+          this.logger.warn(`[零件明细导入] 同步零件档案 ${itemNo} 失败: ${partError.message}`);
+        }
+      }
 
       // 保留历史跟进信息
       const { data: oldRow } = await client

@@ -1386,7 +1386,7 @@ CNC工厂每日综合日报 - ${date}
       const { error: scheduleError } = await client
         .from('schedules')
         .delete()
-        .lt('schedule_date', dateStr);
+        .lt('start_time', dateStr);
       
       if (scheduleError) {
         this.logger.error(`清理排程记录失败: ${scheduleError.message}`);
@@ -1398,7 +1398,7 @@ CNC工厂每日综合日报 - ${date}
       const { error: productionError } = await client
         .from('production_records')
         .delete()
-        .lt('production_date', dateStr);
+        .lt('record_time', dateStr);
       
       if (productionError) {
         this.logger.error(`清理生产记录失败: ${productionError.message}`);

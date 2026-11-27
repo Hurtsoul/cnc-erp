@@ -493,3 +493,15 @@ paid（已回款）
 - 新增：导入时同步 upsert `parts` 零件档案（part_id = 料号），外发/成本归集可直接按零件号关联，不再因外键报错
 - 新增：`src/web/order-flow-panel.tsx` 支持「一键生成外发单 / 发货单 / 开票单」，按订单数据自动填充，避免重复录入
 - 重复导入同一 PO 会按 order_id + item_no upsert 更新，不会重复建单
+
+
+## v4.3 采购明细台账导入（2026-11-27）
+
+- 数据：`purchase_lines` 新增 `part_no / unit_price / tax_rate / remark`
+- 后端：`POST /api/purchase/import`（body `{ groups: [{po_no, supplier_name, order_date, lines[]}] }`），按采购单号分组；供应商按名称匹配、缺失自动建 `suppliers`；同单同零件+尺寸重复行自动跳过
+- 前端 `src/pages/web-purchase/index.tsx`：
+  - 导入支持供应商「采购明细台账」原表（自动跳过标题行、定位表头行、Excel 日期序列号转换、单价为空时用 数量×单价/原金额兜底）
+  - 模板下载改为台账模板（原料厂商/采购单号/零件号/材料种类/材料尺寸/数量/单价/金额/税率/交期）
+  - 详情表列改为 零件号/材料/尺寸/颜色/数量/单价/金额/税率/入库；打开详情时单独拉取 `GET /api/purchase/:id` 拿明细
+  - 列表补齐 `supplier_name`（联查 suppliers.name）
+- 修复：`NotificationService` 90 天清理任务列名错误（`schedules.start_time`、`production_records.record_time`）

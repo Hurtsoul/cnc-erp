@@ -11,6 +11,10 @@ import './index.css'
 
 interface PurchaseLine {
   id: number
+  part_no?: string
+  unit_price?: number
+  tax_rate?: string
+  remark?: string
   material: string
   material_size: string
   color: string
@@ -70,7 +74,11 @@ export function WebPurchaseContent() {
         method: 'GET'
       })
       if (res.data.code === 200) {
-        setOrders(res.data.data || [])
+        const list = (res.data.data || []).map((item: any) => ({
+          ...item,
+          supplier_name: item.supplier_name || item.suppliers?.name || '',
+        }))
+        setOrders(list)
       }
     } catch (error) {
       console.error('加载采购单失败:', error)
@@ -126,86 +134,96 @@ export function WebPurchaseContent() {
     }
   }
 
-  // Excel 导入处理
+  // Excel 导入处理：支持「采购明细台账」与「采购单列表」两种表
   const handleExcelImport = async (e: any) => {
     const file = e.target.files?.[0]
     if (!file) return
 
     try {
       const data = await file.arrayBuffer()
-      const workbook = XLSX.read(data)
+      const workbook = XLSX.read(data, { cellDates: true })
       const sheetName = workbook.SheetNames[0]
       const sheet = workbook.Sheets[sheetName]
-      const jsonData = XLSX.utils.sheet_to_json(sheet)
+      const matrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, blankrows: false, defval: '' })
 
-      // 转换数据格式
-      const importOrders = jsonData.map((row: any) => ({
-        po_no: row['采购单号'] || row['po_no'] || '',
-        supplier_id: row['供应商ID'] || row['supplier_id'] || 0,
-        order_date: row['下单日期'] || row['order_date'] || '',
-        assigned_to: row['负责人'] || row['assigned_to'] || '',
-        remark: row['备注'] || row['remark'] || '',
-        lines: []
-      }))
-
-      if (importOrders.length === 0) {
-        Taro.showToast({ title: 'Excel 中没有有效数据', icon: 'none' })
+      const groups = parsePurchaseLedger(matrix)
+      if (groups.length === 0) {
+        Taro.showToast({ title: '未识别到有效采购数据', icon: 'none' })
         return
       }
 
-      // 批量导入
+      const totalLines = groups.reduce((sum, g) => sum + (g.lines?.length || 0), 0)
       const res = await Network.request({
-        url: '/api/purchase/batch',
+        url: '/api/purchase/import',
         method: 'POST',
-        data: { orders: importOrders }
+        data: { groups },
       })
 
-      if (res.data.code === 200) {
-        Taro.showToast({ title: `成功导入 ${importOrders.length} 条采购单`, icon: 'success' })
+      if (res.data?.code === 200) {
+        Taro.showToast({
+          title: `已导入 ${groups.length} 张采购单 / ${totalLines} 条明细`,
+          icon: 'success',
+        })
         setShowImportModal(false)
         loadOrders()
       } else {
-        Taro.showToast({ title: res.data.msg || '导入失败', icon: 'none' })
+        Taro.showToast({ title: res.data?.msg || '导入失败', icon: 'none' })
       }
     } catch (error) {
-      console.error('导入失败:', error)
-      Taro.showToast({ title: '导入失败', icon: 'none' })
+      console.error('[采购导入] 失败:', error)
+      Taro.showToast({ title: '导入失败，请检查文件格式', icon: 'none' })
     }
 
-    // 清空 input
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
   }
 
-  // 下载 Excel 模板
+  // 下载 Excel 模板（与供应商台账一致）
   const downloadTemplate = () => {
     const templateData = [
       {
-        '采购单号': 'PO-2026-001',
-        '供应商ID': 1,
-        '下单日期': '2026-11-24',
-        '负责人': '张三',
-        '备注': '铝合金材料采购'
+        序号: 1,
+        原料厂商: '东莞市仟凯金属科技有限公司',
+        采购单号: 'PO-C1632427-1035303',
+        下单日期: '2026-11-17',
+        零件号: '981258',
+        材料种类: '铝合金6061-T6/T651',
+        颜色: '',
+        材料尺寸: '15*30*51',
+        单位: '件',
+        数量: 10,
+        '单价（元）': 93.64,
+        '金额（元）': 936.4,
+        税率: '13%',
+        交期: '2026-12-08',
+        备注: '待供应商报价回签',
       },
-      {
-        '采购单号': 'PO-2026-002',
-        '供应商ID': 2,
-        '下单日期': '2026-11-25',
-        '负责人': '李四',
-        '备注': '钢材采购'
-      }
     ]
 
     const ws = XLSX.utils.json_to_sheet(templateData)
     const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, '采购单模板')
-    XLSX.writeFile(wb, '采购单导入模板.xlsx')
+    XLSX.utils.book_append_sheet(wb, ws, '物料明细台账')
+    XLSX.writeFile(wb, '采购明细台账模板.xlsx')
   }
 
-  const handleViewDetail = (order: PurchaseOrder) => {
+  const handleViewDetail = async (order: PurchaseOrder) => {
     setCurrentOrder(order)
     setShowDetailModal(true)
+    // 列表接口不带明细，详情需单独拉取
+    try {
+      const res = await Network.request({ url: `/api/purchase/${order.id}`, method: 'GET' })
+      const detail = res.data?.data
+      if (detail) {
+        setCurrentOrder({
+          ...detail,
+          supplier_name: detail.supplier_name || detail.suppliers?.name || '',
+          lines: detail.purchase_lines || detail.lines || [],
+        })
+      }
+    } catch (error) {
+      console.error('[采购详情] 加载失败:', error)
+    }
   }
 
   const handleReceipt = async (lineId: number) => {
@@ -507,9 +525,9 @@ export function WebPurchaseContent() {
             <View className="px-6 py-6 space-y-4">
               <View className="bg-blue-50 rounded-lg p-4">
                 <Text className="text-sm text-blue-700 block mb-2">导入说明：</Text>
-                <Text className="text-sm text-blue-600 block">1. 请先下载模板，按照模板格式填写数据</Text>
+                <Text className="text-sm text-blue-600 block">1. 支持供应商「采购明细台账」原表直接导入（原料厂商、采购单号、零件号、材料种类、材料尺寸、数量、单价、金额、税率、交期），系统自动按采购单号分组</Text>
                 <Text className="text-sm text-blue-600 block">2. 必填字段：采购单号、供应商ID、下单日期</Text>
-                <Text className="text-sm text-blue-600 block">3. 支持 .xlsx 和 .xls 格式</Text>
+                <Text className="text-sm text-blue-600 block">3. 支持 .xlsx 和 .xls 格式；同一采购单重复导入不会重复生成明细</Text>
               </View>
               
               <View 
@@ -593,25 +611,27 @@ export function WebPurchaseContent() {
                 <Text className="text-lg font-semibold text-gray-900 block mb-3">采购明细</Text>
                 {currentOrder.lines && currentOrder.lines.length > 0 ? (
                   <View className="border border-gray-200 rounded-lg overflow-hidden">
-                    <View className="bg-gray-50 px-4 py-2 grid grid-cols-8 gap-2 text-sm font-semibold text-gray-700">
+                    <View className="bg-gray-50 px-4 py-2 grid grid-cols-9 gap-2 text-xs font-semibold text-gray-700">
+                      <Text>零件号</Text>
                       <Text>材料</Text>
-                      <Text>规格</Text>
+                      <Text>尺寸</Text>
                       <Text>颜色</Text>
                       <Text>数量</Text>
-                      <Text>单位</Text>
+                      <Text>单价</Text>
                       <Text>金额</Text>
-                      <Text>重量(kg)</Text>
+                      <Text>税率</Text>
                       <Text>入库状态</Text>
                     </View>
                     {currentOrder.lines.map(line => (
-                      <View key={line.id} className="px-4 py-3 grid grid-cols-8 gap-2 text-sm border-t border-gray-200 items-center">
-                        <Text className="text-gray-900">{line.material}</Text>
-                        <Text className="text-gray-600">{line.material_size}</Text>
-                        <Text className="text-gray-600">{line.color}</Text>
-                        <Text className="text-gray-900">{line.quantity}</Text>
-                        <Text className="text-gray-600">{line.unit}</Text>
-                        <Text className="text-gray-900">¥{line.amount}</Text>
-                        <Text className="text-gray-600">{line.weight_kg}</Text>
+                      <View key={line.id} className="px-4 py-3 grid grid-cols-9 gap-2 text-xs border-t border-gray-200 items-center">
+                        <Text className="text-gray-900 font-medium">{line.part_no || '-'}</Text>
+                        <Text className="text-gray-600">{line.material || '-'}</Text>
+                        <Text className="text-gray-600">{line.material_size || '-'}</Text>
+                        <Text className="text-gray-600">{line.color || '-'}</Text>
+                        <Text className="text-gray-900">{line.quantity}{line.unit || ''}</Text>
+                        <Text className="text-gray-600">¥{line.unit_price ?? 0}</Text>
+                        <Text className="text-gray-900">¥{line.amount ?? 0}</Text>
+                        <Text className="text-gray-600">{line.tax_rate || '-'}</Text>
                         <View>
                           {line.receipt_status ? (
                             <View className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-600 rounded-full text-xs">
@@ -643,6 +663,132 @@ export function WebPurchaseContent() {
       )}
     </View>
   )
+}
+
+
+/** 表头别名映射：兼容不同供应商的采购台账列名 */
+const HEADER_ALIASES: Record<string, string[]> = {
+  supplier_name: ['原料厂商', '供应商', '供应商名称', '厂商'],
+  po_no: ['采购单号', '采购订单号', 'PO单号', 'PO订单号', '订单号'],
+  order_date: ['下单日期', '接单日期', '采购日期', '订单日期'],
+  part_no: ['零件号', '零件号(行项号)', '料号', '零件编号'],
+  material: ['材料种类', '材料', '材质'],
+  color: ['颜色', '材料颜色'],
+  material_size: ['材料尺寸', '规格', '尺寸'],
+  unit: ['单位'],
+  quantity: ['数量'],
+  unit_price: ['单价（元）', '单价(元)', '单价'],
+  amount: ['金额（元）', '金额(元)', '金额', '总价'],
+  tax_rate: ['税率'],
+  delivery_date: ['交期', '交货日期'],
+  remark: ['备注', '备注要求'],
+}
+
+/** Excel 日期（序列号 / Date / 字符串）统一转 YYYY-MM-DD */
+function normalizeExcelDate(value: any): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const y = value.getFullYear()
+    const m = `${value.getMonth() + 1}`.padStart(2, '0')
+    const d = `${value.getDate()}`.padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+  if (typeof value === 'number' && value > 20000 && value < 80000) {
+    const parsed = XLSX.SSF.parse_date_code(value)
+    if (parsed) {
+      return `${parsed.y}-${`${parsed.m}`.padStart(2, '0')}-${`${parsed.d}`.padStart(2, '0')}`
+    }
+  }
+  const text = String(value).trim()
+  const match = text.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/)
+  if (match) {
+    return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`
+  }
+  return text || undefined
+}
+
+function toNumberValue(value: any): number {
+  if (typeof value === 'number') return value
+  const cleaned = String(value ?? '').replace(/[^\d.-]/g, '')
+  const num = Number(cleaned)
+  return Number.isFinite(num) ? num : 0
+}
+
+/**
+ * 解析采购明细台账：自动跳过标题行、定位表头行，按采购单号分组
+ */
+function parsePurchaseLedger(matrix: any[][]) {
+  if (!matrix.length) return []
+
+  // 找到包含「采购单号」的表头行
+  let headerIndex = -1
+  for (let i = 0; i < Math.min(matrix.length, 10); i += 1) {
+    const row = matrix[i] || []
+    const text = row.map((cell) => String(cell ?? '')).join('|')
+    if (text.includes('采购单号') || text.includes('采购订单号')) {
+      headerIndex = i
+      break
+    }
+  }
+  if (headerIndex === -1) return []
+
+  const headerRow = matrix[headerIndex].map((cell) => String(cell ?? '').trim())
+  const columnMap: Record<string, number> = {}
+  Object.entries(HEADER_ALIASES).forEach(([field, aliases]) => {
+    const idx = headerRow.findIndex((head) => aliases.some((alias) => head === alias || head.includes(alias)))
+    if (idx >= 0) columnMap[field] = idx
+  })
+
+  const pick = (row: any[], field: string) => {
+    const idx = columnMap[field]
+    if (idx === undefined) return ''
+    return row[idx]
+  }
+
+  const groupMap = new Map<string, any>()
+  for (let i = headerIndex + 1; i < matrix.length; i += 1) {
+    const row = matrix[i] || []
+    const poNo = String(pick(row, 'po_no') ?? '').trim()
+    if (!poNo) continue
+    // 跳过合计行
+    if (poNo.includes('合计') || String(pick(row, 'part_no') ?? '').includes('合计')) continue
+
+    const quantity = toNumberValue(pick(row, 'quantity'))
+    const unitPrice = toNumberValue(pick(row, 'unit_price'))
+    const amountRaw = pick(row, 'amount')
+    const amount = amountRaw === '' || amountRaw === null || amountRaw === undefined
+      ? quantity * unitPrice
+      : toNumberValue(amountRaw)
+
+    if (!groupMap.has(poNo)) {
+      groupMap.set(poNo, {
+        po_no: poNo,
+        supplier_name: String(pick(row, 'supplier_name') ?? '').trim(),
+        order_date: normalizeExcelDate(pick(row, 'order_date')),
+        remark: '',
+        lines: [],
+      })
+    }
+    const group = groupMap.get(poNo)
+    if (!group.supplier_name) {
+      group.supplier_name = String(pick(row, 'supplier_name') ?? '').trim()
+    }
+    group.lines.push({
+      part_no: String(pick(row, 'part_no') ?? '').trim(),
+      material: String(pick(row, 'material') ?? '').trim(),
+      material_size: String(pick(row, 'material_size') ?? '').trim(),
+      color: String(pick(row, 'color') ?? '').trim(),
+      unit: String(pick(row, 'unit') ?? '').trim() || '件',
+      quantity,
+      unit_price: unitPrice,
+      amount,
+      tax_rate: String(pick(row, 'tax_rate') ?? '').trim(),
+      delivery_date: normalizeExcelDate(pick(row, 'delivery_date')),
+      remark: String(pick(row, 'remark') ?? '').trim(),
+    })
+  }
+
+  return Array.from(groupMap.values()).filter((group) => group.lines.length > 0)
 }
 
 // 默认导出：带 WebLayout 的完整页面

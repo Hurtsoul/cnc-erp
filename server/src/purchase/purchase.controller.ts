@@ -19,6 +19,31 @@ export class PurchaseController {
     return { code: 200, msg: 'success', data };
   }
 
+  /** 采购明细台账导入（一表多单，按采购单号分组） POST /api/purchase/import */
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  async importLedger(
+    @Body()
+    body: {
+      groups?: Array<{
+        po_no: string;
+        supplier_name?: string;
+        order_date?: string;
+        remark?: string;
+        lines?: any[];
+      }>;
+    },
+  ) {
+    const data = await this.purchaseService.importLedger(body?.groups || []);
+    return {
+      code: 200,
+      msg: `导入完成：新建 ${data.orders_created} 张采购单 / 更新 ${data.orders_updated} 张 / 新增 ${data.lines_created} 条明细${
+        data.lines_skipped ? `（跳过重复 ${data.lines_skipped} 条）` : ''
+      }`,
+      data,
+    };
+  }
+
   @Get(':id')
   @HttpCode(HttpStatus.OK)
   async findOne(@Param('id') id: number) {

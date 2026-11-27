@@ -118,6 +118,147 @@ export class PurchaseService {
     return { success: true };
   }
 
+
+  /**
+   * 采购明细台账导入：一张表可包含多张采购单，按「采购单号」分组
+   * groups: [{ po_no, supplier_name, order_date, remark, lines: [...] }]
+   */
+  async importLedger(groups: Array<{
+    po_no: string;
+    supplier_name?: string;
+    order_date?: string;
+    remark?: string;
+    lines?: Array<{
+      part_no?: string;
+      material?: string;
+      material_size?: string;
+      color?: string;
+      unit?: string;
+      quantity?: number;
+      unit_price?: number;
+      amount?: number;
+      tax_rate?: string;
+      delivery_date?: string;
+      remark?: string;
+    }>;
+  }>) {
+    const supabase = getSupabaseClient();
+    const result = {
+      orders_created: 0,
+      orders_updated: 0,
+      lines_created: 0,
+      lines_skipped: 0,
+      failed: [] as Array<{ po_no: string; reason: string }>,
+    };
+
+    for (const group of groups || []) {
+      const poNo = String(group.po_no || '').trim();
+      if (!poNo) {
+        result.failed.push({ po_no: '', reason: '缺少采购单号' });
+        continue;
+      }
+      try {
+        // 供应商按名称匹配，不存在则建档
+        let supplierId: number | null = null;
+        const supplierName = String(group.supplier_name || '').trim();
+        if (supplierName) {
+          const { data: supplier } = await supabase
+            .from('suppliers')
+            .select('id')
+            .eq('name', supplierName)
+            .maybeSingle();
+          if (supplier?.id) {
+            supplierId = supplier.id;
+          } else {
+            const { data: created } = await supabase
+              .from('suppliers')
+              .insert({ name: supplierName, remark: '采购台账导入自动建档' })
+              .select('id')
+              .single();
+            supplierId = created?.id ?? null;
+          }
+        }
+
+        const { data: existing } = await supabase
+          .from('purchase_orders')
+          .select('id')
+          .eq('po_no', poNo)
+          .maybeSingle();
+
+        let poId: number;
+        if (existing?.id) {
+          poId = existing.id;
+          await supabase
+            .from('purchase_orders')
+            .update({
+              supplier_id: supplierId ?? undefined,
+              order_date: group.order_date || undefined,
+              remark: group.remark || undefined,
+            })
+            .eq('id', poId);
+          result.orders_updated += 1;
+        } else {
+          const { data: order, error: orderError } = await supabase
+            .from('purchase_orders')
+            .insert({
+              po_no: poNo,
+              supplier_id: supplierId,
+              order_date: group.order_date || null,
+              status: 'ordered',
+              remark: group.remark || null,
+            })
+            .select('id')
+            .single();
+          if (orderError || !order) throw new Error(orderError?.message || '创建采购单失败');
+          poId = order.id;
+          result.orders_created += 1;
+        }
+
+        const { data: existLines } = await supabase
+          .from('purchase_lines')
+          .select('part_no, material_size')
+          .eq('po_id', poId);
+        const seen = new Set(
+          (existLines || []).map((line: any) => `${line.part_no || ''}|${line.material_size || ''}`),
+        );
+
+        const rows: any[] = [];
+        for (const line of group.lines || []) {
+          const key = `${line.part_no || ''}|${line.material_size || ''}`;
+          if (seen.has(key)) {
+            result.lines_skipped += 1;
+            continue;
+          }
+          seen.add(key);
+          rows.push({
+            po_id: poId,
+            part_no: line.part_no || null,
+            material: line.material || null,
+            material_size: line.material_size || null,
+            color: line.color || null,
+            unit: line.unit || '件',
+            quantity: Number(line.quantity ?? 0),
+            unit_price: Number(line.unit_price ?? 0),
+            amount: Number(line.amount ?? 0),
+            tax_rate: line.tax_rate || null,
+            delivery_date: line.delivery_date || null,
+            remark: line.remark || null,
+            receipt_status: false,
+          });
+        }
+        if (rows.length > 0) {
+          const { error: lineError } = await supabase.from('purchase_lines').insert(rows);
+          if (lineError) throw new Error(lineError.message);
+          result.lines_created += rows.length;
+        }
+      } catch (error: any) {
+        result.failed.push({ po_no: poNo, reason: error?.message || '导入失败' });
+      }
+    }
+
+    return result;
+  }
+
   // 采购明细入库
   async receiptLine(lineId: number, receiptBy: string) {
     const supabase = getSupabaseClient();

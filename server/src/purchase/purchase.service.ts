@@ -10,7 +10,8 @@ export class PurchaseService {
       .from('purchase_orders')
       .select(`
         *,
-        suppliers (name, contact, phone)
+        suppliers (name, contact, phone),
+        purchase_lines (id, quantity, amount, receipt_status, unit)
       `)
       .order('created_at', { ascending: false });
 

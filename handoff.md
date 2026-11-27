@@ -505,3 +505,13 @@ paid（已回款）
   - 详情表列改为 零件号/材料/尺寸/颜色/数量/单价/金额/税率/入库；打开详情时单独拉取 `GET /api/purchase/:id` 拿明细
   - 列表补齐 `supplier_name`（联查 suppliers.name）
 - 修复：`NotificationService` 90 天清理任务列名错误（`schedules.start_time`、`production_records.record_time`）
+
+
+## v4.4 采购页 UI 改为网页版（PC）语义（2026-11-27）
+
+- `src/pages/web-purchase/index.tsx` 整体重写：页头（标题 + 刷新/导入/新建）→ 4 张概览卡（采购单 / 明细 / 待入库 / 金额）→ 状态筛选 + 搜索工具条 → 标准数据表（Table 组件，列：采购单号 / 供应商 / 下单日期 / 明细 / 金额 / 状态 / 操作）
+- 新建采购单：Dialog（max-w-4xl）+ Label/Input/Textarea/Select（供应商下拉来自 `/api/suppliers`）+ 明细行增删（零件号 / 材料种类 / 材料尺寸 / 数量 / 单价 / 税率）
+- 导入 Excel：Dialog + 虚线拖拽区（点击选择文件）+ 导入说明 + 下载台账模板
+- 采购单详情：Dialog（max-w-5xl）+ 表头信息 + 明细表（零件号 / 材料 / 尺寸 / 数量 / 单价 / 金额 / 税率 / 入库）
+- 后端 `purchase.service.findAll` 联查 `purchase_lines`，列表直接显示明细数与金额汇总
+- 全部改用 `@/components/ui`（Button/Dialog/Input/Label/Textarea/Select/Badge/Table），去掉手搓按钮与移动端 fixed 弹层

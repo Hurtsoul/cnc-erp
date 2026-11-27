@@ -1,10 +1,19 @@
 import { WebLayout } from '@/web/layout'
-import { View, Text, ScrollView } from '@tarojs/components'
-import { useState, useEffect, useRef } from 'react'
+import { View, Text } from '@tarojs/components'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
-import { Search, Plus, Package, CircleCheck, Clock, CircleX, ShoppingCart, Upload, FileSpreadsheet, Download } from 'lucide-react-taro'
+import {
+  Search, Plus, Package, CircleCheck, Clock, Upload, FileSpreadsheet, Download, Trash2, ShoppingCart, RefreshCw,
+} from 'lucide-react-taro'
 import { Network } from '@/network'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
 import * as XLSX from 'xlsx'
 import './index.css'
@@ -15,135 +24,240 @@ interface PurchaseLine {
   unit_price?: number
   tax_rate?: string
   remark?: string
-  material: string
-  material_size: string
-  color: string
-  quantity: number
-  unit: string
-  amount: number
-  weight_kg: number
-  receipt_status: boolean
-  receipt_time: string
-  receipt_by: string
-  delivery_date: string
+  material?: string
+  material_size?: string
+  color?: string
+  quantity?: number
+  unit?: string
+  amount?: number
+  weight_kg?: number
+  receipt_status?: boolean
+  receipt_time?: string
+  receipt_by?: string
+  delivery_date?: string
 }
 
 interface PurchaseOrder {
   id: number
   po_no: string
-  supplier_id: number
-  supplier_name: string
-  order_date: string
+  supplier_id?: number
+  supplier_name?: string
+  order_date?: string
   status: string
-  assigned_to: string
-  remark: string
-  created_at: string
-  lines: PurchaseLine[]
+  assigned_to?: string
+  remark?: string
+  created_at?: string
+  lines?: PurchaseLine[]
 }
+
+interface SupplierOption {
+  id: number
+  name: string
+}
+
+interface CreateLineForm {
+  part_no: string
+  material: string
+  material_size: string
+  quantity: string
+  unit_price: string
+  tax_rate: string
+}
+
+const EMPTY_LINE: CreateLineForm = {
+  part_no: '',
+  material: '',
+  material_size: '',
+  quantity: '',
+  unit_price: '',
+  tax_rate: '13%',
+}
+
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  ordered: { label: '已下单', className: 'bg-blue-50 text-blue-600 border-blue-200' },
+  received: { label: '已到货', className: 'bg-amber-50 text-amber-600 border-amber-200' },
+  stocked: { label: '已入库', className: 'bg-emerald-50 text-emerald-600 border-emerald-200' },
+}
+
+const STATUS_TABS = [
+  { key: 'all', label: '全部' },
+  { key: 'ordered', label: '已下单' },
+  { key: 'received', label: '已到货' },
+  { key: 'stocked', label: '已入库' },
+]
 
 export function WebPurchaseContent() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
+  const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [showDetailModal, setShowDetailModal] = useState(false)
-  const [showBulkCreate, setShowBulkCreate] = useState(false)
-  const [showImportModal, setShowImportModal] = useState(false)
+
+  const [createOpen, setCreateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [currentOrder, setCurrentOrder] = useState<PurchaseOrder | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // 创建表单
-  const [formData, setFormData] = useState({
+  const [form, setForm] = useState({
     po_no: '',
-    supplier_id: 0,
+    supplier_id: '',
     order_date: '',
     assigned_to: '',
     remark: '',
-    lines: []
   })
+  const [formLines, setFormLines] = useState<CreateLineForm[]>([{ ...EMPTY_LINE }])
 
   useEffect(() => {
     loadOrders()
+    loadSuppliers()
   }, [])
 
   const loadOrders = async () => {
     try {
-      const res = await Network.request({
-        url: '/api/purchase',
-        method: 'GET'
-      })
-      if (res.data.code === 200) {
+      const res = await Network.request({ url: '/api/purchase', method: 'GET' })
+      if (res.data?.code === 200) {
         const list = (res.data.data || []).map((item: any) => ({
           ...item,
           supplier_name: item.supplier_name || item.suppliers?.name || '',
+          lines: item.purchase_lines || item.lines || [],
         }))
         setOrders(list)
       }
     } catch (error) {
-      console.error('加载采购单失败:', error)
+      console.error('[采购管理] 加载失败:', error)
       Taro.showToast({ title: '加载失败', icon: 'none' })
     } finally {
       setLoading(false)
     }
   }
 
-  const handleCreate = async () => {
-    if (!formData.po_no || !formData.supplier_id || !formData.order_date) {
-      Taro.showToast({ title: '请填写必填项', icon: 'none' })
-      return
-    }
-
+  const loadSuppliers = async () => {
     try {
-      const res = await Network.request({
-        url: '/api/purchase',
-        method: 'POST',
-        data: formData
-      })
-      if (res.data.code === 200) {
-        Taro.showToast({ title: '创建成功', icon: 'success' })
-        setShowCreateModal(false)
-        setFormData({ po_no: '', supplier_id: 0, order_date: '', assigned_to: '', remark: '', lines: [] })
-        loadOrders()
-      } else {
-        Taro.showToast({ title: res.data.msg || '创建失败', icon: 'none' })
+      const res = await Network.request({ url: '/api/suppliers', method: 'GET' })
+      if (res.data?.code === 200) {
+        setSuppliers((res.data.data || []).map((item: any) => ({ id: item.id, name: item.name })))
       }
     } catch (error) {
-      console.error('创建采购单失败:', error)
-      Taro.showToast({ title: '创建失败', icon: 'none' })
+      console.error('[采购管理] 供应商加载失败:', error)
     }
   }
 
-  // 批量创建处理
+  const stats = useMemo(() => {
+    let lineCount = 0
+    let pendingReceipt = 0
+    let amount = 0
+    orders.forEach((order) => {
+      (order.lines || []).forEach((line) => {
+        lineCount += 1
+        if (!line.receipt_status) pendingReceipt += 1
+        amount += Number(line.amount || 0)
+      })
+    })
+    return { orderCount: orders.length, lineCount, pendingReceipt, amount }
+  }, [orders])
+
+  const filteredOrders = useMemo(() => {
+    const keyword = searchKeyword.trim().toLowerCase()
+    return orders.filter((order) => {
+      const matchKeyword =
+        !keyword ||
+        order.po_no.toLowerCase().includes(keyword) ||
+        (order.supplier_name || '').toLowerCase().includes(keyword) ||
+        (order.assigned_to || '').toLowerCase().includes(keyword)
+      const matchStatus = statusFilter === 'all' || order.status === statusFilter
+      return matchKeyword && matchStatus
+    })
+  }, [orders, searchKeyword, statusFilter])
+
+  const resetForm = () => {
+    setForm({ po_no: '', supplier_id: '', order_date: '', assigned_to: '', remark: '' })
+    setFormLines([{ ...EMPTY_LINE }])
+  }
+
+  const handleCreate = async () => {
+    if (!form.po_no.trim() || !form.supplier_id || !form.order_date.trim()) {
+      Taro.showToast({ title: '请填写采购单号、供应商和下单日期', icon: 'none' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const lines = formLines
+        .filter((line) => line.part_no.trim() || line.material.trim() || line.quantity)
+        .map((line) => {
+          const quantity = Number(line.quantity || 0)
+          const unitPrice = Number(line.unit_price || 0)
+          return {
+            part_no: line.part_no.trim(),
+            material: line.material.trim(),
+            material_size: line.material_size.trim(),
+            quantity,
+            unit_price: unitPrice,
+            amount: quantity * unitPrice,
+            tax_rate: line.tax_rate.trim(),
+            unit: '件',
+          }
+        })
+
+      const res = await Network.request({
+        url: '/api/purchase',
+        method: 'POST',
+        data: {
+          po_no: form.po_no.trim(),
+          supplier_id: Number(form.supplier_id),
+          order_date: form.order_date.trim(),
+          assigned_to: form.assigned_to.trim() || undefined,
+          remark: form.remark.trim() || undefined,
+          lines,
+        },
+      })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '创建成功', icon: 'success' })
+        setCreateOpen(false)
+        resetForm()
+        loadOrders()
+      } else {
+        Taro.showToast({ title: res.data?.msg || '创建失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('[采购管理] 创建失败:', error)
+      Taro.showToast({ title: '创建失败', icon: 'none' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const handleBulkCreate = async (rows: Record<string, string>[]) => {
     try {
       const res = await Network.request({
         url: '/api/purchase/batch',
         method: 'POST',
-        data: { orders: rows }
+        data: { orders: rows },
       })
-      if (res.data.code === 200) {
+      if (res.data?.code === 200) {
         Taro.showToast({ title: `成功创建 ${rows.length} 条采购单`, icon: 'success' })
         loadOrders()
       } else {
-        Taro.showToast({ title: res.data.msg || '批量创建失败', icon: 'none' })
+        Taro.showToast({ title: res.data?.msg || '批量创建失败', icon: 'none' })
       }
     } catch (error) {
-      console.error('批量创建失败:', error)
+      console.error('[采购管理] 批量创建失败:', error)
       Taro.showToast({ title: '批量创建失败', icon: 'none' })
     }
   }
 
-  // Excel 导入处理：支持「采购明细台账」与「采购单列表」两种表
+  // Excel 导入：支持供应商「采购明细台账」原表
   const handleExcelImport = async (e: any) => {
     const file = e.target.files?.[0]
     if (!file) return
-
+    setImporting(true)
     try {
       const data = await file.arrayBuffer()
       const workbook = XLSX.read(data, { cellDates: true })
-      const sheetName = workbook.SheetNames[0]
-      const sheet = workbook.Sheets[sheetName]
+      const sheet = workbook.Sheets[workbook.SheetNames[0]]
       const matrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, blankrows: false, defval: '' })
 
       const groups = parsePurchaseLedger(matrix)
@@ -152,34 +266,28 @@ export function WebPurchaseContent() {
         return
       }
 
-      const totalLines = groups.reduce((sum, g) => sum + (g.lines?.length || 0), 0)
       const res = await Network.request({
         url: '/api/purchase/import',
         method: 'POST',
         data: { groups },
       })
-
       if (res.data?.code === 200) {
-        Taro.showToast({
-          title: `已导入 ${groups.length} 张采购单 / ${totalLines} 条明细`,
-          icon: 'success',
-        })
-        setShowImportModal(false)
+        const totalLines = groups.reduce((sum, group) => sum + (group.lines?.length || 0), 0)
+        Taro.showToast({ title: `已导入 ${groups.length} 张采购单 / ${totalLines} 条明细`, icon: 'success' })
+        setImportOpen(false)
         loadOrders()
       } else {
         Taro.showToast({ title: res.data?.msg || '导入失败', icon: 'none' })
       }
     } catch (error) {
-      console.error('[采购导入] 失败:', error)
+      console.error('[采购管理] 导入失败:', error)
       Taro.showToast({ title: '导入失败，请检查文件格式', icon: 'none' })
-    }
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
+    } finally {
+      setImporting(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
-  // 下载 Excel 模板（与供应商台账一致）
   const downloadTemplate = () => {
     const templateData = [
       {
@@ -200,17 +308,15 @@ export function WebPurchaseContent() {
         备注: '待供应商报价回签',
       },
     ]
-
     const ws = XLSX.utils.json_to_sheet(templateData)
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, '物料明细台账')
     XLSX.writeFile(wb, '采购明细台账模板.xlsx')
   }
 
-  const handleViewDetail = async (order: PurchaseOrder) => {
+  const openDetail = async (order: PurchaseOrder) => {
     setCurrentOrder(order)
-    setShowDetailModal(true)
-    // 列表接口不带明细，详情需单独拉取
+    setDetailOpen(true)
     try {
       const res = await Network.request({ url: `/api/purchase/${order.id}`, method: 'GET' })
       const detail = res.data?.data
@@ -222,7 +328,7 @@ export function WebPurchaseContent() {
         })
       }
     } catch (error) {
-      console.error('[采购详情] 加载失败:', error)
+      console.error('[采购管理] 详情加载失败:', error)
     }
   }
 
@@ -231,17 +337,25 @@ export function WebPurchaseContent() {
       const res = await Network.request({
         url: `/api/purchase/lines/${lineId}/receipt`,
         method: 'POST',
-        data: { receipt_by: '当前用户' }
+        data: { receipt_by: '当前用户' },
       })
-      if (res.data.code === 200) {
+      if (res.data?.code === 200) {
         Taro.showToast({ title: '入库成功', icon: 'success' })
         loadOrders()
         if (currentOrder) {
-          handleViewDetail(currentOrder)
+          const detailRes = await Network.request({ url: `/api/purchase/${currentOrder.id}`, method: 'GET' })
+          const detail = detailRes.data?.data
+          if (detail) {
+            setCurrentOrder({
+              ...detail,
+              supplier_name: detail.supplier_name || detail.suppliers?.name || '',
+              lines: detail.purchase_lines || detail.lines || [],
+            })
+          }
         }
       }
     } catch (error) {
-      console.error('入库失败:', error)
+      console.error('[采购管理] 入库失败:', error)
       Taro.showToast({ title: '入库失败', icon: 'none' })
     }
   }
@@ -251,252 +365,602 @@ export function WebPurchaseContent() {
       const res = await Network.request({
         url: `/api/purchase/${orderId}/status`,
         method: 'PUT',
-        data: { status }
+        data: { status },
       })
-      if (res.data.code === 200) {
-        Taro.showToast({ title: '状态更新成功', icon: 'success' })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '状态已更新', icon: 'success' })
         loadOrders()
       }
     } catch (error) {
-      console.error('状态更新失败:', error)
+      console.error('[采购管理] 状态更新失败:', error)
       Taro.showToast({ title: '状态更新失败', icon: 'none' })
     }
   }
 
-  const getStatusBadge = (status: string) => {
-    const statusMap: Record<string, { color: string; icon: any; label: string }> = {
-      ordered: { color: 'bg-blue-100 text-blue-600', icon: Clock, label: '已下单' },
-      received: { color: 'bg-yellow-100 text-yellow-600', icon: Package, label: '已到货' },
-      stocked: { color: 'bg-green-100 text-green-600', icon: CircleCheck, label: '已入库' }
-    }
-    const config = statusMap[status] || statusMap.ordered
-    const Icon = config.icon
+  const renderStatus = (status: string) => {
+    const meta = STATUS_META[status] || STATUS_META.ordered
     return (
-      <View className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs ${config.color}`}>
-        <Icon size={12} />
-        <Text>{config.label}</Text>
-      </View>
+      <Badge variant="outline" className={meta.className}>
+        <Text className="text-xs">{meta.label}</Text>
+      </Badge>
     )
   }
 
-  const filteredOrders = orders.filter(order => {
-    const matchKeyword = !searchKeyword || 
-      order.po_no.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      order.supplier_name?.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      order.assigned_to?.toLowerCase().includes(searchKeyword.toLowerCase())
-    const matchStatus = statusFilter === 'all' || order.status === statusFilter
-    return matchKeyword && matchStatus
-  })
+  const orderAmount = (order: PurchaseOrder) =>
+    (order.lines || []).reduce((sum, line) => sum + Number(line.amount || 0), 0)
 
   if (loading) {
     return (
-      <View className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Text className="text-gray-500">加载中...</Text>
+      <View className="flex items-center justify-center py-24">
+        <Text className="text-sm text-muted-foreground">加载中...</Text>
       </View>
     )
   }
 
   return (
-    <View className="min-h-screen bg-gray-50">
-      {/* 头部 */}
-      <View className="bg-white border-b border-gray-200 px-6 py-4">
-        <View className="flex items-center justify-between mb-4">
-          <View>
-            <Text className="text-2xl font-bold text-gray-900 block">采购管理</Text>
-            <Text className="text-sm text-gray-500 block mt-1">管理采购订单和入库</Text>
-          </View>
-          <View className="flex gap-2">
-            <View 
-              className="bg-green-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-green-600"
-              onClick={() => setShowImportModal(true)}
-            >
-              <Upload size={16} color="#FFFFFF" />
-              <Text>导入 Excel</Text>
-            </View>
-            <View 
-              className="bg-purple-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-purple-600"
-              onClick={() => setShowBulkCreate(true)}
-            >
-              <Plus size={16} color="#FFFFFF" />
-              <Text>批量新增</Text>
-            </View>
-            <View 
-              className="bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 cursor-pointer hover:bg-blue-600"
-              onClick={() => setShowCreateModal(true)}
-            >
-              <Plus size={16} color="#FFFFFF" />
-              <Text>新建采购单</Text>
-            </View>
-          </View>
+    <View className="flex flex-col">
+      {/* 页头 */}
+      <View className="flex items-center justify-between px-8 py-6 border-b border-border bg-background">
+        <View>
+          <Text className="block text-2xl font-semibold text-foreground">采购管理</Text>
+          <Text className="block text-sm text-muted-foreground mt-1">
+            导入供应商采购明细台账，跟踪下单、到货与入库
+          </Text>
         </View>
-
-        {/* 搜索和筛选 */}
-        <View className="flex items-center gap-4">
-          <View className="flex-1 relative">
-            <Search size={16} color="#637089" className="absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg"
-              placeholder="搜索采购单号、供应商、负责人..."
-              value={searchKeyword}
-              onInput={(e) => setSearchKeyword(e.detail.value)}
-            />
-          </View>
-          <View className="flex gap-2">
-            {['all', 'ordered', 'received', 'stocked'].map(status => (
-              <View
-                key={status}
-                className={`px-4 py-2 rounded-lg cursor-pointer ${
-                  statusFilter === status ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 border border-gray-300'
-                }`}
-                onClick={() => setStatusFilter(status)}
-              >
-                <Text>{status === 'all' ? '全部' : status === 'ordered' ? '已下单' : status === 'received' ? '已到货' : '已入库'}</Text>
-              </View>
-            ))}
-          </View>
+        <View className="flex items-center gap-3">
+          <Button variant="outline" onClick={loadOrders}>
+            <RefreshCw size={16} color="#637089" />
+            <Text className="text-sm">刷新</Text>
+          </Button>
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Upload size={16} color="#374151" />
+            <Text className="text-sm">导入 Excel</Text>
+          </Button>
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus size={16} color="#FFFFFF" />
+            <Text className="text-sm">新建采购单</Text>
+          </Button>
         </View>
       </View>
 
-      {/* 采购单列表 */}
-      <ScrollView scrollY className="h-[calc(100vh-200px)] px-6 py-4">
-        {filteredOrders.length === 0 ? (
-          <View className="bg-white rounded-lg p-12 text-center">
-            <ShoppingCart size={48} color="#9CA3AF" className="mx-auto mb-2" />
-            <Text className="text-gray-500 block">暂无采购单</Text>
+      <View className="px-8 py-6 flex flex-col gap-6">
+        {/* 概览 */}
+        <View className="grid grid-cols-4 gap-4">
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <ShoppingCart size={16} color="#2F6BFF" />
+              <Text className="text-xs text-muted-foreground">采购单</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">{stats.orderCount}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">张采购单</Text>
           </View>
-        ) : (
-          <View className="space-y-3">
-            {filteredOrders.map(order => (
-              <View key={order.id} className="bg-white rounded-lg p-4 hover:shadow-md transition-shadow">
-                <View className="flex items-start justify-between mb-3">
-                  <View className="flex-1">
-                    <View className="flex items-center gap-3 mb-2">
-                      <Text className="text-lg font-semibold text-gray-900">{order.po_no}</Text>
-                      {getStatusBadge(order.status)}
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <FileSpreadsheet size={16} color="#8B5CF6" />
+              <Text className="text-xs text-muted-foreground">采购明细</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">{stats.lineCount}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">条物料明细</Text>
+          </View>
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <Clock size={16} color="#F59E0B" />
+              <Text className="text-xs text-muted-foreground">待入库</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">{stats.pendingReceipt}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">条明细待入库</Text>
+          </View>
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <Package size={16} color="#16A37B" />
+              <Text className="text-xs text-muted-foreground">采购金额</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">
+              ¥{stats.amount.toLocaleString('zh-CN')}
+            </Text>
+            <Text className="block text-xs text-muted-foreground mt-1">明细金额合计</Text>
+          </View>
+        </View>
+
+        {/* 工具条 */}
+        <View className="flex items-center justify-between gap-4">
+          <View className="flex items-center gap-2">
+            {STATUS_TABS.map((tab) => (
+              <Button
+                key={tab.key}
+                variant={statusFilter === tab.key ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setStatusFilter(tab.key)}
+              >
+                <Text className="text-sm">{tab.label}</Text>
+              </Button>
+            ))}
+          </View>
+          <View className="flex items-center gap-3">
+            <View className="w-80">
+              <View className="flex items-center gap-2 rounded-lg border border-input bg-background px-3">
+                <Search size={16} color="#8A93A6" />
+                <Input
+                  className="h-10 w-full border-0 bg-transparent px-0 text-sm"
+                  placeholder="搜索采购单号 / 供应商 / 负责人"
+                  value={searchKeyword}
+                  onInput={(e) => setSearchKeyword(e.detail.value)}
+                />
+              </View>
+            </View>
+            <Button variant="ghost" size="sm" onClick={() => setBulkOpen(true)}>
+              <Text className="text-sm">批量粘贴新增</Text>
+            </Button>
+          </View>
+        </View>
+
+        {/* 采购单表格 */}
+        <View className="rounded-xl border border-border bg-card overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
+                <TableHead className="w-56">
+                  <Text className="text-xs font-semibold text-muted-foreground">采购单号</Text>
+                </TableHead>
+                <TableHead>
+                  <Text className="text-xs font-semibold text-muted-foreground">供应商</Text>
+                </TableHead>
+                <TableHead className="w-32">
+                  <Text className="text-xs font-semibold text-muted-foreground">下单日期</Text>
+                </TableHead>
+                <TableHead className="w-24 text-right">
+                  <Text className="text-xs font-semibold text-muted-foreground">明细</Text>
+                </TableHead>
+                <TableHead className="w-32 text-right">
+                  <Text className="text-xs font-semibold text-muted-foreground">金额</Text>
+                </TableHead>
+                <TableHead className="w-28">
+                  <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
+                </TableHead>
+                <TableHead className="w-52 text-right">
+                  <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredOrders.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={7}>
+                    <View className="flex flex-col items-center justify-center w-full py-16">
+                      <ShoppingCart size={36} color="#C7CDDA" />
+                      <Text className="block text-sm text-muted-foreground mt-3">暂无采购单</Text>
+                      <Text className="block text-xs text-muted-foreground mt-1">
+                        可以导入供应商明细台账，或手动新建
+                      </Text>
                     </View>
-                    <Text className="text-sm text-gray-600 block">供应商：{order.supplier_name || '-'}</Text>
-                    <Text className="text-sm text-gray-600 block">负责人：{order.assigned_to || '-'}</Text>
-                    <Text className="text-sm text-gray-600 block">下单日期：{order.order_date || '-'}</Text>
-                  </View>
-                  <View className="flex gap-2">
-                    <View 
-                      className="px-3 py-1 bg-blue-50 text-blue-600 rounded cursor-pointer hover:bg-blue-100"
-                      onClick={() => handleViewDetail(order)}
-                    >
-                      <Text className="text-sm">查看详情</Text>
-                    </View>
-                    {order.status === 'ordered' && (
-                      <View 
-                        className="px-3 py-1 bg-yellow-50 text-yellow-600 rounded cursor-pointer hover:bg-yellow-100"
-                        onClick={() => handleStatusChange(order.id, 'received')}
-                      >
-                        <Text className="text-sm">标记到货</Text>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredOrders.map((order) => (
+                  <TableRow key={order.id}>
+                    <TableCell className="w-56">
+                      <Text className="block text-sm font-medium text-foreground">{order.po_no}</Text>
+                      {order.remark ? (
+                        <Text className="block text-xs text-muted-foreground mt-1">{order.remark}</Text>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <Text className="text-sm text-foreground">{order.supplier_name || '-'}</Text>
+                    </TableCell>
+                    <TableCell className="w-32">
+                      <Text className="text-sm text-muted-foreground">{order.order_date || '-'}</Text>
+                    </TableCell>
+                    <TableCell className="w-24 text-right">
+                      <Text className="text-sm text-foreground">{(order.lines || []).length}</Text>
+                    </TableCell>
+                    <TableCell className="w-32 text-right">
+                      <Text className="text-sm text-foreground">¥{orderAmount(order).toLocaleString('zh-CN')}</Text>
+                    </TableCell>
+                    <TableCell className="w-28">{renderStatus(order.status)}</TableCell>
+                    <TableCell className="w-52 text-right">
+                      <View className="flex items-center justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => openDetail(order)}>
+                          <Text className="text-sm">查看明细</Text>
+                        </Button>
+                        {order.status === 'ordered' ? (
+                          <Button variant="outline" size="sm" onClick={() => handleStatusChange(order.id, 'received')}>
+                            <Text className="text-sm">标记到货</Text>
+                          </Button>
+                        ) : null}
+                        {order.status === 'received' ? (
+                          <Button variant="outline" size="sm" onClick={() => handleStatusChange(order.id, 'stocked')}>
+                            <Text className="text-sm">标记入库</Text>
+                          </Button>
+                        ) : null}
                       </View>
-                    )}
-                    {order.status === 'received' && (
-                      <View 
-                        className="px-3 py-1 bg-green-50 text-green-600 rounded cursor-pointer hover:bg-green-100"
-                        onClick={() => handleStatusChange(order.id, 'stocked')}
-                      >
-                        <Text className="text-sm">标记入库</Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-                {order.remark && (
-                  <Text className="text-sm text-gray-500 block mt-2">备注：{order.remark}</Text>
-                )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </View>
+      </View>
+
+      {/* 新建采购单 */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">新建采购单</Text>
+            </DialogTitle>
+          </DialogHeader>
+
+          <View className="grid grid-cols-2 gap-4">
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">采购单号 *</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="如 PO-C1632427-1035303"
+                value={form.po_no}
+                onInput={(e) => setForm({ ...form, po_no: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">供应商 *</Text>
+              </Label>
+              <Select
+                value={form.supplier_id}
+                onValueChange={(value) => setForm({ ...form, supplier_id: value })}
+              >
+                <SelectTrigger className="h-10 w-full">
+                  <SelectValue placeholder="选择供应商" />
+                </SelectTrigger>
+                <SelectContent>
+                  {suppliers.map((supplier) => (
+                    <SelectItem key={supplier.id} value={String(supplier.id)}>
+                      {supplier.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">下单日期 *</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="如 2026-11-17"
+                value={form.order_date}
+                onInput={(e) => setForm({ ...form, order_date: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">负责人</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="填写负责人"
+                value={form.assigned_to}
+                onInput={(e) => setForm({ ...form, assigned_to: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2 col-span-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">备注</Text>
+              </Label>
+              <Textarea
+                className="min-h-20"
+                placeholder="填写采购说明，如交期要求、报价状态"
+                value={form.remark}
+                onInput={(e) => setForm({ ...form, remark: e.detail.value })}
+              />
+            </View>
+          </View>
+
+          <View className="flex flex-col gap-3 mt-2">
+            <View className="flex items-center justify-between">
+              <Text className="block text-sm font-medium text-foreground">采购明细</Text>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setFormLines([...formLines, { ...EMPTY_LINE }])}
+              >
+                <Plus size={14} color="#374151" />
+                <Text className="text-sm">添加一行</Text>
+              </Button>
+            </View>
+
+            <View className="grid grid-cols-7 gap-2">
+              <Text className="text-xs text-muted-foreground">零件号</Text>
+              <Text className="text-xs text-muted-foreground">材料种类</Text>
+              <Text className="text-xs text-muted-foreground">材料尺寸</Text>
+              <Text className="text-xs text-muted-foreground">数量</Text>
+              <Text className="text-xs text-muted-foreground">单价</Text>
+              <Text className="text-xs text-muted-foreground">税率</Text>
+              <Text className="text-xs text-muted-foreground">操作</Text>
+            </View>
+
+            {formLines.map((line, index) => (
+              <View key={`line-${index}`} className="grid grid-cols-7 gap-2 items-center">
+                <Input
+                  className="h-9"
+                  placeholder="981258"
+                  value={line.part_no}
+                  onInput={(e) => {
+                    const next = [...formLines]
+                    next[index] = { ...next[index], part_no: e.detail.value }
+                    setFormLines(next)
+                  }}
+                />
+                <Input
+                  className="h-9"
+                  placeholder="铝合金6061"
+                  value={line.material}
+                  onInput={(e) => {
+                    const next = [...formLines]
+                    next[index] = { ...next[index], material: e.detail.value }
+                    setFormLines(next)
+                  }}
+                />
+                <Input
+                  className="h-9"
+                  placeholder="15*30*51"
+                  value={line.material_size}
+                  onInput={(e) => {
+                    const next = [...formLines]
+                    next[index] = { ...next[index], material_size: e.detail.value }
+                    setFormLines(next)
+                  }}
+                />
+                <Input
+                  className="h-9"
+                  placeholder="10"
+                  value={line.quantity}
+                  onInput={(e) => {
+                    const next = [...formLines]
+                    next[index] = { ...next[index], quantity: e.detail.value }
+                    setFormLines(next)
+                  }}
+                />
+                <Input
+                  className="h-9"
+                  placeholder="93.64"
+                  value={line.unit_price}
+                  onInput={(e) => {
+                    const next = [...formLines]
+                    next[index] = { ...next[index], unit_price: e.detail.value }
+                    setFormLines(next)
+                  }}
+                />
+                <Input
+                  className="h-9"
+                  placeholder="13%"
+                  value={line.tax_rate}
+                  onInput={(e) => {
+                    const next = [...formLines]
+                    next[index] = { ...next[index], tax_rate: e.detail.value }
+                    setFormLines(next)
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => {
+                    if (formLines.length === 1) {
+                      setFormLines([{ ...EMPTY_LINE }])
+                      return
+                    }
+                    setFormLines(formLines.filter((_, i) => i !== index))
+                  }}
+                >
+                  <Trash2 size={16} color="#8A93A6" />
+                </Button>
               </View>
             ))}
           </View>
-        )}
-      </ScrollView>
 
-      {/* 创建采购单弹窗 */}
-      {showCreateModal && (
-        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <View className="bg-white rounded-lg w-[600px] max-h-[80vh] overflow-y-auto">
-            <View className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-              <Text className="text-xl font-semibold text-gray-900">新建采购单</Text>
-              <View 
-                className="text-gray-500 cursor-pointer hover:text-gray-700"
-                onClick={() => setShowCreateModal(false)}
-              >
-                <CircleX size={24} color="#6B7280" />
-              </View>
-            </View>
-            <View className="px-6 py-4 space-y-4">
-              <View>
-                <Text className="text-sm text-gray-700 block mb-2">采购单号 *</Text>
-                <Input
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                  placeholder="如：PO-2026-001"
-                  value={formData.po_no}
-                  onInput={(e) => setFormData({ ...formData, po_no: e.detail.value })}
-                />
-              </View>
-              <View>
-                <Text className="text-sm text-gray-700 block mb-2">供应商 ID *</Text>
-                <Input
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                  type="number"
-                  placeholder="输入供应商 ID"
-                  value={formData.supplier_id.toString()}
-                  onInput={(e) => setFormData({ ...formData, supplier_id: parseInt(e.detail.value) || 0 })}
-                />
-              </View>
-              <View>
-                <Text className="text-sm text-gray-700 block mb-2">下单日期 *</Text>
-                <Input
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                  placeholder="如：2026-11-23"
-                  value={formData.order_date}
-                  onInput={(e) => setFormData({ ...formData, order_date: e.detail.value })}
-                />
-              </View>
-              <View>
-                <Text className="text-sm text-gray-700 block mb-2">负责人</Text>
-                <Input
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                  placeholder="输入负责人姓名"
-                  value={formData.assigned_to}
-                  onInput={(e) => setFormData({ ...formData, assigned_to: e.detail.value })}
-                />
-              </View>
-              <View>
-                <Text className="text-sm text-gray-700 block mb-2">备注</Text>
-                <Input
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                  placeholder="输入备注信息"
-                  value={formData.remark}
-                  onInput={(e) => setFormData({ ...formData, remark: e.detail.value })}
-                />
-              </View>
-            </View>
-            <View className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
-              <View 
-                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg cursor-pointer hover:bg-gray-200"
-                onClick={() => setShowCreateModal(false)}
-              >
-                <Text>取消</Text>
-              </View>
-              <View 
-                className="px-4 py-2 bg-blue-500 text-white rounded-lg cursor-pointer hover:bg-blue-600"
-                onClick={handleCreate}
-              >
-                <Text>创建</Text>
-              </View>
-            </View>
+          <View className="flex items-center justify-end gap-3 mt-2">
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              <Text className="text-sm">取消</Text>
+            </Button>
+            <Button onClick={handleCreate} disabled={submitting}>
+              <Text className="text-sm">{submitting ? '创建中...' : '创建采购单'}</Text>
+            </Button>
           </View>
-        </View>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* 批量创建弹窗 */}
+      {/* 导入 Excel */}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">导入采购明细台账</Text>
+            </DialogTitle>
+          </DialogHeader>
+
+          <View className="rounded-lg bg-muted bg-opacity-60 p-4 flex flex-col gap-2">
+            <Text className="block text-sm font-medium text-foreground">导入说明</Text>
+            <Text className="block text-xs text-muted-foreground">
+              1. 支持供应商「采购明细台账」原表直接导入，自动跳过标题行，按采购单号分组
+            </Text>
+            <Text className="block text-xs text-muted-foreground">
+              2. 识别列：原料厂商、采购单号、下单日期、零件号、材料种类、材料尺寸、数量、单价、金额、税率、交期、备注
+            </Text>
+            <Text className="block text-xs text-muted-foreground">
+              3. 同一采购单重复导入不会重复生成明细；支持 .xlsx / .xls
+            </Text>
+          </View>
+
+          <View
+            className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-input py-12 cursor-pointer hover:border-primary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <FileSpreadsheet size={40} color="#8A93A6" />
+            <Text className="block text-sm text-foreground mt-3">
+              {importing ? '正在导入...' : '点击选择 Excel 文件'}
+            </Text>
+            <Text className="block text-xs text-muted-foreground mt-1">支持 .xlsx / .xls</Text>
+          </View>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            className="hidden"
+            onChange={handleExcelImport}
+          />
+
+          <View className="flex items-center justify-between">
+            <Button variant="ghost" size="sm" onClick={downloadTemplate}>
+              <Download size={16} color="#637089" />
+              <Text className="text-sm">下载台账模板</Text>
+            </Button>
+            <Button variant="outline" onClick={() => setImportOpen(false)}>
+              <Text className="text-sm">关闭</Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      {/* 采购单详情 */}
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">
+                采购单详情 · {currentOrder?.po_no}
+              </Text>
+            </DialogTitle>
+          </DialogHeader>
+
+          {currentOrder ? (
+            <View className="flex flex-col gap-4">
+              <View className="grid grid-cols-4 gap-4">
+                <View>
+                  <Text className="block text-xs text-muted-foreground">供应商</Text>
+                  <Text className="block text-sm text-foreground mt-1">{currentOrder.supplier_name || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-muted-foreground">下单日期</Text>
+                  <Text className="block text-sm text-foreground mt-1">{currentOrder.order_date || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-muted-foreground">负责人</Text>
+                  <Text className="block text-sm text-foreground mt-1">{currentOrder.assigned_to || '-'}</Text>
+                </View>
+                <View>
+                  <Text className="block text-xs text-muted-foreground">状态</Text>
+                  <View className="mt-1">{renderStatus(currentOrder.status)}</View>
+                </View>
+              </View>
+
+              {currentOrder.remark ? (
+                <Text className="block text-xs text-muted-foreground">备注：{currentOrder.remark}</Text>
+              ) : null}
+
+              <View className="rounded-lg border border-border overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
+                      <TableHead className="w-24">
+                        <Text className="text-xs font-semibold text-muted-foreground">零件号</Text>
+                      </TableHead>
+                      <TableHead>
+                        <Text className="text-xs font-semibold text-muted-foreground">材料</Text>
+                      </TableHead>
+                      <TableHead className="w-40">
+                        <Text className="text-xs font-semibold text-muted-foreground">尺寸</Text>
+                      </TableHead>
+                      <TableHead className="w-20 text-right">
+                        <Text className="text-xs font-semibold text-muted-foreground">数量</Text>
+                      </TableHead>
+                      <TableHead className="w-24 text-right">
+                        <Text className="text-xs font-semibold text-muted-foreground">单价</Text>
+                      </TableHead>
+                      <TableHead className="w-28 text-right">
+                        <Text className="text-xs font-semibold text-muted-foreground">金额</Text>
+                      </TableHead>
+                      <TableHead className="w-20">
+                        <Text className="text-xs font-semibold text-muted-foreground">税率</Text>
+                      </TableHead>
+                      <TableHead className="w-28">
+                        <Text className="text-xs font-semibold text-muted-foreground">入库</Text>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(currentOrder.lines || []).length === 0 ? (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={8}>
+                          <View className="flex items-center justify-center w-full py-10">
+                            <Text className="text-sm text-muted-foreground">暂无明细</Text>
+                          </View>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      (currentOrder.lines || []).map((line) => (
+                        <TableRow key={line.id}>
+                          <TableCell className="w-24">
+                            <Text className="text-sm text-foreground">{line.part_no || '-'}</Text>
+                          </TableCell>
+                          <TableCell>
+                            <Text className="text-sm text-muted-foreground">{line.material || '-'}</Text>
+                          </TableCell>
+                          <TableCell className="w-40">
+                            <Text className="text-sm text-muted-foreground">{line.material_size || '-'}</Text>
+                          </TableCell>
+                          <TableCell className="w-20 text-right">
+                            <Text className="text-sm text-foreground">
+                              {line.quantity ?? 0}
+                              {line.unit || ''}
+                            </Text>
+                          </TableCell>
+                          <TableCell className="w-24 text-right">
+                            <Text className="text-sm text-muted-foreground">¥{line.unit_price ?? 0}</Text>
+                          </TableCell>
+                          <TableCell className="w-28 text-right">
+                            <Text className="text-sm text-foreground">¥{line.amount ?? 0}</Text>
+                          </TableCell>
+                          <TableCell className="w-20">
+                            <Text className="text-sm text-muted-foreground">{line.tax_rate || '-'}</Text>
+                          </TableCell>
+                          <TableCell className="w-28">
+                            {line.receipt_status ? (
+                              <Badge variant="outline" className="bg-emerald-50 text-emerald-600 border-emerald-200">
+                                <CircleCheck size={12} color="#16A37B" />
+                                <Text className="text-xs">已入库</Text>
+                              </Badge>
+                            ) : (
+                              <Button variant="outline" size="sm" onClick={() => handleReceipt(line.id)}>
+                                <Package size={12} color="#374151" />
+                                <Text className="text-xs">入库</Text>
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </View>
+            </View>
+          ) : null}
+
+          <View className="flex items-center justify-end">
+            <Button variant="outline" onClick={() => setDetailOpen(false)}>
+              <Text className="text-sm">关闭</Text>
+            </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
       <BulkCreateDialog
-        open={showBulkCreate}
-        onOpenChange={setShowBulkCreate}
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
         title="批量新增采购单"
-        description="一行一条采购单，从 Excel 复制粘贴即可（支持 Tab/竖线/逗号分隔）"
+        description="一行一条采购单，可从 Excel 直接复制粘贴（支持 Tab / 竖线 / 逗号分隔）"
         fields={[
           { key: 'po_no', label: '采购单号', required: true, placeholder: 'PO-2026-001' },
           { key: 'supplier_id', label: '供应商ID', required: true, placeholder: '1' },
@@ -505,173 +969,19 @@ export function WebPurchaseContent() {
           { key: 'remark', label: '备注', placeholder: '材料采购' },
         ]}
         sample="PO-2026-001	1	2026-11-24	张三	铝合金采购"
-        hint="支持从 Excel 直接复制粘贴，列之间用 Tab 分隔"
+        hint="列之间用 Tab 分隔，粘贴后自动拆行"
         onSubmit={handleBulkCreate}
       />
-
-      {/* 导入 Excel 弹窗 */}
-      {showImportModal && (
-        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <View className="bg-white rounded-lg w-[500px]">
-            <View className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-              <Text className="text-xl font-semibold text-gray-900">导入 Excel</Text>
-              <View 
-                className="text-gray-500 cursor-pointer hover:text-gray-700"
-                onClick={() => setShowImportModal(false)}
-              >
-                <CircleX size={24} color="#6B7280" />
-              </View>
-            </View>
-            <View className="px-6 py-6 space-y-4">
-              <View className="bg-blue-50 rounded-lg p-4">
-                <Text className="text-sm text-blue-700 block mb-2">导入说明：</Text>
-                <Text className="text-sm text-blue-600 block">1. 支持供应商「采购明细台账」原表直接导入（原料厂商、采购单号、零件号、材料种类、材料尺寸、数量、单价、金额、税率、交期），系统自动按采购单号分组</Text>
-                <Text className="text-sm text-blue-600 block">2. 必填字段：采购单号、供应商ID、下单日期</Text>
-                <Text className="text-sm text-blue-600 block">3. 支持 .xlsx 和 .xls 格式；同一采购单重复导入不会重复生成明细</Text>
-              </View>
-              
-              <View 
-                className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <FileSpreadsheet size={48} color="#9CA3AF" className="mx-auto mb-3" />
-                <Text className="text-gray-600 block mb-2">点击选择 Excel 文件</Text>
-                <Text className="text-sm text-gray-400 block">或将文件拖拽到此处</Text>
-              </View>
-              
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls"
-                className="hidden"
-                onChange={handleExcelImport}
-              />
-
-              <View className="flex justify-center">
-                <View 
-                  className="flex items-center gap-2 text-blue-500 cursor-pointer hover:text-blue-600"
-                  onClick={downloadTemplate}
-                >
-                  <Download size={16} color="#3B82F6" />
-                  <Text className="text-sm">下载导入模板</Text>
-                </View>
-              </View>
-            </View>
-            <View className="px-6 py-4 border-t border-gray-200 flex justify-end">
-              <View 
-                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg cursor-pointer hover:bg-gray-200"
-                onClick={() => setShowImportModal(false)}
-              >
-                <Text>关闭</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* 详情弹窗 */}
-      {showDetailModal && currentOrder && (
-        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <View className="bg-white rounded-lg w-[800px] max-h-[80vh] overflow-y-auto">
-            <View className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-              <Text className="text-xl font-semibold text-gray-900">采购单详情 - {currentOrder.po_no}</Text>
-              <View 
-                className="text-gray-500 cursor-pointer hover:text-gray-700"
-                onClick={() => setShowDetailModal(false)}
-              >
-                <CircleX size={24} color="#6B7280" />
-              </View>
-            </View>
-            <View className="px-6 py-4">
-              <View className="grid grid-cols-2 gap-4 mb-6">
-                <View>
-                  <Text className="text-sm text-gray-500 block">供应商</Text>
-                  <Text className="text-base text-gray-900 block">{currentOrder.supplier_name || '-'}</Text>
-                </View>
-                <View>
-                  <Text className="text-sm text-gray-500 block">负责人</Text>
-                  <Text className="text-base text-gray-900 block">{currentOrder.assigned_to || '-'}</Text>
-                </View>
-                <View>
-                  <Text className="text-sm text-gray-500 block">下单日期</Text>
-                  <Text className="text-base text-gray-900 block">{currentOrder.order_date || '-'}</Text>
-                </View>
-                <View>
-                  <Text className="text-sm text-gray-500 block">状态</Text>
-                  <View className="mt-1">{getStatusBadge(currentOrder.status)}</View>
-                </View>
-              </View>
-              {currentOrder.remark && (
-                <View className="mb-6">
-                  <Text className="text-sm text-gray-500 block mb-2">备注</Text>
-                  <Text className="text-base text-gray-900 block">{currentOrder.remark}</Text>
-                </View>
-              )}
-              <View>
-                <Text className="text-lg font-semibold text-gray-900 block mb-3">采购明细</Text>
-                {currentOrder.lines && currentOrder.lines.length > 0 ? (
-                  <View className="border border-gray-200 rounded-lg overflow-hidden">
-                    <View className="bg-gray-50 px-4 py-2 grid grid-cols-9 gap-2 text-xs font-semibold text-gray-700">
-                      <Text>零件号</Text>
-                      <Text>材料</Text>
-                      <Text>尺寸</Text>
-                      <Text>颜色</Text>
-                      <Text>数量</Text>
-                      <Text>单价</Text>
-                      <Text>金额</Text>
-                      <Text>税率</Text>
-                      <Text>入库状态</Text>
-                    </View>
-                    {currentOrder.lines.map(line => (
-                      <View key={line.id} className="px-4 py-3 grid grid-cols-9 gap-2 text-xs border-t border-gray-200 items-center">
-                        <Text className="text-gray-900 font-medium">{line.part_no || '-'}</Text>
-                        <Text className="text-gray-600">{line.material || '-'}</Text>
-                        <Text className="text-gray-600">{line.material_size || '-'}</Text>
-                        <Text className="text-gray-600">{line.color || '-'}</Text>
-                        <Text className="text-gray-900">{line.quantity}{line.unit || ''}</Text>
-                        <Text className="text-gray-600">¥{line.unit_price ?? 0}</Text>
-                        <Text className="text-gray-900">¥{line.amount ?? 0}</Text>
-                        <Text className="text-gray-600">{line.tax_rate || '-'}</Text>
-                        <View>
-                          {line.receipt_status ? (
-                            <View className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-600 rounded-full text-xs">
-                              <CircleCheck size={12} color="#16A34A" />
-                              <Text>已入库</Text>
-                            </View>
-                          ) : (
-                            <View 
-                              className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-600 rounded-full text-xs cursor-pointer hover:bg-blue-200"
-                              onClick={() => handleReceipt(line.id)}
-                            >
-                              <Package size={12} color="#2563EB" />
-                              <Text>入库</Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <View className="bg-gray-50 rounded-lg p-8 text-center">
-                    <Text className="text-gray-500">暂无明细</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          </View>
-        </View>
-      )}
     </View>
   )
 }
 
-
 /** 表头别名映射：兼容不同供应商的采购台账列名 */
 const HEADER_ALIASES: Record<string, string[]> = {
   supplier_name: ['原料厂商', '供应商', '供应商名称', '厂商'],
-  po_no: ['采购单号', '采购订单号', 'PO单号', 'PO订单号', '订单号'],
+  po_no: ['采购单号', '采购订单号', 'PO单号', 'PO订单号'],
   order_date: ['下单日期', '接单日期', '采购日期', '订单日期'],
-  part_no: ['零件号', '零件号(行项号)', '料号', '零件编号'],
+  part_no: ['零件号', '料号', '零件编号'],
   material: ['材料种类', '材料', '材质'],
   color: ['颜色', '材料颜色'],
   material_size: ['材料尺寸', '规格', '尺寸'],
@@ -682,6 +992,14 @@ const HEADER_ALIASES: Record<string, string[]> = {
   tax_rate: ['税率'],
   delivery_date: ['交期', '交货日期'],
   remark: ['备注', '备注要求'],
+}
+
+interface ParsedLineGroup {
+  po_no: string
+  supplier_name: string
+  order_date?: string
+  remark: string
+  lines: Array<Record<string, string | number | undefined>>
 }
 
 /** Excel 日期（序列号 / Date / 字符串）统一转 YYYY-MM-DD */
@@ -714,17 +1032,13 @@ function toNumberValue(value: any): number {
   return Number.isFinite(num) ? num : 0
 }
 
-/**
- * 解析采购明细台账：自动跳过标题行、定位表头行，按采购单号分组
- */
-function parsePurchaseLedger(matrix: any[][]) {
+/** 解析采购明细台账：自动跳过标题行、定位表头行，按采购单号分组 */
+function parsePurchaseLedger(matrix: any[][]): ParsedLineGroup[] {
   if (!matrix.length) return []
 
-  // 找到包含「采购单号」的表头行
   let headerIndex = -1
   for (let i = 0; i < Math.min(matrix.length, 10); i += 1) {
-    const row = matrix[i] || []
-    const text = row.map((cell) => String(cell ?? '')).join('|')
+    const text = (matrix[i] || []).map((cell) => String(cell ?? '')).join('|')
     if (text.includes('采购单号') || text.includes('采购订单号')) {
       headerIndex = i
       break
@@ -745,34 +1059,32 @@ function parsePurchaseLedger(matrix: any[][]) {
     return row[idx]
   }
 
-  const groupMap = new Map<string, any>()
+  const groupMap = new Map<string, ParsedLineGroup>()
   for (let i = headerIndex + 1; i < matrix.length; i += 1) {
     const row = matrix[i] || []
     const poNo = String(pick(row, 'po_no') ?? '').trim()
-    if (!poNo) continue
-    // 跳过合计行
-    if (poNo.includes('合计') || String(pick(row, 'part_no') ?? '').includes('合计')) continue
+    if (!poNo || poNo.includes('合计')) continue
 
     const quantity = toNumberValue(pick(row, 'quantity'))
     const unitPrice = toNumberValue(pick(row, 'unit_price'))
     const amountRaw = pick(row, 'amount')
-    const amount = amountRaw === '' || amountRaw === null || amountRaw === undefined
-      ? quantity * unitPrice
-      : toNumberValue(amountRaw)
+    const amount =
+      amountRaw === '' || amountRaw === null || amountRaw === undefined
+        ? quantity * unitPrice
+        : toNumberValue(amountRaw)
 
+    const supplierName = String(pick(row, 'supplier_name') ?? '').trim()
     if (!groupMap.has(poNo)) {
       groupMap.set(poNo, {
         po_no: poNo,
-        supplier_name: String(pick(row, 'supplier_name') ?? '').trim(),
+        supplier_name: supplierName,
         order_date: normalizeExcelDate(pick(row, 'order_date')),
         remark: '',
         lines: [],
       })
     }
-    const group = groupMap.get(poNo)
-    if (!group.supplier_name) {
-      group.supplier_name = String(pick(row, 'supplier_name') ?? '').trim()
-    }
+    const group = groupMap.get(poNo) as ParsedLineGroup
+    if (!group.supplier_name) group.supplier_name = supplierName
     group.lines.push({
       part_no: String(pick(row, 'part_no') ?? '').trim(),
       material: String(pick(row, 'material') ?? '').trim(),

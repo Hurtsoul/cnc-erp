@@ -350,6 +350,74 @@ export class PurchaseService {
     return Array.from(inventoryMap.values());
   }
 
+
+  /** 更新采购明细行 */
+  async updateLine(id: number, body: any) {
+    const supabase = getSupabaseClient();
+    const payload: any = {
+      part_no: body.part_no ?? undefined,
+      material: body.material ?? undefined,
+      material_size: body.material_size ?? undefined,
+      color: body.color ?? undefined,
+      unit: body.unit ?? undefined,
+      quantity: body.quantity !== undefined ? Number(body.quantity) : undefined,
+      unit_price: body.unit_price !== undefined ? Number(body.unit_price) : undefined,
+      amount: body.amount !== undefined ? Number(body.amount) : undefined,
+      tax_rate: body.tax_rate ?? undefined,
+      delivery_date: body.delivery_date || null,
+      remark: body.remark ?? undefined,
+    };
+    if (payload.quantity !== undefined && payload.unit_price !== undefined && body.amount === undefined) {
+      payload.amount = payload.quantity * payload.unit_price;
+    }
+    Object.keys(payload).forEach((key) => payload[key] === undefined && delete payload[key]);
+
+    const { data, error } = await supabase
+      .from('purchase_lines')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  /** 新增采购明细行 */
+  async createLine(body: any) {
+    const supabase = getSupabaseClient();
+    const quantity = Number(body.quantity ?? 0);
+    const unitPrice = Number(body.unit_price ?? 0);
+    const { data, error } = await supabase
+      .from('purchase_lines')
+      .insert({
+        po_id: Number(body.po_id),
+        part_no: body.part_no || null,
+        material: body.material || null,
+        material_size: body.material_size || null,
+        color: body.color || null,
+        unit: body.unit || '件',
+        quantity,
+        unit_price: unitPrice,
+        amount: body.amount !== undefined ? Number(body.amount) : quantity * unitPrice,
+        tax_rate: body.tax_rate || null,
+        delivery_date: body.delivery_date || null,
+        remark: body.remark || null,
+        receipt_status: false,
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  /** 删除采购明细行 */
+  async removeLine(id: number) {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.from('purchase_lines').delete().eq('id', id);
+    if (error) throw error;
+    return { id };
+  }
+
   async batchCreate(orders: Array<{
     po_no: string;
     supplier_id: number;

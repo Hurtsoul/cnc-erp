@@ -9,7 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Shield, UserCheck, UserX, ListChecks, UserPlus } from 'lucide-react-taro'
+import { Shield, UserCheck, UserX, ListChecks, UserPlus, Pencil, Trash2 } from 'lucide-react-taro'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
@@ -82,6 +84,81 @@ export function WebEmployeesContent() {
     setCurrentEmployee(employee)
     setNewRole(employee.role || 'employee')
     setShowRoleDialog(true)
+  }
+
+  const [editOpen, setEditOpen] = useState(false)
+  const [editSaving, setEditSaving] = useState(false)
+  const [editTarget, setEditTarget] = useState<Employee | null>(null)
+  const [editForm, setEditForm] = useState({ name: '', position: '', phone: '' })
+
+  const openEdit = (employee: Employee) => {
+    setEditTarget(employee)
+    setEditForm({
+      name: employee.name || '',
+      position: employee.position || '',
+      phone: employee.phone || '',
+    })
+    setEditOpen(true)
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editTarget) return
+    if (!editForm.name.trim()) {
+      Taro.showToast({ title: '请填写姓名', icon: 'none' })
+      return
+    }
+    setEditSaving(true)
+    try {
+      const res = await Network.request({
+        url: '/api/auth/batch-update-employees',
+        method: 'POST',
+        data: {
+          ids: [editTarget.id],
+          patch: {
+            name: editForm.name.trim(),
+            position: editForm.position.trim() || null,
+            phone: editForm.phone.trim() || null,
+          },
+        },
+      })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '已保存', icon: 'success' })
+        setEditOpen(false)
+        fetchEmployees()
+      } else {
+        Taro.showToast({ title: res.data?.msg || '保存失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('[员工管理] 保存失败:', error)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  const handleDelete = (employee: Employee) => {
+    Taro.showModal({
+      title: '删除员工',
+      content: `确认删除 ${employee.name}（${employee.employee_no}）？`,
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          const res = await Network.request({
+            url: `/api/auth/employee/${employee.id}`,
+            method: 'DELETE',
+          })
+          if (res.data?.code === 200) {
+            Taro.showToast({ title: '已删除', icon: 'success' })
+            fetchEmployees()
+          } else {
+            Taro.showToast({ title: res.data?.msg || '删除失败', icon: 'none' })
+          }
+        } catch (error) {
+          console.error('[员工管理] 删除失败:', error)
+          Taro.showToast({ title: '删除失败', icon: 'none' })
+        }
+      },
+    })
   }
 
   const handleToggleActive = async (employee: Employee) => {
@@ -273,6 +350,12 @@ export function WebEmployeesContent() {
                     <View onClick={() => handleToggleActive(emp)} style={{ padding: '4px', cursor: 'pointer' }}>
                       {emp.is_active ? <UserX size={14} color="#EF4444" /> : <UserCheck size={14} color="#16A37B" />}
                     </View>
+                    <View onClick={() => openEdit(emp)} style={{ padding: '4px', cursor: 'pointer' }}>
+                      <Pencil size={14} color="#637089" />
+                    </View>
+                    <View onClick={() => handleDelete(emp)} style={{ padding: '4px', cursor: 'pointer' }}>
+                      <Trash2 size={14} color="#EF4444" />
+                    </View>
                   </View>
                 </View>
               ))
@@ -280,6 +363,46 @@ export function WebEmployeesContent() {
           </CardContent>
         </Card>
       </View>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              <Text style={{ fontSize: '16px', fontWeight: 600, color: '#152033' }}>编辑员工信息</Text>
+            </DialogTitle>
+          </DialogHeader>
+          <View style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <Label><Text style={{ fontSize: '13px', color: '#637089' }}>姓名 *</Text></Label>
+              <Input
+                className="h-10"
+                value={editForm.name}
+                onInput={(e) => setEditForm({ ...editForm, name: e.detail.value })}
+              />
+            </View>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <Label><Text style={{ fontSize: '13px', color: '#637089' }}>岗位</Text></Label>
+              <Input
+                className="h-10"
+                value={editForm.position}
+                onInput={(e) => setEditForm({ ...editForm, position: e.detail.value })}
+              />
+            </View>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <Label><Text style={{ fontSize: '13px', color: '#637089' }}>手机号</Text></Label>
+              <Input
+                className="h-10"
+                value={editForm.phone}
+                onInput={(e) => setEditForm({ ...editForm, phone: e.detail.value })}
+              />
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditOpen(false)}><Text>取消</Text></Button>
+            <Button onClick={handleSaveEdit} disabled={editSaving}><Text style={{ color: '#FFFFFF' }}>{editSaving ? '保存中...' : '保存'}</Text></Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <BulkCreateDialog
         open={showBulkCreate}

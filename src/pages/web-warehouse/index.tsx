@@ -7,6 +7,14 @@ import { Network } from '@/network'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import './index.css'
 
 interface InventoryRecord {
@@ -44,6 +52,18 @@ export function WebWarehouseContent() {
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [selectedMaterial, setSelectedMaterial] = useState<string | null>(null)
+  const [lineDialogOpen, setLineDialogOpen] = useState(false)
+  const [lineSaving, setLineSaving] = useState(false)
+  const [lineDraft, setLineDraft] = useState({
+    id: 0,
+    part_no: '',
+    material: '',
+    material_size: '',
+    quantity: '',
+    unit_price: '',
+    tax_rate: '',
+    remark: '',
+  })
   const [stats, setStats] = useState({
     totalMaterials: 0,
     totalQuantity: 0,
@@ -83,6 +103,73 @@ export function WebWarehouseContent() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const openLineDialog = (record: InventoryRecord) => {
+    setLineDraft({
+      id: record.id,
+      part_no: (record as any).part_no || '',
+      material: record.material || '',
+      material_size: record.material_size || '',
+      quantity: record.quantity !== undefined ? String(record.quantity) : '',
+      unit_price: (record as any).unit_price !== undefined ? String((record as any).unit_price) : '',
+      tax_rate: (record as any).tax_rate || '',
+      remark: (record as any).remark || '',
+    })
+    setLineDialogOpen(true)
+  }
+
+  const handleSaveLine = async () => {
+    if (!lineDraft.id) return
+    setLineSaving(true)
+    try {
+      const quantity = Number(lineDraft.quantity || 0)
+      const unitPrice = Number(lineDraft.unit_price || 0)
+      const res = await Network.request({
+        url: `/api/purchase/lines/${lineDraft.id}`,
+        method: 'PUT',
+        data: {
+          part_no: lineDraft.part_no.trim() || undefined,
+          material: lineDraft.material.trim() || undefined,
+          material_size: lineDraft.material_size.trim() || undefined,
+          quantity,
+          unit_price: unitPrice,
+          amount: quantity * unitPrice,
+          tax_rate: lineDraft.tax_rate.trim() || undefined,
+          remark: lineDraft.remark.trim() || undefined,
+        },
+      })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '已保存', icon: 'success' })
+        setLineDialogOpen(false)
+        loadInventory()
+      } else {
+        Taro.showToast({ title: res.data?.msg || '保存失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('[仓库] 更新库存记录失败:', error)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    } finally {
+      setLineSaving(false)
+    }
+  }
+
+  const handleDeleteRecord = (record: InventoryRecord) => {
+    Taro.showModal({
+      title: '删除入库记录',
+      content: `确认删除 ${record.material} ${record.material_size} 这条记录？`,
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await Network.request({ url: `/api/purchase/lines/${record.id}`, method: 'DELETE' })
+          Taro.showToast({ title: '已删除', icon: 'success' })
+          loadInventory()
+        } catch (error) {
+          console.error('[仓库] 删除记录失败:', error)
+          Taro.showToast({ title: '删除失败', icon: 'none' })
+        }
+      },
+    })
   }
 
   const filteredInventory = inventory.filter(item => {
@@ -286,6 +373,14 @@ export function WebWarehouseContent() {
                               <Text className="text-xs text-gray-400 block">
                                 {(record.weight_kg || 0).toFixed(1)}kg
                               </Text>
+                              <View className="flex items-center justify-end gap-1 mt-2">
+                                <Button variant="ghost" size="sm" onClick={() => openLineDialog(record)}>
+                                  <Text className="text-xs">编辑</Text>
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => handleDeleteRecord(record)}>
+                                  <Text className="text-xs text-red-600">删除</Text>
+                                </Button>
+                              </View>
                             </View>
                           </View>
                         </View>
@@ -309,6 +404,95 @@ export function WebWarehouseContent() {
           </View>
         </View>
       </View>
+
+      <Dialog open={lineDialogOpen} onOpenChange={setLineDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">编辑库存记录</Text>
+            </DialogTitle>
+          </DialogHeader>
+
+          <View className="grid grid-cols-2 gap-4">
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">零件号</Text>
+              </Label>
+              <Input
+                className="h-10"
+                value={lineDraft.part_no}
+                onInput={(e) => setLineDraft({ ...lineDraft, part_no: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">材料种类</Text>
+              </Label>
+              <Input
+                className="h-10"
+                value={lineDraft.material}
+                onInput={(e) => setLineDraft({ ...lineDraft, material: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">材料尺寸</Text>
+              </Label>
+              <Input
+                className="h-10"
+                value={lineDraft.material_size}
+                onInput={(e) => setLineDraft({ ...lineDraft, material_size: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">税率</Text>
+              </Label>
+              <Input
+                className="h-10"
+                value={lineDraft.tax_rate}
+                onInput={(e) => setLineDraft({ ...lineDraft, tax_rate: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">数量</Text>
+              </Label>
+              <Input
+                className="h-10"
+                type="number"
+                value={lineDraft.quantity}
+                onInput={(e) => setLineDraft({ ...lineDraft, quantity: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">单价（元）</Text>
+              </Label>
+              <Input
+                className="h-10"
+                type="digit"
+                value={lineDraft.unit_price}
+                onInput={(e) => setLineDraft({ ...lineDraft, unit_price: e.detail.value })}
+              />
+            </View>
+          </View>
+
+          <View className="flex items-center justify-between">
+            <Text className="text-sm text-muted-foreground">
+              金额合计：¥{(Number(lineDraft.quantity || 0) * Number(lineDraft.unit_price || 0)).toFixed(2)}
+            </Text>
+            <View className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setLineDialogOpen(false)}>
+                <Text className="text-sm">取消</Text>
+              </Button>
+              <Button onClick={handleSaveLine} disabled={lineSaving}>
+                <Text className="text-sm">{lineSaving ? '保存中...' : '保存'}</Text>
+              </Button>
+            </View>
+          </View>
+        </DialogContent>
+      </Dialog>
     </View>
   )
 }

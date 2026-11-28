@@ -6,7 +6,7 @@ import { Network } from '@/network';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Search, Pencil, DollarSign } from 'lucide-react-taro';
+import { Search, Pencil, DollarSign, Trash2 } from 'lucide-react-taro';
 import './index.css';
 
 interface PartCost {
@@ -191,6 +191,32 @@ export function WebPartCostsContent() {
                             }}
                           >
                             <Pencil size={14} color="#2F6BFF" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              Taro.showModal({
+                                title: '删除成本记录',
+                                content: `确认删除 ${cost.parts?.part_name || cost.part_id} 的成本归集？`,
+                                success: async (result) => {
+                                  if (!result.confirm) return;
+                                  try {
+                                    await Network.request({
+                                      url: `/api/part-costs/${cost.part_id}`,
+                                      method: 'DELETE',
+                                    });
+                                    Taro.showToast({ title: '已删除', icon: 'success' });
+                                    loadCosts();
+                                  } catch (error) {
+                                    console.error('[成本归集] 删除失败:', error);
+                                    Taro.showToast({ title: '删除失败', icon: 'none' });
+                                  }
+                                },
+                              });
+                            }}
+                          >
+                            <Trash2 size={14} color="#EF4444" />
                           </Button>
                         </View>
                       </View>

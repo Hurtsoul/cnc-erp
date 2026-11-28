@@ -44,6 +44,28 @@ export class PurchaseController {
     };
   }
 
+  /** 新增采购明细行 POST /api/purchase/lines */
+  @Post('lines')
+  @HttpCode(HttpStatus.OK)
+  async createLine(@Body() body: any) {
+    const data = await this.purchaseService.createLine(body || {});
+    return { code: 200, msg: '明细已新增', data };
+  }
+
+  /** 更新采购明细行 PUT /api/purchase/lines/:id */
+  @Put('lines/:id')
+  async updateLine(@Param('id') id: string, @Body() body: any) {
+    const data = await this.purchaseService.updateLine(Number(id), body || {});
+    return { code: 200, msg: '明细已更新', data };
+  }
+
+  /** 删除采购明细行 DELETE /api/purchase/lines/:id */
+  @Delete('lines/:id')
+  async removeLine(@Param('id') id: string) {
+    const data = await this.purchaseService.removeLine(Number(id));
+    return { code: 200, msg: '明细已删除', data };
+  }
+
   @Get(':id')
   @HttpCode(HttpStatus.OK)
   async findOne(@Param('id') id: number) {

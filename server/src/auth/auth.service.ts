@@ -348,7 +348,7 @@ export class AuthService {
       throw new BadRequestException('请选择要修改的员工')
     }
 
-    const allowed = ['role', 'is_active', 'can_manage', 'position', 'department']
+    const allowed = ['role', 'is_active', 'can_manage', 'position', 'department', 'name', 'phone']
     const payload: Record<string, unknown> = { updated_at: new Date().toISOString() }
     Object.keys(patch || {}).forEach((key) => {
       if (allowed.includes(key) && patch[key] !== undefined) payload[key] = patch[key]
@@ -361,7 +361,7 @@ export class AuthService {
       .from('employees')
       .update(payload)
       .in('id', ids)
-      .select('id, name, employee_no, role, is_active, can_manage, position, department')
+      .select('id, name, employee_no, role, is_active, can_manage, position')
 
     if (error) {
       throw new Error(`批量更新失败：${error.message}`)

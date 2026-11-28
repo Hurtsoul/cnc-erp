@@ -515,3 +515,14 @@ paid（已回款）
 - 采购单详情：Dialog（max-w-5xl）+ 表头信息 + 明细表（零件号 / 材料 / 尺寸 / 数量 / 单价 / 金额 / 税率 / 入库）
 - 后端 `purchase.service.findAll` 联查 `purchase_lines`，列表直接显示明细数与金额汇总
 - 全部改用 `@/components/ui`（Button/Dialog/Input/Label/Textarea/Select/Badge/Table），去掉手搓按钮与移动端 fixed 弹层
+
+
+## v4.5 各管理页面补齐编辑/删除能力（2026-11-28）
+
+- 后端新增：`POST /api/purchase/lines`、`PUT /api/purchase/lines/:id`、`DELETE /api/purchase/lines/:id`（注意路由需在 `:id` 之前声明）
+- 后端修复：`auth.batchUpdateEmployees` allowed 增加 `name / phone`，select 去掉不存在的 `department` 列
+- 采购管理：列表行「编辑 / 删除」；编辑弹窗复用新建弹窗（PUT `/api/purchase/:id`）；详情明细行「编辑 / 删除」+ 底部「新增明细 / 删除采购单」
+- 仓库管理：库存记录（来自采购明细）支持「编辑数量/单价/税率/备注」与「删除」，改完自动重算汇总
+- 成本归集：列表行新增「删除」
+- 员工管理：行内新增「编辑（姓名/岗位/手机号）」「删除」
+- 说明：看板 / 全流程 / 报表为只读视图，不提供编辑

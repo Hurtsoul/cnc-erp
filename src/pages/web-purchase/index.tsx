@@ -110,6 +110,20 @@ export function WebPurchaseContent() {
     remark: '',
   })
   const [formLines, setFormLines] = useState<CreateLineForm[]>([{ ...EMPTY_LINE }])
+  const [editOrder, setEditOrder] = useState<PurchaseOrder | null>(null)
+  const [lineDialogOpen, setLineDialogOpen] = useState(false)
+  const [lineSaving, setLineSaving] = useState(false)
+  const [lineDraft, setLineDraft] = useState({
+    id: 0,
+    po_id: 0,
+    part_no: '',
+    material: '',
+    material_size: '',
+    quantity: '',
+    unit_price: '',
+    tax_rate: '',
+    remark: '',
+  })
 
   useEffect(() => {
     loadOrders()
@@ -185,6 +199,30 @@ export function WebPurchaseContent() {
     }
     setSubmitting(true)
     try {
+      if (editOrder) {
+        const updateRes = await Network.request({
+          url: `/api/purchase/${editOrder.id}`,
+          method: 'PUT',
+          data: {
+            po_no: form.po_no.trim(),
+            supplier_id: Number(form.supplier_id),
+            order_date: form.order_date.trim(),
+            assigned_to: form.assigned_to.trim() || null,
+            remark: form.remark.trim() || null,
+          },
+        })
+        if (updateRes.data?.code === 200) {
+          Taro.showToast({ title: '已保存', icon: 'success' })
+          setCreateOpen(false)
+          setEditOrder(null)
+          resetForm()
+          loadOrders()
+        } else {
+          Taro.showToast({ title: updateRes.data?.msg || '保存失败', icon: 'none' })
+        }
+        return
+      }
+
       const lines = formLines
         .filter((line) => line.part_no.trim() || line.material.trim() || line.quantity)
         .map((line) => {
@@ -247,6 +285,129 @@ export function WebPurchaseContent() {
       console.error('[采购管理] 批量创建失败:', error)
       Taro.showToast({ title: '批量创建失败', icon: 'none' })
     }
+  }
+
+  const openEditOrder = async (order: PurchaseOrder) => {
+    setEditOrder(order)
+    setForm({
+      po_no: order.po_no || '',
+      supplier_id: order.supplier_id ? String(order.supplier_id) : '',
+      order_date: order.order_date || '',
+      assigned_to: order.assigned_to || '',
+      remark: order.remark || '',
+    })
+    setCreateOpen(true)
+  }
+
+  const openLineDialog = (order: PurchaseOrder, line?: any) => {
+    setLineDraft({
+      id: line?.id || 0,
+      po_id: order.id,
+      part_no: line?.part_no || '',
+      material: line?.material || '',
+      material_size: line?.material_size || '',
+      quantity: line?.quantity !== undefined ? String(line.quantity) : '',
+      unit_price: line?.unit_price !== undefined ? String(line.unit_price) : '',
+      tax_rate: line?.tax_rate || '',
+      remark: line?.remark || '',
+    })
+    setLineDialogOpen(true)
+  }
+
+  const handleSaveLine = async () => {
+    if (!lineDraft.po_id) return
+    setLineSaving(true)
+    try {
+      const quantity = Number(lineDraft.quantity || 0)
+      const unitPrice = Number(lineDraft.unit_price || 0)
+      const payload = {
+        po_id: lineDraft.po_id,
+        part_no: lineDraft.part_no.trim() || undefined,
+        material: lineDraft.material.trim() || undefined,
+        material_size: lineDraft.material_size.trim() || undefined,
+        quantity,
+        unit_price: unitPrice,
+        amount: quantity * unitPrice,
+        tax_rate: lineDraft.tax_rate.trim() || undefined,
+        remark: lineDraft.remark.trim() || undefined,
+      }
+      const res = await Network.request({
+        url: lineDraft.id ? `/api/purchase/lines/${lineDraft.id}` : '/api/purchase/lines',
+        method: lineDraft.id ? 'PUT' : 'POST',
+        data: payload,
+      })
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: lineDraft.id ? '明细已更新' : '明细已新增', icon: 'success' })
+        setLineDialogOpen(false)
+        loadOrders()
+        if (currentOrder) {
+          const detailRes = await Network.request({ url: `/api/purchase/${currentOrder.id}`, method: 'GET' })
+          const detail = detailRes.data?.data
+          if (detail) {
+            setCurrentOrder({
+              ...detail,
+              supplier_name: detail.supplier_name || detail.suppliers?.name || '',
+              lines: detail.purchase_lines || detail.lines || [],
+            })
+          }
+        }
+      } else {
+        Taro.showToast({ title: res.data?.msg || '保存失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('[采购明细] 保存失败:', error)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    } finally {
+      setLineSaving(false)
+    }
+  }
+
+  const handleDeleteLine = (lineId: number) => {
+    Taro.showModal({
+      title: '删除明细',
+      content: '确认删除这条采购明细？',
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await Network.request({ url: `/api/purchase/lines/${lineId}`, method: 'DELETE' })
+          Taro.showToast({ title: '已删除', icon: 'success' })
+          loadOrders()
+          if (currentOrder) {
+            const detailRes = await Network.request({ url: `/api/purchase/${currentOrder.id}`, method: 'GET' })
+            const detail = detailRes.data?.data
+            if (detail) {
+              setCurrentOrder({
+                ...detail,
+                supplier_name: detail.supplier_name || detail.suppliers?.name || '',
+                lines: detail.purchase_lines || detail.lines || [],
+              })
+            }
+          }
+        } catch (error) {
+          console.error('[采购明细] 删除失败:', error)
+          Taro.showToast({ title: '删除失败', icon: 'none' })
+        }
+      },
+    })
+  }
+
+  const handleDeleteOrder = (order: PurchaseOrder) => {
+    Taro.showModal({
+      title: '删除采购单',
+      content: `确认删除 ${order.po_no} 及其明细？`,
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await Network.request({ url: `/api/purchase/${order.id}`, method: 'DELETE' })
+          Taro.showToast({ title: '已删除', icon: 'success' })
+          setDetailOpen(false)
+          loadOrders()
+        } catch (error) {
+          console.error('[采购单] 删除失败:', error)
+          Taro.showToast({ title: '删除失败', icon: 'none' })
+        }
+      },
+    })
   }
 
   // Excel 导入：支持供应商「采购明细台账」原表
@@ -572,6 +733,12 @@ export function WebPurchaseContent() {
                             <Text className="text-sm">标记入库</Text>
                           </Button>
                         ) : null}
+                        <Button variant="ghost" size="sm" onClick={() => openEditOrder(order)}>
+                          <Text className="text-sm">编辑</Text>
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleDeleteOrder(order)}>
+                          <Text className="text-sm text-red-600">删除</Text>
+                        </Button>
                       </View>
                     </TableCell>
                   </TableRow>
@@ -583,11 +750,22 @@ export function WebPurchaseContent() {
       </View>
 
       {/* 新建采购单 */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open)
+          if (!open) {
+            setEditOrder(null)
+            resetForm()
+          }
+        }}
+      >
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>
-              <Text className="block text-lg font-semibold text-foreground">新建采购单</Text>
+              <Text className="block text-lg font-semibold text-foreground">
+                {editOrder ? '编辑采购单' : '新建采购单'}
+              </Text>
             </DialogTitle>
           </DialogHeader>
 
@@ -660,10 +838,18 @@ export function WebPurchaseContent() {
 
           <View className="flex flex-col gap-3 mt-2">
             <View className="flex items-center justify-between">
-              <Text className="block text-sm font-medium text-foreground">采购明细</Text>
+              <View>
+                <Text className="block text-sm font-medium text-foreground">采购明细</Text>
+                {editOrder ? (
+                  <Text className="block text-xs text-muted-foreground mt-1">
+                    编辑模式下明细请到「查看明细」弹窗里逐行修改
+                  </Text>
+                ) : null}
+              </View>
               <Button
                 variant="outline"
                 size="sm"
+                disabled={!!editOrder}
                 onClick={() => setFormLines([...formLines, { ...EMPTY_LINE }])}
               >
                 <Plus size={14} color="#374151" />
@@ -885,8 +1071,8 @@ export function WebPurchaseContent() {
                       <TableHead className="w-20">
                         <Text className="text-xs font-semibold text-muted-foreground">税率</Text>
                       </TableHead>
-                      <TableHead className="w-28">
-                        <Text className="text-xs font-semibold text-muted-foreground">入库</Text>
+                      <TableHead className="w-56 text-right">
+                        <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -926,18 +1112,26 @@ export function WebPurchaseContent() {
                           <TableCell className="w-20">
                             <Text className="text-sm text-muted-foreground">{line.tax_rate || '-'}</Text>
                           </TableCell>
-                          <TableCell className="w-28">
-                            {line.receipt_status ? (
-                              <Badge variant="outline" className="bg-emerald-50 text-emerald-600 border-emerald-200">
-                                <CircleCheck size={12} color="#16A37B" />
-                                <Text className="text-xs">已入库</Text>
-                              </Badge>
-                            ) : (
-                              <Button variant="outline" size="sm" onClick={() => handleReceipt(line.id)}>
-                                <Package size={12} color="#374151" />
-                                <Text className="text-xs">入库</Text>
+                          <TableCell className="w-56 text-right">
+                            <View className="flex items-center justify-end gap-2">
+                              {line.receipt_status ? (
+                                <Badge variant="outline" className="bg-emerald-50 text-emerald-600 border-emerald-200">
+                                  <CircleCheck size={12} color="#16A37B" />
+                                  <Text className="text-xs">已入库</Text>
+                                </Badge>
+                              ) : (
+                                <Button variant="outline" size="sm" onClick={() => handleReceipt(line.id)}>
+                                  <Package size={12} color="#374151" />
+                                  <Text className="text-xs">入库</Text>
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="sm" onClick={() => openLineDialog(currentOrder!, line)}>
+                                <Text className="text-xs">编辑</Text>
                               </Button>
-                            )}
+                              <Button variant="ghost" size="sm" onClick={() => handleDeleteLine(line.id)}>
+                                <Text className="text-xs text-red-600">删除</Text>
+                              </Button>
+                            </View>
                           </TableCell>
                         </TableRow>
                       ))
@@ -948,10 +1142,125 @@ export function WebPurchaseContent() {
             </View>
           ) : null}
 
-          <View className="flex items-center justify-end">
+          <View className="flex items-center justify-between">
+            <View className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => openLineDialog(currentOrder!)}>
+                <Text className="text-sm">新增明细</Text>
+              </Button>
+              <Button variant="ghost" onClick={() => currentOrder && handleDeleteOrder(currentOrder)}>
+                <Text className="text-sm text-red-600">删除采购单</Text>
+              </Button>
+            </View>
             <Button variant="outline" onClick={() => setDetailOpen(false)}>
               <Text className="text-sm">关闭</Text>
             </Button>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      {/* 采购明细编辑 */}
+      <Dialog open={lineDialogOpen} onOpenChange={setLineDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">
+                {lineDraft.id ? '编辑采购明细' : '新增采购明细'}
+              </Text>
+            </DialogTitle>
+          </DialogHeader>
+
+          <View className="grid grid-cols-2 gap-4">
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">零件号</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="如 981258"
+                value={lineDraft.part_no}
+                onInput={(e) => setLineDraft({ ...lineDraft, part_no: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">材料种类</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="如 铝合金6061-T6"
+                value={lineDraft.material}
+                onInput={(e) => setLineDraft({ ...lineDraft, material: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">材料尺寸</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="如 15*30*51"
+                value={lineDraft.material_size}
+                onInput={(e) => setLineDraft({ ...lineDraft, material_size: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">税率</Text>
+              </Label>
+              <Input
+                className="h-10"
+                placeholder="如 13%"
+                value={lineDraft.tax_rate}
+                onInput={(e) => setLineDraft({ ...lineDraft, tax_rate: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">数量</Text>
+              </Label>
+              <Input
+                className="h-10"
+                type="number"
+                value={lineDraft.quantity}
+                onInput={(e) => setLineDraft({ ...lineDraft, quantity: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">单价（元）</Text>
+              </Label>
+              <Input
+                className="h-10"
+                type="digit"
+                value={lineDraft.unit_price}
+                onInput={(e) => setLineDraft({ ...lineDraft, unit_price: e.detail.value })}
+              />
+            </View>
+            <View className="flex flex-col gap-2 col-span-2">
+              <Label>
+                <Text className="text-sm text-muted-foreground">备注</Text>
+              </Label>
+              <Textarea
+                className="min-h-20"
+                placeholder="工艺要求 / 交期说明等"
+                value={lineDraft.remark}
+                onInput={(e) => setLineDraft({ ...lineDraft, remark: e.detail.value })}
+              />
+            </View>
+          </View>
+
+          <View className="flex items-center justify-between">
+            <Text className="text-sm text-muted-foreground">
+              金额合计：¥{(Number(lineDraft.quantity || 0) * Number(lineDraft.unit_price || 0)).toFixed(2)}
+            </Text>
+            <View className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setLineDialogOpen(false)}>
+                <Text className="text-sm">取消</Text>
+              </Button>
+              <Button onClick={handleSaveLine} disabled={lineSaving}>
+                <Text className="text-sm">{lineSaving ? '保存中...' : '保存'}</Text>
+              </Button>
+            </View>
           </View>
         </DialogContent>
       </Dialog>

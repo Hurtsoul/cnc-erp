@@ -5,6 +5,7 @@ import Taro from '@tarojs/taro'
 import {
   Search, Plus, Upload, FileSpreadsheet, Download, Trash2, RefreshCw,
   ReceiptText, CircleDollarSign, CircleCheck, Clock,
+  ArrowUp, ArrowDown, ArrowUpDown, RotateCcw,
 } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import * as XLSX from 'xlsx'
 import './index.css'
 
@@ -57,11 +59,24 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   paid: { label: '已收款', color: 'bg-emerald-100 text-emerald-700' },
 }
 
+const SORT_LABEL: Record<SortKey, string> = {
+  invoice_no: '发票号',
+  order_no: '订单号',
+  invoice_amount: '金额',
+  invoice_date: '开票日期',
+  paid_date: '回款日期',
+  status: '状态',
+}
+
 const STATUS_TABS = [
   { key: 'all', label: '全部' },
   { key: 'unpaid', label: '未收款' },
   { key: 'paid', label: '已收款' },
 ]
+
+type SortKey = 'invoice_no' | 'order_no' | 'invoice_amount' | 'invoice_date' | 'paid_date' | 'status'
+type SortOrder = 'asc' | 'desc' | 'none'
+type DateField = 'invoice' | 'paid'
 
 const EMPTY_FORM = {
   order_no: '',
@@ -79,6 +94,12 @@ export function WebInvoicesContent() {
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [orderKeyword, setOrderKeyword] = useState('')
+  const [dateField, setDateField] = useState<DateField>('invoice')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [sortKey, setSortKey] = useState<SortKey>('invoice_date')
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [importOpen, setImportOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
@@ -122,14 +143,92 @@ export function WebInvoicesContent() {
 
   const filteredInvoices = useMemo(() => {
     const keyword = searchKeyword.trim().toLowerCase()
-    return invoices.filter((invoice) => {
+    const orderKw = orderKeyword.trim().toLowerCase()
+    const from = dateFrom.trim()
+    const to = dateTo.trim()
+
+    const list = invoices.filter((invoice) => {
       if (statusFilter !== 'all' && invoice.status !== statusFilter) return false
+      if (orderKw && !(invoice.orders?.order_no || '').toLowerCase().includes(orderKw)) return false
+
+      const dateValue = (
+        dateField === 'invoice' ? invoice.invoice_date || '' : invoice.paid_date || ''
+      ).slice(0, 10)
+      if (from || to) {
+        if (!dateValue) return false
+        if (from && dateValue < from) return false
+        if (to && dateValue > to) return false
+      }
+
       if (!keyword) return true
       return [invoice.invoice_no, invoice.orders?.order_no, invoice.remark]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(keyword))
     })
-  }, [invoices, searchKeyword, statusFilter])
+
+    if (sortOrder === 'none') return list
+
+    const readValue = (invoice: Invoice): number | string => {
+      switch (sortKey) {
+        case 'invoice_amount':
+          return Number(invoice.invoice_amount || 0)
+        case 'order_no':
+          return invoice.orders?.order_no || ''
+        case 'invoice_date':
+          return (invoice.invoice_date || '').slice(0, 10)
+        case 'paid_date':
+          return (invoice.paid_date || '').slice(0, 10)
+        case 'status':
+          return STATUS_MAP[invoice.status]?.label || invoice.status || ''
+        case 'invoice_no':
+        default:
+          return invoice.invoice_no || `#${invoice.id}`
+      }
+    }
+
+    const sorted = [...list].sort((a, b) => {
+      const left = readValue(a)
+      const right = readValue(b)
+      if (typeof left === 'number' && typeof right === 'number') return left - right
+      return String(left).localeCompare(String(right), 'zh-CN')
+    })
+
+    return sortOrder === 'asc' ? sorted : sorted.reverse()
+  }, [invoices, searchKeyword, statusFilter, orderKeyword, dateField, dateFrom, dateTo, sortKey, sortOrder])
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey !== key) {
+      setSortKey(key)
+      setSortOrder('asc')
+      return
+    }
+    setSortOrder(sortOrder === 'asc' ? 'desc' : sortOrder === 'desc' ? 'none' : 'asc')
+  }
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key || sortOrder === 'none') {
+      return <ArrowUpDown size={12} color="#B4BCCC" />
+    }
+    return sortOrder === 'asc' ? <ArrowUp size={12} color="#2F6BFF" /> : <ArrowDown size={12} color="#2F6BFF" />
+  }
+
+  const resetFilters = () => {
+    setStatusFilter('all')
+    setSearchKeyword('')
+    setOrderKeyword('')
+    setDateFrom('')
+    setDateTo('')
+    setDateField('invoice')
+    setSortKey('invoice_date')
+    setSortOrder('desc')
+  }
+
+  const hasFilters =
+    statusFilter !== 'all' ||
+    Boolean(searchKeyword.trim()) ||
+    Boolean(orderKeyword.trim()) ||
+    Boolean(dateFrom.trim()) ||
+    Boolean(dateTo.trim())
 
   const openCreate = () => {
     setEditingInvoice(null)
@@ -360,29 +459,94 @@ export function WebInvoicesContent() {
           </View>
         </View>
 
-        {/* 工具条 */}
-        <View className="flex items-center justify-between gap-4">
-          <View className="flex items-center gap-2">
-            {STATUS_TABS.map((tab) => (
-              <Button
-                key={tab.key}
-                variant={statusFilter === tab.key ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setStatusFilter(tab.key)}
-              >
-                <Text className="text-sm">{tab.label}</Text>
+        {/* 筛选工具条 */}
+        <View className="flex flex-col gap-3">
+          <View className="flex items-center justify-between gap-4">
+            <View className="flex items-center gap-2">
+              {STATUS_TABS.map((tab) => (
+                <Button
+                  key={tab.key}
+                  variant={statusFilter === tab.key ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setStatusFilter(tab.key)}
+                >
+                  <Text className="text-sm">{tab.label}</Text>
+                </Button>
+              ))}
+            </View>
+            <View className="flex items-center gap-3">
+              <View className="w-64">
+                <View className="flex items-center gap-2 rounded-lg border border-input bg-background px-3">
+                  <Search size={16} color="#8A93A6" />
+                  <Input
+                    className="h-10 w-full border-0 bg-transparent px-0 text-sm"
+                    placeholder="搜索发票号 / 订单号 / 备注"
+                    value={searchKeyword}
+                    onInput={(e) => setSearchKeyword(e.detail.value)}
+                  />
+                </View>
+              </View>
+              <Button variant="ghost" size="sm" onClick={resetFilters} disabled={!hasFilters && sortOrder === 'desc'}>
+                <RotateCcw size={14} color="#637089" />
+                <Text className="text-sm">重置</Text>
               </Button>
-            ))}
+            </View>
           </View>
-          <View className="w-80">
-            <View className="flex items-center gap-2 rounded-lg border border-input bg-background px-3">
-              <Search size={16} color="#8A93A6" />
+
+          <View className="flex items-center gap-3 flex-wrap">
+            <View className="w-56">
+              <View className="flex items-center gap-2 rounded-lg border border-input bg-background px-3">
+                <ReceiptText size={16} color="#8A93A6" />
+                <Input
+                  className="h-10 w-full border-0 bg-transparent px-0 text-sm"
+                  placeholder="按订单号筛选"
+                  value={orderKeyword}
+                  onInput={(e) => setOrderKeyword(e.detail.value)}
+                />
+              </View>
+            </View>
+
+            <View className="w-36">
+              <Select value={dateField} onValueChange={(value) => setDateField(value as DateField)}>
+                <SelectTrigger className="h-10 w-full">
+                  <SelectValue placeholder="时间类型" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="invoice">按开票日期</SelectItem>
+                  <SelectItem value="paid">按回款日期</SelectItem>
+                </SelectContent>
+              </Select>
+            </View>
+
+            <View className="w-40">
               <Input
-                className="h-10 w-full border-0 bg-transparent px-0 text-sm"
-                placeholder="搜索发票号 / 订单号"
-                value={searchKeyword}
-                onInput={(e) => setSearchKeyword(e.detail.value)}
+                className="h-10"
+                placeholder="开始 YYYY-MM-DD"
+                value={dateFrom}
+                onInput={(e) => setDateFrom(e.detail.value)}
               />
+            </View>
+            <Text className="text-sm text-muted-foreground">至</Text>
+            <View className="w-40">
+              <Input
+                className="h-10"
+                placeholder="结束 YYYY-MM-DD"
+                value={dateTo}
+                onInput={(e) => setDateTo(e.detail.value)}
+              />
+            </View>
+
+            <View className="flex items-center gap-2 ml-auto">
+              <Text className="text-xs text-muted-foreground">
+                共 {filteredInvoices.length} / {invoices.length} 条
+              </Text>
+              {sortOrder !== 'none' ? (
+                <Badge className="bg-muted text-muted-foreground">
+                  <Text className="text-xs">
+                    {SORT_LABEL[sortKey]}·{sortOrder === 'asc' ? '升序' : '降序'}
+                  </Text>
+                </Badge>
+              ) : null}
             </View>
           </View>
         </View>
@@ -392,23 +556,41 @@ export function WebInvoicesContent() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
-                <TableHead className="w-48">
-                  <Text className="text-xs font-semibold text-muted-foreground">发票号</Text>
+                <TableHead className="w-48" onClick={() => toggleSort('invoice_no')}>
+                  <View className="flex items-center gap-1">
+                    <Text className="text-xs font-semibold text-muted-foreground">发票号</Text>
+                    {renderSortIcon('invoice_no')}
+                  </View>
                 </TableHead>
-                <TableHead>
-                  <Text className="text-xs font-semibold text-muted-foreground">订单号</Text>
+                <TableHead onClick={() => toggleSort('order_no')}>
+                  <View className="flex items-center gap-1">
+                    <Text className="text-xs font-semibold text-muted-foreground">订单号</Text>
+                    {renderSortIcon('order_no')}
+                  </View>
                 </TableHead>
-                <TableHead className="w-32 text-right">
-                  <Text className="text-xs font-semibold text-muted-foreground">开票金额</Text>
+                <TableHead className="w-32 text-right" onClick={() => toggleSort('invoice_amount')}>
+                  <View className="flex items-center gap-1 justify-end">
+                    <Text className="text-xs font-semibold text-muted-foreground">开票金额</Text>
+                    {renderSortIcon('invoice_amount')}
+                  </View>
                 </TableHead>
-                <TableHead className="w-32">
-                  <Text className="text-xs font-semibold text-muted-foreground">开票日期</Text>
+                <TableHead className="w-32" onClick={() => toggleSort('invoice_date')}>
+                  <View className="flex items-center gap-1">
+                    <Text className="text-xs font-semibold text-muted-foreground">开票日期</Text>
+                    {renderSortIcon('invoice_date')}
+                  </View>
                 </TableHead>
-                <TableHead className="w-32">
-                  <Text className="text-xs font-semibold text-muted-foreground">回款日期</Text>
+                <TableHead className="w-32" onClick={() => toggleSort('paid_date')}>
+                  <View className="flex items-center gap-1">
+                    <Text className="text-xs font-semibold text-muted-foreground">回款日期</Text>
+                    {renderSortIcon('paid_date')}
+                  </View>
                 </TableHead>
-                <TableHead className="w-24">
-                  <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
+                <TableHead className="w-24" onClick={() => toggleSort('status')}>
+                  <View className="flex items-center gap-1">
+                    <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
+                    {renderSortIcon('status')}
+                  </View>
                 </TableHead>
                 <TableHead className="w-48 text-right">
                   <Text className="text-xs font-semibold text-muted-foreground">操作</Text>

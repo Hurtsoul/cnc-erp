@@ -1,6 +1,7 @@
-import { Controller, Get, Query, Res } from '@nestjs/common';
+import { Controller, Get, Query, Res, Param } from '@nestjs/common';
 import { Response } from 'express';
 import { ExportService } from './export.service';
+import { ExportDataService } from './export-data.service';
 
 /** 统一缺参守卫：避免缺失 date 时 SQL 拼接日期导致裸 500 */
 function requireDate(date: string | undefined, res: Response): boolean {
@@ -14,7 +15,36 @@ function requireDate(date: string | undefined, res: Response): boolean {
 
 @Controller('export')
 export class ExportController {
-  constructor(private readonly exportService: ExportService) {}
+  constructor(
+    private readonly exportService: ExportService,
+    private readonly exportDataService: ExportDataService,
+  ) {}
+
+  /** 支持的通用导出类型 GET /api/export/data */
+  @Get('data')
+  listDataEntities() {
+    return { code: 200, msg: 'success', data: this.exportDataService.listEntities() };
+  }
+
+  /** 通用数据导出 Excel GET /api/export/data/:entity */
+  @Get('data/:entity')
+  async exportData(@Param('entity') entity: string, @Res() res: Response) {
+    try {
+      const { buffer } = await this.exportDataService.buildWorkbook(entity);
+      const fileName = `${entity}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      );
+      res.status(200).send(buffer);
+    } catch (error: any) {
+      res.status(400).json({ code: 400, msg: error?.message || '导出失败', data: null });
+    }
+  }
 
   /**
    * 导出打卡记录Excel

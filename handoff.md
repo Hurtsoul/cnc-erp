@@ -536,3 +536,16 @@ paid（已回款）
 - `parts.service.delete`：被 `outsource_orders` / `part_costs` 引用时返回 400 + 中文提示
 - `suppliers.service.delete`：被 `purchase_orders` / `outsource_orders` 引用时返回 400 + 中文提示
 - 前端 web-parts / web-suppliers 删除处理读取后端 msg 并弹窗提示，不再统一显示"删除失败"
+
+## v4.7 全量数据导出 Excel（2026-11-29）
+
+- 后端新增 `server/src/export/export-data.service.ts`：`ENTITY_CONFIG` 泛型导出配置（table / select 联查 / orderBy / columns / flatten）
+  - 覆盖 15 类数据：orders、order-items、purchase、purchase-lines、outsource、deliveries、invoices、part-costs、parts、suppliers、customers、employees、schedules、production-records、status-logs
+  - `fetchAll` 按 1000 行分页拉全量；`buildWorkbook` 用 `XLSX.utils.aoa_to_sheet` 生成 buffer，含中文表头与列宽
+- `export.controller.ts` 追加 `GET /api/export/data`（返回可用实体列表）、`GET /api/export/data/:entity`（返回 xlsx，Content-Disposition 附件下载）
+- `export.module.ts` 注册 `ExportDataService`（保持原有 attendance/machines/orders/daily-report 导出不变）
+- 前端 `src/web/layout.tsx` 侧边栏底部新增导出区：
+  - 主按钮「导出{当前模块}」按 `activePath` 映射实体（订单/排程/客户/员工/仓库/外发/发货/开票/成本/零件/供应商/采购）
+  - `EXTRA_EXPORT_MAP` 提供附加导出：订单页→订单明细、采购页→采购明细、仓库页→供应商、报表页→报工记录/状态留痕
+  - H5 端通过 `<a download>` 触发下载，非 H5 端复制接口链接提示
+- 已部署至 47.94.176.144，`/api/export/data/<entity>` 全部返回 200 且 xlsx 内容校验通过

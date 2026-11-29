@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, Send, Package, FileText, Coins, PackagePlus, Warehouse, Route } from 'lucide-react-taro'
+import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, Send, Package, FileText, Coins, PackagePlus, Warehouse, Route, Download } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
@@ -33,6 +33,39 @@ const NAV_ITEMS: NavItem[] = [
   { label: '供应商管理', path: '/pages/web-suppliers/index', icon: Users },
   { label: '采购管理', path: '/pages/web-purchase/index', icon: PackagePlus },
 ]
+
+/** 页面路由 → 导出实体（后端 /api/export/data/:entity） */
+const EXPORT_MAP: Record<string, { entity: string; label: string }> = {
+  '/pages/web-dashboard/index': { entity: 'orders', label: '订单' },
+  '/pages/web-pipeline/index': { entity: 'orders', label: '订单' },
+  '/pages/web-orders/index': { entity: 'orders', label: '订单' },
+  '/pages/web-schedule/index': { entity: 'schedules', label: '排程' },
+  '/pages/web-customers/index': { entity: 'customers', label: '客户' },
+  '/pages/web-reports/index': { entity: 'orders', label: '订单' },
+  '/pages/web-employees/index': { entity: 'employees', label: '员工' },
+  '/pages/web-warehouse/index': { entity: 'purchase-lines', label: '入库明细' },
+  '/pages/web-process-routes/index': { entity: 'parts', label: '零件' },
+  '/pages/web-outsource/index': { entity: 'outsource', label: '外发单' },
+  '/pages/web-deliveries/index': { entity: 'deliveries', label: '发货单' },
+  '/pages/web-invoices/index': { entity: 'invoices', label: '开票记录' },
+  '/pages/web-part-costs/index': { entity: 'part-costs', label: '成本归集' },
+  '/pages/web-parts/index': { entity: 'parts', label: '零件' },
+  '/pages/web-suppliers/index': { entity: 'suppliers', label: '供应商' },
+  '/pages/web-purchase/index': { entity: 'purchase', label: '采购单' },
+}
+
+/** 页面附带的其它可导出数据 */
+const EXTRA_EXPORT_MAP: Record<string, Array<{ entity: string; label: string }>> = {
+  '/pages/web-orders/index': [{ entity: 'order-items', label: '订单明细' }],
+  '/pages/web-pipeline/index': [{ entity: 'order-items', label: '订单明细' }],
+  '/pages/web-purchase/index': [{ entity: 'purchase-lines', label: '采购明细' }],
+  '/pages/web-warehouse/index': [{ entity: 'suppliers', label: '供应商' }],
+  '/pages/web-reports/index': [
+    { entity: 'production-records', label: '报工记录' },
+    { entity: 'status-logs', label: '状态留痕' },
+  ],
+  '/pages/web-part-costs/index': [{ entity: 'order-items', label: '订单明细' }],
+}
 
 interface WebLayoutProps {
   children: ReactNode
@@ -69,6 +102,34 @@ export function WebLayout({ children, title }: WebLayoutProps) {
   const handleNav = (path: string) => {
     if (path === activePath) return
     Taro.redirectTo({ url: path })
+  }
+
+  const exportTarget = EXPORT_MAP[activePath]
+
+  const extraExports = EXTRA_EXPORT_MAP[activePath] || []
+
+  const handleExport = (entity?: string, label?: string) => {
+    const finalEntity = entity || exportTarget?.entity
+    const finalLabel = label || exportTarget?.label || '数据'
+    if (!finalEntity) {
+      Taro.showToast({ title: '当前页面暂不支持导出', icon: 'none' })
+      return
+    }
+    const url = `/api/export/data/${finalEntity}`
+    if (Taro.getEnv() === Taro.ENV_TYPE.WEB && typeof document !== 'undefined') {
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', '')
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      Taro.showToast({ title: `正在导出${finalLabel}`, icon: 'none' })
+      return
+    }
+    Taro.setClipboardData({
+      data: url,
+      success: () => Taro.showToast({ title: '导出链接已复制，请在浏览器打开', icon: 'none' }),
+    })
   }
 
   const handleLogout = () => {
@@ -136,6 +197,50 @@ export function WebLayout({ children, title }: WebLayoutProps) {
         </View>
 
         <Separator />
+
+        {/* 导出当前模块 */}
+        {exportTarget ? (
+          <View style={{ padding: '8px 12px' }}>
+            <View
+              onClick={() => handleExport()}
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 12px',
+                borderRadius: '8px',
+                border: '1px solid #E6EAF2',
+                cursor: 'pointer',
+                backgroundColor: '#F8FAFD',
+              }}
+            >
+              <Download size={16} color="#2F6BFF" />
+              <Text style={{ fontSize: '13px', color: '#2F6BFF', fontWeight: 500 }}>
+                导出{exportTarget.label}
+              </Text>
+            </View>
+            {extraExports.map((item) => (
+              <View
+                key={item.entity}
+                onClick={() => handleExport(item.entity, item.label)}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '6px 12px',
+                  marginTop: '6px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Download size={14} color="#6B7A90" />
+                <Text style={{ fontSize: '12px', color: '#6B7A90' }}>导出{item.label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* User section */}
         <View style={{ padding: '12px' }}>

@@ -1,279 +1,774 @@
 import { WebLayout } from '@/web/layout'
-import { View, Text, ScrollView } from '@tarojs/components';
-import Taro from '@tarojs/taro';
-import { useState, useEffect } from 'react';
-import { Network } from '@/network';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Trash2, FileText } from 'lucide-react-taro';
-import './index.css';
+import { View, Text } from '@tarojs/components'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Taro from '@tarojs/taro'
+import {
+  Search, Plus, Upload, FileSpreadsheet, Download, Trash2, RefreshCw,
+  ReceiptText, CircleDollarSign, CircleCheck, Clock,
+} from 'lucide-react-taro'
+import { Network } from '@/network'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import * as XLSX from 'xlsx'
+import './index.css'
 
 interface Invoice {
-  id: number;
-  order_id: number;
-  invoice_no: string;
-  invoice_amount: number;
-  invoice_date?: string;
-  status: string;
-  paid_date?: string;
-  assigned_to?: string;
-  remark?: string;
-  orders?: { id: number; order_no: string };
+  id: number
+  order_id: number
+  invoice_no: string
+  invoice_amount: number
+  invoice_date?: string
+  status: string
+  paid_date?: string
+  assigned_to?: string
+  remark?: string
+  orders?: { id: number; order_no: string }
+}
+
+interface InvoiceImportItem {
+  part_no: string
+  part_name?: string
+  material?: string
+  part_type?: string
+  quantity: number
+  unit_price: number
+  total_price: number
+}
+
+interface InvoiceImportGroup {
+  order_no: string
+  order_type?: string
+  status?: string
+  total_amount: number
+  order_date?: string
+  ship_date?: string
+  invoice_date?: string
+  deadline?: string
+  items: InvoiceImportItem[]
 }
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  unpaid: { label: '未收款', color: 'bg-red-100 text-red-700' },
-  paid: { label: '已收款', color: 'bg-green-100 text-green-700' },
-};
+  unpaid: { label: '未收款', color: 'bg-amber-100 text-amber-700' },
+  paid: { label: '已收款', color: 'bg-emerald-100 text-emerald-700' },
+}
+
+const STATUS_TABS = [
+  { key: 'all', label: '全部' },
+  { key: 'unpaid', label: '未收款' },
+  { key: 'paid', label: '已收款' },
+]
+
+const EMPTY_FORM = {
+  order_no: '',
+  invoice_no: '',
+  invoice_amount: '',
+  invoice_date: '',
+  remark: '',
+}
+
+const formatMoney = (value: number) =>
+  `¥${Number(value || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`
 
 export function WebInvoicesContent() {
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [showDialog, setShowDialog] = useState(false);
-  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
-  const [formData, setFormData] = useState({
-    order_id: 0,
-    invoice_no: '',
-    invoice_amount: 0,
-    assigned_to: '',
-    remark: '',
-  });
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [loading, setLoading] = useState(true)
+  const [searchKeyword, setSearchKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [importOpen, setImportOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null)
+  const [form, setForm] = useState({ ...EMPTY_FORM })
+  const [submitting, setSubmitting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    loadInvoices();
-  }, []);
+    loadInvoices()
+  }, [])
 
   const loadInvoices = async () => {
     try {
-      setLoading(true);
-      const res = await Network.request({ url: '/api/invoices' });
-      if (res.data.code === 200) {
-        setInvoices(res.data.data || []);
+      setLoading(true)
+      const res = await Network.request({ url: '/api/invoices' })
+      if (res.data?.code === 200) {
+        setInvoices(res.data.data || [])
       }
     } catch (error) {
-      console.error('加载发票失败:', error);
+      console.error('[开票回款] 加载失败:', error)
+      Taro.showToast({ title: '加载失败', icon: 'none' })
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
+
+  const stats = useMemo(() => {
+    const total = invoices.reduce((sum, item) => sum + Number(item.invoice_amount || 0), 0)
+    const paid = invoices
+      .filter((item) => item.status === 'paid')
+      .reduce((sum, item) => sum + Number(item.invoice_amount || 0), 0)
+    return {
+      count: invoices.length,
+      total,
+      paid,
+      unpaid: total - paid,
+      unpaidCount: invoices.filter((item) => item.status !== 'paid').length,
+    }
+  }, [invoices])
+
+  const filteredInvoices = useMemo(() => {
+    const keyword = searchKeyword.trim().toLowerCase()
+    return invoices.filter((invoice) => {
+      if (statusFilter !== 'all' && invoice.status !== statusFilter) return false
+      if (!keyword) return true
+      return [invoice.invoice_no, invoice.orders?.order_no, invoice.remark]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(keyword))
+    })
+  }, [invoices, searchKeyword, statusFilter])
+
+  const openCreate = () => {
+    setEditingInvoice(null)
+    setForm({ ...EMPTY_FORM })
+    setFormOpen(true)
+  }
+
+  const openEdit = (invoice: Invoice) => {
+    setEditingInvoice(invoice)
+    setForm({
+      order_no: invoice.orders?.order_no || '',
+      invoice_no: invoice.invoice_no || '',
+      invoice_amount: String(invoice.invoice_amount ?? ''),
+      invoice_date: (invoice.invoice_date || '').slice(0, 10),
+      remark: invoice.remark || '',
+    })
+    setFormOpen(true)
+  }
 
   const handleSubmit = async () => {
+    if (!form.order_no.trim()) {
+      Taro.showToast({ title: '请填写订单号', icon: 'none' })
+      return
+    }
+    setSubmitting(true)
     try {
-      if (editingInvoice) {
-        await Network.request({
-          url: `/api/invoices/${editingInvoice.id}`,
-          method: 'PUT',
-          data: formData,
-        });
-        Taro.showToast({ title: '更新成功', icon: 'success' });
-      } else {
-        await Network.request({
-          url: '/api/invoices',
-          method: 'POST',
-          data: formData,
-        });
-        Taro.showToast({ title: '创建成功', icon: 'success' });
+      const payload: Record<string, any> = {
+        order_no: form.order_no.trim(),
+        invoice_no: form.invoice_no.trim() || undefined,
+        invoice_amount: Number(form.invoice_amount || 0),
+        invoice_date: form.invoice_date || undefined,
+        remark: form.remark || undefined,
       }
-      setShowDialog(false);
-      setEditingInvoice(null);
-      loadInvoices();
+      if (editingInvoice) {
+        await Network.request({ url: `/api/invoices/${editingInvoice.id}`, method: 'PUT', data: payload })
+        Taro.showToast({ title: '已保存', icon: 'success' })
+      } else {
+        const res = await Network.request({ url: '/api/invoices', method: 'POST', data: payload })
+        if (res.data?.code !== 200) {
+          Taro.showToast({ title: res.data?.msg || '创建失败', icon: 'none' })
+          return
+        }
+        Taro.showToast({ title: '创建成功', icon: 'success' })
+      }
+      setFormOpen(false)
+      loadInvoices()
     } catch (error) {
-      console.error('提交失败:', error);
-      Taro.showToast({ title: '操作失败', icon: 'none' });
+      console.error('[开票回款] 保存失败:', error)
+      Taro.showToast({ title: '保存失败', icon: 'none' })
+    } finally {
+      setSubmitting(false)
     }
-  };
+  }
 
-  const handleDelete = async (id: number) => {
+  const handleStatusChange = async (invoice: Invoice, status: string) => {
     try {
       await Network.request({
-        url: `/api/invoices/${id}`,
-        method: 'DELETE',
-      });
-      Taro.showToast({ title: '删除成功', icon: 'success' });
-      loadInvoices();
-    } catch (error) {
-      console.error('删除失败:', error);
-      Taro.showToast({ title: '删除失败', icon: 'none' });
-    }
-  };
-
-  const handleStatusChange = async (id: number, status: string) => {
-    try {
-      await Network.request({
-        url: `/api/invoices/${id}/status`,
+        url: `/api/invoices/${invoice.id}/status`,
         method: 'POST',
         data: { status },
-      });
-      Taro.showToast({ title: '状态更新成功', icon: 'success' });
-      loadInvoices();
+      })
+      Taro.showToast({ title: status === 'paid' ? '已标记回款' : '已更新', icon: 'success' })
+      loadInvoices()
     } catch (error) {
-      console.error('状态更新失败:', error);
-      Taro.showToast({ title: '状态更新失败', icon: 'none' });
+      console.error('[开票回款] 状态更新失败:', error)
+      Taro.showToast({ title: '状态更新失败', icon: 'none' })
     }
-  };
+  }
 
-  const filteredInvoices = invoices.filter(invoice =>
-    invoice.invoice_no?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    invoice.orders?.order_no?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const handleDelete = (invoice: Invoice) => {
+    Taro.showModal({
+      title: '删除开票记录',
+      content: `确认删除 ${invoice.invoice_no || `#${invoice.id}`}？`,
+      success: async (result) => {
+        if (!result.confirm) return
+        try {
+          await Network.request({ url: `/api/invoices/${invoice.id}`, method: 'DELETE' })
+          Taro.showToast({ title: '已删除', icon: 'success' })
+          loadInvoices()
+        } catch (error) {
+          console.error('[开票回款] 删除失败:', error)
+          Taro.showToast({ title: '删除失败', icon: 'none' })
+        }
+      },
+    })
+  }
+
+  // Excel 导入：支持「订单/零件开票明细」原表
+  const handleExcelImport = async (e: any) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImporting(true)
+    try {
+      const data = await file.arrayBuffer()
+      const workbook = XLSX.read(data, { cellDates: true })
+      const sheet = workbook.Sheets[workbook.SheetNames[0]]
+      const matrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, blankrows: false, defval: '' })
+      const groups = parseInvoiceSheet(matrix)
+      if (groups.length === 0) {
+        Taro.showToast({ title: '未识别到订单号/零件行，请检查表头', icon: 'none' })
+        return
+      }
+
+      const res = await Network.request({
+        url: '/api/invoices/import',
+        method: 'POST',
+        data: { groups },
+      })
+      if (res.data?.code === 200) {
+        const itemCount = groups.reduce((sum, group) => sum + group.items.length, 0)
+        const failed = res.data.data?.failed?.length || 0
+        Taro.showModal({
+          title: '导入完成',
+          content: `订单 ${groups.length} 张 / 零件 ${itemCount} 行\n新建订单 ${res.data.data?.orders_created ?? 0}，更新 ${res.data.data?.orders_updated ?? 0}\n明细新增 ${res.data.data?.items_created ?? 0}，替换 ${res.data.data?.items_replaced ?? 0}，文件内去重 ${res.data.data?.items_deduped ?? 0}\n开票新增 ${res.data.data?.invoices_created ?? 0}，更新 ${res.data.data?.invoices_updated ?? 0}${failed ? `\n失败 ${failed} 条，请查看明细` : ''}`,
+          showCancel: false,
+        })
+        setImportOpen(false)
+        loadInvoices()
+      } else {
+        Taro.showToast({ title: res.data?.msg || '导入失败', icon: 'none' })
+      }
+    } catch (error) {
+      console.error('[开票回款] 导入失败:', error)
+      Taro.showToast({ title: '导入失败，请检查文件格式', icon: 'none' })
+    } finally {
+      setImporting(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const downloadTemplate = () => {
+    const templateData = [
+      {
+        订单号: 'PO-C1088626-564626',
+        内部订单号: '',
+        订单类型: '内销',
+        订单状态: 'shipped',
+        订单总净额: 3200,
+        订单下达日期: '2026-02-24',
+        订单发货日期: '2026-04-10',
+        订单开票日期: '2026-04-22',
+        零件ID: '642772',
+        零件名称: '25-CBT-88_4.00.stp',
+        材料: '铝合金 - 6061',
+        零件类型: 'part',
+        零件数量: 1,
+        零件单价: 486.34,
+        零件总价: 486.34,
+        订单交期: '2026-04-23',
+      },
+    ]
+    const ws = XLSX.utils.json_to_sheet(templateData)
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '开票明细')
+    XLSX.writeFile(wb, '开票回款导入模板.xlsx')
+  }
+
+  if (loading) {
+    return (
+      <View className="flex items-center justify-center py-24">
+        <Text className="text-sm text-muted-foreground">加载中...</Text>
+      </View>
+    )
+  }
 
   return (
-    <View className="min-h-screen bg-gray-50">
-      <View className="bg-white shadow-sm border-b border-gray-200">
-        <View className="max-w-7xl mx-auto px-4 py-4">
-          <View className="flex items-center justify-between">
-            <View>
-              <Text className="text-xl font-semibold text-gray-900">开票回款</Text>
-              <Text className="text-sm text-gray-500 mt-1">管理发票和回款</Text>
+    <View className="flex flex-col">
+      {/* 页头 */}
+      <View className="flex items-center justify-between px-8 py-6 border-b border-border bg-background">
+        <View>
+          <Text className="block text-2xl font-semibold text-foreground">开票回款</Text>
+          <Text className="block text-sm text-muted-foreground mt-1">
+            导入订单开票明细表，重复零件号自动替换，跟踪开票与回款
+          </Text>
+        </View>
+        <View className="flex items-center gap-3">
+          <Button variant="outline" onClick={loadInvoices}>
+            <RefreshCw size={16} color="#637089" />
+            <Text className="text-sm">刷新</Text>
+          </Button>
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Upload size={16} color="#374151" />
+            <Text className="text-sm">导入表格</Text>
+          </Button>
+          <Button onClick={openCreate}>
+            <Plus size={16} color="#FFFFFF" />
+            <Text className="text-sm">新增开票</Text>
+          </Button>
+        </View>
+      </View>
+
+      <View className="px-8 py-6 flex flex-col gap-6">
+        {/* 概览 */}
+        <View className="grid grid-cols-4 gap-4">
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <ReceiptText size={16} color="#2F6BFF" />
+              <Text className="text-xs text-muted-foreground">开票单</Text>
             </View>
-            <Button
-              onClick={() => {
-                setEditingInvoice(null);
-                setFormData({
-                  order_id: 0,
-                  invoice_no: '',
-                  invoice_amount: 0,
-                  assigned_to: '',
-                  remark: '',
-                });
-                setShowDialog(true);
-              }}
-            >
-              <Plus size={14} color="#FFFFFF" />
-              <Text className="ml-2">新增发票</Text>
-            </Button>
+            <Text className="block text-2xl font-semibold text-foreground">{stats.count}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">条开票记录</Text>
+          </View>
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <CircleDollarSign size={16} color="#8B5CF6" />
+              <Text className="text-xs text-muted-foreground">开票总额</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">{formatMoney(stats.total)}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">累计开票金额</Text>
+          </View>
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <CircleCheck size={16} color="#16A37B" />
+              <Text className="text-xs text-muted-foreground">已回款</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">{formatMoney(stats.paid)}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">已收款金额</Text>
+          </View>
+          <View className="rounded-xl border border-border bg-card p-5">
+            <View className="flex items-center gap-2 mb-2">
+              <Clock size={16} color="#F59E0B" />
+              <Text className="text-xs text-muted-foreground">待回款</Text>
+            </View>
+            <Text className="block text-2xl font-semibold text-foreground">{formatMoney(stats.unpaid)}</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">
+              {stats.unpaidCount} 笔未收款
+            </Text>
           </View>
         </View>
-      </View>
 
-      <View className="max-w-7xl mx-auto px-4 py-6">
-        <Card className="mb-6">
-          <CardContent className="p-4">
-            <View className="flex items-center gap-2">
-              <Search size={16} color="#637089" />
+        {/* 工具条 */}
+        <View className="flex items-center justify-between gap-4">
+          <View className="flex items-center gap-2">
+            {STATUS_TABS.map((tab) => (
+              <Button
+                key={tab.key}
+                variant={statusFilter === tab.key ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setStatusFilter(tab.key)}
+              >
+                <Text className="text-sm">{tab.label}</Text>
+              </Button>
+            ))}
+          </View>
+          <View className="w-80">
+            <View className="flex items-center gap-2 rounded-lg border border-input bg-background px-3">
+              <Search size={16} color="#8A93A6" />
               <Input
-                placeholder="搜索发票号或订单号..."
-                value={searchTerm}
-                onInput={(e) => setSearchTerm(e.detail.value)}
-                className="flex-1"
+                className="h-10 w-full border-0 bg-transparent px-0 text-sm"
+                placeholder="搜索发票号 / 订单号"
+                value={searchKeyword}
+                onInput={(e) => setSearchKeyword(e.detail.value)}
               />
             </View>
-          </CardContent>
-        </Card>
+          </View>
+        </View>
 
-        {loading ? (
-          <Card>
-            <CardContent className="p-8">
-              <Text className="text-gray-500">加载中...</Text>
-            </CardContent>
-          </Card>
-        ) : filteredInvoices.length === 0 ? (
-          <Card>
-            <CardContent className="p-8">
-              <View className="flex flex-col items-center justify-center">
-                <FileText size={48} color="#9CA3AF" className="mb-2" />
-                <Text className="text-gray-500">暂无发票数据</Text>
-              </View>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card>
-            <CardContent className="p-0">
-              <ScrollView scrollY className="h-[600px]">
-                <View className="divide-y divide-gray-200">
-                  {filteredInvoices.map((invoice) => (
-                    <View key={invoice.id} className="p-4 hover:bg-gray-50">
-                      <View className="flex items-center justify-between">
-                        <View className="flex-1">
-                          <View className="flex items-center gap-2 mb-2">
-                            <Text className="text-base font-medium text-gray-900">
-                              {invoice.invoice_no || `发票 #${invoice.id}`}
-                            </Text>
-                            <Badge className={STATUS_MAP[invoice.status]?.color || 'bg-gray-100 text-gray-700'}>
-                              <Text>{STATUS_MAP[invoice.status]?.label || invoice.status}</Text>
-                            </Badge>
-                          </View>
-                          <View className="flex items-center gap-4 text-sm text-gray-500">
-                            <Text>订单: {invoice.orders?.order_no || invoice.order_id}</Text>
-                            <Text>金额: ¥{invoice.invoice_amount}</Text>
-                            {invoice.invoice_date && <Text>开票: {new Date(invoice.invoice_date).toLocaleDateString()}</Text>}
-                            {invoice.paid_date && <Text>收款: {new Date(invoice.paid_date).toLocaleDateString()}</Text>}
-                          </View>
-                        </View>
-                        <View className="flex items-center gap-2">
-                          {invoice.status === 'unpaid' && (
-                            <Button size="sm" onClick={() => handleStatusChange(invoice.id, 'paid')}>
-                              <Text>收款</Text>
-                            </Button>
-                          )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDelete(invoice.id)}
-                          >
-                            <Trash2 size={14} color="#EF4444" />
-                          </Button>
-                        </View>
-                      </View>
+        {/* 开票记录表格 */}
+        <View className="rounded-xl border border-border bg-card overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
+                <TableHead className="w-48">
+                  <Text className="text-xs font-semibold text-muted-foreground">发票号</Text>
+                </TableHead>
+                <TableHead>
+                  <Text className="text-xs font-semibold text-muted-foreground">订单号</Text>
+                </TableHead>
+                <TableHead className="w-32 text-right">
+                  <Text className="text-xs font-semibold text-muted-foreground">开票金额</Text>
+                </TableHead>
+                <TableHead className="w-32">
+                  <Text className="text-xs font-semibold text-muted-foreground">开票日期</Text>
+                </TableHead>
+                <TableHead className="w-32">
+                  <Text className="text-xs font-semibold text-muted-foreground">回款日期</Text>
+                </TableHead>
+                <TableHead className="w-24">
+                  <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
+                </TableHead>
+                <TableHead className="w-48 text-right">
+                  <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredInvoices.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={7}>
+                    <View className="flex flex-col items-center justify-center w-full py-16">
+                      <ReceiptText size={36} color="#C7CDDA" />
+                      <Text className="block text-sm text-muted-foreground mt-3">暂无开票记录</Text>
+                      <Text className="block text-xs text-muted-foreground mt-1">
+                        可以导入订单开票明细表，或手动新增
+                      </Text>
                     </View>
-                  ))}
-                </View>
-              </ScrollView>
-            </CardContent>
-          </Card>
-        )}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredInvoices.map((invoice) => (
+                  <TableRow key={invoice.id}>
+                    <TableCell className="w-48">
+                      <Text className="block text-sm font-medium text-foreground">
+                        {invoice.invoice_no || `#${invoice.id}`}
+                      </Text>
+                      {invoice.remark ? (
+                        <Text className="block text-xs text-muted-foreground mt-1">{invoice.remark}</Text>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <Text className="text-sm text-foreground">
+                        {invoice.orders?.order_no || `订单 #${invoice.order_id}`}
+                      </Text>
+                    </TableCell>
+                    <TableCell className="w-32 text-right">
+                      <Text className="text-sm text-foreground">{formatMoney(invoice.invoice_amount)}</Text>
+                    </TableCell>
+                    <TableCell className="w-32">
+                      <Text className="text-sm text-muted-foreground">
+                        {(invoice.invoice_date || '').slice(0, 10) || '-'}
+                      </Text>
+                    </TableCell>
+                    <TableCell className="w-32">
+                      <Text className="text-sm text-muted-foreground">
+                        {(invoice.paid_date || '').slice(0, 10) || '-'}
+                      </Text>
+                    </TableCell>
+                    <TableCell className="w-24">
+                      <Badge className={STATUS_MAP[invoice.status]?.color || 'bg-muted text-muted-foreground'}>
+                        <Text className="text-xs">{STATUS_MAP[invoice.status]?.label || invoice.status}</Text>
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="w-48 text-right">
+                      <View className="flex items-center justify-end gap-2">
+                        {invoice.status !== 'paid' ? (
+                          <Button size="sm" onClick={() => handleStatusChange(invoice, 'paid')}>
+                            <Text className="text-xs">标记回款</Text>
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="outline" onClick={() => handleStatusChange(invoice, 'unpaid')}>
+                            <Text className="text-xs">撤销回款</Text>
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" onClick={() => openEdit(invoice)}>
+                          <Text className="text-xs">编辑</Text>
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => handleDelete(invoice)}>
+                          <Trash2 size={14} color="#EF4444" />
+                        </Button>
+                      </View>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </View>
       </View>
 
-      {showDialog && (
-        <View className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader>
-              <CardTitle>
-                <Text>{editingInvoice ? '编辑发票' : '新增发票'}</Text>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+      {/* 导入表格 */}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">导入开票回款表格</Text>
+            </DialogTitle>
+          </DialogHeader>
+          <View className="flex flex-col gap-4">
+            <View className="rounded-lg bg-muted p-4">
+              <Text className="block text-sm font-medium text-foreground">导入说明</Text>
+              <Text className="block text-xs text-muted-foreground mt-2 leading-relaxed">
+                1. 支持平台「订单/零件明细」原表直接导入，自动跳过标题行并定位表头（订单号、订单开票日期、订单总净额、零件ID、零件名称、材料、零件数量、零件单价、零件总价、订单交期等）
+              </Text>
+              <Text className="block text-xs text-muted-foreground mt-1 leading-relaxed">
+                2. 同一订单下重复出现的零件号自动替换为最后一行的数据，不会重复生成；已存在的订单 + 零件号按新数据覆盖
+              </Text>
+              <Text className="block text-xs text-muted-foreground mt-1 leading-relaxed">
+                3. 订单不存在时自动建档，金额取「订单总净额」，开票日期有值时自动生成开票记录；支持 .xlsx / .xls
+              </Text>
+            </View>
+
+            <View
+              className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-input py-12 cursor-pointer hover:border-primary"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <FileSpreadsheet size={40} color="#8A93A6" />
+              <Text className="block text-sm text-foreground mt-3">
+                {importing ? '正在导入...' : '点击选择 Excel 文件'}
+              </Text>
+              <Text className="block text-xs text-muted-foreground mt-1">支持 .xlsx / .xls</Text>
+            </View>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls"
+              className="hidden"
+              onChange={handleExcelImport}
+            />
+
+            <View className="flex items-center justify-between">
+              <Button variant="ghost" size="sm" onClick={downloadTemplate}>
+                <Download size={16} color="#637089" />
+                <Text className="text-sm">下载导入模板</Text>
+              </Button>
+              <Button variant="outline" onClick={() => setImportOpen(false)}>
+                <Text className="text-sm">取消</Text>
+              </Button>
+            </View>
+          </View>
+        </DialogContent>
+      </Dialog>
+
+      {/* 新增 / 编辑开票 */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              <Text className="block text-lg font-semibold text-foreground">
+                {editingInvoice ? '编辑开票记录' : '新增开票记录'}
+              </Text>
+            </DialogTitle>
+          </DialogHeader>
+          <View className="flex flex-col gap-4">
+            <View>
+              <Label>
+                <Text className="text-sm">订单号</Text>
+              </Label>
+              <Input
+                className="mt-2"
+                placeholder="如 PO-C1088626-564626"
+                value={form.order_no}
+                onInput={(e) => setForm({ ...form, order_no: e.detail.value })}
+              />
+            </View>
+            <View className="grid grid-cols-2 gap-4">
               <View>
-                <Text className="text-sm text-gray-700 mb-1">订单ID</Text>
+                <Label>
+                  <Text className="text-sm">发票号</Text>
+                </Label>
                 <Input
-                  type="number"
-                  value={String(formData.order_id)}
-                  onInput={(e) => setFormData({ ...formData, order_id: Number(e.detail.value) })}
+                  className="mt-2"
+                  placeholder="选填"
+                  value={form.invoice_no}
+                  onInput={(e) => setForm({ ...form, invoice_no: e.detail.value })}
                 />
               </View>
               <View>
-                <Text className="text-sm text-gray-700 mb-1">发票号</Text>
+                <Label>
+                  <Text className="text-sm">开票金额</Text>
+                </Label>
                 <Input
-                  value={formData.invoice_no}
-                  onInput={(e) => setFormData({ ...formData, invoice_no: e.detail.value })}
-                  placeholder="输入发票号"
+                  className="mt-2"
+                  type="digit"
+                  placeholder="0.00"
+                  value={form.invoice_amount}
+                  onInput={(e) => setForm({ ...form, invoice_amount: e.detail.value })}
                 />
               </View>
-              <View>
-                <Text className="text-sm text-gray-700 mb-1">金额</Text>
-                <Input
-                  type="number"
-                  value={String(formData.invoice_amount)}
-                  onInput={(e) => setFormData({ ...formData, invoice_amount: Number(e.detail.value) })}
-                />
-              </View>
-              <View className="flex justify-end gap-2 mt-6">
-                <Button variant="outline" onClick={() => setShowDialog(false)}>
-                  <Text>取消</Text>
-                </Button>
-                <Button onClick={handleSubmit}>
-                  <Text>保存</Text>
-                </Button>
-              </View>
-            </CardContent>
-          </Card>
-        </View>
-      )}
+            </View>
+            <View>
+              <Label>
+                <Text className="text-sm">开票日期</Text>
+              </Label>
+              <Input
+                className="mt-2"
+                placeholder="YYYY-MM-DD"
+                value={form.invoice_date}
+                onInput={(e) => setForm({ ...form, invoice_date: e.detail.value })}
+              />
+            </View>
+            <View>
+              <Label>
+                <Text className="text-sm">备注</Text>
+              </Label>
+              <Textarea
+                className="mt-2"
+                placeholder="选填"
+                value={form.remark}
+                onInput={(e) => setForm({ ...form, remark: e.detail.value })}
+              />
+            </View>
+            <View className="flex items-center justify-end gap-3 mt-2">
+              <Button variant="outline" onClick={() => setFormOpen(false)}>
+                <Text className="text-sm">取消</Text>
+              </Button>
+              <Button onClick={handleSubmit} disabled={submitting}>
+                <Text className="text-sm">{submitting ? '保存中...' : '保存'}</Text>
+              </Button>
+            </View>
+          </View>
+        </DialogContent>
+      </Dialog>
     </View>
-  );
+  )
+}
+
+const HEADER_ALIASES: Record<string, string[]> = {
+  order_no: ['订单号', '订单编号', 'po单号', 'po'],
+  order_type: ['订单类型', '内外销', '类型'],
+  status: ['订单状态', '状态'],
+  total_amount: ['订单总净额', '订单净额', '订单金额', '订单总额'],
+  order_date: ['订单下达日期', '下单日期', '订单日期', '接单日期'],
+  ship_date: ['订单发货日期', '发货日期'],
+  invoice_date: ['订单开票日期', '开票日期'],
+  deadline: ['订单交期', '交期', '交货日期'],
+  part_no: ['零件id', '零件号', '零件编号', '料号'],
+  part_name: ['零件名称', '零件描述', '产品名称'],
+  material: ['材料', '材质', '材料种类'],
+  part_type: ['零件类型', '类型'],
+  quantity: ['零件数量', '数量'],
+  unit_price: ['零件单价', '单价'],
+  total_price: ['零件总价', '总价', '金额'],
+}
+
+const normalizeHeader = (value: any) => String(value ?? '').replace(/\s+/g, '').toLowerCase()
+
+function toNumberValue(value: any): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  const cleaned = String(value ?? '').replace(/[¥￥,，\s]/g, '').replace(/%/g, '')
+  const parsed = Number(cleaned)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function normalizeExcelDate(value: any): string | undefined {
+  if (value === null || value === undefined || value === '') return undefined
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const year = value.getFullYear()
+    const month = String(value.getMonth() + 1).padStart(2, '0')
+    const day = String(value.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+  if (typeof value === 'number' && value > 1000 && value < 60000) {
+    const parsed = XLSX.SSF.parse_date_code(value)
+    if (parsed) {
+      return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`
+    }
+  }
+  const text = String(value).trim()
+  if (!text) return undefined
+  const matched = text.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/)
+  if (matched) {
+    return `${matched[1]}-${matched[2].padStart(2, '0')}-${matched[3].padStart(2, '0')}`
+  }
+  const numeric = Number(text)
+  if (Number.isFinite(numeric) && numeric > 1000 && numeric < 60000) {
+    const parsed = XLSX.SSF.parse_date_code(numeric)
+    if (parsed) {
+      return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`
+    }
+  }
+  return undefined
+}
+
+/** 解析「订单/零件开票明细」原表，按订单号分组；重复零件号在分组内自动替换 */
+function parseInvoiceSheet(matrix: any[][]): InvoiceImportGroup[] {
+  if (!Array.isArray(matrix) || matrix.length === 0) return []
+
+  let headerIndex = -1
+  let header: string[] = []
+  for (let i = 0; i < Math.min(matrix.length, 20); i += 1) {
+    const row = matrix[i] || []
+    const normalized = row.map(normalizeHeader)
+    const hasOrderNo = normalized.some((cell) =>
+      ['订单号', '订单编号', 'po单号', 'po'].includes(cell),
+    )
+    const hasPart = normalized.some((cell) =>
+      ['零件id', '零件号', '零件编号', '料号', '零件名称'].includes(cell),
+    )
+    if (hasOrderNo && hasPart) {
+      headerIndex = i
+      header = normalized
+      break
+    }
+  }
+  if (headerIndex < 0) return []
+
+  const columnIndex: Record<string, number> = {}
+  Object.entries(HEADER_ALIASES).forEach(([field, aliases]) => {
+    const exact = header.findIndex((cell) => aliases.includes(cell))
+    if (exact >= 0) {
+      columnIndex[field] = exact
+      return
+    }
+    const fuzzy = header.findIndex((cell) => aliases.some((alias) => cell.includes(alias)))
+    if (fuzzy >= 0) columnIndex[field] = fuzzy
+  })
+
+  if (columnIndex.order_no === undefined) return []
+
+  const pick = (row: any[], field: string) => {
+    const index = columnIndex[field]
+    return index === undefined ? '' : row[index]
+  }
+
+  const groupMap = new Map<string, InvoiceImportGroup>()
+
+  for (let i = headerIndex + 1; i < matrix.length; i += 1) {
+    const row = matrix[i] || []
+    const orderNo = String(pick(row, 'order_no') || '').trim()
+    if (!orderNo) continue
+    const partNo = String(pick(row, 'part_no') || '').trim()
+    if (!partNo) continue
+
+    const quantity = toNumberValue(pick(row, 'quantity'))
+    const unitPrice = toNumberValue(pick(row, 'unit_price'))
+    const rawTotal = pick(row, 'total_price')
+    const totalPrice = toNumberValue(rawTotal) || Number((quantity * unitPrice).toFixed(2))
+
+    const group = groupMap.get(orderNo) || {
+      order_no: orderNo,
+      order_type: String(pick(row, 'order_type') || '').trim() || undefined,
+      status: String(pick(row, 'status') || '').trim() || undefined,
+      total_amount: toNumberValue(pick(row, 'total_amount')),
+      order_date: normalizeExcelDate(pick(row, 'order_date')),
+      ship_date: normalizeExcelDate(pick(row, 'ship_date')),
+      invoice_date: normalizeExcelDate(pick(row, 'invoice_date')),
+      deadline: normalizeExcelDate(pick(row, 'deadline')),
+      items: [],
+    }
+
+    // 同一订单下重复零件号：以最后一行为准（自动替换）
+    const existIndex = group.items.findIndex((item) => item.part_no === partNo)
+    const nextItem: InvoiceImportItem = {
+      part_no: partNo,
+      part_name: String(pick(row, 'part_name') || '').trim() || undefined,
+      material: String(pick(row, 'material') || '').trim() || undefined,
+      part_type: String(pick(row, 'part_type') || '').trim() || undefined,
+      quantity,
+      unit_price: unitPrice,
+      total_price: totalPrice,
+    }
+    if (existIndex >= 0) group.items[existIndex] = nextItem
+    else group.items.push(nextItem)
+
+    groupMap.set(orderNo, group)
+  }
+
+  return [...groupMap.values()].filter((group) => group.items.length > 0)
 }
 
 // 默认导出：带 WebLayout 的完整页面

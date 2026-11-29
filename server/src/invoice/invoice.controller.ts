@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Put, Delete, Param, Query, Body } from '@nestjs/common';
-import { InvoiceService } from './invoice.service';
+import { InvoiceService, InvoiceImportGroup } from './invoice.service';
 
 @Controller('invoices')
 export class InvoiceController {
@@ -8,6 +8,12 @@ export class InvoiceController {
   @Get()
   findAll(@Query() filters: any) {
     return this.invoiceService.findAll(filters);
+  }
+
+  /** 导入开票回款表格（重复零件号自动替换） */
+  @Post('import')
+  importOrders(@Body() body: { groups?: InvoiceImportGroup[] }) {
+    return this.invoiceService.importOrders(body?.groups || []);
   }
 
   @Get(':id')

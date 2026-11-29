@@ -549,3 +549,21 @@ paid（已回款）
   - `EXTRA_EXPORT_MAP` 提供附加导出：订单页→订单明细、采购页→采购明细、仓库页→供应商、报表页→报工记录/状态留痕
   - H5 端通过 `<a download>` 触发下载，非 H5 端复制接口链接提示
 - 已部署至 47.94.176.144，`/api/export/data/<entity>` 全部返回 200 且 xlsx 内容校验通过
+
+## v4.8 开票回款表格导入（重复零件号自动替换）（2026-11-29）
+
+- 后端 `invoice.service.ts` 新增 `importOrders(groups)`：
+  - 按订单号分组；**同一订单下重复零件号以最后一行为准（自动替换，不重复插入）**
+  - 订单不存在自动建档（customer_name 兜底「待补充客户」，金额取「订单总净额」，无则取零件总价合计），已存在则补全日期/金额并按状态等级单向推进（pending→producing→…→paid 不回退）
+  - 零件明细按 `(order_id, item_no)` upsert：已存在即替换更新；同时同步 `parts` 零件档案
+  - 开票记录按 `order_id` 覆盖金额与开票日期；已有 paid 记录不回退为 unpaid
+  - 返回统计：orders_created/updated、items_created/replaced/deduped、invoices_created/updated、failed
+- `invoice.controller.ts` 新增 `POST /api/invoices/import`（声明在 `:id` 路由前）
+- `invoice.service.create/update` 支持前端直接传 `order_no`，后端解析为 `order_id`（订单不存在返回 400 中文提示）
+- 前端 `src/pages/web-invoices/index.tsx` 重写为 PC 网页版：
+  - 页头（刷新 / 导入表格 / 新增开票）+ 4 张概览卡（开票单数、开票总额、已回款、待回款）
+  - 状态筛选（全部/未收款/已收款）+ 搜索框 + Table（发票号、订单号、开票金额、开票日期、回款日期、状态、操作）
+  - 操作：标记回款 / 撤销回款 / 编辑 / 删除
+  - 导入 Dialog：说明 + 拖拽区 + 模板下载；`parseInvoiceSheet` 自动跳过标题行、定位表头、Excel 日期序列号转换、金额兜底、订单内零件号去重
+- 已实测：首次导入 2 单（1 单 1 零件、1 单 9 零件）→ 新建 2 单/10 明细/2 开票；再次导入 → 0 新增、10 替换、订单与开票均更新，无重复行
+- 已部署至 47.94.176.144 并线上验证 `/api/invoices/import`

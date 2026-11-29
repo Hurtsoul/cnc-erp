@@ -16,6 +16,12 @@ export class InvoiceController {
     return this.invoiceService.importOrders(body?.groups || []);
   }
 
+  /** 全量对齐：有开票日期的订单自动标记为已开票（已确认回款） */
+  @Post('sync')
+  syncInvoiced() {
+    return this.invoiceService.syncInvoicedOrders();
+  }
+
   @Get(':id')
   findOne(@Param('id') id: number) {
     return this.invoiceService.findOne(id);
@@ -38,6 +44,6 @@ export class InvoiceController {
 
   @Post(':id/status')
   updateStatus(@Param('id') id: number, @Body() body: any) {
-    return this.invoiceService.updateStatus(id, body.status);
+    return this.invoiceService.updateStatus(id, body.status, body.paid_date);
   }
 }

@@ -575,3 +575,19 @@ paid（已回款）
   - 一键重置筛选（恢复默认：按开票日期降序）
   - 表头点击排序：发票号、订单号、开票金额、开票日期、回款日期、状态；点击循环 升序 → 降序 → 不排序，图标提示当前排序方向
   - 工具条显示「共 N / 总数 条」与当前排序标签
+
+## v5.0 业务规则：有开票日期即视为已确认回款（2026-11-29）
+
+- 后端 `invoice.service.ensureOrderInvoiced(orderId, invoiceDate)`：
+  - 订单状态早于「已开票」的，自动推进为 `invoiced`，并写入 `status_logs` 留痕（operator=系统）
+  - 订单 `invoice_date` 为空时，用开票日期回填，保证「有开票日期 = 已开票」一致
+  - 订单没有开票记录时自动补建（金额取订单 total_amount，状态 unpaid）
+- `POST /api/invoices/sync`：全量对齐所有带开票日期的订单（幂等，返回 scanned/status_updated/invoices_created）
+- `POST /api/invoices`、`PUT /api/invoices/:id` 写入后自动联动订单状态
+- `POST /api/invoices/:id/status`：
+  - 标记已回款 → 订单推进到 `paid`；撤销回款 → 订单回到 `invoiced`（均写 status_logs）
+  - 支持传入 `paid_date` 指定回款日期
+- 前端开票回款页：
+  - 状态语义调整为「已开票·待回款」/「已回款」，筛选项为 全部 / 待回款 / 已回款
+  - 进入页面先调用 `/api/invoices/sync` 做一次对齐（有变更时 Toast 提示），再加载列表
+  - 页头说明明确规则：订单填写开票日期即视为已确认回款

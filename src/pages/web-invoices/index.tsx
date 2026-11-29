@@ -54,9 +54,10 @@ interface InvoiceImportGroup {
   items: InvoiceImportItem[]
 }
 
+/** 有开票日期 = 已确认会回款，因此 unpaid 表示「已开票·待回款」 */
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  unpaid: { label: '未收款', color: 'bg-amber-100 text-amber-700' },
-  paid: { label: '已收款', color: 'bg-emerald-100 text-emerald-700' },
+  unpaid: { label: '已开票·待回款', color: 'bg-amber-100 text-amber-700' },
+  paid: { label: '已回款', color: 'bg-emerald-100 text-emerald-700' },
 }
 
 const SORT_LABEL: Record<SortKey, string> = {
@@ -70,8 +71,8 @@ const SORT_LABEL: Record<SortKey, string> = {
 
 const STATUS_TABS = [
   { key: 'all', label: '全部' },
-  { key: 'unpaid', label: '未收款' },
-  { key: 'paid', label: '已收款' },
+  { key: 'unpaid', label: '待回款' },
+  { key: 'paid', label: '已回款' },
 ]
 
 type SortKey = 'invoice_no' | 'order_no' | 'invoice_amount' | 'invoice_date' | 'paid_date' | 'status'
@@ -108,8 +109,25 @@ export function WebInvoicesContent() {
   const [submitting, setSubmitting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // 规则：订单只要有开票日期，即视为已确认回款 → 先做一次全量对齐再加载
+  const syncInvoicedOrders = async () => {
+    try {
+      const res = await Network.request({ url: '/api/invoices/sync', method: 'POST' })
+      const data = res.data?.data
+      if (data && (data.status_updated > 0 || data.invoices_created > 0)) {
+        Taro.showToast({
+          title: `已按开票日期同步 ${data.status_updated + data.invoices_created} 张订单为已开票`,
+          icon: 'none',
+          duration: 2500,
+        })
+      }
+    } catch (error) {
+      console.error('[开票回款] 已开票订单同步失败:', error)
+    }
+  }
+
   useEffect(() => {
-    loadInvoices()
+    syncInvoicedOrders().then(() => loadInvoices())
   }, [])
 
   const loadInvoices = async () => {
@@ -401,7 +419,7 @@ export function WebInvoicesContent() {
         <View>
           <Text className="block text-2xl font-semibold text-foreground">开票回款</Text>
           <Text className="block text-sm text-muted-foreground mt-1">
-            导入订单开票明细表，重复零件号自动替换，跟踪开票与回款
+            订单填写开票日期即视为已确认回款，自动标记为「已开票·待回款」；支持表格导入、筛选与列排序
           </Text>
         </View>
         <View className="flex items-center gap-3">
@@ -454,7 +472,7 @@ export function WebInvoicesContent() {
             </View>
             <Text className="block text-2xl font-semibold text-foreground">{formatMoney(stats.unpaid)}</Text>
             <Text className="block text-xs text-muted-foreground mt-1">
-              {stats.unpaidCount} 笔未收款
+              {stats.unpaidCount} 笔已开票待回款
             </Text>
           </View>
         </View>

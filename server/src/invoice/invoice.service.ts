@@ -98,6 +98,8 @@ export class InvoiceService {
       .single();
 
     if (error) throw error;
+    // 有开票日期 = 已确认回款，订单自动推进为已开票
+    await this.ensureOrderInvoiced(data.order_id, data.invoice_date);
     return { code: 200, msg: '创建成功', data };
   }
 
@@ -111,6 +113,7 @@ export class InvoiceService {
       .single();
 
     if (error) throw error;
+    await this.ensureOrderInvoiced(data.order_id, data.invoice_date);
     return { code: 200, msg: '更新成功', data };
   }
 
@@ -124,11 +127,13 @@ export class InvoiceService {
     return { code: 200, msg: '删除成功' };
   }
 
-  async updateStatus(id: number, status: string) {
+  async updateStatus(id: number, status: string, paidDate?: string) {
     const updateData: any = { status, updated_at: new Date().toISOString() };
-    
+
     if (status === 'paid') {
-      updateData.paid_date = new Date().toISOString();
+      updateData.paid_date = paidDate || new Date().toISOString();
+    } else {
+      updateData.paid_date = null;
     }
 
     const { data, error } = await this.supabase
@@ -139,8 +144,127 @@ export class InvoiceService {
       .single();
 
     if (error) throw error;
+
+    // 回款状态联动订单：已回款 → 订单推进到 paid；撤销回款 → 回到 invoiced
+    const targetStatus = status === 'paid' ? 'paid' : 'invoiced';
+    const { data: order } = await this.supabase
+      .from('orders')
+      .select('id, status')
+      .eq('id', data.order_id)
+      .maybeSingle();
+    if (order) {
+      const currentRank = STATUS_RANK[String(order.status)] ?? 0;
+      const targetRank = STATUS_RANK[targetStatus] ?? 0;
+      const shouldUpdate =
+        status === 'paid' ? currentRank < targetRank : currentRank > targetRank;
+      if (shouldUpdate && String(order.status) !== targetStatus) {
+        await this.supabase
+          .from('orders')
+          .update({ status: targetStatus, updated_at: new Date().toISOString() })
+          .eq('id', order.id);
+        await this.supabase.from('status_logs').insert({
+          order_id: order.id,
+          from_status: order.status || null,
+          to_status: targetStatus,
+          operator: '系统',
+          note: status === 'paid' ? '开票记录标记回款' : '开票记录撤销回款',
+        });
+      }
+    }
+
     return { code: 200, msg: '状态更新成功', data };
   }
+  /** 订单存在开票日期即视为「已确认回款」：状态推进到已开票 + 补全开票记录 */
+  private async ensureOrderInvoiced(orderId: number, invoiceDate?: string | null) {
+    if (!orderId) return { status_updated: false, invoice_created: false };
+    const result = { status_updated: false, invoice_created: false };
+    const supabase = getSupabaseClient();
+
+    const { data: order } = await supabase
+      .from('orders')
+      .select('id, order_no, status, total_amount, invoice_date')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (!order) return result;
+
+    const date = (invoiceDate || order.invoice_date || '').toString().slice(0, 10);
+    const currentRank = STATUS_RANK[String(order.status)] ?? 0;
+    if (date && currentRank < STATUS_RANK.invoiced) {
+      await supabase
+        .from('orders')
+        .update({
+          status: 'invoiced',
+          // 开票日期回填订单，保证「有开票日期 = 已确认回款」一致
+          invoice_date: order.invoice_date || date,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', orderId);
+      await supabase.from('status_logs').insert({
+        order_id: orderId,
+        from_status: order.status || null,
+        to_status: 'invoiced',
+        operator: '系统',
+        note: '订单已填写开票日期，自动标记为已开票（已确认回款）',
+      });
+      result.status_updated = true;
+    }
+
+    if (date) {
+      const { data: invoice } = await supabase
+        .from('invoices')
+        .select('id, invoice_date')
+        .eq('order_id', orderId)
+        .maybeSingle();
+      if (!invoice) {
+        await supabase.from('invoices').insert({
+          order_id: orderId,
+          invoice_no: `INV-${order.order_no}`,
+          invoice_amount: Number(order.total_amount || 0),
+          invoice_date: date,
+          status: 'unpaid',
+          remark: '根据订单开票日期自动生成',
+        });
+        result.invoice_created = true;
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * 全量对齐：扫描所有带开票日期的订单
+   * - 状态早于「已开票」的，推进为 invoiced（已确认会回款）
+   * - 缺少开票记录的自动补一条
+   */
+  async syncInvoicedOrders() {
+    const supabase = getSupabaseClient();
+    const { data: orders, error } = await supabase
+      .from('orders')
+      .select('id, order_no, status, total_amount, invoice_date')
+      .not('invoice_date', 'is', null);
+    if (error) throw new HttpException(`查询开票订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+
+    const result = { scanned: 0, status_updated: 0, invoices_created: 0 };
+    for (const order of orders || []) {
+      const date = String(order.invoice_date || '').slice(0, 10);
+      if (!date) continue;
+      result.scanned += 1;
+      try {
+        const synced = await this.ensureOrderInvoiced(order.id, date);
+        if (synced.status_updated) result.status_updated += 1;
+        if (synced.invoice_created) result.invoices_created += 1;
+      } catch (err) {
+        console.error('[开票同步] 订单同步失败:', order.order_no, err);
+      }
+    }
+
+    return {
+      code: 200,
+      msg: `同步完成：扫描 ${result.scanned} 张已开票订单，状态推进 ${result.status_updated}，补建开票记录 ${result.invoices_created}`,
+      data: result,
+    };
+  }
+
   /** 表格状态 → 系统订单状态 */
   private mapSheetStatus(status?: string): string {
     const value = String(status || '').trim().toLowerCase();

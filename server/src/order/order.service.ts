@@ -677,6 +677,42 @@ export class OrderService {
     return { created: created.length, failed, items: created }
   }
 
+  /**
+   * 删除订单前清理所有通过 order_id 关联的业务数据，
+   * 否则数据库外键（如 outsource_orders / deliveries / invoices）会阻止删除
+   */
+  private async purgeOrderRelations(orderId: number) {
+    const client = getSupabaseClient();
+    const tables = [
+      'outsource_orders',
+      'deliveries',
+      'invoices',
+      'status_logs',
+      'order_status_logs',
+      'order_status_log',
+      'order_items',
+      'shipments',
+      'production_records',
+      'order_processes',
+      'order_operation_logs',
+      'order_alert_records',
+      'material_tracking_codes',
+      'machine_production_info',
+      'schedules',
+      'employee_machines',
+    ];
+    const failures: string[] = [];
+    for (const table of tables) {
+      const { error } = await client.from(table).delete().eq('order_id', orderId);
+      // 表不存在属于正常情况，仅记录真实失败
+      if (error && !/does not exist|schema cache/i.test(error.message)) {
+        failures.push(`${table}(${error.message})`);
+        console.warn(`[删除订单] 清理 ${table} 失败: ${error.message}`);
+      }
+    }
+    return failures;
+  }
+
   /** 批量删除订单 */
   async bulkDeleteOrders(ids: number[], operatorId?: number) {
     const deleted: number[] = []
@@ -688,20 +724,7 @@ export class OrderService {
         continue
       }
       try {
-        // 先清理关联业务数据（出货/工序/明细/生产记录），否则外键会阻止删除
-        const client = getSupabaseClient();
-        // 先清理关联业务数据（出货/工序/明细/生产记录/状态日志/预警记录），否则外键会阻止删除
-        for (const table of [
-          'shipments',
-          'production_records',
-          'order_processes',
-          'order_items',
-          'order_status_log',
-          'order_alert_records'
-        ]) {
-          const { error: purgeError } = await client.from(table).delete().eq('order_id', orderId);
-          if (purgeError) console.warn(`[bulk delete order] 清理 ${table} 失败`, purgeError.message);
-        }
+        // 关联业务数据由 deleteOrder 内部统一清理（外发/发货/开票/明细/日志等）
         await this.deleteOrder(orderId, operatorId)
         deleted.push(orderId)
       } catch (error: any) {
@@ -851,13 +874,17 @@ export class OrderService {
       throw new HttpException('订单不存在或已被删除', HttpStatus.NOT_FOUND);
     }
 
+    // 先清理所有 order_id 关联数据，避免外键约束阻止删除
+    const purgeFailures = await this.purgeOrderRelations(id);
+
     const { error } = await client
       .from('orders')
       .delete()
       .eq('id', id);
 
     if (error) {
-      throw new Error(`删除订单失败: ${error.message}`);
+      const extra = purgeFailures.length ? `（未清理：${purgeFailures.join('；')}）` : '';
+      throw new Error(`删除订单失败: ${error.message}${extra}`);
     }
 
     const detail = `客户：${snapshot.customer_name || '-'}；料号：${snapshot.part_number || '-'}；数量：${snapshot.quantity ?? '-'}；原状态：${snapshot.status || '-'}；交期：${snapshot.deadline || '-'}`;

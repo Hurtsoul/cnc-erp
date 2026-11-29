@@ -87,6 +87,29 @@ export class PartsService {
 
   async delete(id: number) {
     const supabase = getSupabaseClient();
+
+    // 先取零件号，检查是否已被外发 / 成本记录引用
+    const { data: part } = await supabase
+      .from('parts')
+      .select('part_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (part?.part_id) {
+      const [{ count: costCount }, { count: outsourceCount }] = await Promise.all([
+        supabase.from('part_costs').select('id', { count: 'exact', head: true }).eq('part_id', part.part_id),
+        supabase.from('outsource_orders').select('id', { count: 'exact', head: true }).eq('part_id', part.part_id),
+      ]);
+      const refs = (costCount || 0) + (outsourceCount || 0);
+      if (refs > 0) {
+        const { HttpException, HttpStatus } = require('@nestjs/common');
+        throw new HttpException(
+          `零件 ${part.part_id} 已被 ${outsourceCount || 0} 条外发记录、${costCount || 0} 条成本记录引用，请先清理相关记录再删除`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
+
     const { error } = await supabase
       .from('parts')
       .delete()

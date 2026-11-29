@@ -526,3 +526,13 @@ paid（已回款）
 - 成本归集：列表行新增「删除」
 - 员工管理：行内新增「编辑（姓名/岗位/手机号）」「删除」
 - 说明：看板 / 全流程 / 报表为只读视图，不提供编辑
+
+
+## v4.6 订单删除级联清理 + 零件/供应商删除保护（2026-11-28）
+
+- 后端 `order.service.deleteOrder`：删除前调用 `purgeOrderRelations(orderId)`，按 `order_id` 清理 16 张关联表（outsource_orders / deliveries / invoices / status_logs / order_status_logs / order_status_log / order_items / shipments / production_records / order_processes / order_operation_logs / order_alert_records / material_tracking_codes / machine_production_info / schedules / employee_machines）
+- `bulkDeleteOrders` 去掉旧的局部清理列表，统一走 `deleteOrder`（批量删除同样级联）
+- 删除失败时错误信息带上未清理的表与原因，前端可直接展示
+- `parts.service.delete`：被 `outsource_orders` / `part_costs` 引用时返回 400 + 中文提示
+- `suppliers.service.delete`：被 `purchase_orders` / `outsource_orders` 引用时返回 400 + 中文提示
+- 前端 web-parts / web-suppliers 删除处理读取后端 msg 并弹窗提示，不再统一显示"删除失败"

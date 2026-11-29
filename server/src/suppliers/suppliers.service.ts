@@ -65,6 +65,21 @@ export class SuppliersService {
 
   async delete(id: number) {
     const supabase = getSupabaseClient();
+
+    // 已被采购单 / 外发单引用时给出明确提示，而不是抛数据库外键错误
+    const [{ count: poCount }, { count: outsourceCount }] = await Promise.all([
+      supabase.from('purchase_orders').select('id', { count: 'exact', head: true }).eq('supplier_id', id),
+      supabase.from('outsource_orders').select('id', { count: 'exact', head: true }).eq('supplier_id', id),
+    ]);
+    const refs = (poCount || 0) + (outsourceCount || 0);
+    if (refs > 0) {
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException(
+        `该供应商已被 ${poCount || 0} 张采购单、${outsourceCount || 0} 条外发记录引用，请先处理相关单据再删除`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
     const { error } = await supabase
       .from('suppliers')
       .delete()

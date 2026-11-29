@@ -167,10 +167,14 @@ export function WebPartsContent() {
   const confirmDelete = async () => {
     if (!currentPart) return
     try {
-      await Network.request({
+      const res = await Network.request({
         url: `/api/parts/${currentPart.id}`,
         method: 'DELETE',
       })
+      if (res.data?.code !== 200) {
+        alert(res.data?.msg || res.data?.message || '删除失败')
+        return
+      }
       alert('删除成功')
       setShowDeleteDialog(false)
       fetchParts()

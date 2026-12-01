@@ -223,6 +223,31 @@ pnpm preview:weapp # 构建并生成预览小程序二维码
 6. 后端部署并确认 Cron 定时任务运行
 7. 测试企业微信 Webhook 通知
 
+### 微信开发者工具导入（常见报错：在项目根目录未找到 app.json）
+
+`dist/` 是构建产物且被 `.gitignore` 忽略，**新拉取/下载的代码里没有 `dist`**，此时导入项目必然报
+「app.json: 在项目根目录未找到 app.json」。按顺序处理：
+
+```bash
+pnpm install          # 首次
+pnpm build:weapp      # 生成 dist/app.json + dist/project.config.json
+ls dist/app.json      # 必须存在
+```
+
+导入规则（二选一，不要混用）：
+
+| 方式 | 导入目录 | 依赖 |
+| --- | --- | --- |
+| 推荐 | **项目根目录**（含 `project.config.json`，其 `miniprogramRoot: "./dist"`） | 必须先构建出 `dist` |
+| 备选 | `dist` 目录本身（内含 Taro 生成的 `project.config.json`，`miniprogramRoot: "./"`） | 构建产物即可，无需根配置 |
+
+其它注意点：
+
+- `dist/project.config.json` 由构建自动生成，**不要手改**，改需求请改根目录的 `project.config.json`；
+- 快捷方式（Windows）或工作区缓存可能指向旧路径，报错时先「关闭项目 → 重新导入」；
+- 包内 `packOptions.ignore` 已移除：早期配置会忽略 `./assets`，导致上传后 **tabBar 图标丢失**（`dist/assets/tabbar/*.png` 被排除），现已修正；
+- H5/PC 端与小程序端目录不同：`pnpm build:web` → `dist-web`，`pnpm build:weapp` → `dist`，`pnpm build:tt` → `dist-tt`。
+
 > **后端构建注意事项**：`server/tsconfig.json` 中 `incremental` 必须为 `false`，且不保留
 > 根目录 `tsconfig.tsbuildinfo` 缓存。否则 `nest build` 的 `deleteOutDir` 清空 `dist` 后，
 > tsc 会因增量缓存判定源码未变而跳过编译，导致 `server/dist/main.js` 缺失、部署启动报

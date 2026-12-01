@@ -242,3 +242,34 @@ mkdir -p /var/log/cnc-erp
 - crontab：每日 03:00 执行，日志 `/var/log/cnc-erp/backup.log`。
 - 手动备份：`cd /opt/cnc-erp && bash deploy/backup.sh`。
 - 恢复方法：备份包内每个表是一个 JSON 数组，可用 `curl -X POST <SB_URL>/rest/v1/<表名> -H "apikey: $KEY" -H "Content-Type: application/json" -d @<表名>.json --data-raw` 逐表回灌，或导入 Supabase Studio SQL Editor（`INSERT INTO <表> SELECT * FROM json_populate_recordset(NULL::<表>, '<json>'::json)`）。
+
+## 小程序端域名与隐私配置（微信 / 抖音）
+
+小程序请求域名由构建期注入的 `PROJECT_DOMAIN` 决定（见 `.env.local`，当前为 `https://erp.humcolor.cn`），
+可在产物中核对：`grep -rho "https://.*humcolor.cn" dist/common.js`。
+
+微信后台「服务器域名」是**整表覆盖**机制（无"追加"按钮，多个域名需一个输入框内换行填写，每类上限 20 个）：
+
+| 分类 | 值 | 对应功能 |
+| --- | --- | --- |
+| request 合法域名 | `https://erp.humcolor.cn` | 全部 `/api/*` 接口 |
+| uploadFile 合法域名 | `https://erp.humcolor.cn` | 头像 / 零件缩略图 / Excel 解析上传 |
+| downloadFile 合法域名 | `https://erp.humcolor.cn` | 报表与订单导出、机台二维码下载 |
+| socket 合法域名 | 留空 | 未使用 WebSocket |
+
+- 域名必须 https、已备案、无端口无路径，不能填 IP；每月最多修改 50 次，保存需管理员扫码。
+- 扣子平台的 `*.dev.coze.site` 只用于扣子内部预览，小程序正式包不会请求它，建议不要写入白名单以免混淆。
+- 保存后到开发者工具「详情 → 域名信息 → 刷新」，否则工具仍按旧列表校验。
+- 外网连通性自检（三类各一条，均为只读/无副作用）：
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://erp.humcolor.cn/api/health                      # request
+curl -s -o /tmp/t.xlsx -w '%{http_code}\n' https://erp.humcolor.cn/api/export/data/orders         # downloadFile
+curl -s -X POST -F "file=@assets/PO-C1632405-1026573_零件明细.xlsx" \
+  -w '\n%{http_code}\n' https://erp.humcolor.cn/api/order-items/parse                             # uploadFile
+```
+
+隐私合规：`src/utils/privacy.ts` 的 `ensurePrivacyAuthorized` 已在 `chooseMedia/chooseImage`、`scanCode`、
+`saveImageToPhotosAlbum` 前拉起官方隐私弹窗；后台需在「设置 → 服务内容声明 → 用户隐私保护指引」
+勾选相册、摄像头、保存到相册等对应权限，审核通过后自动生效。
+抖音端：抖音开放平台 → 开发 → 开发设置 → 服务器域名，同样填上述三类域名。

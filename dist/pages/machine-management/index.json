@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "机台管理",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

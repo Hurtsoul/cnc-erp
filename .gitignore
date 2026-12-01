@@ -4,9 +4,14 @@ node_modules/
 node-compile-cache/
 
 # Production
-dist/
 build/
 dist-*/
+# 注意：dist/（微信小程序产物）必须随代码下发——
+# 微信开发者工具导入项目根目录时按 project.config.json 的 miniprogramRoot: "./dist"
+# 读取 app.json，产物缺失会直接报「在项目根目录未找到 app.json」。
+# 因此 dist/ 不再忽略，改动源码后请执行 pnpm build:weapp 重新生成并提交。
+# 后端编译产物与其它端产物仍忽略
+/server/dist/
 
 # Misc
 .DS_Store

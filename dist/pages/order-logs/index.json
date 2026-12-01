@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "订单操作记录",
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

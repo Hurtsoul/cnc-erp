@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "人员考勤统计表",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

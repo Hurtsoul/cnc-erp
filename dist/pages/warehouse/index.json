@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "仓库管理",
+  "navigationBarBackgroundColor": "#ffffff",
+  "navigationBarTextStyle": "black",
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

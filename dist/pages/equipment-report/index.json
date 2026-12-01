@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "设备运行状态报表",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

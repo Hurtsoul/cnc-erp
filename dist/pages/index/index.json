@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "侯门卡诺打卡",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "物料进销存日报",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

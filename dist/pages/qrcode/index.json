@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "机台二维码",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "comp": "../../comp"
+  }
+}

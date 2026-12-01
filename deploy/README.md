@@ -230,3 +230,11 @@ mkdir -p /var/log/cnc-erp
 
 - 问题：网页端批量删除订单时报 `order_status_log_order_id_fkey` 外键冲突，因为订单状态流转日志表未清理。
 - 修复：`bulkDeleteOrders` 清理列表新增 `order_status_log`（状态变更日志）与 `order_alert_records`（交期预警已通知记录），删除订单前一并清理，避免外键阻断。
+
+### 数据自动备份（2026-12 第七批）
+
+- 新增 `deploy/backup.sh`：用 Supabase REST API（`COZE_SUPABASE_SERVICE_ROLE_KEY`）按表分页导出全部 40 张表为 JSON（处理 >1000 行分页、逐表异常隔离、JSON 合法性校验），打包为 `erp-backup-<时间戳>.tar.gz` 存到 `/opt/cnc-erp/backup/`。
+- 自动清理：默认保留最近 30 份，可用环境变量 `KEEP` 覆盖。
+- crontab：每日 03:00 执行，日志 `/var/log/cnc-erp/backup.log`。
+- 手动备份：`cd /opt/cnc-erp && bash deploy/backup.sh`。
+- 恢复方法：备份包内每个表是一个 JSON 数组，可用 `curl -X POST <SB_URL>/rest/v1/<表名> -H "apikey: $KEY" -H "Content-Type: application/json" -d @<表名>.json --data-raw` 逐表回灌，或导入 Supabase Studio SQL Editor（`INSERT INTO <表> SELECT * FROM json_populate_recordset(NULL::<表>, '<json>'::json)`）。

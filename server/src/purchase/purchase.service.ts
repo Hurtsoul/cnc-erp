@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 
 @Injectable()
@@ -11,7 +11,7 @@ export class PurchaseService {
       .select(`
         *,
         suppliers (name, contact, phone),
-        purchase_lines (id, quantity, amount, receipt_status, unit)
+        purchase_lines (id, part_no, quantity, amount, receipt_status, unit)
       `)
       .order('created_at', { ascending: false });
 
@@ -21,6 +21,11 @@ export class PurchaseService {
 
   // 单个采购单详情
   async findOne(id: number) {
+    // 非数字 id 说明是未知子路径（如历史 po-list / costing），直接 404 而非抛 500
+    const orderId = Number(id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      throw new NotFoundException('采购单不存在');
+    }
     const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .from('purchase_orders')
@@ -29,7 +34,7 @@ export class PurchaseService {
         suppliers (name, contact, phone),
         purchase_lines (*)
       `)
-      .eq('id', id)
+      .eq('id', orderId)
       .single();
 
     if (error) throw error;

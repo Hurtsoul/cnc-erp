@@ -150,16 +150,20 @@ mkdir -p /var/log/cnc-erp
 - 新机 `47.94.176.144`（生产入口）、旧机 `8.134.23.169`（备用）：两台均已配置 ed25519 公钥免密登录与 `*/5` 自动更新 cron，日志在 `/var/log/cnc-erp/auto-update.log`。
 - nginx 证书固定使用 `/etc/nginx/ssl/erp.cn.crt` 与 `erp.cn.key`（CN=erp.humcolor.cn）。旧机证书由新机同步复制，续期后需重新 `scp` 覆盖并 `systemctl reload nginx`。
 - 发布新版本：本地 `H5_PC_ENTRY=1 pnpm build:web` + `pnpm build:server` → 把 `dist-web`、`server/dist` 与源码打成一个 tar 上传到对象存储 `erp-deploy/cnc-erp-update.tar.gz`，同时写 `cnc-erp-version.txt` → 服务器 5 分钟内自动拉取、SKIP_BUILD 部署（包内自带产物，不占用服务器内存构建）。
+- 发布通道踩坑（2026-12 已修）：cron 的 `PATH` 只有 `/usr/bin:/bin`，`pm2` 常装在 `/usr/local/bin` 或 nvm 目录，缺失会导致 `deploy.sh` 末尾 `pm2 delete/start` 静默失败——静态文件已更新、后端仍是旧代码（假部署）。现在脚本顶部会补齐常见 PATH，并在启动 pm2 前校验命令是否存在。
 - 严禁在未确认更新包可下载的情况下先 `rm -rf /var/www/erp/*`：这会导致 nginx 直接 403、后端 dist 缺失导致 502。
 - 缩略图以 `thumbnail_data`（内联 dataURL）为主、对象存储 `thumbnail_key` 为辅：ECS 上没有 workload identity 凭证，`generatePresignedUrl` 会失败，接口会自动回退 dataURL，因此生产环境不依赖对象存储凭证即可显示图片。
 
-### 采购成本核算（2026-11）
+### 采购成本核算（2026-12 重构）
 
-- 数据表 `purchase_items`（20 列）：`po_no` + `line_no` + `category`(`material`/`part`) 定位，`quantity × unit_price` 自动算 `amount`。
-- 表格来源：原材料采购明细（标题含 PO 号）、配件采购明细（标题含料号，PO 号留空时按 `line_no` 反查 `order_items.po_no` 自动归属）。
-- 接口：`POST /api/purchase/parse` 预览、`POST /api/purchase/import` 提交（默认整表替换该 PO 同类）、`GET /api/purchase/po-list`、`GET /api/purchase/costing?po_no=`、`PATCH /api/purchase/items/:id`。
-- 页面：`/pages/web-costing/index`（侧边栏「成本核算」）。原材料未报价时 `summary.unpriced_count` 会提示，毛利率虚高；录入单价后立即重算。
-- 批量修改：成本核算页「批量修改」进入勾选模式（自动展开所有料号），底部操作条支持批量单价（各自按数量重算金额）、标记待报价、批量供应商、批量类别（原料/配件）、批量删除；接口 `PATCH /api/purchase/items/batch`（body `{ids, patch}`）与 `POST /api/purchase/items/batch-delete`（body `{ids}`）。
+- 早期基于 `purchase_items` 表的 `/api/purchase/parse`、`/api/purchase/po-list`、`/api/purchase/costing`、`/api/purchase/items*` 系列接口已下线（表与数据保留），相关路由命中 `@Get(':id')` 时返回 404「采购单不存在」，不再抛 500。
+- 现行「采购核算」页（`/pages/web-costing/index`）改为跨模块成本归集，只调用现存接口：
+  - 采购成本：`GET /api/purchase`（`purchase_lines.amount` 按 `part_no` 归集）
+  - 外发成本：`GET /api/outsource-orders`（按 `orders.order_no` 或 `part_id` 匹配 `total_price`）
+  - 零件成本：`GET /api/part-costs`（`parts.part_id` 匹配 `total_cost`）
+  - 开票收入：`GET /api/invoices`（按订单号汇总 `invoice_amount`）
+- 核算口径：毛利 = 开票收入 −（采购成本 + 外发成本 + 零件成本），毛利率为 0 收入时显示「未开票」；页内支持采购单号/供应商搜索，按总成本倒序。
+- 开票回款支持整表导入（`POST /api/invoices/import`）与状态对齐（`POST /api/invoices/sync`）：订单一旦有开票日期即视为已开票待回款。
 
 ### 批量修改（2026-11 第二批）
 

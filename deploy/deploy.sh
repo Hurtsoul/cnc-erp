@@ -8,6 +8,20 @@
 
 set -e
 
+# ---------- 0.0 cron 环境 PATH 兜底 ----------
+# cron 里 PATH 只有 /usr/bin:/bin，pm2 / node / pnpm 往往装在 /usr/local/bin 或 nvm 目录，
+# 缺少 PATH 时前面步骤（拷贝静态文件）成功、末尾 `pm2 delete/start` 静默失败，
+# 会出现「前端已更新但后端还是旧代码」的假部署。这里统一补齐常见安装位置。
+for d in /usr/local/bin /usr/local/sbin /usr/sbin /root/.nvm/versions/node/*/bin /root/.local/share/pnpm /opt/node/bin; do
+  if [ -d "$d" ]; then
+    case ":$PATH:" in
+      *":$d:"*) ;;
+      *) PATH="$PATH:$d" ;;
+    esac
+  fi
+done
+export PATH
+
 DOMAIN="erp.humcolor.cn"
 SERVER_IP="${SERVER_IP:-47.94.176.144}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
@@ -227,6 +241,10 @@ fi
 # ---------- 10. 启动后端 ----------
 echo ""
 echo "[10/10] 启动后端 (PM2) ..."
+if ! command -v pm2 >/dev/null 2>&1; then
+  echo "[ERROR] 未找到 pm2 命令（PATH=$PATH），后端不会重启，请检查 node/pm2 安装位置"
+  exit 1
+fi
 pm2 delete "$PM2_NAME" >/dev/null 2>&1 || true
 pm2 start deploy/ecosystem.config.js
 pm2 save >/dev/null 2>&1 || true

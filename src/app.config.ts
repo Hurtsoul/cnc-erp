@@ -57,8 +57,14 @@ const WEB_ENTRY_PAGES = [
 // eslint-disable-next-line no-restricted-syntax
 const isPcWeb = process.env.TARO_ENV === 'h5' && process.env.H5_PC_ENTRY === '1'
 
+// 小程序端（微信 / 抖音）不需要 PC 管理后台页面：这些页面只服务于 H5/PC 网页端，
+// 从小程序包中剔除可显著缩减主包体积（xlsx 等大依赖只在后台页面使用）。
+// eslint-disable-next-line no-restricted-syntax
+const isMiniProgram = process.env.TARO_ENV === 'weapp' || process.env.TARO_ENV === 'tt'
+const MINI_ONLY_PAGES = MINI_APP_PAGES.filter((page) => !page.startsWith('pages/web-'))
+
 export default defineAppConfig({
-  pages: isPcWeb ? WEB_ENTRY_PAGES : MINI_APP_PAGES,
+  pages: isPcWeb ? WEB_ENTRY_PAGES : isMiniProgram ? MINI_ONLY_PAGES : MINI_APP_PAGES,
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#fff',

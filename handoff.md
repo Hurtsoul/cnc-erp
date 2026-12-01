@@ -591,3 +591,47 @@ paid（已回款）
   - 状态语义调整为「已开票·待回款」/「已回款」，筛选项为 全部 / 待回款 / 已回款
   - 进入页面先调用 `/api/invoices/sync` 做一次对齐（有变更时 Toast 提示），再加载列表
   - 页头说明明确规则：订单填写开票日期即视为已确认回款
+
+## v6.1 上线前最终检查与修复（2026-12-01）
+
+### 一、上线检查结论（逐项）
+
+| 检查项 | 结论 |
+| --- | --- |
+| 页面注册/跳转 | app.config 注册的页面全部存在，src 下页面目录无遗漏注册；H5 与小程序入口（`isPcWeb` / `isMiniProgram`）分流正确 |
+| 控制台报错 | 全站 API 调用点扫描（162 处）逐一请求，已修复唯一真实缺陷（见下），无 500/404 残留 |
+| 接口 404/500 | 补齐 `web-costing` 页数据源、`@Get(':id')` 兜底 404（不再 500） |
+| 包体积 | 小程序主包 2.4MB → 1.2MB（微信/抖音一致），低于 2MB 上限（详见下） |
+| 空数据/断网 | 各列表页均有空态与加载态；`app.tsx` 监听 `onNetworkStatusChange` 给出断网提示 |
+| 隐私合规 | `src/utils/privacy.ts` 的 `ensurePrivacyAuthorized` 已接入 `chooseMedia/chooseImage`、`scanCode`、`saveImageToPhotosAlbum`；小程序后台仍需勾选对应隐私声明 |
+| 分享 | 打卡首页、排程、订单、我的 4 个主页面已配置 `useShareAppMessage` |
+| 全局异常 | `Taro.onError / onUnhandledRejection / onPageNotFound` + `reportCrash` → `/api/notification/crash-alert`，可用 `GET /api/notification/crash-logs` 查询 |
+| 线上监控 | 埋点批量上报 `/api/notification/track`（性能/行为/页面访问，`sanitizePayload` 脱敏） |
+| 后端服务 | pm2 `cnc-erp-api` online；`/api/health`、`/api/purchase`、`/api/invoices/sync` 全部 200 |
+| 定时任务 | 通知服务 7 个 `@Cron`（每分钟/8:00/20:00/3:00/9:00…）含启动补偿；服务器 cron：`auto-update.sh` 每 5 分钟、`backup.sh` 每日 3 点 |
+| 冗余资产 | 服务器 `/tmp` 上传包与 `pm2` 备份由部署脚本与 auto-update 自动收敛（仅保留最近 3 个备份） |
+
+### 二、小程序包体积与页面裁剪
+
+- `src/app.config.ts` 新增 `isMiniProgram`：微信/抖音构建自动剔除 `pages/web-*`（PC 后台 21 页）不再打进小程序包
+- 效果：`dist` / `dist-tt` 从 2.4MB → **1.2MB**，`vendors.js` 500KB → 60KB（xlsx 仅 PC 后台使用，已随页面一起移出）
+- H5 预览与正式 PC 端（`H5_PC_ENTRY=1`）页面清单不变
+
+### 三、采购核算页重构（消除废弃接口）
+
+- 旧实现依赖已下线的 `/api/purchase/po-list`、`/api/purchase/costing`、`/api/purchase/items*`、`/api/purchase/parse`，命中 `@Get(':id')` 抛 500
+- `src/pages/web-costing/index.tsx` 整页重写为跨模块成本归集（只调用现存接口）：
+  - 采购成本 `GET /api/purchase`（`purchase_lines.amount`，按 `part_no` 归集）
+  - 外发成本 `GET /api/outsource-orders`（按 `orders.order_no` 或 `part_id` 匹配 `total_price`）
+  - 零件成本 `GET /api/part-costs`（`parts.part_id` 匹配 `total_cost`）
+  - 开票收入 `GET /api/invoices`（按订单号汇总 `invoice_amount`）
+  - 毛利 = 收入 −（采购 + 外发 + 零件），毛利率 = 毛利/收入（无收入显示「未开票」）
+- `server/src/purchase/purchase.service.ts`：列表补 `part_no`；`findOne` 对非数字 id 抛 `NotFoundException`（`/api/purchase/po-list` 由 500 → 404）
+
+### 四、部署链路修复（cron PATH 假部署）
+
+- 现象：对象存储发布后前端已更新（`app.378dbdcd.js`），但后端仍是旧代码（`/api/purchase/po-list` 仍 500、列表缺 `part_no`）
+- 根因：cron 环境 `PATH=/usr/bin:/bin`，`pm2` 不在 PATH → `deploy.sh` 第 10 步 `pm2 delete/start` 静默失败（`|| true`），静态文件已拷贝但后端进程未重启
+- 修复 `deploy/deploy.sh`：
+  - 顶部补齐常见 PATH（`/usr/local/bin`、`nvm/*/bin`、pnpm 目录等）
+  - 第 10 步先 `command -v pm2` 校验，缺失时显式报错退出，避免再次出现「前端新、后端旧」的假部署

@@ -635,3 +635,32 @@ paid（已回款）
 - 修复 `deploy/deploy.sh`：
   - 顶部补齐常见 PATH（`/usr/local/bin`、`nvm/*/bin`、pnpm 目录等）
   - 第 10 步先 `command -v pm2` 校验，缺失时显式报错退出，避免再次出现「前端新、后端旧」的假部署
+
+## v6.2 小程序 Intl 缺失导致页面白屏（2026-12-02）
+
+### 现象
+微信开发者工具 / 真机报 `[页面渲染异常] ReferenceError: Intl is not defined`，
+栈顶为 `todayBeijingDate`，页面白屏。
+
+### 根因
+- 微信小程序 JS 引擎（iOS JSCore、部分 Android）**不提供 `Intl`**；
+- `src/utils/date.ts` 用 `new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })` 取北京时间日期；
+- 另有 27 处 `toLocaleString / toLocaleDateString / toLocaleTimeString('zh-CN', {...})` 依赖同一套能力。
+
+### 修复
+1. 新增 `src/utils/intl-shim.ts`：
+   - 仅在 `Intl` 缺失时注入最小 `Intl.DateTimeFormat` / `Intl.NumberFormat`；
+   - 同时补齐 `Date.prototype.toLocaleString/toLocaleDateString/toLocaleTimeString` 与 `Number.prototype.toLocaleString`；
+   - 支持本项目实际用到的选项：`timeZone('Asia/Shanghai')`、`year/month/day/weekday/hour/minute/second` 的 `numeric|2-digit|long|short`、`minimumFractionDigits/maximumFractionDigits`；
+   - H5/Node 有原生 `Intl`，直接跳过，行为不变。
+2. `src/app.tsx` 首行 `import '@/utils/intl-shim'`，保证早于任何页面模块执行；
+3. `src/utils/date.ts` 的 `formatBeijingDate` 改为固定 `+8h` 偏移取 UTC 字段，**彻底不依赖 Intl**（同时也在文件内 import shim 双保险）；
+4. `vitest.config.ts` 增加 `@ -> src` 别名；新增 `tests/intl-shim.test.ts`：删除 `globalThis.Intl` 后验证日期/金额格式化与北京日期换算（4 个用例），`pnpm test:front` 全绿（27 passed）。
+
+### 验证产物
+- `dist/common.js` 中已无 `new Intl` 业务调用（仅 shim 内的能力探测），`date.ts` 新实现（`getUTCDate` + `padStart`）已打进包；
+- `pnpm build:weapp` → `dist` 1.2MB、`pnpm build:tt` → `dist-tt` 1.2MB、`pnpm build:web` → `dist-web` 2.0MB 均成功；`pnpm validate` 通过。
+
+### 经验
+小程序端禁止直接依赖 `Intl`（含 `toLocaleString` 带 options、`Intl.Collator`、`DateTimeFormat`）。
+`localeCompare` 可继续用（引擎自带，忽略 locale 参数）；日期建议用 `src/utils/date.ts`，金额用千分位手写函数。

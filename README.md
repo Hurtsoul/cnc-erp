@@ -247,6 +247,7 @@ ls dist/app.json      # 必须存在
 - 快捷方式（Windows）或工作区缓存可能指向旧路径，报错时先「关闭项目 → 重新导入」；
 - 包内 `packOptions.ignore` 已移除：早期配置会忽略 `./assets`，导致上传后 **tabBar 图标丢失**（`dist/assets/tabbar/*.png` 被排除），现已修正；
 - **`dist/` 已纳入版本管理**（`.gitignore` 不再忽略）：这样拉取/同步下来的代码直接带小程序产物，无需本地构建即可导入开发者工具。改了 `src/` 之后请执行 `pnpm build:weapp` 让 `dist/` 保持最新（或开着 `pnpm dev:weapp` 自动增量构建）；`server/dist/`、`dist-web/`、`dist-tt/` 仍不提交；
+- **小程序没有 `Intl`**：引擎（iOS JSCore / 部分 Android）不提供 `Intl`，直接用 `new Intl.DateTimeFormat(...)` 或 `toLocaleString('zh-CN', {...})` 会抛 `ReferenceError: Intl is not defined` 白屏。`src/utils/intl-shim.ts` 会在 `Intl` 缺失时注入最小实现并补齐 Date/Number 的 locale 方法（在 `src/app.tsx` 首行引入），`src/utils/date.ts` 的北京时间换算改为固定 +8 偏移，不依赖 `Intl`。新增代码仍建议优先用 `dayjs`/手写格式化，避免依赖 `Intl`；
 - H5/PC 端与小程序端目录不同：`pnpm build:web` → `dist-web`，`pnpm build:weapp` → `dist`，`pnpm build:tt` → `dist-tt`。
 
 > **后端构建注意事项**：`server/tsconfig.json` 中 `incremental` 必须为 `false`，且不保留

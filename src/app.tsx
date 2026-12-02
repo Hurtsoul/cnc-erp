@@ -1,3 +1,5 @@
+// 必须放在最前面：小程序 JS 引擎没有 Intl，先注入兜底再加载其它模块
+import '@/utils/intl-shim';
 import { useEffect, PropsWithChildren } from 'react';
 import Taro from '@tarojs/taro';
 import { LucideTaroProvider } from 'lucide-react-taro';

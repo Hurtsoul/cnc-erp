@@ -664,3 +664,25 @@ paid（已回款）
 ### 经验
 小程序端禁止直接依赖 `Intl`（含 `toLocaleString` 带 options、`Intl.Collator`、`DateTimeFormat`）。
 `localeCompare` 可继续用（引擎自带，忽略 locale 参数）；日期建议用 `src/utils/date.ts`，金额用千分位手写函数。
+
+---
+
+## v6.3 网页端「采购管理」操作列重叠修复（2026-12-05）
+
+### 现象
+PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字重叠，「查看明细」压到状态徽标上。
+
+### 根因
+`@/components/ui/table` 的 `TableCell` 一旦带 `w-*` 类就变成 `flex-none basis-auto`（固定宽、不收缩），
+而操作列 `w-52`（208px，扣掉 `p-4` 仅剩 176px）里塞了「查看明细 + 标记到货/入库 + 编辑 + 删除」最多 4 个按钮
+（实测约 296px），`justify-end` 对齐下溢出的部分向左压到状态列，视觉上就「重叠」了。
+
+### 修复
+1. `src/pages/web-purchase/index.tsx` 主表：
+   - 采购单号 `w-56 → w-48`，操作列 `w-52 → w-64`，按钮 `px-2`、`gap-1` 收紧；
+   - 「编辑 / 删除」收进 `DropdownMenu`（Ellipsis 图标触发），行内只保留「查看明细 + 状态推进」两个主操作，最宽 188px < 224px。
+2. `src/pages/web-invoices/index.tsx` 操作列 `w-48 → w-56`（同类隐患，3 个按钮 ≈174px 略超 160px）。
+
+### 约定（避免再次踩坑）
+表格里带 `w-*` 的单元格不收缩，**列内内容宽度必须 ≤ 列宽 − 32px（p-4 左右内边距）**；
+操作超过 2 个时一律收纳进 `DropdownMenu`，不要在行内平铺。

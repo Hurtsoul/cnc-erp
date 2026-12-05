@@ -610,7 +610,7 @@ export function WebInvoicesContent() {
                     {renderSortIcon('status')}
                   </View>
                 </TableHead>
-                <TableHead className="w-48 text-right">
+                <TableHead className="w-56 text-right">
                   <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
                 </TableHead>
               </TableRow>
@@ -662,8 +662,8 @@ export function WebInvoicesContent() {
                         <Text className="text-xs">{STATUS_MAP[invoice.status]?.label || invoice.status}</Text>
                       </Badge>
                     </TableCell>
-                    <TableCell className="w-48 text-right">
-                      <View className="flex items-center justify-end gap-2">
+                    <TableCell className="w-56 text-right">
+                      <View className="flex items-center justify-end gap-1">
                         {invoice.status !== 'paid' ? (
                           <Button size="sm" onClick={() => handleStatusChange(invoice, 'paid')}>
                             <Text className="text-xs">标记回款</Text>

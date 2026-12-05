@@ -3,7 +3,7 @@ import { View, Text } from '@tarojs/components'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import {
-  Search, Plus, Package, CircleCheck, Clock, Upload, FileSpreadsheet, Download, Trash2, ShoppingCart, RefreshCw,
+  Search, Plus, Package, CircleCheck, Clock, Upload, FileSpreadsheet, Download, Trash2, ShoppingCart, RefreshCw, Ellipsis,
 } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
 import * as XLSX from 'xlsx'
 import './index.css'
@@ -660,7 +661,7 @@ export function WebPurchaseContent() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
-                <TableHead className="w-56">
+                <TableHead className="w-48">
                   <Text className="text-xs font-semibold text-muted-foreground">采购单号</Text>
                 </TableHead>
                 <TableHead>
@@ -678,7 +679,7 @@ export function WebPurchaseContent() {
                 <TableHead className="w-28">
                   <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
                 </TableHead>
-                <TableHead className="w-52 text-right">
+                <TableHead className="w-64 text-right">
                   <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
                 </TableHead>
               </TableRow>
@@ -699,7 +700,7 @@ export function WebPurchaseContent() {
               ) : (
                 filteredOrders.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell className="w-56">
+                    <TableCell className="w-48">
                       <Text className="block text-sm font-medium text-foreground">{order.po_no}</Text>
                       {order.remark ? (
                         <Text className="block text-xs text-muted-foreground mt-1">{order.remark}</Text>
@@ -718,27 +719,46 @@ export function WebPurchaseContent() {
                       <Text className="text-sm text-foreground">¥{orderAmount(order).toLocaleString('zh-CN')}</Text>
                     </TableCell>
                     <TableCell className="w-28">{renderStatus(order.status)}</TableCell>
-                    <TableCell className="w-52 text-right">
-                      <View className="flex items-center justify-end gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => openDetail(order)}>
+                    <TableCell className="w-64 text-right">
+                      <View className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" className="px-2" onClick={() => openDetail(order)}>
                           <Text className="text-sm">查看明细</Text>
                         </Button>
                         {order.status === 'ordered' ? (
-                          <Button variant="outline" size="sm" onClick={() => handleStatusChange(order.id, 'received')}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="px-2"
+                            onClick={() => handleStatusChange(order.id, 'received')}
+                          >
                             <Text className="text-sm">标记到货</Text>
                           </Button>
                         ) : null}
                         {order.status === 'received' ? (
-                          <Button variant="outline" size="sm" onClick={() => handleStatusChange(order.id, 'stocked')}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="px-2"
+                            onClick={() => handleStatusChange(order.id, 'stocked')}
+                          >
                             <Text className="text-sm">标记入库</Text>
                           </Button>
                         ) : null}
-                        <Button variant="ghost" size="sm" onClick={() => openEditOrder(order)}>
-                          <Text className="text-sm">编辑</Text>
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleDeleteOrder(order)}>
-                          <Text className="text-sm text-red-600">删除</Text>
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger>
+                            <Button variant="ghost" size="sm" className="h-9 w-9 px-0">
+                              <Ellipsis size={18} color="#4B5563" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEditOrder(order)}>
+                              <Text className="text-sm">编辑采购单</Text>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDeleteOrder(order)}>
+                              <Text className="text-sm text-red-600">删除采购单</Text>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </View>
                     </TableCell>
                   </TableRow>

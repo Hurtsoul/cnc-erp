@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Query, Body } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Query, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { ProcessRouteService } from './process-route.service';
 
 @Controller('process-routes')
@@ -16,8 +16,16 @@ export class ProcessRouteController {
   }
 
   @Post()
+  @HttpCode(HttpStatus.OK)
   create(@Body() body: any) {
     return this.processRouteService.create(body);
+  }
+
+  /** 批量导入工艺路线（Excel / 粘贴） */
+  @Post('batch')
+  @HttpCode(HttpStatus.OK)
+  batchCreate(@Body() body: { rows?: any[] }) {
+    return this.processRouteService.batchCreate(body?.rows || []);
   }
 
   @Put(':id')

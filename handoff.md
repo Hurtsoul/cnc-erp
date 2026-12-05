@@ -686,3 +686,39 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 ### 约定（避免再次踩坑）
 表格里带 `w-*` 的单元格不收缩，**列内内容宽度必须 ≤ 列宽 − 32px（p-4 左右内边距）**；
 操作超过 2 个时一律收纳进 `DropdownMenu`，不要在行内平铺。
+
+---
+
+## v6.4 网页端「外发管理 / 工艺路线」批量导入 + 外发只显示表处需求（2026-12-05）
+
+### 需求
+1. 外发管理、工艺路线都要支持批量导入。
+2. 外发管理只在外发需求（表处等）存在时才显示记录。
+
+### 数据事实（改造依据）
+- `order_items.surface_treatment` 就是「表处要求」（现有数据如 `Clear Anodize`），是外发需求的唯一来源；
+- `outsource_orders` 里有若干 `order_id/part_id` 都为空的脏记录，之前会直接铺在列表里，看起来"没有需求也在显示外发"。
+
+### 后端（server/src）
+- `outsource.service.ts`
+  - 统一 `num()` 数值兜底（NaN/Infinity → 0），修掉 `unit_price` 写 NaN 的问题；
+  - 新增 `resolveOrderId / resolvePartId / resolveSupplierId / resolveProcessRouteId`，`create/update/batch` 支持传「订单号 / 零件号 / 供应商名 / 工序名」，自动解析成外键 id；零件不存在自动建档；供应商 id 传错会校验存在性（避免 FK 500）；`order_no` 传了但查不到 → `400 订单号不存在：xxx`；
+  - `findAll` 附带每行 `surface_treatment`（按 order_id + part_id 匹配订单明细）；
+  - 新增 `GET /api/outsource-orders/pending`：订单明细里 `surface_treatment` 非空、且尚未建外发单的待办清单；
+  - 新增 `POST /api/outsource-orders/batch`：按「零件 + 工序（+ 订单）」去重，存在则更新，返回 `{created, updated, skipped, errors}`。
+- `process-route.service.ts`
+  - `process_type` 支持 `内部/外发/外协/表处/表面处理/热处理` 别名；`is_required` 支持 `是/否`；
+  - 新增 `POST /api/process-routes/batch`：按「零件 + 工序名称」覆盖写入，返回统计。
+
+### 前端（src）
+- 新增通用组件 `src/web/bulk-import-dialog.tsx`：支持「上传 Excel/CSV」+「直接粘贴」，自动识别表头（带别名）、校验必填列、预览前 8 行、可下载模板、逐行提交。
+- `src/pages/web-outsource/index.tsx` 重写：Header + 4 张统计卡 + 搜索 + 「显示全部外发单」开关 + 表格。
+  - 行 = 待外发任务（来自 pending）+ 外发单（默认只保留 `surface_treatment` 非空的）；
+  - 列：订单号 / 零件号 / 表处要求 / 数量 / 供应商 / 单价 / 金额 / 状态 / 操作（`w-56`，主操作 + ⋯ 菜单），沿用 v6.3 的列宽约束避免重叠；
+  - 支持建单、状态推进（待发送→已发送→已返回→已质检）、编辑、删除、批量导入。
+- `src/pages/web-process-routes/index.tsx` 重写：统计卡 + 搜索 + 类型筛选（全部/内部/外发）+ 表格 + 新增/编辑弹窗 + 批量导入；外发工序用紫色 Badge 标出。
+
+### 验证
+- `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web`、`pnpm build:server` 通过；
+- curl 实测：`GET /pending` 200、`POST /batch`（外发/工艺路线）200、`POST /outsource-orders` 200、错误订单号返回 400、`POST /:id/status` 200；测试数据已清理；
+- 已通过对象存储通道发布（版本 `outsource-import-12052329`）。

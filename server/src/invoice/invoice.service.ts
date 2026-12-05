@@ -44,7 +44,9 @@ export class InvoiceService {
   async findAll(filters?: any) {
     let query = this.supabase
       .from('invoices')
-      .select('*, orders(id, order_no)')
+      .select(
+        '*, orders(id, order_no, customer_name, product_name, part_number, quantity, completed_quantity, total_amount, order_date, delivery_date, arrival_date, ship_date, invoice_date, status)',
+      )
       .order('created_at', { ascending: false });
 
     if (filters?.status) {
@@ -62,7 +64,9 @@ export class InvoiceService {
   async findOne(id: number) {
     const { data, error } = await this.supabase
       .from('invoices')
-      .select('*, orders(id, order_no)')
+      .select(
+        '*, orders(id, order_no, customer_name, product_name, part_number, quantity, completed_quantity, total_amount, order_date, delivery_date, arrival_date, ship_date, invoice_date, status)',
+      )
       .eq('id', id)
       .single();
 

@@ -776,6 +776,74 @@ export class OrderItemsService {
     });
     return summary;
   }
+
+  /** 开票回款页用：按订单聚合零件号/数量/金额/接单与交期 */
+  async getBillingSummaryByOrders(orderIds: number[]) {
+    if (!orderIds.length) return {};
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('order_items')
+      .select(
+        'id, order_id, item_no, part_id_internal, material, surface_treatment, quantity, unit_price, total_price, order_date, delivery_date, status, progress',
+      )
+      .in('order_id', orderIds)
+      .order('item_no', { ascending: true });
+    if (error) return {};
+
+    const summary: Record<
+      string,
+      {
+        count: number;
+        quantity: number;
+        amount: number;
+        part_nos: string[];
+        order_date: string | null;
+        delivery_date: string | null;
+        items: any[];
+      }
+    > = {};
+
+    for (const row of (data || []) as any[]) {
+      const key = String(row.order_id);
+      if (!summary[key]) {
+        summary[key] = {
+          count: 0,
+          quantity: 0,
+          amount: 0,
+          part_nos: [],
+          order_date: null,
+          delivery_date: null,
+          items: [],
+        };
+      }
+      const bucket = summary[key];
+      const partNo = String(row.part_id_internal || row.item_no || '').trim();
+      if (partNo && !bucket.part_nos.includes(partNo)) bucket.part_nos.push(partNo);
+      bucket.count += 1;
+      bucket.quantity += Number(row.quantity || 0) || 0;
+      bucket.amount += Number(row.total_price || 0) || 0;
+      const orderDate = row.order_date ? String(row.order_date).slice(0, 10) : null;
+      const deliveryDate = row.delivery_date ? String(row.delivery_date).slice(0, 10) : null;
+      if (orderDate && (!bucket.order_date || orderDate < bucket.order_date)) bucket.order_date = orderDate;
+      if (deliveryDate && (!bucket.delivery_date || deliveryDate > bucket.delivery_date)) {
+        bucket.delivery_date = deliveryDate;
+      }
+      bucket.items.push({
+        id: row.id,
+        part_no: partNo,
+        material: row.material || '',
+        surface_treatment: row.surface_treatment || '',
+        quantity: Number(row.quantity || 0) || 0,
+        unit_price: Number(row.unit_price || 0) || 0,
+        total_price: Number(row.total_price || 0) || 0,
+        order_date: orderDate,
+        delivery_date: deliveryDate,
+        status: row.status || '',
+        progress: Number(row.progress || 0) || 0,
+      });
+    }
+    return summary;
+  }
 }
 
 function supplierFallback(items: OrderItemRow[]): string {

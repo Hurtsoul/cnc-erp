@@ -88,6 +88,22 @@ export class OrderItemsController {
    * 某订单的零件明细
    * GET /api/order-items?order_id=1
    */
+  /**
+   * 开票回款页用：批量聚合订单的零件号/数量/金额/接单与交期
+   * GET /api/order-items/billing-summary?order_ids=1,2,3
+   */
+  @Get('billing-summary')
+  async billingSummary(@Query('order_ids') orderIds: string) {
+    const ids = (orderIds || '')
+      .split(',')
+      .map((value) => Number(value))
+      .filter((value) => Number.isFinite(value) && value > 0)
+      .slice(0, 200);
+    if (!ids.length) return { code: 200, msg: 'success', data: {} };
+    const data = await this.orderItemsService.getBillingSummaryByOrders(ids);
+    return { code: 200, msg: 'success', data };
+  }
+
   @Get()
   async list(@Query('order_id') orderId: string) {
     const id = Number(orderId);

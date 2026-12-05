@@ -722,3 +722,34 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 - `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web`、`pnpm build:server` 通过；
 - curl 实测：`GET /pending` 200、`POST /batch`（外发/工艺路线）200、`POST /outsource-orders` 200、错误订单号返回 400、`POST /:id/status` 200；测试数据已清理；
 - 已通过对象存储通道发布（版本 `outsource-import-12052329`）。
+
+---
+
+## v6.5 网页端「开票回款」信息密度增强（2026-12-05）
+
+### 需求
+> 网页端开票回款展示的信息密度太少，没有零件号，没有接取时间等。
+
+### 数据补充
+- `GET /api/invoices` 的 `orders` 关联从 `(id, order_no)` 扩到
+  `customer_name / product_name / part_number / quantity / completed_quantity / total_amount / order_date / delivery_date / arrival_date / ship_date / invoice_date / status`。
+- 新增 `GET /api/order-items/billing-summary?order_ids=1,2,3`（`OrderItemsService.getBillingSummaryByOrders`）：
+  按订单聚合零件号列表、明细条数、数量合计、金额合计、最早接单日期、最晚交货日期，并返回完整零件明细（零件号/材质/表处/数量/单价/金额/接单日期/交期/跟进状态/进度）。
+
+### 页面改造（src/pages/web-invoices/index.tsx）
+- 主表 8 列、双行信息：
+  1. 发票号（+备注）
+  2. 订单号 / 客户
+  3. 零件号（前 3 个 Badge + `+N`）/ 明细条数 + 数量合计
+  4. 开票金额 / 订单金额
+  5. 接单 / 交期（+到料、出货，有值时显示）
+  6. 开票 / 回款（已回款时显示账期天数）
+  7. 状态（未回款显示账龄天数）
+  8. 操作（标记回款 + ⋯ 菜单：编辑 / 查看零件明细 / 删除）
+- 行首 Chevron 可展开**零件明细子表**（零件号、材质/表处、数量、单价、金额、接单日期、交货日期、跟进状态+进度）。
+- 搜索支持客户名与零件号；概览卡补充「覆盖零件号数」「账龄超 30 天笔数」。
+
+### 验证
+- `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web`、`pnpm build:server` 通过；
+- curl：`/api/order-items/billing-summary?order_ids=481` 返回 21 项、`part_nos` 起始 `934990…`、`order_date=2026-10-13`，`/api/invoices` 的 orders 已含客户/日期/金额；
+- 已发布（版本 `invoice-detail-12052348`）。

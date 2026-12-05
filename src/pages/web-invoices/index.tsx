@@ -1,11 +1,12 @@
 import { WebLayout } from '@/web/layout'
 import { View, Text } from '@tarojs/components'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import {
-  Search, Plus, Upload, FileSpreadsheet, Download, Trash2, RefreshCw,
+  Search, Plus, Upload, FileSpreadsheet, Download, RefreshCw,
   ReceiptText, CircleDollarSign, CircleCheck, Clock,
   ArrowUp, ArrowDown, ArrowUpDown, RotateCcw,
+  ChevronDown, ChevronRight, Ellipsis,
 } from 'lucide-react-taro'
 import { Network } from '@/network'
 import { Button } from '@/components/ui/button'
@@ -16,8 +17,27 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { todayBeijingDate } from '@/utils/date'
 import * as XLSX from 'xlsx'
 import './index.css'
+
+interface OrderBrief {
+  id: number
+  order_no: string
+  customer_name?: string
+  product_name?: string
+  part_number?: string
+  quantity?: number
+  completed_quantity?: number
+  total_amount?: number
+  order_date?: string
+  delivery_date?: string
+  arrival_date?: string
+  ship_date?: string
+  invoice_date?: string
+  status?: string
+}
 
 interface Invoice {
   id: number
@@ -29,7 +49,31 @@ interface Invoice {
   paid_date?: string
   assigned_to?: string
   remark?: string
-  orders?: { id: number; order_no: string }
+  orders?: OrderBrief
+}
+
+interface BillingItem {
+  id: number
+  part_no: string
+  material: string
+  surface_treatment: string
+  quantity: number
+  unit_price: number
+  total_price: number
+  order_date: string | null
+  delivery_date: string | null
+  status: string
+  progress: number
+}
+
+interface BillingSummary {
+  count: number
+  quantity: number
+  amount: number
+  part_nos: string[]
+  order_date: string | null
+  delivery_date: string | null
+  items: BillingItem[]
 }
 
 interface InvoiceImportItem {
@@ -90,8 +134,43 @@ const EMPTY_FORM = {
 const formatMoney = (value: number) =>
   `¥${Number(value || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`
 
+const EMPTY_SUMMARY: BillingSummary = {
+  count: 0,
+  quantity: 0,
+  amount: 0,
+  part_nos: [],
+  order_date: null,
+  delivery_date: null,
+  items: [],
+}
+
+const shortDate = (value?: string | null) => (value ? String(value).slice(0, 10) : '')
+
+/** 相差天数（to - from），用于账期 / 逾期计算 */
+const daysDiff = (from?: string | null, to?: string | null) => {
+  if (!from || !to) return null
+  const start = new Date(`${String(from).slice(0, 10)}T00:00:00Z`).getTime()
+  const end = new Date(`${String(to).slice(0, 10)}T00:00:00Z`).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null
+  return Math.round((end - start) / 86400000)
+}
+
+const ITEM_STATUS_LABEL: Record<string, string> = {
+  pending: '待跟进',
+  drawing: '待出图',
+  purchasing: '待采购',
+  machining: '加工中',
+  post_process: '后处理',
+  qc: '待检验',
+  shipped: '已发货',
+  done: '已完成',
+  hold: '暂停',
+}
+
 export function WebInvoicesContent() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [summaries, setSummaries] = useState<Record<string, BillingSummary>>({})
+  const [expandedRows, setExpandedRows] = useState<Record<number, boolean>>({})
   const [loading, setLoading] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -134,8 +213,19 @@ export function WebInvoicesContent() {
     try {
       setLoading(true)
       const res = await Network.request({ url: '/api/invoices' })
-      if (res.data?.code === 200) {
-        setInvoices(res.data.data || [])
+      const rows: Invoice[] = res.data?.code === 200 ? res.data.data || [] : []
+      setInvoices(rows)
+      // 汇总订单零件号 / 数量 / 接单与交期，补齐表格信息密度
+      const orderIds = Array.from(
+        new Set(rows.map((row) => Number(row.order_id)).filter((id) => Number.isFinite(id) && id > 0)),
+      )
+      if (orderIds.length) {
+        const summaryRes = await Network.request({
+          url: `/api/order-items/billing-summary?order_ids=${orderIds.join(',')}`,
+        })
+        if (summaryRes.data?.code === 200) setSummaries(summaryRes.data.data || {})
+      } else {
+        setSummaries({})
       }
     } catch (error) {
       console.error('[开票回款] 加载失败:', error)
@@ -150,14 +240,26 @@ export function WebInvoicesContent() {
     const paid = invoices
       .filter((item) => item.status === 'paid')
       .reduce((sum, item) => sum + Number(item.invoice_amount || 0), 0)
+    const unpaidRows = invoices.filter((item) => item.status !== 'paid')
     return {
       count: invoices.length,
       total,
       paid,
       unpaid: total - paid,
-      unpaidCount: invoices.filter((item) => item.status !== 'paid').length,
+      unpaidCount: unpaidRows.length,
+      overdueCount: unpaidRows.filter((item) => {
+        const days = daysDiff(item.invoice_date, todayBeijingDate())
+        return days !== null && days > 30
+      }).length,
+      partCount: Object.values(summaries).reduce((sum, item) => sum + (item?.part_nos?.length || 0), 0),
     }
-  }, [invoices])
+  }, [invoices, summaries])
+
+  const getSummary = (invoice: Invoice) => summaries[String(invoice.order_id)] || EMPTY_SUMMARY
+
+  const toggleRow = (id: number) => {
+    setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
 
   const filteredInvoices = useMemo(() => {
     const keyword = searchKeyword.trim().toLowerCase()
@@ -179,7 +281,14 @@ export function WebInvoicesContent() {
       }
 
       if (!keyword) return true
-      return [invoice.invoice_no, invoice.orders?.order_no, invoice.remark]
+      const summary = summaries[String(invoice.order_id)]
+      return [
+        invoice.invoice_no,
+        invoice.orders?.order_no,
+        invoice.orders?.customer_name,
+        invoice.remark,
+        ...(summary?.part_nos || []),
+      ]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(keyword))
     })
@@ -212,7 +321,7 @@ export function WebInvoicesContent() {
     })
 
     return sortOrder === 'asc' ? sorted : sorted.reverse()
-  }, [invoices, searchKeyword, statusFilter, orderKeyword, dateField, dateFrom, dateTo, sortKey, sortOrder])
+  }, [invoices, summaries, searchKeyword, statusFilter, orderKeyword, dateField, dateFrom, dateTo, sortKey, sortOrder])
 
   const toggleSort = (key: SortKey) => {
     if (sortKey !== key) {
@@ -447,7 +556,7 @@ export function WebInvoicesContent() {
               <Text className="text-xs text-muted-foreground">开票单</Text>
             </View>
             <Text className="block text-2xl font-semibold text-foreground">{stats.count}</Text>
-            <Text className="block text-xs text-muted-foreground mt-1">条开票记录</Text>
+            <Text className="block text-xs text-muted-foreground mt-1">覆盖 {stats.partCount} 个零件号</Text>
           </View>
           <View className="rounded-xl border border-border bg-card p-5">
             <View className="flex items-center gap-2 mb-2">
@@ -472,7 +581,7 @@ export function WebInvoicesContent() {
             </View>
             <Text className="block text-2xl font-semibold text-foreground">{formatMoney(stats.unpaid)}</Text>
             <Text className="block text-xs text-muted-foreground mt-1">
-              {stats.unpaidCount} 笔已开票待回款
+              {stats.unpaidCount} 笔待回款 · 账龄超 30 天 {stats.overdueCount} 笔
             </Text>
           </View>
         </View>
@@ -574,17 +683,20 @@ export function WebInvoicesContent() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
-                <TableHead className="w-48" onClick={() => toggleSort('invoice_no')}>
+                <TableHead className="w-36" onClick={() => toggleSort('invoice_no')}>
                   <View className="flex items-center gap-1">
                     <Text className="text-xs font-semibold text-muted-foreground">发票号</Text>
                     {renderSortIcon('invoice_no')}
                   </View>
                 </TableHead>
-                <TableHead onClick={() => toggleSort('order_no')}>
+                <TableHead className="w-48" onClick={() => toggleSort('order_no')}>
                   <View className="flex items-center gap-1">
-                    <Text className="text-xs font-semibold text-muted-foreground">订单号</Text>
+                    <Text className="text-xs font-semibold text-muted-foreground">订单号 / 客户</Text>
                     {renderSortIcon('order_no')}
                   </View>
+                </TableHead>
+                <TableHead>
+                  <Text className="text-xs font-semibold text-muted-foreground">零件号 / 数量</Text>
                 </TableHead>
                 <TableHead className="w-32 text-right" onClick={() => toggleSort('invoice_amount')}>
                   <View className="flex items-center gap-1 justify-end">
@@ -592,25 +704,22 @@ export function WebInvoicesContent() {
                     {renderSortIcon('invoice_amount')}
                   </View>
                 </TableHead>
+                <TableHead className="w-32">
+                  <Text className="text-xs font-semibold text-muted-foreground">接单 / 交期</Text>
+                </TableHead>
                 <TableHead className="w-32" onClick={() => toggleSort('invoice_date')}>
                   <View className="flex items-center gap-1">
-                    <Text className="text-xs font-semibold text-muted-foreground">开票日期</Text>
+                    <Text className="text-xs font-semibold text-muted-foreground">开票 / 回款</Text>
                     {renderSortIcon('invoice_date')}
                   </View>
                 </TableHead>
-                <TableHead className="w-32" onClick={() => toggleSort('paid_date')}>
-                  <View className="flex items-center gap-1">
-                    <Text className="text-xs font-semibold text-muted-foreground">回款日期</Text>
-                    {renderSortIcon('paid_date')}
-                  </View>
-                </TableHead>
-                <TableHead className="w-24" onClick={() => toggleSort('status')}>
+                <TableHead className="w-28" onClick={() => toggleSort('status')}>
                   <View className="flex items-center gap-1">
                     <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
                     {renderSortIcon('status')}
                   </View>
                 </TableHead>
-                <TableHead className="w-56 text-right">
+                <TableHead className="w-44 text-right">
                   <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
                 </TableHead>
               </TableRow>
@@ -618,7 +727,7 @@ export function WebInvoicesContent() {
             <TableBody>
               {filteredInvoices.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={7}>
+                  <TableCell colSpan={8}>
                     <View className="flex flex-col items-center justify-center w-full py-16">
                       <ReceiptText size={36} color="#C7CDDA" />
                       <Text className="block text-sm text-muted-foreground mt-3">暂无开票记录</Text>
@@ -629,60 +738,247 @@ export function WebInvoicesContent() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredInvoices.map((invoice) => (
-                  <TableRow key={invoice.id}>
-                    <TableCell className="w-48">
-                      <Text className="block text-sm font-medium text-foreground">
-                        {invoice.invoice_no || `#${invoice.id}`}
-                      </Text>
-                      {invoice.remark ? (
-                        <Text className="block text-xs text-muted-foreground mt-1">{invoice.remark}</Text>
+                filteredInvoices.map((invoice) => {
+                  const order = invoice.orders
+                  const summary = getSummary(invoice)
+                  const open = Boolean(expandedRows[invoice.id])
+                  const orderDate = summary.order_date || shortDate(order?.order_date)
+                  const deliveryDate = summary.delivery_date || shortDate(order?.delivery_date)
+                  const overdueDays =
+                    invoice.status !== 'paid' ? daysDiff(invoice.invoice_date, todayBeijingDate()) : null
+                  const paidCycle = daysDiff(invoice.invoice_date, invoice.paid_date)
+                  return (
+                    <Fragment key={invoice.id}>
+                      <TableRow>
+                        <TableCell className="w-36">
+                          <View
+                            className="flex items-start gap-1 cursor-pointer"
+                            onClick={() => toggleRow(invoice.id)}
+                          >
+                            {open ? (
+                              <ChevronDown size={14} color="#637089" />
+                            ) : (
+                              <ChevronRight size={14} color="#9AA4B8" />
+                            )}
+                            <View className="flex flex-col">
+                              <Text className="block text-sm font-medium text-foreground">
+                                {invoice.invoice_no || `#${invoice.id}`}
+                              </Text>
+                              <Text className="block text-xs text-muted-foreground mt-1">
+                                {invoice.remark || `开票 #${invoice.id}`}
+                              </Text>
+                            </View>
+                          </View>
+                        </TableCell>
+                        <TableCell className="w-48">
+                          <Text className="block text-sm text-foreground">
+                            {order?.order_no || `订单 #${invoice.order_id}`}
+                          </Text>
+                          <Text className="block text-xs text-muted-foreground mt-1">
+                            {order?.customer_name || '未填写客户'}
+                          </Text>
+                        </TableCell>
+                        <TableCell>
+                          <View className="flex flex-wrap items-center gap-1">
+                            {summary.part_nos.length === 0 ? (
+                              <Text className="text-xs text-muted-foreground">-</Text>
+                            ) : (
+                              summary.part_nos.slice(0, 3).map((partNo) => (
+                                <Badge key={partNo} className="bg-muted text-foreground">
+                                  <Text className="text-xs">{partNo}</Text>
+                                </Badge>
+                              ))
+                            )}
+                            {summary.part_nos.length > 3 ? (
+                              <Badge className="bg-primary bg-opacity-10 text-primary">
+                                <Text className="text-xs">+{summary.part_nos.length - 3}</Text>
+                              </Badge>
+                            ) : null}
+                          </View>
+                          <Text className="block text-xs text-muted-foreground mt-1">
+                            {summary.count > 0
+                              ? `${summary.count} 项 · 数量 ${summary.quantity}`
+                              : order?.part_number || '无零件明细'}
+                          </Text>
+                        </TableCell>
+                        <TableCell className="w-32 text-right">
+                          <Text className="block text-sm font-medium text-foreground">
+                            {formatMoney(invoice.invoice_amount)}
+                          </Text>
+                          <Text className="block text-xs text-muted-foreground mt-1">
+                            订单 {formatMoney(Number(order?.total_amount || summary.amount || 0))}
+                          </Text>
+                        </TableCell>
+                        <TableCell className="w-32">
+                          <Text className="block text-xs text-muted-foreground">
+                            接单 {orderDate || '-'}
+                          </Text>
+                          <Text className="block text-xs text-muted-foreground mt-1">
+                            交期 {deliveryDate || '-'}
+                          </Text>
+                          {order?.arrival_date ? (
+                            <Text className="block text-xs text-muted-foreground mt-1">
+                              到料 {shortDate(order.arrival_date)}
+                            </Text>
+                          ) : null}
+                          {order?.ship_date ? (
+                            <Text className="block text-xs text-muted-foreground mt-1">
+                              出货 {shortDate(order.ship_date)}
+                            </Text>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="w-32">
+                          <Text className="block text-xs text-muted-foreground">
+                            开票 {shortDate(invoice.invoice_date) || '-'}
+                          </Text>
+                          <Text className="block text-xs text-muted-foreground mt-1">
+                            {invoice.paid_date
+                              ? `回款 ${shortDate(invoice.paid_date)}${paidCycle !== null ? ` · ${paidCycle}天` : ''}`
+                              : '待回款'}
+                          </Text>
+                        </TableCell>
+                        <TableCell className="w-28">
+                          <Badge className={STATUS_MAP[invoice.status]?.color || 'bg-muted text-muted-foreground'}>
+                            <Text className="text-xs">{STATUS_MAP[invoice.status]?.label || invoice.status}</Text>
+                          </Badge>
+                          {invoice.status !== 'paid' && overdueDays !== null && overdueDays > 0 ? (
+                            <Text className="block text-xs text-red-600 mt-1">账龄 {overdueDays} 天</Text>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="w-44 text-right">
+                          <View className="flex items-center justify-end gap-1">
+                            {invoice.status !== 'paid' ? (
+                              <Button size="sm" onClick={() => handleStatusChange(invoice, 'paid')}>
+                                <Text className="text-xs">标记回款</Text>
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleStatusChange(invoice, 'unpaid')}
+                              >
+                                <Text className="text-xs">撤销回款</Text>
+                              </Button>
+                            )}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger>
+                                <Button variant="ghost" size="sm" className="h-9 w-9 px-0">
+                                  <Ellipsis size={18} color="#4B5563" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => openEdit(invoice)}>
+                                  <Text className="text-sm">编辑开票</Text>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => toggleRow(invoice.id)}>
+                                  <Text className="text-sm">查看零件明细</Text>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleDelete(invoice)}>
+                                  <Text className="text-sm text-red-600">删除记录</Text>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </View>
+                        </TableCell>
+                      </TableRow>
+                      {open ? (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={8}>
+                            <View className="flex flex-col gap-2">
+                              <View className="flex items-center gap-2">
+                                <Text className="text-xs font-semibold text-foreground">
+                                  零件明细（{summary.count} 项）
+                                </Text>
+                                <Text className="text-xs text-muted-foreground">
+                                  金额合计 {formatMoney(summary.amount)}
+                                </Text>
+                              </View>
+                              <View className="rounded-lg border border-border overflow-hidden">
+                                <View className="flex items-center gap-3 px-3 py-2 bg-muted bg-opacity-60">
+                                  <View className="w-32">
+                                    <Text className="text-xs font-semibold text-muted-foreground">零件号</Text>
+                                  </View>
+                                  <View className="flex-1">
+                                    <Text className="text-xs font-semibold text-muted-foreground">材质 / 表处</Text>
+                                  </View>
+                                  <View className="w-20 text-right">
+                                    <Text className="text-xs font-semibold text-muted-foreground">数量</Text>
+                                  </View>
+                                  <View className="w-24 text-right">
+                                    <Text className="text-xs font-semibold text-muted-foreground">单价</Text>
+                                  </View>
+                                  <View className="w-28 text-right">
+                                    <Text className="text-xs font-semibold text-muted-foreground">金额</Text>
+                                  </View>
+                                  <View className="w-28">
+                                    <Text className="text-xs font-semibold text-muted-foreground">接单日期</Text>
+                                  </View>
+                                  <View className="w-28">
+                                    <Text className="text-xs font-semibold text-muted-foreground">交货日期</Text>
+                                  </View>
+                                  <View className="w-24">
+                                    <Text className="text-xs font-semibold text-muted-foreground">进度</Text>
+                                  </View>
+                                </View>
+                                {summary.items.length === 0 ? (
+                                  <View className="px-3 py-4">
+                                    <Text className="text-xs text-muted-foreground">该订单暂无零件明细</Text>
+                                  </View>
+                                ) : (
+                                  summary.items.map((item) => (
+                                    <View
+                                      key={item.id}
+                                      className="flex items-center gap-3 px-3 py-2 border-t border-border"
+                                    >
+                                      <View className="w-32">
+                                        <Text className="block text-xs text-foreground">
+                                          {item.part_no || '-'}
+                                        </Text>
+                                      </View>
+                                      <View className="flex-1">
+                                        <Text className="block text-xs text-muted-foreground">
+                                          {[item.material, item.surface_treatment].filter(Boolean).join(' / ') || '-'}
+                                        </Text>
+                                      </View>
+                                      <View className="w-20 text-right">
+                                        <Text className="block text-xs text-foreground">{item.quantity}</Text>
+                                      </View>
+                                      <View className="w-24 text-right">
+                                        <Text className="block text-xs text-muted-foreground">
+                                          {formatMoney(item.unit_price)}
+                                        </Text>
+                                      </View>
+                                      <View className="w-28 text-right">
+                                        <Text className="block text-xs text-foreground">
+                                          {formatMoney(item.total_price)}
+                                        </Text>
+                                      </View>
+                                      <View className="w-28">
+                                        <Text className="block text-xs text-muted-foreground">
+                                          {item.order_date || '-'}
+                                        </Text>
+                                      </View>
+                                      <View className="w-28">
+                                        <Text className="block text-xs text-muted-foreground">
+                                          {item.delivery_date || '-'}
+                                        </Text>
+                                      </View>
+                                      <View className="w-24">
+                                        <Text className="block text-xs text-muted-foreground">
+                                          {ITEM_STATUS_LABEL[item.status] || item.status || '-'} {item.progress}%
+                                        </Text>
+                                      </View>
+                                    </View>
+                                  ))
+                                )}
+                              </View>
+                            </View>
+                          </TableCell>
+                        </TableRow>
                       ) : null}
-                    </TableCell>
-                    <TableCell>
-                      <Text className="text-sm text-foreground">
-                        {invoice.orders?.order_no || `订单 #${invoice.order_id}`}
-                      </Text>
-                    </TableCell>
-                    <TableCell className="w-32 text-right">
-                      <Text className="text-sm text-foreground">{formatMoney(invoice.invoice_amount)}</Text>
-                    </TableCell>
-                    <TableCell className="w-32">
-                      <Text className="text-sm text-muted-foreground">
-                        {(invoice.invoice_date || '').slice(0, 10) || '-'}
-                      </Text>
-                    </TableCell>
-                    <TableCell className="w-32">
-                      <Text className="text-sm text-muted-foreground">
-                        {(invoice.paid_date || '').slice(0, 10) || '-'}
-                      </Text>
-                    </TableCell>
-                    <TableCell className="w-24">
-                      <Badge className={STATUS_MAP[invoice.status]?.color || 'bg-muted text-muted-foreground'}>
-                        <Text className="text-xs">{STATUS_MAP[invoice.status]?.label || invoice.status}</Text>
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="w-56 text-right">
-                      <View className="flex items-center justify-end gap-1">
-                        {invoice.status !== 'paid' ? (
-                          <Button size="sm" onClick={() => handleStatusChange(invoice, 'paid')}>
-                            <Text className="text-xs">标记回款</Text>
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="outline" onClick={() => handleStatusChange(invoice, 'unpaid')}>
-                            <Text className="text-xs">撤销回款</Text>
-                          </Button>
-                        )}
-                        <Button size="sm" variant="outline" onClick={() => openEdit(invoice)}>
-                          <Text className="text-xs">编辑</Text>
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => handleDelete(invoice)}>
-                          <Trash2 size={14} color="#EF4444" />
-                        </Button>
-                      </View>
-                    </TableCell>
-                  </TableRow>
-                ))
+                    </Fragment>
+                  )
+                })
               )}
             </TableBody>
           </Table>

@@ -69,6 +69,21 @@ export class PartsController {
     return { code: 200, msg: '删除成功' };
   }
 
+  @Post('batch-delete')
+  @HttpCode(HttpStatus.OK)
+  async batchDelete(@Body() body: { ids?: number[] }) {
+    const ids = (body?.ids || []).map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (ids.length === 0) {
+      return { code: 200, msg: '未选择要删除的零件', data: { total: 0, deleted: 0, failed: 0, errors: [] } };
+    }
+    const data = await this.partsService.batchDelete(ids);
+    const msg =
+      data.failed > 0
+        ? `已删除 ${data.deleted} 条，${data.failed} 条失败`
+        : `已删除 ${data.deleted} 条零件`;
+    return { code: 200, msg, data };
+  }
+
   @Post('extract-from-orders')
   @HttpCode(HttpStatus.OK)
   async extractFromOrders() {

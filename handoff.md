@@ -753,3 +753,31 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 - `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web`、`pnpm build:server` 通过；
 - curl：`/api/order-items/billing-summary?order_ids=481` 返回 21 项、`part_nos` 起始 `934990…`、`order_date=2026-10-13`，`/api/invoices` 的 orders 已含客户/日期/金额；
 - 已发布（版本 `invoice-detail-12052348`）。
+
+---
+
+## v6.6 网页端「零件管理」批量新增 / 批量删除（2026-12-05）
+
+### 需求
+> 网页上 web-parts/index 零件管理需要进行批量增加删除管理。
+
+### 后端（server/src/parts）
+- `batchImport` 重写为**按 `part_id` 去重的 upsert**：已存在则只更新非空字段（不会清空原值），不存在则插入；空 `part_id` 跳过；`weight_g` 做数字兜底；返回 `{total, created, updated, skipped, errors[]}`。
+- 删除保护扩充：除原有的 `part_costs` / `outsource_orders` 外，再校验 `process_routes` 与 `order_items`，提示信息按「订单明细 / 工艺路线 / 外发记录 / 成本记录」分项列出。
+- 新增 `POST /api/parts/batch-delete`（body `{ ids: number[] }`）：逐条复用 `delete()` 的引用校验，返回 `{total, deleted, failed, errors[]}`，部分失败不影响其余删除。
+
+### 前端（src/pages/web-parts/index.tsx）
+- 列表从原生 `<table>` 换成 `@/components/ui/table` + `Checkbox`：首列勾选、表头全选（作用于当前筛选结果）、选中行浅色高亮。
+- 顶部按钮组：`批量删除（N）`（有选中时出现）、`批量新增`（Excel/粘贴导入）、`新增零件`。
+- 勾选后出现操作条：显示「已选择 N 个零件」，提供取消选择 / 批量删除。
+- 批量删除弹窗说明「已被引用的零件会自动跳过并提示」，执行后 modal 展示失败明细（最多 5 条）。
+- 统计卡由 3 个扩为 4 个（零件总数 / 搜索结果 / 材料种类 / 已勾选）。
+- 列表列：勾选、零件ID、料号、名称（+图号小字）、材料、颜色、毛坯尺寸、成品尺寸、重量、操作（编辑/删除图标按钮）。
+- 批量新增列：零件ID（必填）、料号、图纸号、零件名称、材料、颜色、毛坯尺寸、成品尺寸、重量(g)、备注，支持下载模板。
+
+### 验证
+- `pnpm validate` 通过；`pnpm build:web`、`pnpm build:server` 通过。
+- curl：`/api/parts/batch-import` 三条（2 新增 + 1 缺 ID 跳过）返回 `{created:2, skipped:1, errors:[第 3 行缺少零件ID]}`；重复导入返回 `{updated:1}`；`/api/parts/batch-delete` 正常删除。
+- 已发布（版本 `parts-batch-12062003`）。
+
+> 注意：测试过程中误删的两个零件（`4B59B76`、`1002791`）已用 batch-import 复原（id 变化，无外键引用，不影响关联）。

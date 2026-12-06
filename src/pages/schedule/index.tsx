@@ -6,7 +6,7 @@ import { trackAction, trackPerformance } from '@/utils/analytics'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks, Package } from 'lucide-react-taro'
+import { User, Pencil, Save, Play, Square, Wrench, Settings, Search, X, ChevronDown, Check, ListChecks } from 'lucide-react-taro'
 import { withPageBoundary } from '@/components/common/with-page-boundary'
 import { formatTime } from '@/utils/time'
 import ScheduleStatusHeader from '@/components/schedule/schedule-status-header'
@@ -258,27 +258,43 @@ function SchedulePage() {
     }
   }
 
-  // 搜索订单
+  // 搜索/筛选订单（料号来源）——keyword 为空时返回待生产/生产中的订单，避免弹窗空白
   const searchOrders = async (keyword: string) => {
-    if (!keyword.trim()) {
-      setOrders([])
-      return
-    }
+    const kw = keyword.trim()
     setLoadingOrders(true)
     try {
-      const res = await Network.request({
-        url: `/api/orders/search?keyword=${encodeURIComponent(keyword)}&status=pending,producing`,
-        method: 'GET'
-      })
-      if (res.data?.data) {
-        setOrders(res.data.data)
-      }
+      const params = ['status=pending,producing']
+      if (kw) params.push(`keyword=${encodeURIComponent(kw)}`)
+      const url = `/api/orders/search?${params.join('&')}`
+      console.log('[排程-料号筛选] 请求:', url)
+      const res = await Network.request({ url, method: 'GET' })
+      console.log('[排程-料号筛选] 响应:', res.data)
+      const list = res.data?.data ?? res.data
+      setOrders(Array.isArray(list) ? list : [])
     } catch (error) {
-      console.error('搜索订单失败:', error)
+      console.error('[排程-料号筛选] 搜索订单失败:', error)
       setOrders([])
     } finally {
       setLoadingOrders(false)
     }
+  }
+
+  // 打开订单筛选弹窗：料号只能通过筛选订单选择，禁止手动输入
+  const openOrderPicker = () => {
+    setOrderSearch('')
+    setShowOrderDialog(true)
+    // 默认加载可排产的订单列表
+    searchOrders('')
+  }
+
+  // 订单筛选输入防抖，避免每次按键都请求接口
+  const orderSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const handleOrderSearchInput = (value: string) => {
+    setOrderSearch(value)
+    if (orderSearchTimerRef.current) clearTimeout(orderSearchTimerRef.current)
+    orderSearchTimerRef.current = setTimeout(() => {
+      searchOrders(value)
+    }, 300)
   }
 
   // 选择订单
@@ -442,7 +458,7 @@ function SchedulePage() {
     // 文本字段：只作非空校验；数字字段：非空且需要是有效数字
     const textKeys = ['partNumber', 'processName', 'setupPerson']
     const requiredChecks: Array<{ key: string; label: string; value: string }> = [
-      { key: 'partNumber', label: '产品型号', value: trim(info.partNumber) },
+      { key: 'partNumber', label: '料号', value: trim(info.partNumber) },
       { key: 'processName', label: '工序名称', value: trim(info.processName) },
       { key: 'cavityCount', label: '模具腔数', value: trim(info.cavityCount) },
       { key: 'setupTime', label: '调机时间', value: trim(info.setupTime) },
@@ -465,9 +481,12 @@ function SchedulePage() {
       .map(item => item.label)
 
     if (missing.length > 0) {
+      const tip = missing.includes('料号')
+        ? '\n\n提示：料号需点击左侧“料号”筛选按钮，从订单中筛选选择，不能手动填写。'
+        : ''
       Taro.showModal({
         title: '生产信息未填全',
-        content: `以下信息未填写或格式不正确，无法录入：\n${missing.join('、')}\n\n请填写完整后再提交。`,
+        content: `以下信息未填写或格式不正确，无法录入：\n${missing.join('、')}${tip}`,
         showCancel: false,
         confirmText: '去填写'
       })
@@ -770,47 +789,27 @@ function SchedulePage() {
                                   <ChevronDown size={16} color="#64748b" />
                                 </View>
                               )}
-                              {/* 料号：选择订单后自动填入，不可修改 */}
+                              {/* 料号：只能通过筛选订单选择，不允许手动输入 */}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">料号:</Text>
                                 <View className="flex-1 flex flex-row items-center gap-2">
-                                  <View className={`flex-1 rounded-lg px-3 py-2 ${editingInfo.orderId ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100'}`}>
-                                    {editingInfo.orderId ? (
-                                      <Text className="text-emerald-700 font-medium">{editingInfo.partNumber || '-'}</Text>
-                                    ) : (
-                                      <Input
-                                        placeholder="请输入料号"
-                                        placeholderClass="text-slate-400"
-                                        className="text-slate-800 text-sm"
-                                        value={editingInfoRef.current.partNumber}
-                                        onInput={(e) => updateEditingInfoDebounced('partNumber', e.detail.value)}
-                                      />
-                                    )}
+                                  <View
+                                    className={`flex-1 rounded-lg px-3 py-2 flex flex-row items-center ${editingInfo.partNumber ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100 border border-dashed border-slate-300'}`}
+                                    onClick={openOrderPicker}
+                                  >
+                                    <Text className={`text-sm flex-1 ${editingInfo.partNumber ? 'text-emerald-700 font-medium' : 'text-slate-400'}`}>
+                                      {editingInfo.partNumber || '点击筛选选择料号'}
+                                    </Text>
+                                    <ChevronDown size={14} color={editingInfo.partNumber ? '#059669' : '#94a3b8'} />
                                   </View>
-                                  <View 
-                                    className={`${editingInfo.orderId ? 'bg-slate-300' : 'bg-blue-500'} rounded-lg px-3 py-2 flex flex-row items-center`}
-                                    onClick={() => { if (!editingInfo.orderId) { setShowOrderDialog(true) } }}
+                                  <View
+                                    className="bg-blue-500 rounded-lg px-3 py-2 flex flex-row items-center"
+                                    onClick={openOrderPicker}
                                   >
                                     <Search size={14} color="#fff" />
                                   </View>
                                 </View>
                               </View>
-                              {/* 关联订单显示 */}
-                              {editingInfo.orderId && (
-                                <View className="flex flex-row items-center bg-blue-50 rounded-lg px-3 py-2 mx-2">
-                                  <Package size={14} color="#3b82f6" className="mr-2" />
-                                  <Text className="text-blue-600 text-sm flex-1">关联订单: {editingInfo.orderNo}</Text>
-                                  <View
-                                    onClick={() => {
-                                      const newInfo = { ...editingInfo, orderId: undefined, orderNo: undefined, partNumber: '', processId: undefined, processName: '', selectedProcessName: undefined, selectedProcessIds: [], selectedProcessNames: [] };
-                                      editingInfoRef.current = newInfo;
-                                      setEditingInfo(newInfo);
-                                    }}
-                                  >
-                                    <X size={14} color="#3b82f6" />
-                                  </View>
-                                </View>
-                              )}
                               {/* 工序：选择订单后从工序列表选择，否则可手动输入 */}
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">工序:</Text>
@@ -1053,18 +1052,18 @@ function SchedulePage() {
                               <View className="flex flex-row items-center">
                                 <Text className="text-slate-600 text-sm w-20">料号:</Text>
                                 <View className="flex-1 flex flex-row items-center gap-2">
-                                  <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
-                                    <Input
-                                      placeholder="请输入料号"
-                                      placeholderClass="text-slate-400"
-                                      className="text-slate-800 text-sm"
-                                      value={editingInfoRef.current.partNumber}
-                                      onInput={(e) => updateEditingInfoDebounced('partNumber', e.detail.value)}
-                                    />
+                                  <View
+                                    className={`flex-1 rounded-lg px-3 py-2 flex flex-row items-center ${editingInfo.partNumber ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-100 border border-dashed border-slate-300'}`}
+                                    onClick={openOrderPicker}
+                                  >
+                                    <Text className={`text-sm flex-1 ${editingInfo.partNumber ? 'text-emerald-700 font-medium' : 'text-slate-400'}`}>
+                                      {editingInfo.partNumber || '点击筛选选择料号'}
+                                    </Text>
+                                    <ChevronDown size={14} color={editingInfo.partNumber ? '#059669' : '#94a3b8'} />
                                   </View>
-                                  <View 
+                                  <View
                                     className="bg-blue-500 rounded-lg px-3 py-2 flex flex-row items-center"
-                                    onClick={() => { setShowOrderDialog(true) }}
+                                    onClick={openOrderPicker}
                                   >
                                     <Search size={14} color="#fff" />
                                   </View>
@@ -1074,11 +1073,18 @@ function SchedulePage() {
                                 <Text className="text-slate-600 text-sm w-20">工序:</Text>
                                 <View className="flex-1 bg-slate-100 rounded-lg px-3 py-2">
                                   <Input
-                                    placeholder="请输入工序"
+                                    placeholder={editingInfo.orderId ? '请从订单工序中选择' : '请输入工序'}
                                     placeholderClass="text-slate-400"
                                     className="text-slate-800 text-sm"
                                     value={editingInfoRef.current.processName}
-                                    onInput={(e) => updateEditingInfoDebounced('processName', e.detail.value)}
+                                    onInput={(e) => {
+                                      updateEditingInfoDebounced('processName', e.detail.value)
+                                      updateEditingInfoDebounced('processId', undefined)
+                                      updateEditingInfoDebounced('selectedProcessName', undefined)
+                                      updateEditingInfoDebounced('selectedProcessIds', [])
+                                      updateEditingInfoDebounced('selectedProcessNames', [])
+                                    }}
+                                    disabled={!!editingInfo.orderId}
                                   />
                                 </View>
                               </View>
@@ -1207,7 +1213,10 @@ function SchedulePage() {
           <View className="bg-white rounded-2xl mx-4 w-full max-w-sm max-h-96 flex flex-col">
             {/* 标题栏 */}
             <View className="flex flex-row items-center justify-between p-4 border-b border-slate-200">
-              <Text className="text-lg font-bold text-slate-800">选择订单</Text>
+              <View>
+                <Text className="text-lg font-bold text-slate-800">筛选订单</Text>
+                <Text className="block text-xs text-slate-400 mt-1">料号只能通过筛选订单选择</Text>
+              </View>
               <View 
                 onClick={() => { 
                   setShowOrderDialog(false); 
@@ -1227,14 +1236,11 @@ function SchedulePage() {
               <View className="bg-slate-100 rounded-lg px-3 py-2 flex flex-row items-center">
                 <Search size={16} color="#94a3b8" className="mr-2" />
                 <Input
-                  placeholder="搜索订单号/料号/客户名"
+                  placeholder="输入订单号/料号/客户名筛选"
                   placeholderClass="text-slate-400"
                   className="flex-1 text-slate-800 text-sm"
                   value={orderSearch}
-                  onInput={(e) => {
-                    setOrderSearch(e.detail.value)
-                    searchOrders(e.detail.value)
-                  }}
+                  onInput={(e) => handleOrderSearchInput(e.detail.value)}
                 />
               </View>
             </View>
@@ -1243,14 +1249,14 @@ function SchedulePage() {
             <ScrollView scrollY className="flex-1">
               {loadingOrders ? (
                 <View className="flex items-center justify-center py-8">
-                  <Text className="text-slate-400">搜索中...</Text>
+                  <Text className="text-slate-400">筛选中...</Text>
                 </View>
               ) : orders.length > 0 ? (
                 <View className="p-2">
                   {orders.map((order) => (
                     <View
                       key={order.id}
-                      className="bg-slate-50 rounded-lg p-3 mb-2 active:bg-slate-100"
+                      className={`rounded-lg p-3 mb-2 active:bg-slate-100 ${editingInfo.orderId === order.id ? 'bg-emerald-50 border border-emerald-300' : 'bg-slate-50'}`}
                       onClick={() => selectOrder(order)}
                     >
                       <View className="flex flex-row items-center justify-between mb-1">
@@ -1276,13 +1282,11 @@ function SchedulePage() {
                     </View>
                   ))}
                 </View>
-              ) : orderSearch ? (
-                <View className="flex items-center justify-center py-8">
-                  <Text className="text-slate-400">未找到相关订单</Text>
-                </View>
               ) : (
-                <View className="flex items-center justify-center py-8">
-                  <Text className="text-slate-400">输入关键词搜索订单</Text>
+                <View className="flex items-center justify-center py-8 px-4">
+                  <Text className="block text-slate-400 text-center">
+                    {orderSearch ? '未找到相关订单' : '暂无待生产/生产中的订单'}
+                  </Text>
                 </View>
               )}
             </ScrollView>

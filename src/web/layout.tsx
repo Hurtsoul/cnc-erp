@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, Send, Package, FileText, Coins, PackagePlus, Warehouse, Route, Download } from 'lucide-react-taro'
+import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Factory, Users, UserCog, Workflow, Send, Package, FileText, Coins, PackagePlus, Warehouse, Route, Download, CloudDownload } from 'lucide-react-taro'
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 
@@ -28,6 +28,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '外发管理', path: '/pages/web-outsource/index', icon: Send },
   { label: '包装发货', path: '/pages/web-deliveries/index', icon: Package },
   { label: '开票回款', path: '/pages/web-invoices/index', icon: FileText },
+  { label: '客户在库对账', path: '/pages/web-customer-stock/index', icon: CloudDownload },
   { label: '成本归集', path: '/pages/web-part-costs/index', icon: Coins },
   { label: '零件管理', path: '/pages/web-parts/index', icon: PackagePlus },
   { label: '供应商管理', path: '/pages/web-suppliers/index', icon: Users },

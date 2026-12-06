@@ -29,6 +29,7 @@ import { OutsourceModule } from '@/outsource/outsource.module';
 import { DeliveryModule } from '@/delivery/delivery.module';
 import { InvoiceModule } from '@/invoice/invoice.module';
 import { PartCostModule } from '@/part-cost/part-cost.module';
+import { CustomerStockModule } from '@/customer-stock/customer-stock.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { PartCostModule } from '@/part-cost/part-cost.module';
     DeliveryModule,
     InvoiceModule,
     PartCostModule,
+    CustomerStockModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,0 +1,468 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { getSupabaseClient } from '../storage/database/supabase-client';
+import { ErpEnnerService, ErpStockRow } from './erp-enner.service';
+
+interface PriceRow {
+  part_number: string;
+  unit_price: number | null;
+  price_source: string | null;
+  remark: string | null;
+}
+
+export interface StockRowRecord extends ErpStockRow {
+  id: number;
+  partner_code: string;
+  snapshot_date: string;
+  part_number: string;
+  balance_qty: number;
+  can_ship_qty: number;
+  shipped_pending: number;
+  actual_issue_qty: number;
+  unit_price?: number | null;
+  price_source?: string | null;
+  balance_amount?: number | null;
+  can_ship_amount?: number | null;
+}
+
+const CUSTOMER_NAME = '恩耐尔';
+
+export interface DiffItem {
+  type: string;
+  severity: 'error' | 'warning' | 'info';
+  part_number: string;
+  tw_no: string;
+  tw_date: string | null;
+  balance_qty: number;
+  can_ship_qty: number;
+  message: string;
+}
+
+function todayInShanghai(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+@Injectable()
+export class CustomerStockService {
+  private readonly logger = new Logger(CustomerStockService.name);
+  private supabase = getSupabaseClient();
+
+  constructor(private readonly erp: ErpEnnerService) {}
+
+  /** 单价表：料号 → 单价 */
+  private async getPriceMap(): Promise<Map<string, PriceRow>> {
+    const { data } = await this.supabase
+      .from('customer_part_prices')
+      .select('part_number, unit_price, price_source, remark')
+      .eq('customer_name', CUSTOMER_NAME);
+    return new Map(
+      (data || []).map((row: PriceRow) => [String(row.part_number).trim(), row] as [string, PriceRow]),
+    );
+  }
+
+  private attachPrice(rows: StockRowRecord[], prices: Map<string, PriceRow>): StockRowRecord[] {
+    return rows.map((row) => {
+      const price = prices.get(String(row.part_number).trim());
+      const unitPrice = price?.unit_price ?? null;
+      const balance = Number(row.balance_qty) || 0;
+      const canShip = Number(row.can_ship_qty) || 0;
+      return {
+        ...row,
+        unit_price: unitPrice,
+        price_source: price?.price_source || (unitPrice === null ? '未定价' : '确定价'),
+        balance_amount: unitPrice === null ? null : round2(balance * unitPrice),
+        can_ship_amount: unitPrice === null ? null : round2(canShip * unitPrice),
+      };
+    });
+  }
+
+  private buildSummary(rows: StockRowRecord[]) {
+    const partSet = new Set(rows.map((r) => String(r.part_number).trim()));
+    const twSet = new Set(rows.map((r) => String(r.tw_no).trim()));
+    let totalBalance = 0;
+    let totalCanShip = 0;
+    let totalBalanceAmount = 0;
+    let totalCanShipAmount = 0;
+    let unpricedParts = 0;
+    let shippedPendingQty = 0;
+    const partAmountSeen = new Set<string>();
+
+    for (const row of rows) {
+      totalBalance += Number(row.balance_qty) || 0;
+      totalCanShip += Number(row.can_ship_qty) || 0;
+      shippedPendingQty += Number(row.shipped_pending) || 0;
+      if (row.balance_amount !== null && row.balance_amount !== undefined) {
+        totalBalanceAmount += row.balance_amount;
+      }
+      if (row.can_ship_amount !== null && row.can_ship_amount !== undefined) {
+        totalCanShipAmount += row.can_ship_amount;
+      }
+      const key = String(row.part_number).trim();
+      if ((row.unit_price === null || row.unit_price === undefined) && !partAmountSeen.has(key)) {
+        partAmountSeen.add(key);
+        unpricedParts += 1;
+      }
+    }
+
+    return {
+      rowCount: rows.length,
+      partCount: partSet.size,
+      twCount: twSet.size,
+      totalBalance: round2(totalBalance),
+      totalCanShip: round2(totalCanShip),
+      totalBalanceAmount: round2(totalBalanceAmount),
+      totalCanShipAmount: round2(totalCanShipAmount),
+      shippedPendingQty: round2(shippedPendingQty),
+      unpricedParts,
+      snapshotDate: rows[0]?.snapshot_date || todayInShanghai(),
+    };
+  }
+
+  /** 从恩耐尔 ERP 拉取在制数据并覆盖本地快照 */
+  async sync() {
+    const { html, cfg } = await this.erp.fetchStockHtml();
+    const parsed = this.erp.parseRows(html, cfg);
+    if (parsed.length === 0) {
+      throw new Error('未从恩耐尔 ERP 解析到任何在制记录，已中止同步');
+    }
+    const snapshotDate = todayInShanghai();
+
+    // 上一次快照（用于计算新增/变动/消失）
+    const { data: prevRows } = await this.supabase
+      .from('customer_stock_orders')
+      .select('tw_no, part_number, balance_qty, can_ship_qty')
+      .eq('partner_code', cfg.cus);
+    const prevMap = new Map<string, { balance_qty: number; can_ship_qty: number }>(
+      (prevRows || []).map((row: Record<string, unknown>) => [
+        `${String(row.tw_no)}||${String(row.part_number)}`,
+        { balance_qty: Number(row.balance_qty) || 0, can_ship_qty: Number(row.can_ship_qty) || 0 },
+      ]),
+    );
+
+    let added = 0;
+    let changed = 0;
+    const nextKeys = new Set<string>();
+    for (const row of parsed) {
+      const key = `${row.tw_no}||${row.part_number}`;
+      nextKeys.add(key);
+      const prev = prevMap.get(key);
+      if (!prev) added += 1;
+      else if (
+        prev.balance_qty !== row.balance_qty ||
+        prev.can_ship_qty !== row.can_ship_qty
+      ) {
+        changed += 1;
+      }
+    }
+    const removed = Array.from(prevMap.keys()).filter((key) => !nextKeys.has(key)).length;
+
+    // 覆盖式同步：清空该供应商旧快照后写入本次数据（表结构唯一键 partner_code+tw_no+part_number）
+    const del = await this.supabase
+      .from('customer_stock_orders')
+      .delete()
+      .eq('partner_code', cfg.cus);
+    if (del.error) throw new Error(`清理旧快照失败: ${del.error.message}`);
+
+    const syncedAt = new Date().toISOString();
+    const payload = parsed.map((row) => ({
+      ...row,
+      partner_code: cfg.cus,
+      snapshot_date: snapshotDate,
+      synced_at: syncedAt,
+    }));
+    for (let i = 0; i < payload.length; i += 200) {
+      const chunk = payload.slice(i, i + 200);
+      const { error } = await this.supabase.from('customer_stock_orders').insert(chunk);
+      if (error) throw new Error(`写入在库快照失败: ${error.message}`);
+    }
+
+    const prices = await this.getPriceMap();
+    const withPrice = this.attachPrice(
+      payload.map((row, index) => ({ ...row, id: index }) as StockRowRecord),
+      prices,
+    );
+    const summary = this.buildSummary(withPrice);
+
+    const message =
+      `新增 ${added} 行 / 变动 ${changed} 行 / 消失 ${removed} 行` +
+      (summary.unpricedParts > 0 ? `，${summary.unpricedParts} 个料号未维护单价` : '');
+
+    await this.supabase.from('customer_stock_sync_logs').insert({
+      customer_name: CUSTOMER_NAME,
+      partner_code: cfg.cus,
+      snapshot_date: snapshotDate,
+      row_count: summary.rowCount,
+      part_count: summary.partCount,
+      tw_count: summary.twCount,
+      total_balance: summary.totalBalance,
+      total_can_ship: summary.totalCanShip,
+      total_amount: summary.totalBalanceAmount,
+      source: 'erp',
+      status: 'success',
+      message,
+    });
+
+    this.logger.log(`[客户在库] 同步完成：${message}`);
+    return {
+      code: 200,
+      msg: '同步成功',
+      data: { ...summary, added, changed, removed, message, syncedAt },
+    };
+  }
+
+  /** 每天 07:30 自动从恩耐尔 ERP 同步在库数据，彻底免去人工导入导出 */
+  @Cron('0 30 7 * * *', { timeZone: 'Asia/Shanghai' })
+  async autoSync() {
+    try {
+      const result = await this.sync();
+      this.logger.log(`[客户在库] 定时同步完成：${result.data.message}`);
+    } catch (error) {
+      const message = (error as Error).message;
+      this.logger.error(`[客户在库] 定时同步失败：${message}`);
+      await this.supabase.from('customer_stock_sync_logs').insert({
+        customer_name: CUSTOMER_NAME,
+        partner_code: '2036HM',
+        snapshot_date: todayInShanghai(),
+        source: 'cron',
+        status: 'failed',
+        message,
+      });
+    }
+  }
+
+  /** 在库明细（含单价、金额与汇总） */
+  async getRows(keyword?: string) {
+    let query = this.supabase
+      .from('customer_stock_orders')
+      .select('*')
+      .order('part_number', { ascending: true })
+      .order('tw_no', { ascending: true });
+    const kw = (keyword || '').trim();
+    if (kw) {
+      query = query.or(
+        `part_number.ilike.%${kw}%,part_spec.ilike.%${kw}%,tw_no.ilike.%${kw}%,pickup_part.ilike.%${kw}%`,
+      );
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(`查询在库明细失败: ${error.message}`);
+
+    const prices = await this.getPriceMap();
+    const rows = this.attachPrice((data || []) as StockRowRecord[], prices);
+    const { data: logs } = await this.supabase
+      .from('customer_stock_sync_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        rows,
+        summary: this.buildSummary(rows),
+        lastSync: logs?.[0] || null,
+      },
+    };
+  }
+
+  /** 差异核对：ERP 在库数据 vs 本系统主数据 */
+  async getDiff() {
+    const { data, error } = await this.supabase.from('customer_stock_orders').select('*');
+    if (error) throw new Error(`读取在库快照失败: ${error.message}`);
+    const rows = (data || []) as StockRowRecord[];
+
+    const prices = await this.getPriceMap();
+    const [{ data: parts }, { data: orders }] = await Promise.all([
+      this.supabase.from('parts').select('part_no'),
+      this.supabase.from('orders').select('order_no'),
+    ]);
+    const partSet = new Set(
+      (parts || []).map((p: Record<string, unknown>) => String(p.part_no || '').trim()).filter(Boolean),
+    );
+    const orderSet = new Set(
+      (orders || []).map((o: Record<string, unknown>) => String(o.order_no || '').trim()).filter(Boolean),
+    );
+
+    const items: DiffItem[] = [];
+    const missingPartSeen = new Set<string>();
+    const unpricedSeen = new Set<string>();
+
+    for (const row of rows) {
+      const partNumber = String(row.part_number || '').trim();
+      const twNo = String(row.tw_no || '').trim();
+      const balance = Number(row.balance_qty) || 0;
+      const canShip = Number(row.can_ship_qty) || 0;
+
+      if (!partSet.has(partNumber) && !missingPartSeen.has(partNumber)) {
+        missingPartSeen.add(partNumber);
+        items.push({
+          type: 'missing_part',
+          severity: 'warning',
+          part_number: partNumber,
+          tw_no: twNo,
+          tw_date: row.tw_date,
+          balance_qty: balance,
+          can_ship_qty: canShip,
+          message: '零件管理中不存在该料号，需先建立零件档案',
+        });
+      }
+
+      const price = prices.get(partNumber);
+      if ((price?.unit_price === null || price?.unit_price === undefined) && !unpricedSeen.has(partNumber)) {
+        unpricedSeen.add(partNumber);
+        items.push({
+          type: 'unpriced',
+          severity: 'warning',
+          part_number: partNumber,
+          tw_no: twNo,
+          tw_date: row.tw_date,
+          balance_qty: balance,
+          can_ship_qty: canShip,
+          message: '未维护报价单价，无法计算结存金额',
+        });
+      }
+
+      if (orderSet.size > 0 && !orderSet.has(twNo)) {
+        items.push({
+          type: 'missing_order',
+          severity: 'info',
+          part_number: partNumber,
+          tw_no: twNo,
+          tw_date: row.tw_date,
+          balance_qty: balance,
+          can_ship_qty: canShip,
+          message: '订单管理中未找到同号托工单，建议核对是否已建单',
+        });
+      }
+
+      if (balance < 0) {
+        items.push({
+          type: 'abnormal_qty',
+          severity: 'error',
+          part_number: partNumber,
+          tw_no: twNo,
+          tw_date: row.tw_date,
+          balance_qty: balance,
+          can_ship_qty: canShip,
+          message: 'ERP 结存为负数，数据异常，需与客户核对',
+        });
+      }
+      if (canShip > (Number(row.actual_issue_qty) || 0)) {
+        items.push({
+          type: 'abnormal_qty',
+          severity: 'error',
+          part_number: partNumber,
+          tw_no: twNo,
+          tw_date: row.tw_date,
+          balance_qty: balance,
+          can_ship_qty: canShip,
+          message: '可缴数量大于实发数量，数据异常',
+        });
+      }
+      if ((Number(row.shipped_pending) || 0) > 0) {
+        items.push({
+          type: 'pending_audit',
+          severity: 'info',
+          part_number: partNumber,
+          tw_no: twNo,
+          tw_date: row.tw_date,
+          balance_qty: balance,
+          can_ship_qty: canShip,
+          message: `有 ${row.shipped_pending} 件缴库未审，审核后结存才会更新`,
+        });
+      }
+    }
+
+    const groups = [
+      { type: 'missing_part', label: '料号缺失' },
+      { type: 'unpriced', label: '未定价' },
+      { type: 'abnormal_qty', label: '数量异常' },
+      { type: 'pending_audit', label: '缴库未审' },
+      { type: 'missing_order', label: '订单未匹配' },
+    ].map((group) => ({
+      ...group,
+      count: items.filter((item) => item.type === group.type).length,
+    }));
+
+    return {
+      code: 200,
+      msg: 'success',
+      data: {
+        items,
+        groups,
+        stats: {
+          totalItems: items.length,
+          errorCount: items.filter((i) => i.severity === 'error').length,
+          warningCount: items.filter((i) => i.severity === 'warning').length,
+          infoCount: items.filter((i) => i.severity === 'info').length,
+          partLibraryMissing: missingPartSeen.size,
+          unpricedParts: unpricedSeen.size,
+        },
+      },
+    };
+  }
+
+  /** 单价列表 */
+  async getPrices() {
+    const { data, error } = await this.supabase
+      .from('customer_part_prices')
+      .select('*')
+      .eq('customer_name', CUSTOMER_NAME)
+      .order('part_number', { ascending: true });
+    if (error) throw new Error(`查询单价失败: ${error.message}`);
+    return { code: 200, msg: 'success', data: data || [] };
+  }
+
+  /** 批量保存单价（料号 + 单价） */
+  async savePrices(items: Array<{ part_number?: string; unit_price?: number | string; price_source?: string; remark?: string }>) {
+    const rows = (items || [])
+      .map((item) => {
+        const partNumber = String(item.part_number || '').trim();
+        const priceRaw = item.unit_price;
+        const price =
+          priceRaw === null || priceRaw === undefined || String(priceRaw).trim() === ''
+            ? null
+            : Number(String(priceRaw).replace(/[^\d.-]/g, ''));
+        return {
+          customer_name: CUSTOMER_NAME,
+          part_number: partNumber,
+          unit_price: price === null || Number.isNaN(price) ? null : round2(price),
+          price_source: item.price_source || (price === null ? '未定价' : '确定价'),
+          remark: item.remark || null,
+          updated_at: new Date().toISOString(),
+        };
+      })
+      .filter((row) => row.part_number);
+
+    if (rows.length === 0) {
+      return { code: 400, msg: '没有可保存的单价数据', data: { saved: 0 } };
+    }
+
+    const { error } = await this.supabase
+      .from('customer_part_prices')
+      .upsert(rows, { onConflict: 'customer_name,part_number' });
+    if (error) throw new Error(`保存单价失败: ${error.message}`);
+    return { code: 200, msg: `已保存 ${rows.length} 条单价`, data: { saved: rows.length } };
+  }
+
+  /** 同步日志 */
+  async getLogs() {
+    const { data, error } = await this.supabase
+      .from('customer_stock_sync_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error) throw new Error(`查询同步日志失败: ${error.message}`);
+    return { code: 200, msg: 'success', data: data || [] };
+  }
+
+  /** ERP 连接信息（脱敏） */
+  async getErpConfig() {
+    const data = await this.erp.getPublicConfig();
+    return { code: 200, msg: 'success', data };
+  }
+}

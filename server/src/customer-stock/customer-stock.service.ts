@@ -23,6 +23,10 @@ export interface StockRowRecord extends ErpStockRow {
   price_source?: string | null;
   balance_amount?: number | null;
   can_ship_amount?: number | null;
+  reconcile_qty?: number | null;
+  reconcile_status?: string | null;
+  remark?: string | null;
+  diff_qty?: number | null;
 }
 
 const CUSTOMER_NAME = '恩耐尔';
@@ -70,12 +74,17 @@ export class CustomerStockService {
       const unitPrice = price?.unit_price ?? null;
       const balance = Number(row.balance_qty) || 0;
       const canShip = Number(row.can_ship_qty) || 0;
+      const reconcileQty =
+        row.reconcile_qty === null || row.reconcile_qty === undefined ? null : Number(row.reconcile_qty);
       return {
         ...row,
         unit_price: unitPrice,
         price_source: price?.price_source || (unitPrice === null ? '未定价' : '确定价'),
         balance_amount: unitPrice === null ? null : round2(balance * unitPrice),
         can_ship_amount: unitPrice === null ? null : round2(canShip * unitPrice),
+        reconcile_qty: reconcileQty,
+        reconcile_status: row.reconcile_status || 'pending',
+        diff_qty: reconcileQty === null || Number.isNaN(reconcileQty) ? null : round2(balance - reconcileQty),
       };
     });
   }
@@ -89,6 +98,8 @@ export class CustomerStockService {
     let totalCanShipAmount = 0;
     let unpricedParts = 0;
     let shippedPendingQty = 0;
+    let reconciledRows = 0;
+    let reconcileDiffQty = 0;
     const partAmountSeen = new Set<string>();
 
     for (const row of rows) {
@@ -106,6 +117,12 @@ export class CustomerStockService {
         partAmountSeen.add(key);
         unpricedParts += 1;
       }
+      if (row.reconcile_status === 'confirmed') {
+        reconciledRows += 1;
+      }
+      if (row.diff_qty !== null && row.diff_qty !== undefined) {
+        reconcileDiffQty += Number(row.diff_qty) || 0;
+      }
     }
 
     return {
@@ -118,6 +135,9 @@ export class CustomerStockService {
       totalCanShipAmount: round2(totalCanShipAmount),
       shippedPendingQty: round2(shippedPendingQty),
       unpricedParts,
+      reconciledRows,
+      pendingRows: rows.length - reconciledRows,
+      reconcileDiffQty: round2(reconcileDiffQty),
       snapshotDate: rows[0]?.snapshot_date || todayInShanghai(),
     };
   }
@@ -160,13 +180,7 @@ export class CustomerStockService {
     }
     const removed = Array.from(prevMap.keys()).filter((key) => !nextKeys.has(key)).length;
 
-    // 覆盖式同步：清空该供应商旧快照后写入本次数据（表结构唯一键 partner_code+tw_no+part_number）
-    const del = await this.supabase
-      .from('customer_stock_orders')
-      .delete()
-      .eq('partner_code', cfg.cus);
-    if (del.error) throw new Error(`清理旧快照失败: ${del.error.message}`);
-
+    // 增量同步：按唯一键 upsert，保留人工对账数据（对账数量/状态/备注不会因同步被覆盖）
     const syncedAt = new Date().toISOString();
     const payload = parsed.map((row) => ({
       ...row,
@@ -176,8 +190,26 @@ export class CustomerStockService {
     }));
     for (let i = 0; i < payload.length; i += 200) {
       const chunk = payload.slice(i, i + 200);
-      const { error } = await this.supabase.from('customer_stock_orders').insert(chunk);
+      const { error } = await this.supabase
+        .from('customer_stock_orders')
+        .upsert(chunk, { onConflict: 'partner_code,tw_no,part_number' });
       if (error) throw new Error(`写入在库快照失败: ${error.message}`);
+    }
+
+    // 清理本供应商本次已不存在于 ERP 的行
+    const { data: currentRows } = await this.supabase
+      .from('customer_stock_orders')
+      .select('id, tw_no, part_number')
+      .eq('partner_code', cfg.cus);
+    const staleIds = (currentRows || [])
+      .filter((row: Record<string, unknown>) => !nextKeys.has(`${String(row.tw_no)}||${String(row.part_number)}`))
+      .map((row: Record<string, unknown>) => Number(row.id));
+    if (staleIds.length > 0) {
+      const { error: cleanError } = await this.supabase
+        .from('customer_stock_orders')
+        .delete()
+        .in('id', staleIds);
+      if (cleanError) throw new Error(`清理失效快照失败: ${cleanError.message}`);
     }
 
     const prices = await this.getPriceMap();
@@ -418,7 +450,9 @@ export class CustomerStockService {
   }
 
   /** 批量保存单价（料号 + 单价） */
-  async savePrices(items: Array<{ part_number?: string; unit_price?: number | string; price_source?: string; remark?: string }>) {
+  async savePrices(
+    items: Array<{ part_number?: string; unit_price?: number | string | null; price_source?: string; remark?: string }>,
+  ) {
     const rows = (items || [])
       .map((item) => {
         const partNumber = String(item.part_number || '').trim();
@@ -447,6 +481,82 @@ export class CustomerStockService {
       .upsert(rows, { onConflict: 'customer_name,part_number' });
     if (error) throw new Error(`保存单价失败: ${error.message}`);
     return { code: 200, msg: `已保存 ${rows.length} 条单价`, data: { saved: rows.length } };
+  }
+
+  /** 表格批量提交对账修改（对账数量 / 对账状态 / 备注 / 单价） */
+  async batchUpdate(
+    items: Array<{
+      part_number?: string;
+      tw_no?: string;
+      unit_price?: number | string | null;
+      reconcile_qty?: number | string | null;
+      reconcile_status?: string;
+      remark?: string;
+    }>,
+  ) {
+    const list = items || [];
+    if (list.length === 0) {
+      return { code: 400, msg: '没有需要提交的修改', data: { updated: 0, priceUpdated: 0 } };
+    }
+
+    const now = new Date().toISOString();
+    const priceItems: Array<{ part_number: string; unit_price?: number | string | null; price_source?: string }> = [];
+    let updated = 0;
+
+    for (const item of list) {
+      const twNo = String(item.tw_no || '').trim();
+      const partNumber = String(item.part_number || '').trim();
+      if (!twNo || !partNumber) continue;
+
+      const patch: Record<string, unknown> = { updated_at: now };
+      if (item.reconcile_qty !== undefined) {
+        const raw = item.reconcile_qty;
+        const num = raw === null || String(raw).trim() === '' ? null : Number(String(raw).replace(/[^\d.-]/g, ''));
+        patch.reconcile_qty = num === null || Number.isNaN(num) ? null : round2(num);
+      }
+      if (item.remark !== undefined) {
+        patch.remark = String(item.remark || '').trim() || null;
+      }
+      if (item.reconcile_status !== undefined) {
+        const status = item.reconcile_status === 'confirmed' ? 'confirmed' : 'pending';
+        patch.reconcile_status = status;
+        patch.reconciled_at = status === 'confirmed' ? now : null;
+        patch.reconciled_by = status === 'confirmed' ? 'web' : null;
+      }
+
+      const { error } = await this.supabase
+        .from('customer_stock_orders')
+        .update(patch)
+        .eq('tw_no', twNo)
+        .eq('part_number', partNumber);
+      if (error) throw new Error(`提交对账修改失败(${partNumber}/${twNo}): ${error.message}`);
+      updated += 1;
+
+      if (item.unit_price !== undefined) {
+        priceItems.push({
+          part_number: partNumber,
+          unit_price: item.unit_price,
+          price_source:
+            item.unit_price === null || String(item.unit_price).trim() === '' ? '未定价' : '确定价',
+        });
+      }
+    }
+
+    let priceUpdated = 0;
+    if (priceItems.length > 0) {
+      const uniq = new Map<string, { part_number: string; unit_price?: number | string | null; price_source?: string }>();
+      for (const item of priceItems) {
+        uniq.set(item.part_number, item);
+      }
+      const priceResult = await this.savePrices(Array.from(uniq.values()));
+      priceUpdated = Number(priceResult?.data?.saved) || 0;
+    }
+
+    return {
+      code: 200,
+      msg: `已提交 ${updated} 行${priceUpdated ? `，更新单价 ${priceUpdated} 个料号` : ''}`,
+      data: { updated, priceUpdated },
+    };
   }
 
   /** 同步日志 */

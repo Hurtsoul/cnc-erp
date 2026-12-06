@@ -34,9 +34,28 @@ export class CustomerStockController {
   @Post('prices')
   @HttpCode(HttpStatus.OK)
   savePrices(
-    @Body() body: { items?: Array<{ part_number?: string; unit_price?: number | string; price_source?: string; remark?: string }> },
+    @Body() body: { items?: Array<{ part_number?: string; unit_price?: number | string | null; price_source?: string; remark?: string }> },
   ) {
     return this.customerStockService.savePrices(body?.items || []);
+  }
+
+  /** 表格批量提交对账修改 POST /api/customer-stock/batch-update */
+  @Post('batch-update')
+  @HttpCode(HttpStatus.OK)
+  batchUpdate(
+    @Body()
+    body: {
+      items?: Array<{
+        part_number?: string;
+        tw_no?: string;
+        unit_price?: number | string | null;
+        reconcile_qty?: number | string | null;
+        reconcile_status?: string;
+        remark?: string;
+      }>;
+    },
+  ) {
+    return this.customerStockService.batchUpdate(body?.items || []);
   }
 
   /** 同步日志 GET /api/customer-stock/logs */

@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { RefreshCw, Search, CircleAlert, CloudDownload, Coins, Package } from 'lucide-react-taro'
+import { RefreshCw, Search, CircleAlert, CloudDownload, Coins, Package, Pencil } from 'lucide-react-taro'
 
 interface StockRow {
   id: number
@@ -33,6 +33,17 @@ interface StockRow {
   unit_price: number | null
   price_source: string | null
   balance_amount: number | null
+  reconcile_qty: number | null
+  reconcile_status: string
+  remark: string | null
+  diff_qty: number | null
+}
+
+interface DraftRow {
+  unit_price?: string
+  reconcile_qty?: string
+  remark?: string
+  reconcile_status?: string
 }
 
 interface StockSummary {
@@ -45,6 +56,9 @@ interface StockSummary {
   totalCanShipAmount: number
   shippedPendingQty: number
   unpricedParts: number
+  reconciledRows: number
+  pendingRows: number
+  reconcileDiffQty: number
   snapshotDate: string
 }
 
@@ -93,6 +107,9 @@ const EMPTY_SUMMARY: StockSummary = {
   totalCanShipAmount: 0,
   shippedPendingQty: 0,
   unpricedParts: 0,
+  reconciledRows: 0,
+  pendingRows: 0,
+  reconcileDiffQty: 0,
   snapshotDate: '',
 }
 
@@ -135,6 +152,96 @@ export function WebCustomerStockContent() {
   const [prices, setPrices] = useState<PriceItem[]>([])
   const [priceText, setPriceText] = useState('')
   const [savingPrice, setSavingPrice] = useState(false)
+
+  const [editing, setEditing] = useState(false)
+  const [drafts, setDrafts] = useState<Record<string, DraftRow>>({})
+  const [submitting, setSubmitting] = useState(false)
+
+  const rowKey = (row: StockRow) => `${row.tw_no}||${row.part_number}`
+  const draftOf = (row: StockRow): DraftRow => drafts[rowKey(row)] || {}
+  const dirtyCount = Object.keys(drafts).length
+
+  const handleStartEdit = () => {
+    setDrafts({})
+    setEditing(true)
+  }
+
+  const handleCancelEdit = () => {
+    setDrafts({})
+    setEditing(false)
+  }
+
+  const setDraftField = (row: StockRow, patch: DraftRow) => {
+    const key = rowKey(row)
+    setDrafts((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), ...patch } }))
+  }
+
+  // 单价按料号生效：改一行即同步到该料号的所有托工单行
+  const setDraftPrice = (row: StockRow, value: string) => {
+    setDrafts((prev) => {
+      const next = { ...prev }
+      rows
+        .filter((item) => item.part_number === row.part_number)
+        .forEach((item) => {
+          const key = rowKey(item)
+          next[key] = { ...(next[key] || {}), unit_price: value }
+        })
+      return next
+    })
+  }
+
+  const markVisibleConfirmed = () => {
+    setDrafts((prev) => {
+      const next = { ...prev }
+      rows.forEach((item) => {
+        const key = rowKey(item)
+        next[key] = { ...(next[key] || {}), reconcile_status: 'confirmed' }
+      })
+      return next
+    })
+    Taro.showToast({ title: '已标记为已对账，请点击提交', icon: 'none' })
+  }
+
+  const handleSubmitDrafts = async () => {
+    const items = Object.entries(drafts).map(([key, draft]) => {
+      const [twNo, partNumber] = key.split('||')
+      const item: Record<string, unknown> = { tw_no: twNo, part_number: partNumber }
+      if (draft.reconcile_qty !== undefined) item.reconcile_qty = draft.reconcile_qty
+      if (draft.remark !== undefined) item.remark = draft.remark
+      if (draft.reconcile_status !== undefined) item.reconcile_status = draft.reconcile_status
+      if (draft.unit_price !== undefined) item.unit_price = draft.unit_price
+      return item
+    })
+    if (items.length === 0) {
+      Taro.showToast({ title: '没有需要提交的修改', icon: 'none' })
+      return
+    }
+    setSubmitting(true)
+    Taro.showLoading({ title: '正在提交对账修改…', mask: true })
+    try {
+      const res = await Network.request({
+        url: '/api/customer-stock/batch-update',
+        method: 'POST',
+        data: { items },
+      })
+      console.log('[客户在库] 批量提交响应', res.data)
+      Taro.hideLoading()
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: res.data?.msg || '提交成功', icon: 'success' })
+        setDrafts({})
+        setEditing(false)
+        await Promise.all([loadRows(keyword), loadDiff(), loadPrices()])
+      } else {
+        Taro.showToast({ title: res.data?.msg || '提交失败', icon: 'none' })
+      }
+    } catch (err) {
+      console.error('[客户在库] 批量提交失败', err)
+      Taro.hideLoading()
+      Taro.showToast({ title: '提交失败', icon: 'none' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const loadRows = useCallback(async (kw?: string) => {
     setLoading(true)
@@ -329,6 +436,17 @@ export function WebCustomerStockContent() {
                 <Text className="block text-lg font-semibold text-blue-600 mt-1">{formatMoney(summary.totalCanShipAmount)}</Text>
               </CardContent>
             </Card>
+            <Card className="flex-1">
+              <CardContent className="p-3">
+                <Text className="block text-xs text-slate-500">对账进度</Text>
+                <Text className="block text-lg font-semibold text-slate-800 mt-1">
+                  {summary.reconciledRows}/{summary.rowCount}
+                </Text>
+                <Text className="block text-xs text-slate-400 mt-1">
+                  待对账 {summary.pendingRows} · 差异量 {formatQty(summary.reconcileDiffQty)}
+                </Text>
+              </CardContent>
+            </Card>
           </View>
 
           <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -364,7 +482,37 @@ export function WebCustomerStockContent() {
                       <RefreshCw size={14} color="#fff" />
                       <Text className="block text-sm text-white ml-1">重置</Text>
                     </Button>
+                    {editing ? (
+                      <Button onClick={handleCancelEdit}>
+                        <Text className="block text-sm text-white">退出编辑</Text>
+                      </Button>
+                    ) : (
+                      <Button onClick={handleStartEdit}>
+                        <Pencil size={14} color="#fff" />
+                        <Text className="block text-sm text-white ml-1">表格对账</Text>
+                      </Button>
+                    )}
                   </View>
+
+                  {editing && (
+                    <View className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 mb-3">
+                      <View className="flex flex-row items-center justify-between">
+                        <Text className="block text-xs text-blue-700">
+                          已修改 {dirtyCount} 行 · 改一行单价会同步该料号全部托工单
+                        </Text>
+                        <View className="flex flex-row items-center gap-2">
+                          <Button onClick={markVisibleConfirmed}>
+                            <Text className="block text-xs text-white">全选标记已对账</Text>
+                          </Button>
+                          <Button onClick={handleSubmitDrafts} disabled={submitting || dirtyCount === 0}>
+                            <Text className="block text-xs text-white">
+                              {submitting ? '提交中…' : `批量提交（${dirtyCount}）`}
+                            </Text>
+                          </Button>
+                        </View>
+                      </View>
+                    </View>
+                  )}
 
                   {loading ? (
                     <Text className="block text-sm text-slate-500 py-6 text-center">加载中…</Text>
@@ -378,47 +526,133 @@ export function WebCustomerStockContent() {
                   ) : (
                     <ScrollView scrollX>
                       <Table className="min-w-max">
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead><Text className="block text-xs">料号</Text></TableHead>
-                              <TableHead><Text className="block text-xs">名称规格</Text></TableHead>
-                              <TableHead><Text className="block text-xs">托工单号</Text></TableHead>
-                              <TableHead><Text className="block text-xs">托工日期</Text></TableHead>
-                              <TableHead><Text className="block text-xs">结存</Text></TableHead>
-                              <TableHead><Text className="block text-xs">可缴</Text></TableHead>
-                              <TableHead><Text className="block text-xs">已缴</Text></TableHead>
-                              <TableHead><Text className="block text-xs">缴库未审</Text></TableHead>
-                              <TableHead><Text className="block text-xs">单价</Text></TableHead>
-                              <TableHead><Text className="block text-xs">结存金额</Text></TableHead>
-                              <TableHead><Text className="block text-xs">附加工艺</Text></TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {rows.map((row) => (
-                              <TableRow key={`${row.tw_no}-${row.part_number}`}>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead><Text className="block text-xs">料号</Text></TableHead>
+                            {editing ? null : <TableHead><Text className="block text-xs">名称规格</Text></TableHead>}
+                            <TableHead><Text className="block text-xs">托工单号</Text></TableHead>
+                            {editing ? null : <TableHead><Text className="block text-xs">托工日期</Text></TableHead>}
+                            <TableHead><Text className="block text-xs">结存</Text></TableHead>
+                            <TableHead><Text className="block text-xs">可缴</Text></TableHead>
+                            {editing ? null : <TableHead><Text className="block text-xs">已缴</Text></TableHead>}
+                            {editing ? null : <TableHead><Text className="block text-xs">缴库未审</Text></TableHead>}
+                            <TableHead><Text className="block text-xs">单价</Text></TableHead>
+                            {editing ? null : <TableHead><Text className="block text-xs">结存金额</Text></TableHead>}
+                            {editing ? <TableHead><Text className="block text-xs">对账数量</Text></TableHead> : null}
+                            {editing ? null : <TableHead><Text className="block text-xs">对账差异</Text></TableHead>}
+                            <TableHead><Text className="block text-xs">对账状态</Text></TableHead>
+                            <TableHead><Text className="block text-xs">对账备注</Text></TableHead>
+                            {editing ? null : <TableHead><Text className="block text-xs">附加工艺</Text></TableHead>}
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {rows.map((row) => {
+                            const draft = draftOf(row)
+                            const priceValue =
+                              draft.unit_price !== undefined
+                                ? draft.unit_price
+                                : row.unit_price === null
+                                  ? ''
+                                  : String(row.unit_price)
+                            const qtyValue =
+                              draft.reconcile_qty !== undefined
+                                ? draft.reconcile_qty
+                                : row.reconcile_qty === null
+                                  ? ''
+                                  : String(row.reconcile_qty)
+                            const remarkValue = draft.remark !== undefined ? draft.remark : row.remark || ''
+                            const status = draft.reconcile_status || row.reconcile_status
+                            const diffQty = row.diff_qty
+                            return (
+                              <TableRow key={rowKey(row)}>
                                 <TableCell><Text className="block text-xs font-medium text-slate-800">{row.part_number}</Text></TableCell>
-                                <TableCell><Text className="block text-xs text-slate-600">{row.part_spec || '-'}</Text></TableCell>
+                                {editing ? null : <TableCell><Text className="block text-xs text-slate-600">{row.part_spec || '-'}</Text></TableCell>}
                                 <TableCell><Text className="block text-xs text-slate-600">{row.tw_no}</Text></TableCell>
-                                <TableCell><Text className="block text-xs text-slate-600">{row.tw_date || '-'}</Text></TableCell>
+                                {editing ? null : <TableCell><Text className="block text-xs text-slate-600">{row.tw_date || '-'}</Text></TableCell>}
                                 <TableCell><Text className="block text-xs text-slate-800">{formatQty(row.balance_qty)}</Text></TableCell>
                                 <TableCell><Text className="block text-xs text-emerald-600">{formatQty(row.can_ship_qty)}</Text></TableCell>
-                                <TableCell><Text className="block text-xs text-slate-600">{formatQty(row.shipped_qty)}</Text></TableCell>
+                                {editing ? null : <TableCell><Text className="block text-xs text-slate-600">{formatQty(row.shipped_qty)}</Text></TableCell>}
+                                {editing ? null : (
+                                  <TableCell>
+                                    <Text className={`block text-xs ${Number(row.shipped_pending) > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                                      {formatQty(row.shipped_pending)}
+                                    </Text>
+                                  </TableCell>
+                                )}
                                 <TableCell>
-                                  <Text className={`block text-xs ${Number(row.shipped_pending) > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
-                                    {formatQty(row.shipped_pending)}
-                                  </Text>
+                                  {editing ? (
+                                    <View className="w-20">
+                                      <Input
+                                        value={priceValue}
+                                        onInput={(event) => setDraftPrice(row, event.detail.value)}
+                                        placeholder="未定价"
+                                      />
+                                    </View>
+                                  ) : (
+                                    <Text className={`block text-xs ${row.unit_price === null ? 'text-amber-600' : 'text-slate-800'}`}>
+                                      {row.unit_price === null ? '未定价' : formatMoney(row.unit_price)}
+                                    </Text>
+                                  )}
+                                </TableCell>
+                                {editing ? null : (
+                                  <TableCell><Text className="block text-xs text-slate-800">{formatMoney(row.balance_amount)}</Text></TableCell>
+                                )}
+                                {editing ? (
+                                  <TableCell>
+                                    <View className="w-20">
+                                      <Input
+                                        value={qtyValue}
+                                        onInput={(event) => setDraftField(row, { reconcile_qty: event.detail.value })}
+                                        placeholder={formatQty(row.balance_qty)}
+                                      />
+                                    </View>
+                                  </TableCell>
+                                ) : null}
+                                {editing ? null : (
+                                  <TableCell>
+                                    <Text
+                                      className={`block text-xs ${
+                                        diffQty === null || diffQty === undefined
+                                          ? 'text-slate-400'
+                                          : Math.abs(diffQty) > 0.001
+                                            ? 'text-red-600 font-medium'
+                                            : 'text-emerald-600'
+                                      }`}
+                                    >
+                                      {diffQty === null || diffQty === undefined ? '-' : formatQty(diffQty)}
+                                    </Text>
+                                  </TableCell>
+                                )}
+                                <TableCell>
+                                  <View
+                                    onClick={() =>
+                                      setDraftField(row, {
+                                        reconcile_status: status === 'confirmed' ? 'pending' : 'confirmed',
+                                      })
+                                    }
+                                  >
+                                    <Badge>{status === 'confirmed' ? '已对账' : '待对账'}</Badge>
+                                  </View>
                                 </TableCell>
                                 <TableCell>
-                                  <Text className={`block text-xs ${row.unit_price === null ? 'text-amber-600' : 'text-slate-800'}`}>
-                                    {row.unit_price === null ? '未定价' : formatMoney(row.unit_price)}
-                                  </Text>
+                                  {editing ? (
+                                    <View className="w-32">
+                                      <Input
+                                        value={remarkValue}
+                                        onInput={(event) => setDraftField(row, { remark: event.detail.value })}
+                                        placeholder="备注"
+                                      />
+                                    </View>
+                                  ) : (
+                                    <Text className="block text-xs text-slate-500">{row.remark || '-'}</Text>
+                                  )}
                                 </TableCell>
-                                <TableCell><Text className="block text-xs text-slate-800">{formatMoney(row.balance_amount)}</Text></TableCell>
-                                <TableCell><Text className="block text-xs text-slate-500">{row.extra_process || '-'}</Text></TableCell>
+                                {editing ? null : <TableCell><Text className="block text-xs text-slate-500">{row.extra_process || '-'}</Text></TableCell>}
                               </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
+                            )
+                          })}
+                        </TableBody>
+                      </Table>
                     </ScrollView>
                   )}
                 </CardContent>

@@ -145,10 +145,18 @@ mkdir -p /var/log/cnc-erp
 | `deploy/nginx.conf` | Nginx 配置文件 |
 | `deploy/ecosystem.config.js` | PM2 进程管理配置 |
 
-## 已知运维事实（2026-11 更新）
+## 已知运维事实（2026-12 更新）
 
-- 新机 `47.94.176.144`（生产入口）、旧机 `8.134.23.169`（备用）：两台均已配置 ed25519 公钥免密登录与 `*/5` 自动更新 cron，日志在 `/var/log/cnc-erp/auto-update.log`。
-- nginx 证书固定使用 `/etc/nginx/ssl/erp.cn.crt` 与 `erp.cn.key`（CN=erp.humcolor.cn）。旧机证书由新机同步复制，续期后需重新 `scp` 覆盖并 `systemctl reload nginx`。
+### 服务器部署现状
+
+| 角色 | 主机 | 说明 |
+|------|------|------|
+| 生产入口 | `47.94.176.144`（阿里云） | nginx 80/443 + NestJS API(3000，pm2 `cnc-erp-api`)，域名 `https://erp.humcolor.cn`，部署目录 `/opt/cnc-erp`，每日 03:00 数据备份到 `/opt/cnc-erp/backup/` |
+| 旧服务器 | `8.134.23.169`（阿里云） | 已退役：不再承载任何对外流量（域名解析已全部指向 47.94，API 3000 无响应，仅残留 nginx 80 默认页）。建议在阿里云控制台「停止」实例（按量付费停止即停止计费）；彻底移除费用可「释放实例」 |
+| 数据库 | 火山引擎托管 Supabase | `br-savvy-wren-8f434a84.supabase2.aidap-global.cn-beijing.volces.com`，业务数据（40 张表）全在云端，服务器本地不存数据，换机/重装不丢数据 |
+
+- 旧服务器 `8.134.23.169` 的 SSH 仅允许**密钥认证**（`PasswordAuthentication no`），无法用密码远程登录；如需在其上执行命令，需提供私钥或使用阿里云控制台远程连接（Workbench）。
+- 生产主机 `47.94.176.144`：nginx 证书固定使用 `/etc/nginx/ssl/erp.cn.crt` 与 `erp.cn.key`（CN=erp.humcolor.cn），已配置 `*/5` 自动更新 cron，日志在 `/var/log/cnc-erp/auto-update.log`。
 - 发布新版本：本地 `H5_PC_ENTRY=1 pnpm build:web` + `pnpm build:server` → 把 `dist-web`、`server/dist` 与源码打成一个 tar 上传到对象存储 `erp-deploy/cnc-erp-update.tar.gz`，同时写 `cnc-erp-version.txt` → 服务器 5 分钟内自动拉取、SKIP_BUILD 部署（包内自带产物，不占用服务器内存构建）。
 - 发布通道踩坑（2026-12 已修）：cron 的 `PATH` 只有 `/usr/bin:/bin`，`pm2` 常装在 `/usr/local/bin` 或 nvm 目录，缺失会导致 `deploy.sh` 末尾 `pm2 delete/start` 静默失败——静态文件已更新、后端仍是旧代码（假部署）。现在脚本顶部会补齐常见 PATH，并在启动 pm2 前校验命令是否存在。
 - 严禁在未确认更新包可下载的情况下先 `rm -rf /var/www/erp/*`：这会导致 nginx 直接 403、后端 dist 缺失导致 502。

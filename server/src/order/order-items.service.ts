@@ -517,6 +517,9 @@ export class OrderItemsService {
       }
       orderIds.push(orderId);
 
+      // 导入的订单同样需要默认工序（process_templates.is_default），否则排程/报工看不到工序
+      await this.ensureDefaultProcesses(orderId);
+
       // 同步零件档案：后续外发/成本归集都按零件号关联，避免重复建档
       if (itemNo) {
         const { error: partError } = await client
@@ -775,6 +778,44 @@ export class OrderItemsService {
         : 0;
     });
     return summary;
+  }
+
+  /**
+   * 按默认工艺模板（process_templates.is_default = true）为订单补默认工序。
+   * 已有工序的订单不重复生成，避免覆盖用户手工排好的工艺。
+   */
+  private async ensureDefaultProcesses(orderId: number): Promise<number> {
+    const client = getSupabaseClient();
+    try {
+      const { count } = await client
+        .from('order_processes')
+        .select('id', { count: 'exact', head: true })
+        .eq('order_id', orderId);
+      if ((count || 0) > 0) return 0;
+
+      const { data: templates } = await client
+        .from('process_templates')
+        .select('process_name, sequence')
+        .eq('is_default', true)
+        .order('sequence', { ascending: true });
+      if (!templates || templates.length === 0) return 0;
+
+      const rows = templates.map((template: any) => ({
+        order_id: orderId,
+        process_name: template.process_name,
+        sequence: template.sequence,
+        status: 'pending',
+      }));
+      const { error } = await client.from('order_processes').insert(rows as any);
+      if (error) {
+        this.logger.warn(`[订单明细导入] 生成默认工序失败 order=${orderId}: ${error.message}`);
+        return 0;
+      }
+      return rows.length;
+    } catch (err: any) {
+      this.logger.warn(`[订单明细导入] 生成默认工序异常 order=${orderId}: ${err?.message || err}`);
+      return 0;
+    }
   }
 
   /** 开票回款页用：按订单聚合零件号/数量/金额/接单与交期 */

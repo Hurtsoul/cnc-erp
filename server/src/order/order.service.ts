@@ -500,8 +500,15 @@ export class OrderService {
   }
 
   // 按默认工艺模板为订单生成工序（order_processes）。模板来自 process_templates(is_default=true)
-  private async ensureDefaultProcesses(orderId: number): Promise<void> {
+  private async ensureDefaultProcesses(orderId: number): Promise<number> {
     const client = getSupabaseClient();
+    // 幂等：已有工序的订单不再生成，避免重复导入/重复调用产生重复工序
+    const { count } = await client
+      .from('order_processes')
+      .select('id', { count: 'exact', head: true })
+      .eq('order_id', orderId);
+    if ((count || 0) > 0) return 0;
+
     const { data: templates } = await client
       .from('process_templates')
       .select('process_name, sequence')
@@ -515,8 +522,53 @@ export class OrderService {
       status: 'pending',
     }));
 
-    if (rows.length === 0) return;
-    await client.from('order_processes').insert(rows as any);
+    if (rows.length === 0) return 0;
+    const { error } = await client.from('order_processes').insert(rows as any);
+    if (error) return 0;
+    return rows.length;
+  }
+
+  /**
+   * 批量补默认工序：给「没有任何订单工序」的订单按模板补齐 0~N 工序。
+   * 用于历史导入订单（早期导入未生成工序）一次性修复。
+   */
+  async backfillDefaultProcesses(limit = 500) {
+    const client = getSupabaseClient();
+    const safeLimit = Math.min(Math.max(Number(limit) || 500, 1), 2000);
+    const { data: orders, error } = await client
+      .from('orders')
+      .select('id')
+      .order('id', { ascending: false })
+      .limit(safeLimit);
+    if (error) {
+      const { HttpException, HttpStatus } = require('@nestjs/common');
+      throw new HttpException(`查询订单失败: ${error.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+    const ids = (orders || []).map((row: any) => Number(row.id)).filter((id) => Number.isFinite(id));
+    if (ids.length === 0) {
+      return { scanned: 0, missing: 0, filled_orders: 0, filled_processes: 0 };
+    }
+
+    const { data: existing } = await client.from('order_processes').select('order_id').in('order_id', ids);
+    const hasProcesses = new Set((existing || []).map((row: any) => Number(row.order_id)));
+    const targets = ids.filter((id) => !hasProcesses.has(id));
+
+    let filledOrders = 0;
+    let filledProcesses = 0;
+    for (const orderId of targets) {
+      const created = await this.ensureDefaultProcesses(orderId);
+      if (created > 0) {
+        filledOrders += 1;
+        filledProcesses += created;
+      }
+    }
+
+    return {
+      scanned: ids.length,
+      missing: targets.length,
+      filled_orders: filledOrders,
+      filled_processes: filledProcesses,
+    };
   }
 
   // 日期字段容错：空串/null/undefined -> null；合法 YYYY-MM-DD 或 ISO -> 日期字符串；非法 -> 抛错
@@ -1086,9 +1138,11 @@ export class OrderService {
             }
             results.updated++;
             
-            // 如果有工序，先删除旧工序再添加新工序
+            // 如果有工序，先删除旧工序再添加新工序；没有则补默认工序（幂等）
             if (processesStr) {
               await client.from('order_processes').delete().eq('order_id', orderId);
+            } else {
+              await this.ensureDefaultProcesses(orderId);
             }
           } else {
             // 新增订单

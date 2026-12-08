@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2, ListChecks } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2, ListChecks, RefreshCw } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
 import { OrderFlowPanel } from '@/web/order-flow-panel'
@@ -94,6 +94,39 @@ export function WebOrdersContent() {
   const [importText, setImportText] = useState('')
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState<any>(null)
+  const [backfilling, setBackfilling] = useState(false)
+
+  // 一次性把「没有任何工序」的历史订单按默认模板补齐（导入老订单常见问题）
+  const handleBackfillProcesses = async () => {
+    try {
+      setBackfilling(true)
+      const res = await Network.request({
+        url: '/api/orders/backfill-processes',
+        method: 'POST',
+        data: { limit: 500 },
+      })
+      console.log('[补齐默认工序] 响应:', res.data)
+      if (res.data?.code !== 200) {
+        Taro.showToast({ title: res.data?.msg || '补齐失败', icon: 'none' })
+        return
+      }
+      const data = res.data?.data || {}
+      Taro.showModal({
+        title: '补齐默认工序',
+        content: `扫描 ${data.scanned || 0} 个订单\n缺工序订单 ${data.missing || 0} 个\n已补齐 ${data.filled_orders || 0} 个订单（${
+          data.filled_processes || 0
+        } 条工序）`,
+        showCancel: false,
+      })
+      fetchOrders()
+    } catch (err) {
+      console.error('[补齐默认工序] 失败:', err)
+      Taro.showToast({ title: '补齐失败', icon: 'none' })
+    } finally {
+      setBackfilling(false)
+    }
+  }
+
   // 零件明细表导入预览
   const [partsPreview, setPartsPreview] = useState<any>(null)
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
@@ -543,6 +576,17 @@ export function WebOrdersContent() {
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <FileUp size={14} color="#637089" />
                   <Text style={{ fontSize: '13px' }}>导入</Text>
+                </View>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={handleBackfillProcesses}
+                disabled={backfilling}
+                style={{ height: '36px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <RefreshCw size={14} color="#637089" />
+                  <Text style={{ fontSize: '13px' }}>{backfilling ? '补齐中...' : '补齐工序'}</Text>
                 </View>
               </Button>
               <Button variant="outline" onClick={handleExport} style={{ height: '36px' }}>

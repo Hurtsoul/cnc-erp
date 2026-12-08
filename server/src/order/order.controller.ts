@@ -40,6 +40,17 @@ export class OrderController {
    * body: { ids: number[], operator_id?: number, fields?: {...}, replace_part_number?: { old_part_number, new_part_number } }
    */
   /** 批量新增订单 POST /api/orders/bulk */
+  @Post('backfill-processes')
+  @HttpCode(HttpStatus.OK)
+  async backfillProcesses(@Body() body: { limit?: number }) {
+    const data = await this.orderService.backfillDefaultProcesses(body?.limit ?? 500);
+    return {
+      code: 200,
+      msg: `已为 ${data.filled_orders} 个订单补齐 ${data.filled_processes} 条默认工序`,
+      data,
+    };
+  }
+
   @Post('bulk')
   @HttpCode(HttpStatus.OK)
   async bulkCreateOrders(@Body() body: { rows?: Array<Record<string, any>>; operator_id?: number }) {

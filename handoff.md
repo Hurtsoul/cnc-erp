@@ -798,3 +798,32 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 - `pnpm build:weapp` / `pnpm build:tt` 成功，`dist/app.json` 与 `dist-tt/app.json` 的 tabBar 均为
   `打卡 / 排程 / 订单管理 / 我的`，`dist`、`dist-tt` 各 1.2MB（15 个页面 + 8 个 tabBar 图标）；
 - 订单页本身已预留 tabBar 空间（底部操作栏 `bottom: 50`、列表 `paddingBottom: 96px`、浮动按钮 `80px`），切为 tab 后不会被遮挡。
+
+---
+
+## v6.8 导入订单自动生成 0~5 默认工序（2026-12-08）
+
+### 现象
+> 导入的订单没有自动生成 0-5 的默认工序。
+
+### 根因
+默认工序模板在 `process_templates`（`工序0`~`工序5`，`sequence 0..5`，`is_default=true`），
+但**只有两条路径会生成** `order_processes`：
+1. `POST /api/orders`（新建订单）→ `ensureDefaultProcesses`；
+2. `POST /api/orders/import`（Excel 订单导入，且仅「新增」且未提供工序时）。
+
+而实际使用最多的是 **`POST /api/order-items/import`（客户 PO 零件明细表导入）**，它只建/更新 `orders`、`order_items`、`parts`，**完全没有生成 `order_processes`**，所以排程/报工里看不到工序。
+
+### 修复
+- `order-items.service.ts`：新增私有 `ensureDefaultProcesses(orderId)`（幂等：已有工序直接跳过；按模板批量插入 `status='pending'`），在 `commitImport` 每个订单（新建或已存在）落库后调用。
+- `order.service.ts`：
+  - `ensureDefaultProcesses` 增加幂等判断（避免重复调用产生重复工序），返回生成条数；
+  - Excel 订单导入命中「已存在订单」且未提供工序列时，也补默认工序；
+  - 新增 `backfillDefaultProcesses(limit)`：扫描最近 N 个订单，给「一条工序都没有」的订单按模板补齐。
+- 新增 `POST /api/orders/backfill-processes`（body `{limit?: number}`）→ 返回 `{scanned, missing, filled_orders, filled_processes}`。
+- 网页端订单管理加「补齐工序」按钮：一键修复历史订单，完成后弹窗展示扫描/缺失/补齐数量。
+
+### 验证
+- 实测 `POST /api/order-items/import`（`TEST-IMP-001`）→ 订单 `order_no=TEST-IMP-001-T001` 自动带 `工序0~工序5` 共 6 条（测试订单已删除）；
+- 实测 `POST /api/orders/backfill-processes` → `已为 1 个订单补齐 6 条默认工序`；
+- `pnpm validate`、`pnpm build:web`、`pnpm build:server` 通过，已发布（版本 `default-process-12082224`）。

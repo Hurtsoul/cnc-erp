@@ -871,7 +871,16 @@ const OrdersPage = () => {
       {/* 顶部 Header（固定高度区，不参与滚动） */}
       <View className="flex-shrink-0 bg-background border-b border-border">
         <View className="flex items-center justify-between px-4 pt-3 pb-2">
-          <Text className="text-xl font-bold text-foreground">{batchMode ? '批量选择' : '订单管理'}</Text>
+          <View className="flex flex-col">
+            <Text className="text-xl font-bold text-foreground">
+              {batchMode ? '批量选择' : '订单管理'}
+            </Text>
+            {!batchMode ? (
+              <Text className="block text-xs text-muted-foreground mt-1">
+                {orders.length} 个订单{allOrders.length !== orders.length ? ` · 共 ${allOrders.length}` : ''}
+              </Text>
+            ) : null}
+          </View>
           {!batchMode ? (
             <View className="flex items-center gap-1">
               {/* 扫码查询 */}

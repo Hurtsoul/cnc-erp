@@ -91,10 +91,10 @@ export default defineAppConfig({
         selectedIconPath: './assets/tabbar/gantt-chart-active.png'
       },
       {
-        pagePath: 'pages/warehouse/index',
-        text: '仓库',
-        iconPath: './assets/tabbar/warehouse.png',
-        selectedIconPath: './assets/tabbar/warehouse-active.png'
+        pagePath: 'pages/orders/index',
+        text: '订单管理',
+        iconPath: './assets/tabbar/clipboard-list.png',
+        selectedIconPath: './assets/tabbar/clipboard-list-active.png'
       },
       {
         pagePath: 'pages/profile/index',

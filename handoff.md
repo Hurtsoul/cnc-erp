@@ -781,3 +781,20 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 - 已发布（版本 `parts-batch-12062003`）。
 
 > 注意：测试过程中误删的两个零件（`4B59B76`、`1002791`）已用 batch-import 复原（id 变化，无外键引用，不影响关联）。
+
+---
+
+## v6.7 小程序 tabBar：「仓库」→「订单管理」（2026-12-05）
+
+### 变更
+- `src/app.config.ts`：tabBar 第 3 项由 `pages/warehouse/index`（仓库）改为 `pages/orders/index`（订单管理），
+  图标用 `assets/tabbar/clipboard-list.png` / `clipboard-list-active.png`（用 `npx taro-lucide-tabbar ClipboardList -c "#6B7280" -a "#1E40AF" -s 81` 重新生成，与 tabBar 配色一致）。
+- `src/pages/profile/index.tsx`：`handleMenuClick` 增加 tabBar 页面判断，`/pages/index/index`、`/pages/schedule/index`、`/pages/orders/index`、`/pages/profile/index` 一律走 `Taro.switchTab`（否则从「我的 → 订单管理」进来会报 navigateTo 失败）。
+- `src/pages/orders/index.tsx`：Header 标题下补一行「N 个订单 · 共 M」，避免与原生导航栏标题重复同时补充信息。
+- `pages/warehouse/index` 仍保留在 `pages` 数组（无任何入口引用，不影响包体积红线：微信/抖音均 1.2MB）。
+
+### 验证
+- `pnpm validate` 通过；
+- `pnpm build:weapp` / `pnpm build:tt` 成功，`dist/app.json` 与 `dist-tt/app.json` 的 tabBar 均为
+  `打卡 / 排程 / 订单管理 / 我的`，`dist`、`dist-tt` 各 1.2MB（15 个页面 + 8 个 tabBar 图标）；
+- 订单页本身已预留 tabBar 空间（底部操作栏 `bottom: 50`、列表 `paddingBottom: 96px`、浮动按钮 `80px`），切为 tab 后不会被遮挡。

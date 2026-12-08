@@ -516,11 +516,18 @@ const ProfilePage = () => {
     });
   };
 
+  // tabBar 页面必须用 switchTab，navigateTo 会直接失败
+  const TAB_BAR_PAGES = ['/pages/index/index', '/pages/schedule/index', '/pages/orders/index', '/pages/profile/index'];
+
   const handleMenuClick = (item: MenuItem) => {
     if (item.onClick) {
       item.onClick();
     } else if (item.path) {
-      Taro.navigateTo({ url: item.path });
+      if (TAB_BAR_PAGES.includes(item.path)) {
+        Taro.switchTab({ url: item.path });
+      } else {
+        Taro.navigateTo({ url: item.path });
+      }
     } else {
       Taro.showToast({
         title: '功能开发中',

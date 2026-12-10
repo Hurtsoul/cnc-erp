@@ -30,6 +30,7 @@ import { DeliveryModule } from '@/delivery/delivery.module';
 import { InvoiceModule } from '@/invoice/invoice.module';
 import { PartCostModule } from '@/part-cost/part-cost.module';
 import { CustomerStockModule } from '@/customer-stock/customer-stock.module';
+import { OperationLogModule } from '@/operation-log/operation-log.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { CustomerStockModule } from '@/customer-stock/customer-stock.module';
     InvoiceModule,
     PartCostModule,
     CustomerStockModule,
+    OperationLogModule,
   ],
   controllers: [AppController],
   providers: [AppService],

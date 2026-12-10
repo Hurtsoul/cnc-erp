@@ -24,6 +24,10 @@ export interface Order {
   thumbnail?: string
   /** 订单金额（导入明细时按 Σ总价 汇总） */
   total_amount?: number
+  /** 领取人（由登录账号写入，后端留痕） */
+  claimed_by_id?: number | null
+  claimed_by_name?: string | null
+  claimed_at?: string | null
 }
 
 export interface Process {

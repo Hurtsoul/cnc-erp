@@ -2,6 +2,7 @@ import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OrderService } from './order.service';
 import { AuthService } from '../auth/auth.service';
+import { OperationLogService } from '../operation-log/operation-log.service';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 
@@ -9,8 +10,33 @@ import * as fs from 'fs';
 export class OrderController {
   constructor(
     private readonly orderService: OrderService,
-    private readonly authService: AuthService
+    private readonly authService: AuthService,
+    private readonly operationLog: OperationLogService
   ) {}
+
+  /** 领取订单：领取人取自登录账号 */
+  @Post(':id/claim')
+  @HttpCode(HttpStatus.OK)
+  async claimOrder(@Param('id') id: string, @Req() req: Request) {
+    try {
+      const operator = await this.operationLog.resolveOperator(req as any);
+      return await this.orderService.claimOrder(Number(id), operator);
+    } catch (err: any) {
+      return { code: 400, msg: err?.message || '领取失败' };
+    }
+  }
+
+  /** 释放订单 */
+  @Post(':id/release')
+  @HttpCode(HttpStatus.OK)
+  async releaseOrder(@Param('id') id: string, @Req() req: Request) {
+    try {
+      const operator = await this.operationLog.resolveOperator(req as any);
+      return await this.orderService.releaseOrder(Number(id), operator);
+    } catch (err: any) {
+      return { code: 400, msg: err?.message || '释放失败' };
+    }
+  }
 
   @Get()
   async getOrders(@Query('status') status?: string) {
@@ -67,7 +93,7 @@ export class OrderController {
   /** 批量删除订单 POST /api/orders/batch-delete */
   @Post('batch-delete')
   @HttpCode(HttpStatus.OK)
-  async bulkDeleteOrders(@Body() body: { ids?: number[]; operator_id?: number }) {
+  async bulkDeleteOrders(@Req() req: Request, @Body() body: { ids?: number[]; operator_id?: number }) {
     if (body.operator_id) {
       const permission = await this.authService.checkManagePermission(body.operator_id)
       if (!permission.hasPermission) {
@@ -75,12 +101,19 @@ export class OrderController {
       }
     }
     const data = await this.orderService.bulkDeleteOrders(body.ids || [], body.operator_id)
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'order',
+      action: 'delete',
+      summary: `批量删除 ${data.deleted} 个订单`,
+      batch_id: `order-del-${Date.now()}`,
+    })
     return { code: 200, msg: `已删除 ${data.deleted} 个订单`, data }
   }
 
   @Post('batch-update')
   @HttpCode(HttpStatus.OK)
   async batchUpdateOrders(
+    @Req() req: Request,
     @Body() body: {
       ids: number[];
       operator_id?: number;
@@ -106,7 +139,18 @@ export class OrderController {
       }
     }
 
-    return await this.orderService.batchUpdateOrders(body?.ids || [], body?.fields, body?.replace_part_number, operatorId);
+    const result = await this.orderService.batchUpdateOrders(body?.ids || [], body?.fields, body?.replace_part_number, operatorId);
+    const batchId = `order-bulk-${Date.now()}`;
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'order',
+      action: 'update',
+      summary: `批量修改 ${(body?.ids || []).length} 个订单`,
+      field_changes: Object.fromEntries(
+        Object.entries(body?.fields || {}).map(([k, v]) => [k, { before: null, after: v }]),
+      ),
+      batch_id: batchId,
+    });
+    return result;
   }
 
   // 通过跟踪码查询订单
@@ -225,6 +269,7 @@ export class OrderController {
   @HttpCode(HttpStatus.OK)
   async advanceLifecycle(
     @Param('id') id: string,
+    @Req() req: Request,
     @Body() body: { target_status: string; operator_name?: string; operator_id?: number; remark?: string }
   ) {
     try {
@@ -235,6 +280,13 @@ export class OrderController {
         body.operator_id,
         body.remark,
       )
+      await this.operationLog.logFromRequest(req, {
+        entity_type: 'order',
+        entity_id: this.parseId(id),
+        action: 'update',
+        summary: `订单状态推进至 ${body.target_status}${body.remark ? `｜${body.remark}` : ''}`,
+        field_changes: { 状态: { before: null, after: body.target_status } },
+      })
       return data
     } catch (err: any) {
       return { code: 400, msg: err.message }
@@ -243,6 +295,7 @@ export class OrderController {
 
   @Post()
   async createOrder(
+    @Req() req: Request,
     @Body() body: {
       order_no: string;
       customer_name: string;
@@ -264,12 +317,22 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.createOrder(body);
+    const result = await this.orderService.createOrder(body);
+    const created = (result as any)?.data ?? result;
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'order',
+      entity_id: created?.id ?? null,
+      entity_no: created?.order_no ?? body.order_no,
+      action: 'create',
+      summary: `新建订单 ${created?.order_no ?? body.order_no}`,
+    });
+    return result;
   }
 
   @Put(':id')
   async updateOrder(
     @Param('id') id: string,
+    @Req() req: Request,
     @Body() body: {
       order_no?: string;
       customer_name?: string;
@@ -294,12 +357,25 @@ export class OrderController {
     
     // operator_id 不写入 orders 表，仅用于审计日志
     const { operator_id, ...updateData } = body;
-    return await this.orderService.updateOrder(this.parseId(id), { ...updateData, operator_id });
+    const result = await this.orderService.updateOrder(this.parseId(id), { ...updateData, operator_id });
+    const changed = (result as any)?.data ?? result;
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'order',
+      entity_id: this.parseId(id),
+      entity_no: changed?.order_no ?? updateData.order_no ?? null,
+      action: 'update',
+      summary: `修改订单 ${changed?.order_no ?? this.parseId(id)}`,
+      field_changes: Object.fromEntries(
+        Object.entries(updateData).map(([k, v]) => [k, { before: null, after: v }]),
+      ),
+    });
+    return result;
   }
 
   @Patch(':id/status')
   async updateOrderStatus(
     @Param('id') id: string,
+    @Req() req: Request,
     @Body() body: { status: string; operator_id?: number }
   ) {
     // 权限验证
@@ -310,11 +386,21 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.updateOrderStatus(this.parseId(id), body.status, body.operator_id);
+    const result = await this.orderService.updateOrderStatus(this.parseId(id), body.status, body.operator_id);
+    const changed = (result as any)?.data ?? result;
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'order',
+      entity_id: this.parseId(id),
+      entity_no: changed?.order_no ?? null,
+      action: 'update',
+      summary: `订单 ${changed?.order_no ?? this.parseId(id)} 状态变更为 ${body.status}`,
+      field_changes: { 状态: { before: changed?.status ?? null, after: body.status } },
+    });
+    return result;
   }
 
   @Delete(':id')
-  async deleteOrder(@Param('id') id: string, @Body() body?: { operator_id?: number }) {
+  async deleteOrder(@Param('id') id: string, @Req() req: Request, @Body() body?: { operator_id?: number }) {
     // 权限验证
     if (body?.operator_id) {
       const permission = await this.authService.checkManagePermission(body.operator_id)
@@ -323,7 +409,15 @@ export class OrderController {
       }
     }
     
-    return await this.orderService.deleteOrder(this.parseId(id), body?.operator_id);
+    const result = await this.orderService.deleteOrder(this.parseId(id), body?.operator_id);
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'order',
+      entity_id: this.parseId(id),
+      entity_no: (result as any)?.order_no ?? null,
+      action: 'delete',
+      summary: `删除订单 ${(result as any)?.order_no ?? this.parseId(id)}`,
+    });
+    return result;
   }
 
   /**

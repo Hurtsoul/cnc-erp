@@ -1,9 +1,41 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import { Request } from 'express';
 import { PartsService } from './parts.service';
+import { OperationLogService } from '../operation-log/operation-log.service';
 
 @Controller('parts')
 export class PartsController {
-  constructor(private readonly partsService: PartsService) {}
+  constructor(
+    private readonly partsService: PartsService,
+    private readonly operationLog: OperationLogService,
+  ) {}
+
+  /** 用客户在库料号一键建档 POST /api/parts/from-stock */
+  @Post('from-stock')
+  @HttpCode(HttpStatus.OK)
+  async fromStock(@Req() req: Request, @Body() body: { part_numbers?: string[] }) {
+    const data = await this.partsService.fromCustomerStock(body?.part_numbers);
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'part',
+      action: 'import',
+      summary: `从客户在库料号建立零件档案：新增 ${data.created} 个`,
+      batch_id: `part-from-stock-${Date.now()}`,
+    });
+    return { code: 200, msg: `新增 ${data.created} 个零件档案`, data };
+  }
+
+  /** 标记历史测试数据 POST /api/parts/mark-test-data */
+  @Post('mark-test-data')
+  @HttpCode(HttpStatus.OK)
+  async markTestData(@Req() req: Request) {
+    const data = await this.partsService.markTestData();
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'part',
+      action: 'update',
+      summary: `标记测试零件数据 ${data.marked} 条`,
+    });
+    return { code: 200, msg: `已标记 ${data.marked} 条测试数据`, data };
+  }
 
   @Get()
   @HttpCode(HttpStatus.OK)

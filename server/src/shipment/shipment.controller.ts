@@ -10,12 +10,18 @@ import {
   ParseIntPipe,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common'
+import { Request } from 'express'
 import { ShipmentService } from './shipment.service'
+import { OperationLogService } from '../operation-log/operation-log.service'
 
 @Controller('shipments')
 export class ShipmentController {
-  constructor(private readonly shipmentService: ShipmentService) {}
+  constructor(
+    private readonly shipmentService: ShipmentService,
+    private readonly operationLog: OperationLogService,
+  ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -34,6 +40,7 @@ export class ShipmentController {
   @Post()
   @HttpCode(HttpStatus.OK)
   async create(
+    @Req() req: Request,
     @Body()
     body: {
       order_id: number
@@ -48,6 +55,13 @@ export class ShipmentController {
     },
   ) {
     const data = await this.shipmentService.create(body)
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'shipment',
+      entity_id: (data as any)?.id ?? null,
+      entity_no: (data as any)?.shipment_no ?? null,
+      action: 'create',
+      summary: `新建出货单 ${(data as any)?.shipment_no ?? ''}`,
+    })
     return { code: 200, msg: 'success', data }
   }
 
@@ -76,15 +90,35 @@ export class ShipmentController {
 
   @Put(':id')
   @HttpCode(HttpStatus.OK)
-  async update(@Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>) {
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: Request,
+    @Body() body: Record<string, unknown>,
+  ) {
     const data = await this.shipmentService.update(id, body)
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'shipment',
+      entity_id: id,
+      entity_no: (data as any)?.shipment_no ?? null,
+      action: 'update',
+      summary: `修改出货单 ${(data as any)?.shipment_no ?? id}`,
+      field_changes: Object.fromEntries(
+        Object.entries(body || {}).map(([k, v]) => [k, { before: null, after: v }]),
+      ),
+    })
     return { code: 200, msg: 'success', data }
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  async remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req: Request) {
     const data = await this.shipmentService.remove(id)
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'shipment',
+      entity_id: id,
+      action: 'delete',
+      summary: `删除出货单 #${id}`,
+    })
     return { code: 200, msg: 'success', data }
   }
 
@@ -92,16 +126,31 @@ export class ShipmentController {
   @HttpCode(HttpStatus.OK)
   async confirmShipped(
     @Param('id', ParseIntPipe) id: number,
+    @Req() req: Request,
     @Body() body: { operator_name?: string },
   ) {
     const data = await this.shipmentService.confirmShipped(id, body?.operator_name)
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'shipment',
+      entity_id: id,
+      entity_no: (data as any)?.shipment_no ?? null,
+      action: 'confirm',
+      summary: `确认出货 #${id}`,
+    })
     return { code: 200, msg: 'success', data }
   }
 
   @Post(':id/sign')
   @HttpCode(HttpStatus.OK)
-  async confirmSigned(@Param('id', ParseIntPipe) id: number) {
+  async confirmSigned(@Param('id', ParseIntPipe) id: number, @Req() req: Request) {
     const data = await this.shipmentService.confirmSigned(id)
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'shipment',
+      entity_id: id,
+      entity_no: (data as any)?.shipment_no ?? null,
+      action: 'confirm',
+      summary: `确认签收 #${id}`,
+    })
     return { code: 200, msg: 'success', data }
   }
 }

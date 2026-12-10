@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
+import { OperationLogService, type OperatorContext } from '../operation-log/operation-log.service';
 import * as xlsx from 'xlsx';
 
 // 将时间整理为北京时间 YYYY-MM-DD（固定 Asia/Shanghai，不受服务器/浏览器时区影响）
@@ -71,6 +72,8 @@ function convertProcessIds(processesStr: string): string[] {
 
 @Injectable()
 export class OrderService {
+  constructor(private readonly operationLog: OperationLogService) {}
+
   // 生成物料跟踪码 MT-YYYYMMDD-XXXX
   private generateTrackingNo(): string {
     const now = new Date();
@@ -285,6 +288,105 @@ export class OrderService {
     if (pending) return pending.process_name;
     
     return '已完成';
+  }
+
+  /** 领取订单：领取人一律取自登录账号 */
+  async claimOrder(orderId: number, operator: OperatorContext) {
+    const client = getSupabaseClient();
+    const { data: order, error: readError } = await client
+      .from('orders')
+      .select('id, order_no, claimed_by_id, claimed_by_name')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (readError) throw new Error(readError.message);
+    if (!order) throw new Error('订单不存在');
+
+    const current = order as { id: number; order_no: string; claimed_by_id: number | null; claimed_by_name: string | null };
+    if (current.claimed_by_id && current.claimed_by_id !== operator.id) {
+      throw new Error(`该订单已由 ${current.claimed_by_name || '他人'} 领取`);
+    }
+
+    const { data, error } = await client
+      .from('orders')
+      .update({
+        claimed_by_id: operator.id,
+        claimed_by_name: operator.name,
+        claimed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    await this.operationLog.log(
+      {
+        entity_type: 'order',
+        entity_id: orderId,
+        entity_no: current.order_no,
+        action: 'claim',
+        summary: `${operator.name} 领取了订单 ${current.order_no}`,
+        field_changes: {
+          领取人: { before: current.claimed_by_name || null, after: operator.name },
+        },
+      },
+      operator,
+    );
+
+    return { code: 200, msg: 'success', data };
+  }
+
+  /** 释放订单：仅本人或管理员可释放 */
+  async releaseOrder(orderId: number, operator: OperatorContext) {
+    const client = getSupabaseClient();
+    const { data: order, error: readError } = await client
+      .from('orders')
+      .select('id, order_no, claimed_by_id, claimed_by_name')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (readError) throw new Error(readError.message);
+    if (!order) throw new Error('订单不存在');
+
+    const current = order as { id: number; order_no: string; claimed_by_id: number | null; claimed_by_name: string | null };
+    if (!current.claimed_by_id) {
+      return { code: 200, msg: '该订单尚未领取', data: order };
+    }
+    if (current.claimed_by_id !== operator.id && operator.role !== 'admin') {
+      throw new Error('只有领取人本人或管理员可以释放该订单');
+    }
+
+    const { data, error } = await client
+      .from('orders')
+      .update({
+        claimed_by_id: null,
+        claimed_by_name: null,
+        claimed_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    await this.operationLog.log(
+      {
+        entity_type: 'order',
+        entity_id: orderId,
+        entity_no: current.order_no,
+        action: 'release',
+        summary: `${operator.name} 释放了订单 ${current.order_no}`,
+        field_changes: {
+          领取人: { before: current.claimed_by_name || null, after: null },
+        },
+      },
+      operator,
+    );
+
+    return { code: 200, msg: 'success', data };
   }
 
   async getOrders(status?: string) {

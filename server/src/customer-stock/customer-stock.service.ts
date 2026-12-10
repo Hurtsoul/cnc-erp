@@ -284,6 +284,31 @@ export class CustomerStockService {
 
     const prices = await this.getPriceMap();
     const rows = this.attachPrice((data || []) as StockRowRecord[], prices);
+
+    // 与订单/零件档案建立关联，便于从在库直接看生产进度
+    const partNumbers = Array.from(new Set(rows.map((row) => String(row.part_number || '').trim()))).filter(Boolean);
+    const linkedOrders = new Map<string, { order_no: string; status: string }>();
+    if (partNumbers.length) {
+      const { data: orders } = await this.supabase
+        .from('orders')
+        .select('order_no, part_number, status, created_at')
+        .in('part_number', partNumbers)
+        .order('created_at', { ascending: false });
+      for (const order of (orders || []) as Array<Record<string, any>>) {
+        const key = String(order.part_number || '').trim();
+        if (key && !linkedOrders.has(key)) {
+          linkedOrders.set(key, { order_no: order.order_no, status: order.status });
+        }
+      }
+    }
+    const enrichedRows = rows.map((row) => {
+      const linked = linkedOrders.get(String(row.part_number || '').trim());
+      return {
+        ...row,
+        linked_order_no: linked?.order_no || null,
+        linked_order_status: linked?.status || null,
+      };
+    });
     const { data: logs } = await this.supabase
       .from('customer_stock_sync_logs')
       .select('*')
@@ -294,7 +319,7 @@ export class CustomerStockService {
       code: 200,
       msg: 'success',
       data: {
-        rows,
+        rows: enrichedRows,
         summary: this.buildSummary(rows),
         lastSync: logs?.[0] || null,
       },
@@ -310,13 +335,18 @@ export class CustomerStockService {
     const prices = await this.getPriceMap();
     const [{ data: parts }, { data: orders }] = await Promise.all([
       this.supabase.from('parts').select('part_no'),
-      this.supabase.from('orders').select('order_no'),
+      this.supabase.from('orders').select('order_no, part_number'),
     ]);
     const partSet = new Set(
       (parts || []).map((p: Record<string, unknown>) => String(p.part_no || '').trim()).filter(Boolean),
     );
-    const orderSet = new Set(
+    const orderNoSet = new Set(
       (orders || []).map((o: Record<string, unknown>) => String(o.order_no || '').trim()).filter(Boolean),
+    );
+    const orderPartSet = new Set(
+      (orders || [])
+        .map((o: Record<string, unknown>) => String(o.part_number || '').trim())
+        .filter(Boolean),
     );
 
     const items: DiffItem[] = [];
@@ -358,7 +388,7 @@ export class CustomerStockService {
         });
       }
 
-      if (orderSet.size > 0 && !orderSet.has(twNo)) {
+      if (!orderNoSet.has(twNo) && !orderPartSet.has(partNumber)) {
         items.push({
           type: 'missing_order',
           severity: 'info',
@@ -367,7 +397,7 @@ export class CustomerStockService {
           tw_date: row.tw_date,
           balance_qty: balance,
           can_ship_qty: canShip,
-          message: '订单管理中未找到同号托工单，建议核对是否已建单',
+          message: '订单管理中未找到该托工单/料号的订单，建议核对是否已建单',
         });
       }
 

@@ -38,6 +38,77 @@ export class PartsService {
     return data;
   }
 
+  /** 用客户在库料号一键建立零件档案（已存在则跳过） */
+  async fromCustomerStock(partNumbers?: string[]) {
+    const supabase = getSupabaseClient();
+    let stockQuery = supabase
+      .from('customer_stock_orders')
+      .select('part_number, part_spec, vendor_name');
+    if (partNumbers && partNumbers.length) {
+      stockQuery = stockQuery.in('part_number', partNumbers);
+    }
+    const { data: stockRows, error: stockError } = await stockQuery;
+    if (stockError) throw stockError;
+
+    const unique = new Map<string, { part_number: string; part_spec?: string; vendor_name?: string }>();
+    for (const row of (stockRows || []) as Array<Record<string, any>>) {
+      const key = String(row.part_number || '').trim();
+      if (!key || unique.has(key)) continue;
+      unique.set(key, row as any);
+    }
+    if (!unique.size) return { created: 0, skipped: 0, parts: [] };
+
+    const { data: existRows, error: existError } = await supabase
+      .from('parts')
+      .select('part_id')
+      .in('part_id', Array.from(unique.keys()));
+    if (existError) throw existError;
+    const existSet = new Set(((existRows || []) as Array<{ part_id: string }>).map((r) => r.part_id));
+
+    const inserts: Array<Record<string, any>> = [];
+    for (const [partNumber, row] of unique) {
+      if (existSet.has(partNumber)) continue;
+      inserts.push({
+        part_id: partNumber,
+        part_no: partNumber,
+        part_name: row.part_spec || partNumber,
+        remark: [row.vendor_name ? `厂商：${row.vendor_name}` : '', '来源：客户 ERP 在库']
+          .filter(Boolean)
+          .join('｜'),
+        data_source: 'customer-erp',
+      });
+    }
+    if (!inserts.length) return { created: 0, skipped: unique.size, parts: [] };
+
+    const { data, error } = await supabase.from('parts').insert(inserts).select();
+    if (error) throw error;
+    return { created: (data || []).length, skipped: unique.size - inserts.length, parts: data || [] };
+  }
+
+  /** 标记历史测试数据（占位名称/明显测试料号），便于列表默认过滤 */
+  async markTestData() {
+    const supabase = getSupabaseClient();
+    const ids = new Set<number>();
+
+    const { data: placeholder, error: e1 } = await supabase
+      .from('parts')
+      .update({ data_source: 'test' })
+      .ilike('part_name', '零件%')
+      .select('id');
+    if (e1) throw e1;
+    (placeholder || []).forEach((r: { id: number }) => ids.add(r.id));
+
+    const { data: suspicious, error: e2 } = await supabase
+      .from('parts')
+      .update({ data_source: 'test' })
+      .in('part_id', ['1111', 'T001', 'test', 'TEST001'])
+      .select('id');
+    if (e2) throw e2;
+    (suspicious || []).forEach((r: { id: number }) => ids.add(r.id));
+
+    return { marked: ids.size };
+  }
+
   async create(part: {
     part_id: string;
     part_no?: string;

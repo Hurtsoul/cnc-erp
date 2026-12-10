@@ -1,5 +1,5 @@
 import { WebLayout } from '@/web/layout'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { View, Text, Picker } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2, ListChecks, RefreshCw } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, CalendarDays, Table2, ListChecks, RefreshCw, Hand, Undo2 } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
 import { OrderFlowPanel } from '@/web/order-flow-panel'
@@ -21,6 +21,8 @@ import { BatchBar } from '@/web/batch-bar'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
 import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 import { OrderStatusManager } from '@/web/order-status/order-status-manager'
+import { getSessionUser } from '@/utils/session'
+import { AuditTimeline } from '@/components/business/audit-timeline'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -124,6 +126,35 @@ export function WebOrdersContent() {
       Taro.showToast({ title: '补齐失败', icon: 'none' })
     } finally {
       setBackfilling(false)
+    }
+  }
+
+  // 当前登录员工（领取人一律由后端按登录账号记录）
+  const sessionUser = useMemo(() => getSessionUser(), [])
+  const [claimingId, setClaimingId] = useState<number | null>(null)
+
+  const handleClaimToggle = async (order: Order) => {
+    const isMine = order.claimed_by_id === sessionUser.id
+    try {
+      setClaimingId(order.id)
+      const res = await Network.request({
+        url: `/api/orders/${order.id}/${isMine ? 'release' : 'claim'}`,
+        method: 'POST',
+        data: {},
+      })
+      console.log(`[订单${isMine ? '释放' : '领取'}] 响应:`, res.data)
+      const body = res.data || {}
+      if (body.code !== 200) {
+        Taro.showToast({ title: body.msg || '操作失败', icon: 'none' })
+        return
+      }
+      Taro.showToast({ title: isMine ? '已释放' : '已领取', icon: 'success' })
+      fetchOrders()
+    } catch (err) {
+      console.error('[订单领取] 失败:', err)
+      Taro.showToast({ title: '操作失败', icon: 'none' })
+    } finally {
+      setClaimingId(null)
     }
   }
 
@@ -619,8 +650,8 @@ export function WebOrdersContent() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: batchMode
-                  ? '28px 52px 120px 100px 120px 100px 60px 60px 80px 80px 80px'
-                  : '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                  ? '28px 52px 120px 100px 120px 100px 60px 60px 80px 80px 88px 80px'
+                  : '52px 120px 100px 120px 100px 60px 60px 80px 80px 88px 80px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
@@ -634,7 +665,7 @@ export function WebOrdersContent() {
                   onCheckedChange={toggleSelectAllOrders}
                 />
               )}
-              {['图片', '订单号', '客户', '产品/料号', '数量', '优先级', '状态', '进度', '交期', '操作'].map((h) => (
+              {['图片', '订单号', '客户', '产品/料号', '数量', '优先级', '状态', '进度', '交期', '领取人', '操作'].map((h) => (
                 <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                   {h}
                 </Text>
@@ -661,8 +692,8 @@ export function WebOrdersContent() {
                     style={{
                       display: 'grid',
                       gridTemplateColumns: batchMode
-                        ? '28px 52px 120px 100px 120px 100px 60px 60px 80px 80px 80px'
-                        : '52px 120px 100px 120px 100px 60px 60px 80px 80px 80px',
+                        ? '28px 52px 120px 100px 120px 100px 60px 60px 80px 80px 88px 80px'
+                        : '52px 120px 100px 120px 100px 60px 60px 80px 80px 88px 80px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
@@ -709,6 +740,46 @@ export function WebOrdersContent() {
                     <Text style={{ fontSize: '12px', color: '#637089' }}>
                       {order.deadline ? formatBeijingDate(order.deadline) : '-'}
                     </Text>
+                    <View
+                      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {order.claimed_by_name ? (
+                        <>
+                          <Text style={{ fontSize: '12px', color: '#16A37B' }} numberOfLines={1}>
+                            {order.claimed_by_name}
+                          </Text>
+                          {(order.claimed_by_id === sessionUser.id || sessionUser.isAdmin) && (
+                            <View
+                              onClick={() => claimingId !== order.id && handleClaimToggle(order)}
+                              style={{ padding: '4px', cursor: 'pointer', opacity: claimingId === order.id ? 0.4 : 1 }}
+                            >
+                              <Undo2 size={13} color="#637089" />
+                            </View>
+                          )}
+                        </>
+                      ) : (
+                        <View
+                          onClick={() => claimingId !== order.id && handleClaimToggle(order)}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: '2px',
+                            padding: '2px 6px',
+                            border: '1px dashed #2F6BFF',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            opacity: claimingId === order.id ? 0.4 : 1,
+                          }}
+                        >
+                          <Hand size={12} color="#2F6BFF" />
+                          <Text style={{ fontSize: '12px', color: '#2F6BFF' }}>
+                            {claimingId === order.id ? '处理中' : '领取'}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
                     <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
                       <View onClick={(e) => { e.stopPropagation(); handleViewDetail(order) }} style={{ padding: '4px', cursor: 'pointer' }}>
                         <Eye size={14} color="#2F6BFF" />
@@ -1103,6 +1174,14 @@ export function WebOrdersContent() {
 
               {/* 零件明细跟进 */}
               <OrderItemsPanel orderId={currentOrder.id} onChanged={fetchOrders} />
+
+              {/* 操作留痕 */}
+              <View style={{ border: '1px solid #E6EAF2', borderRadius: '10px', padding: '14px' }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', display: 'block', marginBottom: '10px' }}>
+                  操作留痕（谁改的、谁领的）
+                </Text>
+                <AuditTimeline entityType="order" entityNo={currentOrder.order_no} pageSize={20} />
+              </View>
             </View>
           )}
         </SheetContent>

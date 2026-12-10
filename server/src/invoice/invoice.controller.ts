@@ -1,9 +1,14 @@
-import { Controller, Get, Post, Put, Delete, Param, Query, Body } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Query, Body, Req } from '@nestjs/common';
+import { Request } from 'express';
 import { InvoiceService, InvoiceImportGroup } from './invoice.service';
+import { OperationLogService } from '../operation-log/operation-log.service';
 
 @Controller('invoices')
 export class InvoiceController {
-  constructor(private readonly invoiceService: InvoiceService) {}
+  constructor(
+    private readonly invoiceService: InvoiceService,
+    private readonly operationLog: OperationLogService,
+  ) {}
 
   @Get()
   findAll(@Query() filters: any) {
@@ -28,22 +33,55 @@ export class InvoiceController {
   }
 
   @Post()
-  create(@Body() body: any) {
-    return this.invoiceService.create(body);
+  async create(@Req() req: Request, @Body() body: any) {
+    const data = await this.invoiceService.create(body);
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'invoice',
+      entity_id: (data as any)?.id ?? null,
+      entity_no: (data as any)?.invoice_no ?? null,
+      action: 'create',
+      summary: `新建开票记录 ${(data as any)?.invoice_no ?? ''}`,
+    });
+    return data;
   }
 
   @Put(':id')
-  update(@Param('id') id: number, @Body() body: any) {
-    return this.invoiceService.update(id, body);
+  async update(@Param('id') id: number, @Req() req: Request, @Body() body: any) {
+    const data = await this.invoiceService.update(id, body);
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'invoice',
+      entity_id: id,
+      entity_no: (data as any)?.invoice_no ?? null,
+      action: 'update',
+      summary: `修改开票记录 #${id}`,
+      field_changes: Object.fromEntries(Object.entries(body || {}).map(([k, v]) => [k, { before: null, after: v }])),
+    });
+    return data;
   }
 
   @Delete(':id')
-  remove(@Param('id') id: number) {
-    return this.invoiceService.remove(id);
+  async remove(@Param('id') id: number, @Req() req: Request) {
+    const data = await this.invoiceService.remove(id);
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'invoice',
+      entity_id: id,
+      action: 'delete',
+      summary: `删除开票记录 #${id}`,
+    });
+    return data;
   }
 
   @Post(':id/status')
-  updateStatus(@Param('id') id: number, @Body() body: any) {
-    return this.invoiceService.updateStatus(id, body.status, body.paid_date);
+  async updateStatus(@Param('id') id: number, @Req() req: Request, @Body() body: any) {
+    const data = await this.invoiceService.updateStatus(id, body.status, body.paid_date);
+    await this.operationLog.logFromRequest(req, {
+      entity_type: 'invoice',
+      entity_id: id,
+      entity_no: (data as any)?.invoice_no ?? null,
+      action: 'confirm',
+      summary: `开票记录 #${id} 状态变更为 ${body.status}`,
+      field_changes: { 状态: { before: null, after: body.status } },
+    });
+    return data;
   }
 }

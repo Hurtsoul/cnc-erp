@@ -17,7 +17,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { RefreshCw, Search, CircleAlert, CloudDownload, Coins, Package, Pencil } from 'lucide-react-taro'
+import { RefreshCw, Search, CircleAlert, CloudDownload, Coins, Package, Pencil, History, PackagePlus } from 'lucide-react-taro'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { AuditTimeline } from '@/components/business/audit-timeline'
 
 interface StockRow {
   id: number
@@ -37,6 +39,8 @@ interface StockRow {
   reconcile_status: string
   remark: string | null
   diff_qty: number | null
+  linked_order_no?: string | null
+  linked_order_status?: string | null
 }
 
 interface DraftRow {
@@ -153,6 +157,8 @@ export function WebCustomerStockContent() {
   const [priceText, setPriceText] = useState('')
   const [savingPrice, setSavingPrice] = useState(false)
 
+  const [auditRow, setAuditRow] = useState<StockRow | null>(null)
+  const [creatingParts, setCreatingParts] = useState(false)
   const [editing, setEditing] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -160,6 +166,38 @@ export function WebCustomerStockContent() {
   const rowKey = (row: StockRow) => `${row.tw_no}||${row.part_number}`
   const draftOf = (row: StockRow): DraftRow => drafts[rowKey(row)] || {}
   const dirtyCount = Object.keys(drafts).length
+
+  const missingPartNumbers = Array.from(
+    new Set(diffItems.filter((item) => item.type === 'missing_part').map((item) => item.part_number)),
+  ).filter(Boolean)
+
+  const handleCreateParts = async () => {
+    if (!missingPartNumbers.length) {
+      Taro.showToast({ title: '没有缺失料号', icon: 'none' })
+      return
+    }
+    try {
+      setCreatingParts(true)
+      const res = await Network.request({
+        url: '/api/parts/from-stock',
+        method: 'POST',
+        data: { part_numbers: missingPartNumbers },
+      })
+      console.log('[料号建档] 响应:', res.data)
+      const body = res.data || {}
+      if (body.code !== 200) {
+        Taro.showToast({ title: body.msg || '建档失败', icon: 'none' })
+        return
+      }
+      Taro.showToast({ title: body.msg || '建档完成', icon: 'success' })
+      loadDiff()
+    } catch (err) {
+      console.error('[料号建档] 失败:', err)
+      Taro.showToast({ title: '建档失败', icon: 'none' })
+    } finally {
+      setCreatingParts(false)
+    }
+  }
 
   const handleStartEdit = () => {
     setDrafts({})
@@ -531,6 +569,7 @@ export function WebCustomerStockContent() {
                             <TableHead><Text className="block text-xs">料号</Text></TableHead>
                             {editing ? null : <TableHead><Text className="block text-xs">名称规格</Text></TableHead>}
                             <TableHead><Text className="block text-xs">托工单号</Text></TableHead>
+                            {editing ? null : <TableHead><Text className="block text-xs">关联订单</Text></TableHead>}
                             {editing ? null : <TableHead><Text className="block text-xs">托工日期</Text></TableHead>}
                             <TableHead><Text className="block text-xs">结存</Text></TableHead>
                             <TableHead><Text className="block text-xs">可缴</Text></TableHead>
@@ -543,6 +582,7 @@ export function WebCustomerStockContent() {
                             <TableHead><Text className="block text-xs">对账状态</Text></TableHead>
                             <TableHead><Text className="block text-xs">对账备注</Text></TableHead>
                             {editing ? null : <TableHead><Text className="block text-xs">附加工艺</Text></TableHead>}
+                            {editing ? null : <TableHead><Text className="block text-xs">留痕</Text></TableHead>}
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -568,6 +608,19 @@ export function WebCustomerStockContent() {
                                 <TableCell><Text className="block text-xs font-medium text-slate-800">{row.part_number}</Text></TableCell>
                                 {editing ? null : <TableCell><Text className="block text-xs text-slate-600">{row.part_spec || '-'}</Text></TableCell>}
                                 <TableCell><Text className="block text-xs text-slate-600">{row.tw_no}</Text></TableCell>
+                                {editing ? null : (
+                                  <TableCell>
+                                    <Text
+                                      className={`block text-xs ${row.linked_order_no ? 'text-blue-600' : 'text-red-500'}`}
+                                      onClick={() => {
+                                        if (!row.linked_order_no) return
+                                        Taro.redirectTo({ url: '/pages/web-orders/index' })
+                                      }}
+                                    >
+                                      {row.linked_order_no || '未建单'}
+                                    </Text>
+                                  </TableCell>
+                                )}
                                 {editing ? null : <TableCell><Text className="block text-xs text-slate-600">{row.tw_date || '-'}</Text></TableCell>}
                                 <TableCell><Text className="block text-xs text-slate-800">{formatQty(row.balance_qty)}</Text></TableCell>
                                 <TableCell><Text className="block text-xs text-emerald-600">{formatQty(row.can_ship_qty)}</Text></TableCell>
@@ -648,6 +701,13 @@ export function WebCustomerStockContent() {
                                   )}
                                 </TableCell>
                                 {editing ? null : <TableCell><Text className="block text-xs text-slate-500">{row.extra_process || '-'}</Text></TableCell>}
+                                {editing ? null : (
+                                  <TableCell>
+                                    <View onClick={() => setAuditRow(row)}>
+                                      <History size={14} color="#2F6BFF" />
+                                    </View>
+                                  </TableCell>
+                                )}
                               </TableRow>
                             )
                           })}
@@ -672,6 +732,14 @@ export function WebCustomerStockContent() {
                         <Text className="block text-xs text-white">{group.label} {group.count}</Text>
                       </Button>
                     ))}
+                    {missingPartNumbers.length > 0 && (
+                      <Button onClick={handleCreateParts} disabled={creatingParts}>
+                        <PackagePlus size={14} color="#fff" />
+                        <Text className="block text-xs text-white ml-1">
+                          {creatingParts ? '建档中…' : `料号缺失一键建档（${missingPartNumbers.length}）`}
+                        </Text>
+                      </Button>
+                    )}
                   </View>
 
                   {visibleDiff.length === 0 ? (
@@ -759,6 +827,21 @@ export function WebCustomerStockContent() {
           </Tabs>
         </View>
       </ScrollView>
+
+      <Sheet open={!!auditRow} onOpenChange={(open) => !open && setAuditRow(null)}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>操作留痕 - {auditRow?.part_number || ''}</SheetTitle>
+          </SheetHeader>
+          <ScrollView scrollY className="max-h-96 mt-2">
+            <AuditTimeline
+              entityType="customer-stock"
+              entityNo={auditRow?.tw_no || auditRow?.part_number || null}
+              emptyText="该托工单暂无对账留痕"
+            />
+          </ScrollView>
+        </SheetContent>
+      </Sheet>
     </WebLayout>
   )
 }

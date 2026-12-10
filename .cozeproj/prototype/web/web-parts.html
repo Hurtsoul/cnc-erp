@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      /* === 品牌色（与项目 src/app.css 保持一致） === */
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      /* === 背景 / 表面 === */
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #F6F8FB;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      /* === 文字 === */
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      /* === 功能色 === */
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      /* === 边框 === */
+      --color-outline:          #DCDFE6;
+      --color-outline-variant:  #E6EAF2;
+      /* === 圆角 === */
+      --radius-sm:   0.375rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.625rem;
+      --radius-xl:   0.875rem;
+      --radius-2xl:  1.25rem;
+      --radius-full: 9999px;
+      /* === 阴影 === */
+      --shadow-card:   0 2px 8px rgba(0,0,0,0.09);
+      --shadow-float:  0 10px 25px rgba(0,0,0,0.08);
+      --shadow-dialog: 0 25px 50px rgba(0,0,0,0.12);
+      /* === 字体 === */
+      --font-sans: "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    /* 侧边栏菜单项基础样式 */
+    .nav-item {
+      display: flex; align-items: center; gap: 0.625rem;
+      padding: 0.5rem 0.625rem; border-radius: 0.5rem;
+      font-size: 0.8125rem; font-weight: 500; color: #637089;
+      transition: background-color .15s, color .15s;
+    }
+    .nav-item:hover { background: #F0F3F7; color: #152033; }
+    .nav-item.is-active { background: #E8F0FF; color: #2F6BFF; font-weight: 600; }
+    .nav-item i { width: 16px; height: 16px; flex-shrink: 0; }
+    .nav-group.is-collapsed .nav-group-items { display: none; }
+    .nav-group.is-collapsed .nav-group-chevron { transform: rotate(-90deg); }
+    .nav-group-chevron { transition: transform .15s; }
+    /* 表格通用 */
+    .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.8125rem; }
+    .data-table thead th {
+      text-align: left; font-weight: 600; color: #637089; font-size: 0.75rem;
+      background: #F0F3F7; padding: 0.5rem 0.75rem; white-space: nowrap;
+    }
+    .data-table tbody td { padding: 0.5rem 0.75rem; border-bottom: 1px solid rgba(230,234,242,0.6); color: #152033; white-space: nowrap; }
+    .data-table tbody tr:hover { background: #F9FBFE; }
+    /* 抽屉 */
+    .drawer { position: fixed; inset: 0; z-index: 60; display: none; }
+    .drawer.is-open { display: block; }
+  </style>
+</head>
+
+<body class="bg-background text-on-surface font-sans antialiased">
+
+  <!-- @nav:start 导航组件，不需要的页面则不要复制此段 -->
+  <header class="sticky top-0 z-40 h-14 bg-surface-container-lowest border-b border-outline-variant/60 flex items-center justify-between px-5">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+        <i data-lucide="factory" class="w-4.5 h-4.5 text-on-primary"></i>
+      </div>
+      <div class="leading-tight">
+        <div class="text-sm font-semibold">CNC 工厂管理</div>
+        <div class="text-[11px] text-on-surface-variant">管理后台</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="hidden md:inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant bg-surface-container px-2 py-1 rounded-md">
+        <i data-lucide="database" class="w-3 h-3"></i>恩耐尔 ERP 已连接
+      </span>
+      <div class="flex items-center gap-2 pl-3 border-l border-outline-variant/60">
+        <div class="w-7 h-7 rounded-full bg-primary-container text-primary text-xs font-semibold flex items-center justify-center">陈</div>
+        <div class="leading-tight">
+          <div class="text-xs font-medium">陈志强</div>
+          <div class="text-[10px] text-on-surface-variant">生产主管</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex" style="height: calc(100vh - 3.5rem)">
+    <aside class="w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant/60 overflow-y-auto">
+      <nav class="p-2.5 space-y-2.5" id="sidebar-nav">
+        <!-- 概览 -->
+        <div class="nav-group" data-group="overview">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>概览</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="web-dashboard.html" data-page="web-dashboard.html" class="nav-item"><i data-lucide="layout-dashboard"></i>看板</a>
+            <a href="#" class="nav-item"><i data-lucide="workflow"></i>全流程</a>
+            <a href="#" class="nav-item"><i data-lucide="chart-column"></i>报表统计</a>
+          </div>
+        </div>
+        <!-- 订单与生产 -->
+        <div class="nav-group" data-group="production">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>订单与生产</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="web-orders.html" data-page="web-orders.html" class="nav-item"><i data-lucide="clipboard-list"></i>订单管理</a>
+            <a href="#" class="nav-item"><i data-lucide="calendar-days"></i>排程管理</a>
+            <a href="#" class="nav-item"><i data-lucide="cog"></i>工艺管理</a>
+            <a href="#" class="nav-item"><i data-lucide="scan-line"></i>生产追溯</a>
+          </div>
+        </div>
+        <!-- 供应链 -->
+        <div class="nav-group" data-group="supply">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>供应链</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="warehouse"></i>仓库管理</a>
+            <a href="#" class="nav-item"><i data-lucide="route"></i>工艺路线</a>
+            <a href="#" class="nav-item"><i data-lucide="send"></i>外发管理</a>
+            <a href="#" class="nav-item"><i data-lucide="package-plus"></i>采购管理</a>
+            <a href="#" class="nav-item"><i data-lucide="users"></i>供应商管理</a>
+          </div>
+        </div>
+        <!-- 交付与结算 -->
+        <div class="nav-group" data-group="delivery">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>交付与结算</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="package"></i>包装发货</a>
+            <a href="web-shipments.html" data-page="web-shipments.html" class="nav-item"><i data-lucide="truck"></i>出货管理</a>
+            <a href="#" class="nav-item"><i data-lucide="file-text"></i>开票回款</a>
+            <a href="#" class="nav-item"><i data-lucide="landmark"></i>财务对账</a>
+            <a href="#" class="nav-item"><i data-lucide="coins"></i>成本核算</a>
+          </div>
+        </div>
+        <!-- 基础数据 -->
+        <div class="nav-group" data-group="master">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>基础数据</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="contact"></i>客户管理</a>
+            <a href="web-parts.html" data-page="web-parts.html" class="nav-item"><i data-lucide="boxes"></i>零件管理</a>
+            <a href="#" class="nav-item"><i data-lucide="user-cog"></i>员工管理</a>
+            <a href="web-customer-stock.html" data-page="web-customer-stock.html" class="nav-item"><i data-lucide="cloud-download"></i>客户在库对账</a>
+            <a href="web-audit-logs.html" data-page="web-audit-logs.html" class="nav-item"><i data-lucide="history"></i>操作留痕</a>
+          </div>
+        </div>
+      </nav>
+    </aside>
+    <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+  <!-- @nav:end 导航组件，不需要的页面则不要复制此段 -->
+
+  <main class="flex-1 overflow-y-auto">
+    <!-- @main-content:start -->
+    <div class="px-6 py-5 space-y-4">
+
+      <!-- ===== 标题区 ===== -->
+      <div class="flex items-start justify-between gap-4 flex-wrap">
+        <div class="leading-tight">
+          <h1 class="text-xl font-bold text-on-surface">零件管理</h1>
+          <p class="text-xs text-on-surface-variant mt-1.5">
+            共 <span class="font-medium text-on-surface">842</span> 条，其中 ERP 建档
+            <span class="font-medium text-on-surface">0</span> 条 · 测试数据
+            <span class="font-medium text-on-surface">806</span> 条 · 已关联在库
+            <span class="font-medium text-on-surface">0</span> 条
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-title-trace"
+            class="bg-surface-container-lowest text-on-surface border border-outline-variant/50 px-3.5 py-2 rounded-md text-sm font-medium hover:bg-surface-container active:scale-[0.98] transition-all inline-flex items-center gap-1.5">
+            <i data-lucide="history" class="w-3.5 h-3.5"></i>留痕
+          </button>
+          <button type="button" id="btn-open-build"
+            class="bg-primary text-on-primary px-4 py-2 rounded-md text-sm font-medium hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>一键从在库建档
+          </button>
+        </div>
+      </div>
+
+      <!-- ===== 醒目提示条 ===== -->
+      <div id="banner-erp" class="relative bg-warning/10 border border-warning/25 rounded-lg pl-4 pr-10 py-3 flex items-center justify-between gap-4 flex-wrap">
+        <span class="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-warning"></span>
+        <div class="flex items-start gap-2.5 min-w-0">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-warning shrink-0 mt-0.5"></i>
+          <p class="text-[13px] leading-relaxed text-[#8A5B00]">
+            检测到恩耐尔在库 <span class="font-semibold">67</span> 个真实料号尚未建立零件档案，建议一键建档并标记来源为 ERP
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-banner-build"
+            class="bg-warning/20 text-[#8A5B00] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-warning/30 active:scale-[0.98] transition-all inline-flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3 h-3"></i>立即建档
+          </button>
+        </div>
+        <button type="button" id="btn-close-banner" aria-label="关闭提示"
+          class="absolute right-2.5 top-2.5 w-6 h-6 rounded-md flex items-center justify-center text-warning/70 hover:text-[#8A5B00] hover:bg-warning/15 transition-colors">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- ===== 工具行 ===== -->
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-on-surface-variant/60 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="input-search" type="text" placeholder="搜索料号 / 名称 / 规格"
+              class="w-64 bg-surface-container border-none rounded-md pl-8 pr-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors" />
+          </div>
+          <!-- 数据源筛选胶囊组 -->
+          <div class="inline-flex items-center gap-1 bg-surface-container p-1 rounded-md" id="filter-source">
+            <button type="button" data-source="all"
+              class="filter-pill px-3 py-1.5 rounded-[5px] text-xs font-medium transition-colors bg-surface-container-lowest text-on-surface shadow-sm">
+              全部 <span class="text-on-surface-variant">842</span>
+            </button>
+            <button type="button" data-source="erp"
+              class="filter-pill px-3 py-1.5 rounded-[5px] text-xs font-medium transition-colors text-on-surface-variant hover:text-on-surface">
+              ERP 建档 <span class="opacity-70">0</span>
+            </button>
+            <button type="button" data-source="manual"
+              class="filter-pill px-3 py-1.5 rounded-[5px] text-xs font-medium transition-colors text-on-surface-variant hover:text-on-surface">
+              手工录入 <span class="opacity-70">36</span>
+            </button>
+            <button type="button" data-source="test"
+              class="filter-pill px-3 py-1.5 rounded-[5px] text-xs font-medium transition-colors text-on-surface-variant hover:text-on-surface">
+              测试数据 <span class="opacity-70">806</span>
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-toggle-empty"
+            class="bg-surface-container text-on-surface px-3.5 py-2 rounded-md text-sm font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all inline-flex items-center gap-1.5">
+            <i data-lucide="square-dashed" class="w-3.5 h-3.5"></i>切换空态
+          </button>
+          <button type="button" id="btn-export"
+            class="bg-surface-container text-on-surface px-3.5 py-2 rounded-md text-sm font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all inline-flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>导出 Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- ===== 表格 ===== -->
+      <div id="table-card" class="bg-surface-container-lowest rounded-lg shadow-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 200px;">料号</th>
+                <th style="width: 180px;">名称</th>
+                <th style="width: 200px;">规格</th>
+                <th style="width: 140px;">数据源</th>
+                <th style="width: 140px;">关联在库</th>
+                <th style="width: 150px;">更新时间</th>
+                <th style="width: 200px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="parts-tbody">
+              <!-- 列表行 1：ERP 真实料号 -->
+              <tr class="part-row" data-source="erp" data-key="C011267-M3101">
+                <td class="font-mono font-medium text-on-surface">C011267-M3101</td>
+                <td class="text-on-surface">主轴法兰盘</td>
+                <td class="text-on-surface-variant">Φ120×18mm / AL6061-T6</td>
+                <td>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary/12 text-primary">ERP 建档</span>
+                </td>
+                <td>
+                  <a href="web-customer-stock.html?part_no=C011267-M3101" class="text-xs font-medium text-primary hover:underline">3 单 · 91 件</a>
+                </td>
+                <td class="text-xs text-on-surface-variant">2025-03-18 14:22</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary text-xs font-medium hover:underline" data-key="C011267-M3101">编辑</button>
+                    <a href="web-customer-stock.html?part_no=C011267-M3101" class="text-primary text-xs font-medium hover:underline">在库明细</a>
+                    <button type="button" class="btn-trace text-on-surface-variant text-xs font-medium hover:text-on-surface" data-key="C011267-M3101">留痕</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 2：ERP 真实料号 -->
+              <tr class="part-row" data-source="erp" data-key="C134162-M3101">
+                <td class="font-mono font-medium text-on-surface">C134162-M3101</td>
+                <td class="text-on-surface">气缸连接座</td>
+                <td class="text-on-surface-variant">96×64×32mm / SUS304</td>
+                <td>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary/12 text-primary">ERP 建档</span>
+                </td>
+                <td>
+                  <a href="web-customer-stock.html?part_no=C134162-M3101" class="text-xs font-medium text-primary hover:underline">2 单 · 48 件</a>
+                </td>
+                <td class="text-xs text-on-surface-variant">2025-03-18 14:22</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary text-xs font-medium hover:underline" data-key="C134162-M3101">编辑</button>
+                    <a href="web-customer-stock.html?part_no=C134162-M3101" class="text-primary text-xs font-medium hover:underline">在库明细</a>
+                    <button type="button" class="btn-trace text-on-surface-variant text-xs font-medium hover:text-on-surface" data-key="C134162-M3101">留痕</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 3：ERP 真实料号 -->
+              <tr class="part-row" data-source="erp" data-key="KMY2610-074">
+                <td class="font-mono font-medium text-on-surface">KMY2610-074</td>
+                <td class="text-on-surface">导轨滑块支架</td>
+                <td class="text-on-surface-variant">220×45×26mm / 45# 钢</td>
+                <td>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary/12 text-primary">ERP 建档</span>
+                </td>
+                <td>
+                  <a href="web-customer-stock.html?part_no=KMY2610-074" class="text-xs font-medium text-primary hover:underline">1 单 · 12 件</a>
+                </td>
+                <td class="text-xs text-on-surface-variant">2025-03-17 09:40</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary text-xs font-medium hover:underline" data-key="KMY2610-074">编辑</button>
+                    <a href="web-customer-stock.html?part_no=KMY2610-074" class="text-primary text-xs font-medium hover:underline">在库明细</a>
+                    <button type="button" class="btn-trace text-on-surface-variant text-xs font-medium hover:text-on-surface" data-key="KMY2610-074">留痕</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 4：手工录入 -->
+              <tr class="part-row" data-source="manual" data-key="LY-2024-0088">
+                <td class="font-mono font-medium text-on-surface">LY-2024-0088</td>
+                <td class="text-on-surface">定位销套</td>
+                <td class="text-on-surface-variant">Φ16×30mm / 黄铜 H62</td>
+                <td>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container-high text-on-surface-variant">手工录入</span>
+                </td>
+                <td>
+                  <span class="text-xs text-on-surface-variant">—</span>
+                </td>
+                <td class="text-xs text-on-surface-variant">2025-03-12 16:05</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary text-xs font-medium hover:underline" data-key="LY-2024-0088">编辑</button>
+                    <span class="text-xs text-on-surface-variant/40">在库明细</span>
+                    <button type="button" class="btn-trace text-on-surface-variant text-xs font-medium hover:text-on-surface" data-key="LY-2024-0088">留痕</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 5：测试数据 -->
+              <tr class="part-row bg-surface-container/40 text-on-surface-variant" data-source="test" data-key="1111">
+                <td class="font-mono font-medium text-on-surface-variant/90">1111</td>
+                <td class="text-on-surface-variant/90">零件1</td>
+                <td class="text-on-surface-variant/70">—</td>
+                <td>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[11px] font-medium bg-warning/12 text-warning">
+                    测试数据<span class="text-[9px] font-normal opacity-80">测试</span>
+                  </span>
+                </td>
+                <td>
+                  <span class="text-xs text-on-surface-variant/60">—</span>
+                </td>
+                <td class="text-xs text-on-surface-variant/70">2025-02-20 10:11</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary/70 text-xs font-medium hover:underline" data-key="1111">编辑</button>
+                    <span class="text-xs text-on-surface-variant/40">在库明细</span>
+                    <button type="button" class="btn-trace text-on-surface-variant/80 text-xs font-medium hover:text-on-surface" data-key="1111">留痕</button>
+                    <button type="button" class="btn-delete text-error text-xs font-medium hover:underline" data-key="1111">删除</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 6：测试数据 -->
+              <tr class="part-row bg-surface-container/40 text-on-surface-variant" data-source="test" data-key="2222">
+                <td class="font-mono font-medium text-on-surface-variant/90">2222</td>
+                <td class="text-on-surface-variant/90">零件2</td>
+                <td class="text-on-surface-variant/70">测试规格 100×100</td>
+                <td>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[11px] font-medium bg-warning/12 text-warning">
+                    测试数据<span class="text-[9px] font-normal opacity-80">测试</span>
+                  </span>
+                </td>
+                <td>
+                  <span class="text-xs text-on-surface-variant/60">—</span>
+                </td>
+                <td class="text-xs text-on-surface-variant/70">2025-02-20 10:12</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary/70 text-xs font-medium hover:underline" data-key="2222">编辑</button>
+                    <span class="text-xs text-on-surface-variant/40">在库明细</span>
+                    <button type="button" class="btn-trace text-on-surface-variant/80 text-xs font-medium hover:text-on-surface" data-key="2222">留痕</button>
+                    <button type="button" class="btn-delete text-error text-xs font-medium hover:underline" data-key="2222">删除</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 7：测试数据 -->
+              <tr class="part-row bg-surface-container/40 text-on-surface-variant" data-source="test" data-key="test-01">
+                <td class="font-mono font-medium text-on-surface-variant/90">test-01</td>
+                <td class="text-on-surface-variant/90">测试件 A</td>
+                <td class="text-on-surface-variant/70">—</td>
+                <td>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[11px] font-medium bg-warning/12 text-warning">
+                    测试数据<span class="text-[9px] font-normal opacity-80">测试</span>
+                  </span>
+                </td>
+                <td>
+                  <span class="text-xs text-on-surface-variant/60">—</span>
+                </td>
+                <td class="text-xs text-on-surface-variant/70">2025-01-08 08:30</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary/70 text-xs font-medium hover:underline" data-key="test-01">编辑</button>
+                    <span class="text-xs text-on-surface-variant/40">在库明细</span>
+                    <button type="button" class="btn-trace text-on-surface-variant/80 text-xs font-medium hover:text-on-surface" data-key="test-01">留痕</button>
+                    <button type="button" class="btn-delete text-error text-xs font-medium hover:underline" data-key="test-01">删除</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 8：测试数据 -->
+              <tr class="part-row bg-surface-container/40 text-on-surface-variant" data-source="test" data-key="3333">
+                <td class="font-mono font-medium text-on-surface-variant/90">3333</td>
+                <td class="text-on-surface-variant/90">零件3</td>
+                <td class="text-on-surface-variant/70">测试规格 50×50</td>
+                <td>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[11px] font-medium bg-warning/12 text-warning">
+                    测试数据<span class="text-[9px] font-normal opacity-80">测试</span>
+                  </span>
+                </td>
+                <td>
+                  <span class="text-xs text-on-surface-variant/60">—</span>
+                </td>
+                <td class="text-xs text-on-surface-variant/70">2025-01-08 08:31</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary/70 text-xs font-medium hover:underline" data-key="3333">编辑</button>
+                    <span class="text-xs text-on-surface-variant/40">在库明细</span>
+                    <button type="button" class="btn-trace text-on-surface-variant/80 text-xs font-medium hover:text-on-surface" data-key="3333">留痕</button>
+                    <button type="button" class="btn-delete text-error text-xs font-medium hover:underline" data-key="3333">删除</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 9：手工录入 -->
+              <tr class="part-row" data-source="manual" data-key="LY-2024-0091">
+                <td class="font-mono font-medium text-on-surface">LY-2024-0091</td>
+                <td class="text-on-surface">密封压盖</td>
+                <td class="text-on-surface-variant">Φ88×14mm / 6061</td>
+                <td>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container-high text-on-surface-variant">手工录入</span>
+                </td>
+                <td>
+                  <span class="text-xs text-on-surface-variant">—</span>
+                </td>
+                <td class="text-xs text-on-surface-variant">2025-03-05 11:48</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary text-xs font-medium hover:underline" data-key="LY-2024-0091">编辑</button>
+                    <span class="text-xs text-on-surface-variant/40">在库明细</span>
+                    <button type="button" class="btn-trace text-on-surface-variant text-xs font-medium hover:text-on-surface" data-key="LY-2024-0091">留痕</button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 列表行 10：ERP 真实料号 -->
+              <tr class="part-row" data-source="erp" data-key="C220541-M3102">
+                <td class="font-mono font-medium text-on-surface">C220541-M3102</td>
+                <td class="text-on-surface">刀塔拨块</td>
+                <td class="text-on-surface-variant">140×38×22mm / SKD11</td>
+                <td>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary/12 text-primary">ERP 建档</span>
+                </td>
+                <td>
+                  <a href="web-customer-stock.html?part_no=C220541-M3102" class="text-xs font-medium text-primary hover:underline">2 单 · 36 件</a>
+                </td>
+                <td class="text-xs text-on-surface-variant">2025-03-16 17:03</td>
+                <td>
+                  <div class="flex items-center gap-3">
+                    <button type="button" class="btn-edit text-primary text-xs font-medium hover:underline" data-key="C220541-M3102">编辑</button>
+                    <a href="web-customer-stock.html?part_no=C220541-M3102" class="text-primary text-xs font-medium hover:underline">在库明细</a>
+                    <button type="button" class="btn-trace text-on-surface-variant text-xs font-medium hover:text-on-surface" data-key="C220541-M3102">留痕</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <!-- 表格底部 -->
+        <div class="flex items-center justify-between px-4 py-3 border-t border-outline-variant/50 bg-surface-container-lowest">
+          <span class="text-xs text-on-surface-variant" id="table-count">当前显示 10 条 / 共 842 条</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="w-7 h-7 rounded-md text-xs text-on-surface-variant hover:bg-surface-container transition-colors inline-flex items-center justify-center">
+              <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" class="w-7 h-7 rounded-md text-xs font-medium bg-primary/10 text-primary inline-flex items-center justify-center">1</button>
+            <button type="button" class="w-7 h-7 rounded-md text-xs font-medium text-on-surface-variant hover:bg-surface-container transition-colors inline-flex items-center justify-center">2</button>
+            <button type="button" class="w-7 h-7 rounded-md text-xs font-medium text-on-surface-variant hover:bg-surface-container transition-colors inline-flex items-center justify-center">3</button>
+            <span class="px-1 text-xs text-on-surface-variant">…</span>
+            <button type="button" class="w-7 h-7 rounded-md text-xs text-on-surface-variant hover:bg-surface-container transition-colors inline-flex items-center justify-center">
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== 空态块（默认隐藏，可通过「切换空态」按钮展示） ===== -->
+      <div id="empty-state" class="hidden bg-surface-container-lowest rounded-lg shadow-card py-14 px-6 flex flex-col items-center justify-center">
+        <div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center mb-4">
+          <i data-lucide="boxes" class="w-6 h-6 text-on-surface-variant/60"></i>
+        </div>
+        <h3 class="text-sm font-semibold text-on-surface">还没有零件档案</h3>
+        <p class="text-xs text-on-surface-variant mt-1.5">从在库数据一键建档，或手动维护料号与规格</p>
+        <div class="flex items-center gap-2 mt-5">
+          <button type="button" id="btn-empty-build"
+            class="bg-primary text-on-primary px-4 py-2 rounded-md text-sm font-medium hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>从在库一键建档
+          </button>
+          <button type="button" id="btn-empty-manual"
+            class="bg-surface-container text-on-surface px-4 py-2 rounded-md text-sm font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all inline-flex items-center gap-2">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>手动新增
+          </button>
+        </div>
+      </div>
+
+    </div>
+    <!-- @main-content:end -->
+  </main>
+
+    </div>
+  </div>
+
+  <!-- ===== 一键建档 Dialog ===== -->
+  <div id="dialog-build" class="fixed inset-0 bg-black/40 z-50 hidden items-center justify-center p-4">
+    <div class="bg-surface-container-lowest rounded-xl shadow-dialog w-[520px] max-w-full max-h-[90vh] overflow-y-auto">
+      <!-- 头部 -->
+      <div class="flex items-start justify-between px-5 pt-5 pb-1">
+        <div class="leading-tight">
+          <h2 class="text-base font-semibold text-on-surface">从在库数据建立零件档案</h2>
+          <p class="text-xs text-on-surface-variant mt-1">将恩耐尔在库中尚未建档的料号写入零件档案</p>
+        </div>
+        <button type="button" id="btn-dialog-close" aria-label="关闭"
+          class="w-7 h-7 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <!-- 内容 -->
+      <div class="px-5 py-4 space-y-4">
+        <p class="text-[13px] leading-relaxed text-on-surface-variant bg-surface-container rounded-md px-3.5 py-3">
+          系统已比对「客户在库对账」中 <span class="font-medium text-on-surface">67</span> 个料号，
+          其中 <span class="font-medium text-on-surface">67</span> 个在零件档案中不存在，将按「料号 / 名称规格」批量创建，
+          数据源自动标记为 <span class="font-medium text-primary">ERP 建档</span>。重复料号会自动跳过。
+        </p>
+        <!-- 统计小格 -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-surface-container rounded-md px-3 py-3">
+            <div class="text-[11px] text-on-surface-variant">待建档</div>
+            <div class="text-lg font-semibold text-on-surface mt-0.5">67</div>
+          </div>
+          <div class="bg-surface-container rounded-md px-3 py-3">
+            <div class="text-[11px] text-on-surface-variant">已有跳过</div>
+            <div class="text-lg font-semibold text-on-surface-variant mt-0.5">0</div>
+          </div>
+          <div class="bg-primary-container rounded-md px-3 py-3">
+            <div class="text-[11px] text-primary/80">预计新增</div>
+            <div class="text-lg font-semibold text-primary mt-0.5">67</div>
+          </div>
+        </div>
+        <!-- 复选 -->
+        <label class="flex items-start gap-2.5 cursor-pointer select-none">
+          <input id="chk-link-stock" type="checkbox" checked
+            class="mt-0.5 w-4 h-4 rounded-sm accent-[#2F6BFF] cursor-pointer" />
+          <span class="text-[13px] text-on-surface leading-snug">
+            同时关联在库托工单
+            <span class="block text-xs text-on-surface-variant mt-0.5">建立零件档案后，自动把在库托工单与该料号关联，可在「在库明细」查看</span>
+          </span>
+        </label>
+      </div>
+      <!-- 底部 -->
+      <div class="flex items-center justify-end gap-2 px-5 py-4 border-t border-outline-variant/50">
+        <button type="button" id="btn-dialog-cancel"
+          class="bg-surface-container text-on-surface px-4 py-2 rounded-md text-sm font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all">取消</button>
+        <button type="button" id="btn-dialog-confirm"
+          class="bg-primary text-on-primary px-4 py-2 rounded-md text-sm font-medium hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>确认建档（67）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 留痕抽屉 ===== -->
+  <div id="drawer-trace" class="drawer" role="dialog" aria-label="操作留痕">
+    <div id="drawer-mask" class="absolute inset-0 bg-black/40"></div>
+    <div class="absolute right-0 top-0 bottom-0 w-[420px] max-w-full bg-surface-container-lowest shadow-float flex flex-col">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-outline-variant/50">
+        <div class="flex items-center gap-2">
+          <i data-lucide="history" class="w-4 h-4 text-primary"></i>
+          <h2 class="text-sm font-semibold text-on-surface">零件档案留痕</h2>
+        </div>
+        <button type="button" id="btn-drawer-close" aria-label="关闭抽屉"
+          class="w-7 h-7 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="flex-1 overflow-y-auto px-5 py-4">
+        <div class="relative pl-5">
+          <span class="absolute left-[5px] top-1.5 bottom-2 w-px bg-outline-variant"></span>
+
+          <!-- 时间线 1 -->
+          <div class="relative pb-5">
+            <span class="absolute -left-5 top-1 w-[11px] h-[11px] rounded-full bg-primary ring-4 ring-primary/12"></span>
+            <div class="text-[13px] leading-relaxed text-on-surface">
+              <span class="font-semibold">陈志强</span>
+              <span class="text-on-surface-variant"> · 从在库数据批量建档</span>
+              <span class="font-semibold"> 67 </span>
+              <span class="text-on-surface-variant">个料号（来源 ERP）</span>
+            </div>
+            <div class="text-[11px] text-on-surface-variant/80 mt-1">2025-03-18 14:22 · IP 10.20.3.51</div>
+            <div class="mt-2 bg-surface-container rounded-md px-3 py-2 text-[11px] text-on-surface-variant leading-relaxed">
+              变更前：无零件档案 · 变更后：新增 67 条（data_source=erp-enner）
+            </div>
+          </div>
+
+          <!-- 时间线 2 -->
+          <div class="relative pb-5">
+            <span class="absolute -left-5 top-1 w-[11px] h-[11px] rounded-full bg-error ring-4 ring-error/10"></span>
+            <div class="text-[13px] leading-relaxed text-on-surface">
+              <span class="font-semibold">李明</span>
+              <span class="text-on-surface-variant"> · 删除测试料号</span>
+              <span class="font-mono font-semibold"> 1111</span>
+            </div>
+            <div class="text-[11px] text-on-surface-variant/80 mt-1">2025-03-18 11:05 · IP 10.20.3.47</div>
+            <div class="mt-2 bg-surface-container rounded-md px-3 py-2 text-[11px] text-on-surface-variant leading-relaxed">
+              变更前：料号 1111 / 零件1 / 数据源 测试数据 · 变更后：已删除
+            </div>
+          </div>
+
+          <!-- 时间线 3 -->
+          <div class="relative pb-5">
+            <span class="absolute -left-5 top-1 w-[11px] h-[11px] rounded-full bg-surface-container-highest"></span>
+            <div class="text-[13px] leading-relaxed text-on-surface">
+              <span class="font-semibold">李明</span>
+              <span class="text-on-surface-variant"> · 手工新增料号</span>
+              <span class="font-mono font-semibold"> LY-2024-0091</span>
+            </div>
+            <div class="text-[11px] text-on-surface-variant/80 mt-1">2025-03-05 11:48 · IP 10.20.3.47</div>
+          </div>
+
+          <!-- 时间线 4 -->
+          <div class="relative">
+            <span class="absolute -left-5 top-1 w-[11px] h-[11px] rounded-full bg-surface-container-highest"></span>
+            <div class="text-[13px] leading-relaxed text-on-surface">
+              <span class="font-semibold">陈志强</span>
+              <span class="text-on-surface-variant"> · 修改规格</span>
+              <span class="font-mono font-semibold"> KMY2610-074</span>
+            </div>
+            <div class="text-[11px] text-on-surface-variant/80 mt-1">2025-03-17 09:40 · IP 10.20.3.51</div>
+            <div class="mt-2 bg-surface-container rounded-md px-3 py-2 text-[11px] text-on-surface-variant leading-relaxed">
+              变更前：210×45×26mm / 45# 钢 · 变更后：220×45×26mm / 45# 钢
+            </div>
+          </div>
+
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-outline-variant/50">
+        <a href="web-audit-logs.html" class="text-primary text-xs font-medium hover:underline inline-flex items-center gap-1">
+          查看完整操作留痕<i data-lucide="arrow-right" class="w-3 h-3"></i>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 分组折叠 + 记忆展开状态
+    (function () {
+      const KEY = 'cnc-proto-nav-groups';
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+      document.querySelectorAll('.nav-group').forEach(function (group) {
+        const name = group.getAttribute('data-group');
+        if (saved[name] === false) group.classList.add('is-collapsed');
+        group.querySelector('.nav-group-btn').addEventListener('click', function () {
+          group.classList.toggle('is-collapsed');
+          saved[name] = !group.classList.contains('is-collapsed');
+          localStorage.setItem(KEY, JSON.stringify(saved));
+        });
+      });
+      // 当前页高亮
+      const current = location.pathname.split('/').pop() || 'web-dashboard.html';
+      document.querySelectorAll('a[data-page]').forEach(function (a) {
+        if (a.getAttribute('data-page') === current) {
+          a.classList.add('is-active');
+          a.setAttribute('aria-current', 'page');
+        }
+      });
+    })();
+
+    $(function () {
+      // ---------- Dialog 打开/关闭 ----------
+      function openBuildDialog() {
+        $('#dialog-build').removeClass('hidden').addClass('flex');
+      }
+      function closeBuildDialog() {
+        $('#dialog-build').addClass('hidden').removeClass('flex');
+      }
+      $('#btn-open-build, #btn-banner-build, #btn-empty-build').on('click', openBuildDialog);
+      $('#btn-dialog-close, #btn-dialog-cancel').on('click', closeBuildDialog);
+      // 点击遮罩关闭
+      $('#dialog-build').on('click', function (e) {
+        if (e.target === this) closeBuildDialog();
+      });
+      // 确认建档：关闭弹窗 + 移除提示条 + 顶部提示
+      $('#btn-dialog-confirm').on('click', function () {
+        console.log('调用 POST /api/parts/from-stock，关联在库托工单：', $('#chk-link-stock').is(':checked'));
+        closeBuildDialog();
+        $('#banner-erp').slideUp(180);
+      });
+
+      // ---------- 提示条 ----------
+      $('#btn-close-banner').on('click', function () {
+        $('#banner-erp').slideUp(180);
+      });
+
+      // ---------- 数据源筛选胶囊 ----------
+      $('#filter-source').on('click', '.filter-pill', function () {
+        const source = $(this).data('source');
+        $('#filter-source .filter-pill')
+          .removeClass('bg-surface-container-lowest text-on-surface shadow-sm')
+          .addClass('text-on-surface-variant hover:text-on-surface');
+        $(this)
+          .removeClass('text-on-surface-variant hover:text-on-surface')
+          .addClass('bg-surface-container-lowest text-on-surface shadow-sm');
+        // 行筛选：all 全显示，其他按 data-source 匹配
+        let visible = 0;
+        $('.part-row').each(function () {
+          const match = (source === 'all' || $(this).data('source') === source);
+          $(this).toggle(match);
+          if (match) visible++;
+        });
+        $('#table-count').text('当前显示 ' + visible + ' 条 / 共 842 条');
+      });
+
+      // ---------- 搜索（简单前端过滤） ----------
+      $('#input-search').on('input', function () {
+        const kw = ($(this).val() || '').toString().trim().toLowerCase();
+        let visible = 0;
+        $('.part-row').each(function () {
+          const text = $(this).text().toLowerCase();
+          const match = !kw || text.indexOf(kw) > -1;
+          $(this).toggle(match);
+          if (match) visible++;
+        });
+        $('#table-count').text('当前显示 ' + visible + ' 条 / 共 842 条');
+      });
+
+      // ---------- 删除测试料号 ----------
+      $('#parts-tbody').on('click', '.btn-delete', function () {
+        const $row = $(this).closest('.part-row');
+        console.log('删除测试料号:', $(this).data('key'));
+        $row.fadeOut(150, function () { $(this).remove(); });
+      });
+
+      // ---------- 编辑 ----------
+      // 编辑料号 - 点击后应实现：
+      // 1) 打开「编辑零件」弹层，回填料号/名称/规格/数据源（料号只读）
+      // 2) 保存时校验料号唯一性与规格非空
+      // 3) 提交 PATCH /api/parts/:id，并写入操作留痕（记录变更前后值）
+      $('#parts-tbody').on('click', '.btn-edit', function () {
+        console.log('编辑料号:', $(this).data('key'));
+      });
+
+      // ---------- 留痕抽屉 ----------
+      function openDrawer() { $('#drawer-trace').addClass('is-open'); }
+      function closeDrawer() { $('#drawer-trace').removeClass('is-open'); }
+      $('#btn-title-trace, #parts-tbody').on('click', '.btn-trace', function () {
+        console.log('查看料号留痕:', $(this).data('key'));
+        openDrawer();
+      });
+      $('#btn-title-trace').on('click', function () { openDrawer(); });
+      $('#btn-drawer-close, #drawer-mask').on('click', function () { closeDrawer(); });
+
+      // ---------- 导出 Excel ----------
+      $('#btn-export').on('click', function () {
+        console.log('导出零件档案 Excel，当前数据源筛选条件一并带上');
+      });
+
+      // ---------- 手动新增 ----------
+      $('#btn-empty-manual').on('click', function () {
+        console.log('打开发起手动新增零件弹窗');
+      });
+
+      // ---------- 空态切换 ----------
+      $('#btn-toggle-empty').on('click', function () {
+        const isEmpty = $('#empty-state').hasClass('hidden');
+        if (isEmpty) {
+          $('#empty-state').removeClass('hidden');
+          $('#table-card').addClass('hidden');
+        } else {
+          $('#empty-state').addClass('hidden');
+          $('#table-card').removeClass('hidden');
+        }
+      });
+
+      // ---------- ESC 关闭 ----------
+      $(document).on('keydown', function (e) {
+        if (e.key === 'Escape') {
+          closeBuildDialog();
+          closeDrawer();
+        }
+      });
+
+      lucide.createIcons();
+    });
+  </script>
+  <script>lucide.createIcons();</script>
+</body>
+
+</html>

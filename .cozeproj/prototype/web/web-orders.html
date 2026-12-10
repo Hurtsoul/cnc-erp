@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      /* === 品牌色（与项目 src/app.css 保持一致） === */
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      /* === 背景 / 表面 === */
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #F6F8FB;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      /* === 文字 === */
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      /* === 功能色 === */
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      /* === 边框 === */
+      --color-outline:          #DCDFE6;
+      --color-outline-variant:  #E6EAF2;
+      /* === 圆角 === */
+      --radius-sm:   0.375rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.625rem;
+      --radius-xl:   0.875rem;
+      --radius-2xl:  1.25rem;
+      --radius-full: 9999px;
+      /* === 阴影 === */
+      --shadow-card:   0 2px 8px rgba(0,0,0,0.09);
+      --shadow-float:  0 10px 25px rgba(0,0,0,0.08);
+      --shadow-dialog: 0 25px 50px rgba(0,0,0,0.12);
+      /* === 字体 === */
+      --font-sans: "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    /* 侧边栏菜单项基础样式 */
+    .nav-item {
+      display: flex; align-items: center; gap: 0.625rem;
+      padding: 0.5rem 0.625rem; border-radius: 0.5rem;
+      font-size: 0.8125rem; font-weight: 500; color: #637089;
+      transition: background-color .15s, color .15s;
+    }
+    .nav-item:hover { background: #F0F3F7; color: #152033; }
+    .nav-item.is-active { background: #E8F0FF; color: #2F6BFF; font-weight: 600; }
+    .nav-item i { width: 16px; height: 16px; flex-shrink: 0; }
+    .nav-group.is-collapsed .nav-group-items { display: none; }
+    .nav-group.is-collapsed .nav-group-chevron { transform: rotate(-90deg); }
+    .nav-group-chevron { transition: transform .15s; }
+    /* 表格通用 */
+    .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.8125rem; }
+    .data-table thead th {
+      text-align: left; font-weight: 600; color: #637089; font-size: 0.75rem;
+      background: #F0F3F7; padding: 0.5rem 0.75rem; white-space: nowrap;
+    }
+    .data-table tbody td { padding: 0.5rem 0.75rem; border-bottom: 1px solid rgba(230,234,242,0.6); color: #152033; white-space: nowrap; }
+    .data-table tbody tr:hover { background: #F9FBFE; }
+    /* 抽屉 */
+    .drawer { position: fixed; inset: 0; z-index: 60; display: none; }
+    .drawer.is-open { display: block; }
+  </style>
+</head>
+
+<body class="bg-background text-on-surface font-sans antialiased">
+
+  <!-- @nav:start 导航组件，不需要的页面则不要复制此段 -->
+  <header class="sticky top-0 z-40 h-14 bg-surface-container-lowest border-b border-outline-variant/60 flex items-center justify-between px-5">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+        <i data-lucide="factory" class="w-4.5 h-4.5 text-on-primary"></i>
+      </div>
+      <div class="leading-tight">
+        <div class="text-sm font-semibold">CNC 工厂管理</div>
+        <div class="text-[11px] text-on-surface-variant">管理后台</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="hidden md:inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant bg-surface-container px-2 py-1 rounded-md">
+        <i data-lucide="database" class="w-3 h-3"></i>恩耐尔 ERP 已连接
+      </span>
+      <div class="flex items-center gap-2 pl-3 border-l border-outline-variant/60">
+        <div class="w-7 h-7 rounded-full bg-primary-container text-primary text-xs font-semibold flex items-center justify-center">陈</div>
+        <div class="leading-tight">
+          <div class="text-xs font-medium">陈志强</div>
+          <div class="text-[10px] text-on-surface-variant">生产主管</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex" style="height: calc(100vh - 3.5rem)">
+    <aside class="w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant/60 overflow-y-auto">
+      <nav class="p-2.5 space-y-2.5" id="sidebar-nav">
+        <!-- 概览 -->
+        <div class="nav-group" data-group="overview">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>概览</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="web-dashboard.html" data-page="web-dashboard.html" class="nav-item"><i data-lucide="layout-dashboard"></i>看板</a>
+            <a href="#" class="nav-item"><i data-lucide="workflow"></i>全流程</a>
+            <a href="#" class="nav-item"><i data-lucide="chart-column"></i>报表统计</a>
+          </div>
+        </div>
+        <!-- 订单与生产 -->
+        <div class="nav-group" data-group="production">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>订单与生产</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="web-orders.html" data-page="web-orders.html" class="nav-item"><i data-lucide="clipboard-list"></i>订单管理</a>
+            <a href="#" class="nav-item"><i data-lucide="calendar-days"></i>排程管理</a>
+            <a href="#" class="nav-item"><i data-lucide="cog"></i>工艺管理</a>
+            <a href="#" class="nav-item"><i data-lucide="scan-line"></i>生产追溯</a>
+          </div>
+        </div>
+        <!-- 供应链 -->
+        <div class="nav-group" data-group="supply">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>供应链</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="warehouse"></i>仓库管理</a>
+            <a href="#" class="nav-item"><i data-lucide="route"></i>工艺路线</a>
+            <a href="#" class="nav-item"><i data-lucide="send"></i>外发管理</a>
+            <a href="#" class="nav-item"><i data-lucide="package-plus"></i>采购管理</a>
+            <a href="#" class="nav-item"><i data-lucide="users"></i>供应商管理</a>
+          </div>
+        </div>
+        <!-- 交付与结算 -->
+        <div class="nav-group" data-group="delivery">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>交付与结算</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="package"></i>包装发货</a>
+            <a href="web-shipments.html" data-page="web-shipments.html" class="nav-item"><i data-lucide="truck"></i>出货管理</a>
+            <a href="#" class="nav-item"><i data-lucide="file-text"></i>开票回款</a>
+            <a href="#" class="nav-item"><i data-lucide="landmark"></i>财务对账</a>
+            <a href="#" class="nav-item"><i data-lucide="coins"></i>成本核算</a>
+          </div>
+        </div>
+        <!-- 基础数据 -->
+        <div class="nav-group" data-group="master">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>基础数据</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="contact"></i>客户管理</a>
+            <a href="web-parts.html" data-page="web-parts.html" class="nav-item"><i data-lucide="boxes"></i>零件管理</a>
+            <a href="#" class="nav-item"><i data-lucide="user-cog"></i>员工管理</a>
+            <a href="web-customer-stock.html" data-page="web-customer-stock.html" class="nav-item"><i data-lucide="cloud-download"></i>客户在库对账</a>
+            <a href="web-audit-logs.html" data-page="web-audit-logs.html" class="nav-item"><i data-lucide="history"></i>操作留痕</a>
+          </div>
+        </div>
+      </nav>
+    </aside>
+    <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+  <!-- @nav:end 导航组件，不需要的页面则不要复制此段 -->
+
+  <main class="flex-1 overflow-y-auto">
+    <!-- @main-content:start -->
+    <div class="px-5 py-4 space-y-3.5">
+
+      <!-- 页面标题区 -->
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h1 class="text-xl font-bold text-on-surface leading-7">订单管理</h1>
+          <p class="text-xs text-on-surface-variant mt-0.5">共 47 单，其中 3 单今日截止</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-audit" type="button"
+            class="inline-flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface px-3 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container active:scale-[0.98] transition-all">
+            <i data-lucide="history" class="w-3.5 h-3.5 text-on-surface-variant"></i>留痕
+          </button>
+          <button id="btn-import" type="button"
+            class="inline-flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface px-3 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container active:scale-[0.98] transition-all">
+            <i data-lucide="upload" class="w-3.5 h-3.5 text-on-surface-variant"></i>导入
+          </button>
+          <button id="btn-new-order" type="button"
+            class="inline-flex items-center gap-1.5 bg-primary text-on-primary px-3.5 py-1.5 rounded-md text-[13px] font-medium hover:opacity-90 active:scale-[0.98] transition-all">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>新建订单
+          </button>
+        </div>
+      </div>
+
+      <!-- 业务链路工具条 -->
+      <div class="bg-surface-container-lowest rounded-lg shadow-card px-4 py-3 flex items-center gap-3">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <i data-lucide="git-branch" class="w-3.5 h-3.5 text-on-surface-variant"></i>
+          <span class="text-[11px] font-semibold tracking-wide text-on-surface-variant">业务链路</span>
+        </div>
+        <div class="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto" id="pipeline-bar">
+          <!-- 链路环节 1（当前） -->
+          <a href="web-orders.html" id="pipe-1" class="shrink-0 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-primary text-on-primary" aria-current="page">订单管理</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 2 -->
+          <a href="#" id="pipe-2" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">排程管理</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 3 -->
+          <a href="#" id="pipe-3" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">工艺管理</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 4 -->
+          <a href="#" id="pipe-4" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">外发管理</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 5 -->
+          <a href="#" id="pipe-5" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">包装发货</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 6 -->
+          <a href="web-shipments.html" id="pipe-6" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">出货管理</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 7 -->
+          <a href="#" id="pipe-7" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">开票回款</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 8 -->
+          <a href="web-customer-stock.html" id="pipe-8" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">客户在库对账</a>
+          <i data-lucide="chevron-right" class="w-3 h-3 text-on-surface-variant/40 shrink-0"></i>
+          <!-- 链路环节 9 -->
+          <a href="#" id="pipe-9" class="pipe-item shrink-0 px-2.5 py-1 rounded-full text-[12px] font-medium bg-surface-container text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors">生产追溯</a>
+        </div>
+        <div class="shrink-0 pl-3 border-l border-outline-variant/60 flex items-center gap-1.5">
+          <span class="text-[11px] text-on-surface-variant">当前订单</span>
+          <span class="text-[12px] font-semibold text-primary font-mono">SO20261206-01</span>
+        </div>
+      </div>
+
+      <!-- 工具行 -->
+      <div class="flex items-center gap-2">
+        <div class="relative w-72">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-on-surface-variant/60 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+          <input id="input-search" type="text" placeholder="搜索订单号 / 料号 / 客户"
+            class="w-full bg-surface-container border-none rounded-md pl-8 pr-3 py-1.5 text-[13px] text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors" />
+        </div>
+        <select id="select-status"
+          class="bg-surface-container border-none rounded-md px-2.5 py-1.5 text-[13px] text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors">
+          <option value="all">全部状态</option>
+          <option value="pending">待排程</option>
+          <option value="running">生产中</option>
+          <option value="shipping">待发货</option>
+          <option value="done">已完成</option>
+        </select>
+        <select id="select-customer"
+          class="bg-surface-container border-none rounded-md px-2.5 py-1.5 text-[13px] text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors">
+          <option value="all">全部客户</option>
+          <option value="by">比亚迪精密</option>
+          <option value="hx">鸿信电子</option>
+          <option value="jd">金鼎机械</option>
+          <option value="sl">顺利模具有限</option>
+        </select>
+        <div class="flex-1"></div>
+        <button id="btn-export" type="button"
+          class="inline-flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface px-3 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container active:scale-[0.98] transition-all">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-on-surface-variant"></i>导出 Excel
+        </button>
+        <button id="btn-toggle-empty" type="button"
+          class="inline-flex items-center gap-1.5 text-on-surface-variant px-2 py-1.5 rounded-md text-[12px] font-medium hover:bg-surface-container transition-all">
+          <i data-lucide="toggle-left" class="w-3.5 h-3.5"></i>空态演示
+        </button>
+      </div>
+
+      <!-- 订单表格 -->
+      <div id="orders-table-wrap" class="bg-surface-container-lowest rounded-lg shadow-card overflow-hidden">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="w-[132px]">订单号</th>
+              <th class="w-[120px]">客户</th>
+              <th class="w-[128px]">料号</th>
+              <th class="w-[64px]">数量</th>
+              <th class="w-[110px]">完成数</th>
+              <th class="w-[92px]">交期</th>
+              <th class="w-[172px]">领取人</th>
+              <th class="w-[84px]">状态</th>
+              <th class="w-[148px]">操作</th>
+            </tr>
+          </thead>
+          <tbody id="orders-tbody">
+
+            <!-- 列表-订单1：已被他人领取（整行灰化） -->
+            <tr id="row-so01" class="is-claimed-by-other opacity-60">
+              <td>
+                <a href="#" class="font-mono font-semibold text-primary hover:underline">SO20261206-01</a>
+                <div class="text-[10px] text-on-surface-variant mt-0.5">2026-12-06 建单</div>
+              </td>
+              <td>比亚迪精密</td>
+              <td class="font-mono">P-884210</td>
+              <td class="tabular-nums">500</td>
+              <td>
+                <div class="text-[12px] tabular-nums">180 / 500</div>
+                <div class="h-1 w-[86px] bg-surface-container-high rounded-full mt-1 overflow-hidden">
+                  <div class="h-full bg-primary rounded-full" style="width:36%"></div>
+                </div>
+              </td>
+              <td class="tabular-nums text-[12px]">2026-12-09</td>
+              <td>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-5 h-5 rounded-full bg-primary-container text-primary text-[10px] font-semibold flex items-center justify-center shrink-0">张</span>
+                  <span class="text-[12px]">张伟</span>
+                </div>
+              </td>
+              <td><span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-warning/15 text-warning">生产中</span></td>
+              <td>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <button type="button" class="btn-schedule text-primary font-medium hover:underline" data-order="SO20261206-01">排程</button>
+                  <button type="button" class="btn-outsource text-primary font-medium hover:underline" data-order="SO20261206-01">外发</button>
+                  <button type="button" class="btn-audit text-primary font-medium hover:underline" data-order="SO20261206-01">留痕</button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 列表-订单2：当前登录用户自己领取（primary 描边 + 释放按钮） -->
+            <tr id="row-so02" class="is-claimed-by-me bg-primary/[0.035]">
+              <td>
+                <a href="#" class="font-mono font-semibold text-primary hover:underline">SO20261206-02</a>
+                <div class="text-[10px] text-on-surface-variant mt-0.5">2026-12-06 建单</div>
+              </td>
+              <td>鸿信电子</td>
+              <td class="font-mono">P-771032</td>
+              <td class="tabular-nums">1,200</td>
+              <td>
+                <div class="text-[12px] tabular-nums">1,200 / 1,200</div>
+                <div class="h-1 w-[86px] bg-surface-container-high rounded-full mt-1 overflow-hidden">
+                  <div class="h-full bg-success rounded-full" style="width:100%"></div>
+                </div>
+              </td>
+              <td class="tabular-nums text-[12px] text-error font-medium">2026-12-06</td>
+              <td>
+                <div class="inline-flex items-center gap-1.5 pl-0.5 pr-2 py-0.5 rounded-full border border-primary bg-primary-container">
+                  <span class="w-5 h-5 rounded-full bg-primary text-on-primary text-[10px] font-semibold flex items-center justify-center shrink-0">我</span>
+                  <span class="text-[12px] font-semibold text-primary">我 · 陈志强</span>
+                </div>
+                <button id="btn-release-so02" type="button"
+                  class="ml-1.5 text-[11px] text-on-surface-variant hover:text-error hover:underline">释放</button>
+              </td>
+              <td><span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success">已完成</span></td>
+              <td>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <button type="button" class="btn-schedule text-primary font-medium hover:underline" data-order="SO20261206-02">排程</button>
+                  <button type="button" class="btn-outsource text-primary font-medium hover:underline" data-order="SO20261206-02">外发</button>
+                  <button type="button" class="btn-audit text-primary font-medium hover:underline" data-order="SO20261206-02">留痕</button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 列表-订单3：未领取（虚线领取按钮） -->
+            <tr id="row-so03">
+              <td>
+                <a href="#" class="font-mono font-semibold text-primary hover:underline">SO20261205-07</a>
+                <div class="text-[10px] text-on-surface-variant mt-0.5">2026-12-05 建单</div>
+              </td>
+              <td>金鼎机械</td>
+              <td class="font-mono">P-330561</td>
+              <td class="tabular-nums">320</td>
+              <td>
+                <div class="text-[12px] tabular-nums text-on-surface-variant">0 / 320</div>
+                <div class="h-1 w-[86px] bg-surface-container-high rounded-full mt-1 overflow-hidden">
+                  <div class="h-full bg-surface-container-highest rounded-full" style="width:0%"></div>
+                </div>
+              </td>
+              <td class="tabular-nums text-[12px]">2026-12-11</td>
+              <td>
+                <button id="btn-claim-so03" type="button"
+                  class="claim-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed border-outline text-[11px] text-on-surface-variant hover:border-primary hover:text-primary hover:bg-primary-container transition-colors">
+                  <i data-lucide="hand" class="w-3 h-3"></i>领取
+                </button>
+              </td>
+              <td><span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-primary-container text-primary">待排程</span></td>
+              <td>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <button type="button" class="btn-schedule text-primary font-medium hover:underline" data-order="SO20261205-07">排程</button>
+                  <button type="button" class="btn-outsource text-primary font-medium hover:underline" data-order="SO20261205-07">外发</button>
+                  <button type="button" class="btn-audit text-primary font-medium hover:underline" data-order="SO20261205-07">留痕</button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 列表-订单4：已被他人领取（整行灰化，无释放） -->
+            <tr id="row-so04" class="is-claimed-by-other opacity-60">
+              <td>
+                <a href="#" class="font-mono font-semibold text-primary hover:underline">SO20261204-12</a>
+                <div class="text-[10px] text-on-surface-variant mt-0.5">2026-12-04 建单</div>
+              </td>
+              <td>顺利模具有限</td>
+              <td class="font-mono">P-105778</td>
+              <td class="tabular-nums">860</td>
+              <td>
+                <div class="text-[12px] tabular-nums">640 / 860</div>
+                <div class="h-1 w-[86px] bg-surface-container-high rounded-full mt-1 overflow-hidden">
+                  <div class="h-full bg-primary rounded-full" style="width:74%"></div>
+                </div>
+              </td>
+              <td class="tabular-nums text-[12px]">2026-12-08</td>
+              <td>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-5 h-5 rounded-full bg-warning/15 text-warning text-[10px] font-semibold flex items-center justify-center shrink-0">李</span>
+                  <span class="text-[12px]">李静</span>
+                </div>
+              </td>
+              <td><span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-warning/15 text-warning">待发货</span></td>
+              <td>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <button type="button" class="btn-schedule text-primary font-medium hover:underline" data-order="SO20261204-12">排程</button>
+                  <button type="button" class="btn-outsource text-primary font-medium hover:underline" data-order="SO20261204-12">外发</button>
+                  <button type="button" class="btn-audit text-primary font-medium hover:underline" data-order="SO20261204-12">留痕</button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 列表-订单5：未领取 -->
+            <tr id="row-so05">
+              <td>
+                <a href="#" class="font-mono font-semibold text-primary hover:underline">SO20261203-05</a>
+                <div class="text-[10px] text-on-surface-variant mt-0.5">2026-12-03 建单</div>
+              </td>
+              <td>比亚迪精密</td>
+              <td class="font-mono">P-884216</td>
+              <td class="tabular-nums">240</td>
+              <td>
+                <div class="text-[12px] tabular-nums text-on-surface-variant">0 / 240</div>
+                <div class="h-1 w-[86px] bg-surface-container-high rounded-full mt-1 overflow-hidden">
+                  <div class="h-full bg-surface-container-highest rounded-full" style="width:0%"></div>
+                </div>
+              </td>
+              <td class="tabular-nums text-[12px]">2026-12-15</td>
+              <td>
+                <button id="btn-claim-so05" type="button"
+                  class="claim-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed border-outline text-[11px] text-on-surface-variant hover:border-primary hover:text-primary hover:bg-primary-container transition-colors">
+                  <i data-lucide="hand" class="w-3 h-3"></i>领取
+                </button>
+              </td>
+              <td><span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-primary-container text-primary">待排程</span></td>
+              <td>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <button type="button" class="btn-schedule text-primary font-medium hover:underline" data-order="SO20261203-05">排程</button>
+                  <button type="button" class="btn-outsource text-primary font-medium hover:underline" data-order="SO20261203-05">外发</button>
+                  <button type="button" class="btn-audit text-primary font-medium hover:underline" data-order="SO20261203-05">留痕</button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- 列表-订单6：已被他人领取 -->
+            <tr id="row-so06" class="is-claimed-by-other opacity-60">
+              <td>
+                <a href="#" class="font-mono font-semibold text-primary hover:underline">SO20261202-09</a>
+                <div class="text-[10px] text-on-surface-variant mt-0.5">2026-12-02 建单</div>
+              </td>
+              <td>鸿信电子</td>
+              <td class="font-mono">P-771088</td>
+              <td class="tabular-nums">1,500</td>
+              <td>
+                <div class="text-[12px] tabular-nums">1,500 / 1,500</div>
+                <div class="h-1 w-[86px] bg-surface-container-high rounded-full mt-1 overflow-hidden">
+                  <div class="h-full bg-success rounded-full" style="width:100%"></div>
+                </div>
+              </td>
+              <td class="tabular-nums text-[12px]">2026-12-04</td>
+              <td>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-5 h-5 rounded-full bg-success/15 text-success text-[10px] font-semibold flex items-center justify-center shrink-0">王</span>
+                  <span class="text-[12px]">王海涛</span>
+                </div>
+              </td>
+              <td><span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success">已完成</span></td>
+              <td>
+                <div class="flex items-center gap-2 text-[12px]">
+                  <button type="button" class="btn-schedule text-primary font-medium hover:underline" data-order="SO20261202-09">排程</button>
+                  <button type="button" class="btn-outsource text-primary font-medium hover:underline" data-order="SO20261202-09">外发</button>
+                  <button type="button" class="btn-audit text-primary font-medium hover:underline" data-order="SO20261202-09">留痕</button>
+                </div>
+              </td>
+            </tr>
+
+          </tbody>
+        </table>
+        <!-- 表尾汇总 -->
+        <div class="flex items-center justify-between px-3.5 py-2.5 bg-surface-container/60 border-t border-outline-variant/60">
+          <span class="text-[11px] text-on-surface-variant">显示 6 / 47 条订单 · 未领取 2 单 · 我被领取 1 单</span>
+          <div class="flex items-center gap-1">
+            <button type="button" class="w-6 h-6 rounded-md text-[11px] text-on-surface-variant hover:bg-surface-container-high transition-colors">‹</button>
+            <button type="button" class="w-6 h-6 rounded-md text-[11px] bg-primary text-on-primary font-medium">1</button>
+            <button type="button" class="w-6 h-6 rounded-md text-[11px] text-on-surface-variant hover:bg-surface-container-high transition-colors">2</button>
+            <button type="button" class="w-6 h-6 rounded-md text-[11px] text-on-surface-variant hover:bg-surface-container-high transition-colors">3</button>
+            <button type="button" class="w-6 h-6 rounded-md text-[11px] text-on-surface-variant hover:bg-surface-container-high transition-colors">›</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 空态块（默认隐藏，由「空态演示」按钮切换显示） -->
+      <div id="empty-state" class="hidden bg-surface-container-lowest rounded-lg shadow-card px-6 py-14">
+        <div class="flex flex-col items-center text-center">
+          <div class="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center">
+            <i data-lucide="clipboard-x" class="w-6 h-6 text-on-surface-variant/60"></i>
+          </div>
+          <h2 class="text-base font-semibold text-on-surface mt-4">还没有订单</h2>
+          <p class="text-xs text-on-surface-variant mt-1.5">新建订单或从 Excel 批量导入，即可开始排程与生产。</p>
+          <div class="flex items-center gap-2 mt-5">
+            <button id="btn-empty-new" type="button"
+              class="inline-flex items-center gap-1.5 bg-primary text-on-primary px-3.5 py-1.5 rounded-md text-[13px] font-medium hover:opacity-90 active:scale-[0.98] transition-all">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>新建订单
+            </button>
+            <button id="btn-empty-import" type="button"
+              class="inline-flex items-center gap-1.5 bg-surface-container text-on-surface px-3.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>导入 Excel
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 操作留痕抽屉 -->
+    <div id="audit-drawer" class="drawer" aria-hidden="true">
+      <!-- 半透明遮罩 -->
+      <div id="audit-overlay" class="absolute inset-0 bg-black/30"></div>
+      <!-- 抽屉主体 -->
+      <aside class="absolute right-0 top-14 bottom-0 w-[420px] bg-surface-container-lowest shadow-dialog flex flex-col">
+        <div class="h-12 shrink-0 px-4 flex items-center justify-between border-b border-outline-variant/60">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="history" class="w-3.5 h-3.5 text-on-surface-variant shrink-0"></i>
+            <span id="audit-drawer-title" class="text-[13px] font-semibold text-on-surface truncate">操作留痕 · SO20261206-01</span>
+          </div>
+          <button id="btn-audit-close" type="button"
+            class="inline-flex items-center gap-1 text-[12px] text-on-surface-variant hover:text-on-surface px-1.5 py-1 rounded-md hover:bg-surface-container transition-colors">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>关闭
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-4 py-4">
+          <div class="relative pl-5" id="audit-timeline">
+            <!-- 时间线主轴 -->
+            <div class="absolute left-[5px] top-1.5 bottom-1.5 w-px bg-outline-variant"></div>
+
+            <!-- 留痕 1：修改数量 -->
+            <div class="relative pb-5">
+              <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-warning ring-2 ring-surface-container-lowest"></span>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-warning/15 text-warning">修改</span>
+                <span class="text-[11px] text-on-surface-variant">陈志强 · 生产主管</span>
+              </div>
+              <p class="text-[12px] text-on-surface mt-1.5 leading-5">修改订单数量</p>
+              <div class="mt-2 rounded-md bg-surface-container px-2.5 py-2 space-y-1">
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="w-14 shrink-0 text-on-surface-variant">数量</span>
+                  <span class="line-through text-on-surface-variant/70 tabular-nums">500</span>
+                  <i data-lucide="arrow-right" class="w-3 h-3 text-on-surface-variant/50"></i>
+                  <span class="font-semibold text-primary tabular-nums">480</span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="w-14 shrink-0 text-on-surface-variant">交期</span>
+                  <span class="line-through text-on-surface-variant/70 tabular-nums">2026-12-10</span>
+                  <i data-lucide="arrow-right" class="w-3 h-3 text-on-surface-variant/50"></i>
+                  <span class="font-semibold text-primary tabular-nums">2026-12-09</span>
+                </div>
+              </div>
+              <div class="text-[10px] text-on-surface-variant/80 mt-1.5">2026-12-06 12:31 · 来源 web</div>
+            </div>
+
+            <!-- 留痕 2：状态变更 -->
+            <div class="relative pb-5">
+              <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-surface-container-lowest"></span>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-primary-container text-primary">状态变更</span>
+                <span class="text-[11px] text-on-surface-variant">陈志强 · 生产主管</span>
+              </div>
+              <p class="text-[12px] text-on-surface mt-1.5 leading-5">将订单状态由「待排程」流转为「生产中」</p>
+              <div class="mt-2 rounded-md bg-surface-container px-2.5 py-2">
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="w-14 shrink-0 text-on-surface-variant">状态</span>
+                  <span class="line-through text-on-surface-variant/70">待排程</span>
+                  <i data-lucide="arrow-right" class="w-3 h-3 text-on-surface-variant/50"></i>
+                  <span class="font-semibold text-primary">生产中</span>
+                </div>
+              </div>
+              <div class="text-[10px] text-on-surface-variant/80 mt-1.5">2026-12-06 11:05 · 来源 web</div>
+            </div>
+
+            <!-- 留痕 3：领取 -->
+            <div class="relative pb-5">
+              <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-success ring-2 ring-surface-container-lowest"></span>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-success/15 text-success">领取</span>
+                <span class="text-[11px] text-on-surface-variant">张伟 · CNC 班组长</span>
+              </div>
+              <p class="text-[12px] text-on-surface mt-1.5 leading-5">领取该订单并开始排程</p>
+              <div class="mt-2 rounded-md bg-surface-container px-2.5 py-2">
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="w-14 shrink-0 text-on-surface-variant">领取人</span>
+                  <span class="line-through text-on-surface-variant/70">未领取</span>
+                  <i data-lucide="arrow-right" class="w-3 h-3 text-on-surface-variant/50"></i>
+                  <span class="font-semibold text-primary">张伟</span>
+                </div>
+              </div>
+              <div class="text-[10px] text-on-surface-variant/80 mt-1.5">2026-12-06 09:48 · 来源 web</div>
+            </div>
+
+            <!-- 留痕 4：创建 -->
+            <div class="relative">
+              <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-outline ring-2 ring-surface-container-lowest"></span>
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container-high text-on-surface-variant">创建</span>
+                <span class="text-[11px] text-on-surface-variant">系统 · ERP 同步</span>
+              </div>
+              <p class="text-[12px] text-on-surface mt-1.5 leading-5">由恩耐尔 ERP 托工单自动创建订单</p>
+              <div class="text-[10px] text-on-surface-variant/80 mt-1.5">2026-12-06 08:02 · 来源 system-cron</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="h-12 shrink-0 px-4 flex items-center justify-between border-t border-outline-variant/60">
+          <span class="text-[11px] text-on-surface-variant">共 4 条留痕</span>
+          <button type="button" id="btn-audit-all"
+            class="text-[12px] font-medium text-primary hover:underline">查看全部留痕</button>
+        </div>
+      </aside>
+    </div>
+    <!-- @main-content:end -->
+  </main>
+
+    </div>
+  </div>
+
+  <script>
+    // 分组折叠 + 记忆展开状态
+    $(function () {
+      const KEY = 'cnc-proto-nav-groups';
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+      $('#sidebar-nav .nav-group').each(function () {
+        const group = this;
+        const name = $(group).attr('data-group');
+        if (saved[name] === false) $(group).addClass('is-collapsed');
+        $(group).find('.nav-group-btn').on('click', function () {
+          $(group).toggleClass('is-collapsed');
+          saved[name] = !$(group).hasClass('is-collapsed');
+          localStorage.setItem(KEY, JSON.stringify(saved));
+        });
+      });
+      // 当前页高亮
+      const current = location.pathname.split('/').pop() || 'web-dashboard.html';
+      $('#sidebar-nav a[data-page]').each(function () {
+        if ($(this).attr('data-page') === current) {
+          $(this).addClass('is-active').attr('aria-current', 'page');
+        }
+      });
+    });
+
+    lucide.createIcons();
+  </script>
+
+  <script>
+    $(function () {
+      // ── 留痕抽屉 ────────────────────────────────────────────────
+      // 打开抽屉：标题带上当前订单号
+      function openAuditDrawer(orderNo) {
+        const no = orderNo || 'SO20261206-01';
+        $('#audit-drawer-title').text('操作留痕 · ' + no);
+        $('#audit-drawer').addClass('is-open').attr('aria-hidden', 'false');
+      }
+      function closeAuditDrawer() {
+        $('#audit-drawer').removeClass('is-open').attr('aria-hidden', 'true');
+      }
+
+      // 顶部「留痕」按钮：打开当前筛选订单的留痕
+      $('#btn-audit').on('click', function () {
+        openAuditDrawer('SO20261206-01');
+      });
+      // 表格行内「留痕」按钮（事件委托）
+      $('#orders-tbody').on('click', '.btn-audit', function () {
+        openAuditDrawer($(this).data('order'));
+      });
+      // 关闭按钮 / 遮罩
+      $('#btn-audit-close').on('click', closeAuditDrawer);
+      $('#audit-overlay').on('click', closeAuditDrawer);
+      // ESC 关闭
+      $(document).on('keydown', function (e) {
+        if (e.key === 'Escape') closeAuditDrawer();
+      });
+      // 查看全部留痕 → 操作留痕页
+      $('#btn-audit-all').on('click', function () {
+        window.location.href = 'web-audit-logs.html?entity_type=order&entity_no=SO20261206-01';
+      });
+
+      // ── 领取 / 释放 ─────────────────────────────────────────────
+      // 领取：以当前登录账号写入领取人。
+      // 后续实现要点：
+      // 1. POST /api/orders/:order_no/claim，领取人由后端从 JWT 解析，前端不传
+      // 2. 成功后该行渲染为「我 · 陈志强」primary 描边胶囊 + 释放按钮，并写 operation_logs(action=claim)
+      // 3. 若返回已被他人领取（409），则整行灰化并显示对方姓名
+      $('#orders-tbody').on('click', '.claim-btn', function () {
+        const $btn = $(this);
+        const $row = $btn.closest('tr');
+        const $cell = $btn.closest('td');
+        $cell.html(
+          '<div class="inline-flex items-center gap-1.5 pl-0.5 pr-2 py-0.5 rounded-full border border-primary bg-primary-container">' +
+            '<span class="w-5 h-5 rounded-full bg-primary text-on-primary text-[10px] font-semibold flex items-center justify-center shrink-0">我</span>' +
+            '<span class="text-[12px] font-semibold text-primary">我 · 陈志强</span>' +
+          '</div>' +
+          '<button type="button" class="btn-release ml-1.5 text-[11px] text-on-surface-variant hover:text-error hover:underline">释放</button>'
+        );
+        $row.removeClass('opacity-60 is-claimed-by-other').addClass('is-claimed-by-me bg-primary/[0.035]');
+      });
+
+      // 释放领取：仅本人或管理员可见/可点。
+      // 后续实现要点：POST /api/orders/:order_no/release → 清空 claimed_by_*，写 operation_logs(action=release)，
+      // 成功后该单元格恢复为虚线「领取」按钮。
+      $('#orders-tbody').on('click', '.btn-release', function () {
+        const $row = $(this).closest('tr');
+        const $cell = $(this).closest('td');
+        $cell.html(
+          '<button type="button" class="claim-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed border-outline text-[11px] text-on-surface-variant hover:border-primary hover:text-primary hover:bg-primary-container transition-colors">' +
+            '<i data-lucide="hand" class="w-3 h-3"></i>领取' +
+          '</button>'
+        );
+        $row.removeClass('is-claimed-by-me bg-primary/[0.035]');
+        lucide.createIcons();
+      });
+      $('#btn-release-so02').on('click', function () {
+        $(this).closest('td').find('.btn-release').trigger('click');
+      });
+
+      // ── 排程 / 外发：跳转对应环节并带 order_no ────────────────────
+      $('#orders-tbody').on('click', '.btn-schedule', function () {
+        const orderNo = $(this).data('order');
+        // 排程管理页未在本批原型内，保留参数入口说明
+        console.log('跳转排程管理，order_no=' + orderNo);
+      });
+      $('#orders-tbody').on('click', '.btn-outsource', function () {
+        const orderNo = $(this).data('order');
+        console.log('跳转外发管理，order_no=' + orderNo);
+      });
+
+      // ── 业务链路工具条：带上当前订单号跳转 ────────────────────────
+      $('#pipeline-bar').on('click', '.pipe-item', function () {
+        const href = $(this).attr('href');
+        // 已生成页面的环节直接跳转并带 order_no；未生成页面仅保留交互入口
+        console.log('链路跳转：' + href);
+      });
+
+      // ── 筛选：状态 / 客户 / 搜索 ──────────────────────────────────
+      function applyFilter() {
+        const kw = ($('#input-search').val() || '').toString().trim().toLowerCase();
+        const status = $('#select-status').val();
+        const customer = $('#select-customer').val();
+        const customerTextMap = { by: '比亚迪精密', hx: '鸿信电子', jd: '金鼎机械', sl: '顺利模具有限' };
+        const statusTextMap = { pending: '待排程', running: '生产中', shipping: '待发货', done: '已完成' };
+
+        $('#orders-tbody > tr').each(function () {
+          const $row = $(this);
+          const text = $row.text().toLowerCase();
+          const rowStatus = $row.find('td').eq(7).text().trim();
+          const rowCustomer = $row.find('td').eq(1).text().trim();
+          let ok = true;
+          if (kw && text.indexOf(kw) === -1) ok = false;
+          if (status !== 'all' && rowStatus !== statusTextMap[status]) ok = false;
+          if (customer !== 'all' && rowCustomer !== customerTextMap[customer]) ok = false;
+          $row.toggle(ok);
+        });
+      }
+      $('#input-search').on('input', applyFilter);
+      $('#select-status').on('change', applyFilter);
+      $('#select-customer').on('change', applyFilter);
+
+      // ── 导出 Excel ──────────────────────────────────────────────
+      // 后续实现要点：调用 /api/export/data/orders?<当前筛选条件>，空数据时给明确提示
+      $('#btn-export').on('click', function () {
+        console.log('导出订单 Excel，筛选条件：', {
+          keyword: $('#input-search').val(),
+          status: $('#select-status').val(),
+          customer: $('#select-customer').val()
+        });
+      });
+
+      // ── 导入 / 新建 ─────────────────────────────────────────────
+      $('#btn-import, #btn-empty-import').on('click', function () {
+        console.log('打开 Excel 导入弹窗');
+      });
+      $('#btn-new-order, #btn-empty-new').on('click', function () {
+        console.log('打开新建订单弹窗');
+      });
+
+      // ── 空态演示切换 ────────────────────────────────────────────
+      $('#btn-toggle-empty').on('click', function () {
+        const isEmptyShown = !$('#empty-state').hasClass('hidden');
+        if (isEmptyShown) {
+          $('#empty-state').addClass('hidden');
+          $('#orders-table-wrap').removeClass('hidden');
+        } else {
+          $('#empty-state').removeClass('hidden');
+          $('#orders-table-wrap').addClass('hidden');
+        }
+      });
+
+      lucide.createIcons();
+    });
+  </script>
+
+</body>
+
+</html>

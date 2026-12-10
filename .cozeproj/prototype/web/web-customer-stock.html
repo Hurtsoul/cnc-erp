@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/jquery/jquery-3.7.1.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/lucide/lucide-1.11.0.min.js"></script>
+  <script src="https://lf-code-agent.coze.cn/obj/x-ai-cn/cdn/tailwindcss/tailwindcss-browser-4.2.4.min.js"></script>
+
+  <style type="text/tailwindcss">
+    @theme {
+      --color-primary:              #2F6BFF;
+      --color-primary-container:    #E8F0FF;
+      --color-on-primary:           #ffffff;
+      --color-background:                 #F6F8FB;
+      --color-surface-container-lowest:   #FFFFFF;
+      --color-surface:                    #F6F8FB;
+      --color-surface-container:          #F0F3F7;
+      --color-surface-container-high:     #E6EAF2;
+      --color-surface-container-highest:  #DCDFE6;
+      --color-on-surface:           #152033;
+      --color-on-surface-variant:   #637089;
+      --color-success:  #16A37B;
+      --color-error:    #EF4444;
+      --color-warning:  #F59E0B;
+      --color-outline:          #DCDFE6;
+      --color-outline-variant:  #E6EAF2;
+      --radius-sm:   0.375rem;
+      --radius-md:   0.5rem;
+      --radius-lg:   0.625rem;
+      --radius-xl:   0.875rem;
+      --radius-2xl:  1.25rem;
+      --radius-full: 9999px;
+      --shadow-card:   0 2px 8px rgba(0,0,0,0.09);
+      --shadow-float:  0 10px 25px rgba(0,0,0,0.08);
+      --shadow-dialog: 0 25px 50px rgba(0,0,0,0.12);
+      --font-sans: "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    /* 侧边栏菜单项基础样式 */
+    .nav-item {
+      display: flex; align-items: center; gap: 0.625rem;
+      padding: 0.5rem 0.625rem; border-radius: 0.5rem;
+      font-size: 0.8125rem; font-weight: 500; color: #637089;
+      transition: background-color .15s, color .15s;
+    }
+    .nav-item:hover { background: #F0F3F7; color: #152033; }
+    .nav-item.is-active { background: #E8F0FF; color: #2F6BFF; font-weight: 600; }
+    .nav-item i { width: 16px; height: 16px; flex-shrink: 0; }
+    .nav-group.is-collapsed .nav-group-items { display: none; }
+    .nav-group.is-collapsed .nav-group-chevron { transform: rotate(-90deg); }
+    .nav-group-chevron { transition: transform .15s; }
+    /* 表格通用 */
+    .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.8125rem; }
+    .data-table thead th {
+      text-align: left; font-weight: 600; color: #637089; font-size: 0.75rem;
+      background: #F0F3F7; padding: 0.5rem 0.75rem; white-space: nowrap;
+    }
+    .data-table tbody td { padding: 0.5rem 0.75rem; border-bottom: 1px solid rgba(230,234,242,0.6); color: #152033; white-space: nowrap; }
+    .data-table tbody tr:hover { background: #F9FBFE; }
+    /* 抽屉 */
+    .drawer { position: fixed; inset: 0; z-index: 60; display: none; }
+    .drawer.is-open { display: block; }
+  </style>
+</head>
+
+<body class="bg-background text-on-surface font-sans antialiased">
+
+  <!-- @nav:start 导航组件，不需要的页面则不要复制此段 -->
+  <header class="sticky top-0 z-40 h-14 bg-surface-container-lowest border-b border-outline-variant/60 flex items-center justify-between px-5">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+        <i data-lucide="factory" class="w-4.5 h-4.5 text-on-primary"></i>
+      </div>
+      <div class="leading-tight">
+        <div class="text-sm font-semibold">CNC 工厂管理</div>
+        <div class="text-[11px] text-on-surface-variant">管理后台</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="hidden md:inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant bg-surface-container px-2 py-1 rounded-md">
+        <i data-lucide="database" class="w-3 h-3"></i>恩耐尔 ERP 已连接
+      </span>
+      <div class="flex items-center gap-2 pl-3 border-l border-outline-variant/60">
+        <div class="w-7 h-7 rounded-full bg-primary-container text-primary text-xs font-semibold flex items-center justify-center">陈</div>
+        <div class="leading-tight">
+          <div class="text-xs font-medium">陈志强</div>
+          <div class="text-[10px] text-on-surface-variant">生产主管</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex" style="height: calc(100vh - 3.5rem)">
+    <aside class="w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant/60 overflow-y-auto">
+      <nav class="p-2.5 space-y-2.5" id="sidebar-nav">
+        <!-- 概览 -->
+        <div class="nav-group" data-group="overview">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>概览</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="web-dashboard.html" data-page="web-dashboard.html" class="nav-item"><i data-lucide="layout-dashboard"></i>看板</a>
+            <a href="#" class="nav-item"><i data-lucide="workflow"></i>全流程</a>
+            <a href="#" class="nav-item"><i data-lucide="chart-column"></i>报表统计</a>
+          </div>
+        </div>
+        <!-- 订单与生产 -->
+        <div class="nav-group" data-group="production">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>订单与生产</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="web-orders.html" data-page="web-orders.html" class="nav-item"><i data-lucide="clipboard-list"></i>订单管理</a>
+            <a href="#" class="nav-item"><i data-lucide="calendar-days"></i>排程管理</a>
+            <a href="#" class="nav-item"><i data-lucide="cog"></i>工艺管理</a>
+            <a href="#" class="nav-item"><i data-lucide="scan-line"></i>生产追溯</a>
+          </div>
+        </div>
+        <!-- 供应链 -->
+        <div class="nav-group" data-group="supply">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>供应链</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="warehouse"></i>仓库管理</a>
+            <a href="#" class="nav-item"><i data-lucide="route"></i>工艺路线</a>
+            <a href="#" class="nav-item"><i data-lucide="send"></i>外发管理</a>
+            <a href="#" class="nav-item"><i data-lucide="package-plus"></i>采购管理</a>
+            <a href="#" class="nav-item"><i data-lucide="users"></i>供应商管理</a>
+          </div>
+        </div>
+        <!-- 交付与结算 -->
+        <div class="nav-group" data-group="delivery">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>交付与结算</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="package"></i>包装发货</a>
+            <a href="web-shipments.html" data-page="web-shipments.html" class="nav-item"><i data-lucide="truck"></i>出货管理</a>
+            <a href="#" class="nav-item"><i data-lucide="file-text"></i>开票回款</a>
+            <a href="#" class="nav-item"><i data-lucide="landmark"></i>财务对账</a>
+            <a href="#" class="nav-item"><i data-lucide="coins"></i>成本核算</a>
+          </div>
+        </div>
+        <!-- 基础数据 -->
+        <div class="nav-group" data-group="master">
+          <button type="button" class="nav-group-btn w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface">
+            <span>基础数据</span><i data-lucide="chevron-down" class="nav-group-chevron w-3.5 h-3.5"></i>
+          </button>
+          <div class="nav-group-items mt-0.5 space-y-0.5">
+            <a href="#" class="nav-item"><i data-lucide="contact"></i>客户管理</a>
+            <a href="web-parts.html" data-page="web-parts.html" class="nav-item"><i data-lucide="boxes"></i>零件管理</a>
+            <a href="#" class="nav-item"><i data-lucide="user-cog"></i>员工管理</a>
+            <a href="web-customer-stock.html" data-page="web-customer-stock.html" class="nav-item"><i data-lucide="cloud-download"></i>客户在库对账</a>
+            <a href="web-audit-logs.html" data-page="web-audit-logs.html" class="nav-item"><i data-lucide="history"></i>操作留痕</a>
+          </div>
+        </div>
+      </nav>
+    </aside>
+    <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+  <!-- @nav:end 导航组件，不需要的页面则不要复制此段 -->
+
+  <main class="flex-1 overflow-y-auto">
+    <!-- @main-content:start -->
+    <div class="px-6 py-5 space-y-5">
+
+      <!-- 标题区 -->
+      <div class="flex items-start justify-between gap-6">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-2xl font-bold text-on-surface">客户在库对账</h1>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success">
+              <i data-lucide="circle-check" class="w-3 h-3"></i>已连接
+            </span>
+          </div>
+          <p class="text-sm text-on-surface-variant mt-1.5">
+            数据来源：恩耐尔 ERP · 上次同步 2026-12-06 07:30 · <span class="tabular-nums">99</span> 条托工记录 / <span class="tabular-nums">77</span> 个料号
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-audit-drawer" class="bg-surface-container-lowest border border-outline-variant/60 text-on-surface px-3.5 py-2 rounded-md text-sm font-medium hover:bg-surface-container active:scale-[0.98] transition-all inline-flex items-center gap-2">
+            <i data-lucide="history" class="w-3.5 h-3.5"></i>留痕
+          </button>
+          <button id="btn-erp-sync" class="bg-primary text-on-primary px-4 py-2 rounded-md text-sm font-medium hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
+            <i data-lucide="refresh-cw" id="erp-sync-icon" class="w-3.5 h-3.5"></i><span id="erp-sync-label">从 ERP 同步</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 同步提示横幅（默认隐藏） -->
+      <div id="sync-banner" class="hidden items-center gap-2 px-4 py-2.5 rounded-md bg-success/10 text-success text-sm">
+        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+        <span id="sync-banner-text">同步完成：新增 2 条托工记录，更新 5 条结存数据，已写入留痕。</span>
+      </div>
+
+      <!-- 汇总卡片行 -->
+      <div class="grid grid-cols-6 gap-3">
+        <!-- 汇总卡-料号数 -->
+        <div class="bg-surface-container-lowest rounded-lg shadow-card p-4">
+          <div class="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+            <i data-lucide="boxes" class="w-3.5 h-3.5"></i>料号数
+          </div>
+          <div class="text-xl font-bold mt-2 tabular-nums text-on-surface">77</div>
+          <div class="text-[11px] text-on-surface-variant mt-1">已建档 10 · 缺失 67</div>
+        </div>
+        <!-- 汇总卡-托工单 -->
+        <div class="bg-surface-container-lowest rounded-lg shadow-card p-4">
+          <div class="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+            <i data-lucide="file-stack" class="w-3.5 h-3.5"></i>托工单
+          </div>
+          <div class="text-xl font-bold mt-2 tabular-nums text-on-surface">99</div>
+          <div class="text-[11px] text-on-surface-variant mt-1">托工日期 2026-09 ~ 12</div>
+        </div>
+        <!-- 汇总卡-结存合计 -->
+        <div class="bg-surface-container-lowest rounded-lg shadow-card p-4">
+          <div class="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+            <i data-lucide="warehouse" class="w-3.5 h-3.5"></i>结存合计
+          </div>
+          <div class="text-xl font-bold mt-2 tabular-nums text-on-surface">32,746.84</div>
+          <div class="text-[11px] text-on-surface-variant mt-1">单位：件</div>
+        </div>
+        <!-- 汇总卡-可缴合计 -->
+        <div class="bg-surface-container-lowest rounded-lg shadow-card p-4">
+          <div class="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+            <i data-lucide="package-check" class="w-3.5 h-3.5"></i>可缴合计
+          </div>
+          <div class="text-xl font-bold mt-2 tabular-nums text-success">37,355.14</div>
+          <div class="text-[11px] text-on-surface-variant mt-1">其中缴库未审 <span class="tabular-nums">11</span> 单</div>
+        </div>
+        <!-- 汇总卡-结存金额 -->
+        <div class="bg-surface-container-lowest rounded-lg shadow-card p-4">
+          <div class="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+            <i data-lucide="banknote" class="w-3.5 h-3.5"></i>结存金额
+          </div>
+          <div class="text-xl font-bold mt-2 tabular-nums text-on-surface">¥1,869,829.08</div>
+          <div class="text-[11px] text-on-surface-variant mt-1">按已维护单价计算</div>
+        </div>
+        <!-- 汇总卡-对账进度 -->
+        <div class="bg-surface-container-lowest rounded-lg shadow-card p-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+              <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>对账进度
+            </div>
+            <span class="text-[11px] font-semibold text-primary tabular-nums">12/99</span>
+          </div>
+          <div class="mt-2.5 h-1.5 rounded-full bg-surface-container overflow-hidden">
+            <div class="h-full rounded-full bg-primary" style="width: 12.1%"></div>
+          </div>
+          <div class="text-[11px] text-on-surface-variant mt-2">待对账 87 行 · <span class="text-error">差异累计 3 行</span></div>
+        </div>
+      </div>
+
+      <!-- 页签容器 -->
+      <div class="bg-surface-container-lowest rounded-lg shadow-card overflow-hidden">
+        <!-- 页签栏 -->
+        <div class="flex items-center justify-between px-4 border-b border-outline-variant/60">
+          <div class="flex items-center gap-1" id="tabs-bar">
+            <button id="tab-stock" data-tab="stock" class="relative px-3.5 py-3 text-sm font-semibold text-primary">
+              在库明细
+              <span class="absolute left-3.5 right-3.5 -bottom-px h-0.5 rounded-full bg-primary" id="tab-indicator-stock"></span>
+            </button>
+            <button id="tab-diff" data-tab="diff" class="relative px-3.5 py-3 text-sm font-medium text-on-surface-variant hover:text-on-surface transition-colors inline-flex items-center gap-1.5">
+              差异核对
+              <span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-error/15 text-error text-[11px] font-semibold tabular-nums">22</span>
+              <span class="absolute left-3.5 right-3.5 -bottom-px h-0.5 rounded-full bg-primary hidden" id="tab-indicator-diff"></span>
+            </button>
+            <button id="tab-price" data-tab="price" class="relative px-3.5 py-3 text-sm font-medium text-on-surface-variant hover:text-on-surface transition-colors">
+              单价维护
+              <span class="absolute left-3.5 right-3.5 -bottom-px h-0.5 rounded-full bg-primary hidden" id="tab-indicator-price"></span>
+            </button>
+          </div>
+          <div class="text-[11px] text-on-surface-variant">最近对账：陈志强 · 2026-12-05 18:42</div>
+        </div>
+
+        <!-- ================= 页签1：在库明细 ================= -->
+        <div id="pane-stock" class="p-4 space-y-3">
+
+          <!-- 工具行 -->
+          <div class="flex items-center gap-2.5">
+            <div class="relative w-64">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-on-surface-variant/70 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+              <input id="input-search-stock" type="text" placeholder="搜索料号 / 名称规格 / 托工单号"
+                class="w-full bg-surface-container border-none rounded-md pl-8 pr-3 py-1.5 text-[13px] text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors" />
+            </div>
+            <span class="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant bg-surface-container px-2 py-1 rounded-md">
+              <i data-lucide="link-2" class="w-3 h-3"></i>单价合计已按料号联动
+            </span>
+            <div class="ml-auto flex items-center gap-2">
+              <span id="stock-row-count" class="text-[11px] text-on-surface-variant tabular-nums">共 99 行 · 当前展示 8 行</span>
+              <button id="btn-table-reconcile" class="bg-surface-container text-on-surface px-3.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all inline-flex items-center gap-1.5">
+                <i data-lucide="table-2" class="w-3.5 h-3.5"></i>表格对账
+              </button>
+            </div>
+          </div>
+
+          <!-- 编辑态提示条（默认隐藏） -->
+          <div id="edit-hint-bar" class="hidden items-center justify-between gap-3 px-3.5 py-2 rounded-md bg-primary-container text-primary">
+            <div class="flex items-center gap-2 text-[13px] font-medium">
+              <i data-lucide="pencil-line" class="w-4 h-4"></i>
+              <span>已修改 <span class="tabular-nums font-semibold" id="changed-row-count">2</span> 行 · 改一行单价会同步该料号全部托工单</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-mark-all-reconciled" class="bg-surface-container-lowest/80 text-primary px-3 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container-lowest transition-colors">
+                全选标记已对账
+              </button>
+              <button id="btn-batch-submit" class="bg-primary text-on-primary px-3 py-1.5 rounded-md text-[13px] font-medium hover:opacity-90 active:scale-[0.98] transition-all">
+                批量提交（2）
+              </button>
+            </div>
+          </div>
+
+          <!-- 在库明细表格 -->
+          <div class="overflow-x-auto rounded-md border border-outline-variant/40">
+            <table class="data-table" id="table-stock">
+              <thead>
+                <tr>
+                  <th class="text-left">料号</th>
+                  <th class="text-left">名称规格</th>
+                  <th class="text-left">托工单号</th>
+                  <th class="text-left">托工日期</th>
+                  <th class="text-right">结存</th>
+                  <th class="text-right">可缴</th>
+                  <th class="text-right">已缴</th>
+                  <th class="text-right">单价</th>
+                  <th class="text-right">结存金额</th>
+                  <th class="text-left">对账状态</th>
+                  <th class="text-left">对账备注</th>
+                  <th class="text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="stock-tbody">
+                <!-- 明细-1 已对账 -->
+                <tr>
+                  <td class="font-medium text-primary tabular-nums">C011267-M3101</td>
+                  <td class="text-on-surface-variant">主轴法兰盘 φ120×18</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1201</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-12-01</td>
+                  <td class="text-right tabular-nums">80.00</td>
+                  <td class="text-right tabular-nums text-success">80.00</td>
+                  <td class="text-right tabular-nums">80.00</td>
+                  <td class="text-right tabular-nums">18.60</td>
+                  <td class="text-right tabular-nums font-medium">¥1,488.00</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success">已对账</span></td>
+                  <td class="text-on-surface-variant">结存 91 → 对账 80</td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C011267-M3101">留痕</button></td>
+                </tr>
+                <!-- 明细-2 待对账 -->
+                <tr>
+                  <td class="font-medium text-primary tabular-nums">C011267-M3102</td>
+                  <td class="text-on-surface-variant">主轴法兰盘 φ130×20</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1202</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-12-01</td>
+                  <td class="text-right tabular-nums">1,240.00</td>
+                  <td class="text-right tabular-nums text-success">1,240.00</td>
+                  <td class="text-right tabular-nums">1,100.00</td>
+                  <td class="text-right tabular-nums">21.40</td>
+                  <td class="text-right tabular-nums font-medium">¥26,536.00</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">待对账</span></td>
+                  <td class="text-on-surface-variant/60">—</td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C011267-M3102">留痕</button></td>
+                </tr>
+                <!-- 明细-3 已对账 -->
+                <tr>
+                  <td class="font-medium text-primary tabular-nums">C022481-H9007</td>
+                  <td class="text-on-surface-variant">轴承座 H9007 无油衬套</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1188</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-11-28</td>
+                  <td class="text-right tabular-nums">3,560.50</td>
+                  <td class="text-right tabular-nums text-success">3,560.50</td>
+                  <td class="text-right tabular-nums">3,560.50</td>
+                  <td class="text-right tabular-nums">6.85</td>
+                  <td class="text-right tabular-nums font-medium">¥24,389.43</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success">已对账</span></td>
+                  <td class="text-on-surface-variant">已复核，无差异</td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C022481-H9007">留痕</button></td>
+                </tr>
+                <!-- 明细-4 编辑态行（单价/对账数量/备注输入框） -->
+                <tr class="bg-primary-container/25" data-editable="1">
+                  <td class="font-medium text-primary tabular-nums">C033902-K4150</td>
+                  <td class="text-on-surface-variant">定位销套 K4150 淬火</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1175</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-11-25</td>
+                  <td class="text-right tabular-nums">912.00</td>
+                  <td class="text-right tabular-nums text-success">912.00</td>
+                  <td class="text-right tabular-nums">880.00</td>
+                  <td class="text-right">
+                    <input type="text" value="9.20" data-field="price"
+                      class="w-20 bg-surface-container border-none rounded-md px-2 py-1 text-[12px] text-right tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors" />
+                  </td>
+                  <td class="text-right tabular-nums font-medium">¥8,390.40</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">待对账</span></td>
+                  <td>
+                    <input type="text" value="改单价，待复核" data-field="note"
+                      class="w-36 bg-surface-container border-none rounded-md px-2 py-1 text-[12px] text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors" />
+                  </td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C033902-K4150">留痕</button></td>
+                </tr>
+                <!-- 明细-5 编辑态行（单价/对账数量/备注输入框） -->
+                <tr class="bg-primary-container/25" data-editable="1">
+                  <td class="font-medium text-primary tabular-nums">C044117-P6620</td>
+                  <td class="text-on-surface-variant">气动夹爪基座 P6620</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1164</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-11-21</td>
+                  <td class="text-right tabular-nums">2,180.00</td>
+                  <td class="text-right tabular-nums text-success">2,180.00</td>
+                  <td class="text-right tabular-nums">2,180.00</td>
+                  <td class="text-right">
+                    <input type="text" value="14.75" data-field="price"
+                      class="w-20 bg-surface-container border-none rounded-md px-2 py-1 text-[12px] text-right tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors" />
+                  </td>
+                  <td class="text-right tabular-nums font-medium">¥32,155.00</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">待对账</span></td>
+                  <td>
+                    <input type="text" value="数量待核" data-field="note"
+                      class="w-36 bg-surface-container border-none rounded-md px-2 py-1 text-[12px] text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors" />
+                  </td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C044117-P6620">留痕</button></td>
+                </tr>
+                <!-- 明细-6 待对账（数量异常，差异数标红） -->
+                <tr>
+                  <td class="font-medium text-primary tabular-nums">C055330-R2280</td>
+                  <td class="text-on-surface-variant">导轨压板 R2280 阳极</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1152</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-11-18</td>
+                  <td class="text-right tabular-nums">640.00</td>
+                  <td class="text-right tabular-nums text-error">628.00</td>
+                  <td class="text-right tabular-nums">600.00</td>
+                  <td class="text-right tabular-nums">12.30</td>
+                  <td class="text-right tabular-nums font-medium">¥7,872.00</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-error/10 text-error">待对账</span></td>
+                  <td class="text-error">数量差异 -12</td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C055330-R2280">留痕</button></td>
+                </tr>
+                <!-- 明细-7 待对账（未定价） -->
+                <tr>
+                  <td class="font-medium text-primary tabular-nums">C066745-T1030</td>
+                  <td class="text-on-surface-variant">丝杆支撑座 T1030</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1141</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-11-15</td>
+                  <td class="text-right tabular-nums">4,060.00</td>
+                  <td class="text-right tabular-nums text-success">4,060.00</td>
+                  <td class="text-right tabular-nums">3,900.00</td>
+                  <td class="text-right tabular-nums text-error">未定价</td>
+                  <td class="text-right tabular-nums text-on-surface-variant">—</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">待对账</span></td>
+                  <td class="text-on-surface-variant/60">—</td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C066745-T1030">留痕</button></td>
+                </tr>
+                <!-- 明细-8 已对账 -->
+                <tr>
+                  <td class="font-medium text-primary tabular-nums">C078812-B5504</td>
+                  <td class="text-on-surface-variant">气缸连接板 B5504</td>
+                  <td class="tabular-nums text-on-surface-variant">TW-2026-1129</td>
+                  <td class="tabular-nums text-on-surface-variant">2026-11-10</td>
+                  <td class="text-right tabular-nums">1,055.34</td>
+                  <td class="text-right tabular-nums text-success">1,055.34</td>
+                  <td class="text-right tabular-nums">1,055.34</td>
+                  <td class="text-right tabular-nums">22.05</td>
+                  <td class="text-right tabular-nums font-medium">¥23,270.25</td>
+                  <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success">已对账</span></td>
+                  <td class="text-on-surface-variant">已复核，无差异</td>
+                  <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline" data-audit="C078812-B5504">留痕</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-on-surface-variant">提示：点击料号可跳转零件管理查看档案；结存金额 = 对账数量 × 单价（未定价时留空）。</p>
+        </div>
+
+        <!-- ================= 页签2：差异核对 ================= -->
+        <div id="pane-diff" class="hidden">
+          <div class="flex min-h-[520px]">
+            <!-- 左侧分类列表 -->
+            <aside class="w-56 shrink-0 border-r border-outline-variant/60 p-3 space-y-1">
+              <div class="px-2 py-1 text-[11px] font-semibold tracking-wider text-on-surface-variant">差异分类</div>
+              <!-- 分类-全部 -->
+              <button class="cat-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] font-medium bg-primary-container text-primary" data-cat="all">
+                <span class="inline-flex items-center gap-2"><i data-lucide="layers" class="w-3.5 h-3.5"></i>全部差异</span>
+                <span class="text-[11px] font-semibold tabular-nums">22</span>
+              </button>
+              <!-- 分类-料号缺失 -->
+              <button class="cat-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] font-medium text-on-surface-variant hover:bg-surface-container transition-colors" data-cat="part-missing">
+                <span class="inline-flex items-center gap-2"><i data-lucide="file-question" class="w-3.5 h-3.5"></i>料号缺失</span>
+                <span class="text-[11px] font-semibold tabular-nums text-error">67</span>
+              </button>
+              <!-- 分类-未定价 -->
+              <button class="cat-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] font-medium text-on-surface-variant hover:bg-surface-container transition-colors" data-cat="no-price">
+                <span class="inline-flex items-center gap-2"><i data-lucide="circle-dollar-sign" class="w-3.5 h-3.5"></i>未定价</span>
+                <span class="text-[11px] font-semibold tabular-nums text-warning">10</span>
+              </button>
+              <!-- 分类-数量异常 -->
+              <button class="cat-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] font-medium text-on-surface-variant hover:bg-surface-container transition-colors" data-cat="qty-error">
+                <span class="inline-flex items-center gap-2"><i data-lucide="triangle-alert" class="w-3.5 h-3.5"></i>数量异常</span>
+                <span class="text-[11px] font-semibold tabular-nums text-error">1</span>
+              </button>
+              <!-- 分类-缴库未审 -->
+              <button class="cat-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] font-medium text-on-surface-variant hover:bg-surface-container transition-colors" data-cat="unreviewed">
+                <span class="inline-flex items-center gap-2"><i data-lucide="clock-4" class="w-3.5 h-3.5"></i>缴库未审</span>
+                <span class="text-[11px] font-semibold tabular-nums text-warning">11</span>
+              </button>
+              <!-- 分类-订单未匹配 -->
+              <button class="cat-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] font-medium text-on-surface-variant hover:bg-surface-container transition-colors" data-cat="order-unmatched">
+                <span class="inline-flex items-center gap-2"><i data-lucide="link-2-off" class="w-3.5 h-3.5"></i>订单未匹配</span>
+                <span class="text-[11px] font-semibold tabular-nums text-on-surface-variant/70">0</span>
+              </button>
+              <div class="pt-2 mt-2 border-t border-outline-variant/50 px-2 text-[11px] text-on-surface-variant leading-relaxed">
+                差异项处理完成后自动归零，并写入操作留痕。
+              </div>
+            </aside>
+
+            <!-- 右侧差异明细列表 -->
+            <div class="flex-1 min-w-0 p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-base font-semibold text-on-surface" id="diff-pane-title">全部差异</h3>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-error/10 text-error tabular-nums" id="diff-pane-count">22 项</span>
+                </div>
+                <button class="bg-surface-container text-on-surface px-3 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container-high transition-colors inline-flex items-center gap-1.5">
+                  <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>按差异类型筛选
+                </button>
+              </div>
+
+              <div id="diff-list" class="divide-y divide-outline-variant/50 rounded-md border border-outline-variant/40">
+                <!-- 差异明细-1 料号缺失 -->
+                <div class="diff-item flex items-center gap-3 px-3.5 py-3 hover:bg-surface-container/40 transition-colors" data-cat="part-missing">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-md bg-error/10 text-error shrink-0"><i data-lucide="file-question" class="w-3.5 h-3.5"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-semibold text-on-surface tabular-nums">C090133-Y7712</span>
+                      <span class="text-[11px] text-on-surface-variant tabular-nums">TW-2026-1098</span>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">料号缺失</span>
+                    </div>
+                    <div class="text-[11px] text-on-surface-variant mt-0.5">名称规格「液压阀体 Y7712」在零件档案中不存在，需建档后方可对账</div>
+                  </div>
+                  <button class="btn-create-part shrink-0 bg-primary text-on-primary px-3 py-1.5 rounded-md text-[12px] font-medium hover:opacity-90 active:scale-[0.98] transition-all" data-part="C090133-Y7712">一键建档</button>
+                </div>
+                <!-- 差异明细-2 料号缺失 -->
+                <div class="diff-item flex items-center gap-3 px-3.5 py-3 hover:bg-surface-container/40 transition-colors" data-cat="part-missing">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-md bg-error/10 text-error shrink-0"><i data-lucide="file-question" class="w-3.5 h-3.5"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-semibold text-on-surface tabular-nums">C090134-Y7713</span>
+                      <span class="text-[11px] text-on-surface-variant tabular-nums">TW-2026-1099</span>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">料号缺失</span>
+                    </div>
+                    <div class="text-[11px] text-on-surface-variant mt-0.5">名称规格「液压阀盖 Y7713」在零件档案中不存在，需建档后方可对账</div>
+                  </div>
+                  <button class="btn-create-part shrink-0 bg-primary text-on-primary px-3 py-1.5 rounded-md text-[12px] font-medium hover:opacity-90 active:scale-[0.98] transition-all" data-part="C090134-Y7713">一键建档</button>
+                </div>
+                <!-- 差异明细-3 未定价 -->
+                <div class="diff-item flex items-center gap-3 px-3.5 py-3 hover:bg-surface-container/40 transition-colors" data-cat="no-price">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-md bg-warning/10 text-warning shrink-0"><i data-lucide="circle-dollar-sign" class="w-3.5 h-3.5"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-semibold text-on-surface tabular-nums">C066745-T1030</span>
+                      <span class="text-[11px] text-on-surface-variant tabular-nums">TW-2026-1141</span>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">未定价</span>
+                    </div>
+                    <div class="text-[11px] text-on-surface-variant mt-0.5">结存 4,060 件，尚无单价，结存金额无法计算</div>
+                  </div>
+                  <button class="btn-fill-price shrink-0 bg-surface-container text-on-surface px-3 py-1.5 rounded-md text-[12px] font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all" data-part="C066745-T1030">填单价</button>
+                </div>
+                <!-- 差异明细-4 未定价 -->
+                <div class="diff-item flex items-center gap-3 px-3.5 py-3 hover:bg-surface-container/40 transition-colors" data-cat="no-price">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-md bg-warning/10 text-warning shrink-0"><i data-lucide="circle-dollar-sign" class="w-3.5 h-3.5"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-semibold text-on-surface tabular-nums">C077318-G2205</span>
+                      <span class="text-[11px] text-on-surface-variant tabular-nums">TW-2026-1106</span>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">未定价</span>
+                    </div>
+                    <div class="text-[11px] text-on-surface-variant mt-0.5">结存 1,280 件，尚无单价，结存金额无法计算</div>
+                  </div>
+                  <button class="btn-fill-price shrink-0 bg-surface-container text-on-surface px-3 py-1.5 rounded-md text-[12px] font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all" data-part="C077318-G2205">填单价</button>
+                </div>
+                <!-- 差异明细-5 数量异常 -->
+                <div class="diff-item flex items-center gap-3 px-3.5 py-3 hover:bg-surface-container/40 transition-colors" data-cat="qty-error">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-md bg-error/10 text-error shrink-0"><i data-lucide="triangle-alert" class="w-3.5 h-3.5"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-semibold text-on-surface tabular-nums">C055330-R2280</span>
+                      <span class="text-[11px] text-on-surface-variant tabular-nums">TW-2026-1152</span>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-error/10 text-error">数量异常</span>
+                    </div>
+                    <div class="text-[11px] text-error mt-0.5">可缴 628 <span class="text-on-surface-variant">≠</span> 结存 640，差异 <span class="tabular-nums font-semibold">-12</span> 件，可能为缴库单未回传</div>
+                  </div>
+                  <button class="btn-view-diff shrink-0 bg-surface-container text-on-surface px-3 py-1.5 rounded-md text-[12px] font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all" data-part="C055330-R2280">查看</button>
+                </div>
+                <!-- 差异明细-6 缴库未审 -->
+                <div class="diff-item flex items-center gap-3 px-3.5 py-3 hover:bg-surface-container/40 transition-colors" data-cat="unreviewed">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-md bg-warning/10 text-warning shrink-0"><i data-lucide="clock-4" class="w-3.5 h-3.5"></i></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-semibold text-on-surface tabular-nums">C022481-H9007</span>
+                      <span class="text-[11px] text-on-surface-variant tabular-nums">TW-2026-1188</span>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">缴库未审</span>
+                    </div>
+                    <div class="text-[11px] text-on-surface-variant mt-0.5">缴库单 JL-2026-0663 已生成，尚未审核，暂不计入已缴</div>
+                  </div>
+                  <button class="btn-view-diff shrink-0 bg-surface-container text-on-surface px-3 py-1.5 rounded-md text-[12px] font-medium hover:bg-surface-container-high active:scale-[0.98] transition-all" data-part="C022481-H9007">查看</button>
+                </div>
+              </div>
+
+              <!-- 空态示例（默认隐藏，切换到「订单未匹配」时展示） -->
+              <div id="diff-empty" class="hidden flex-col items-center justify-center py-16">
+                <div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant/60">
+                  <i data-lucide="inbox" class="w-5 h-5"></i>
+                </div>
+                <p class="text-sm font-medium text-on-surface mt-3">该分类下暂无差异项</p>
+                <p class="text-[11px] text-on-surface-variant mt-1">订单未匹配数已归零，可继续核对其他分类</p>
+                <button id="btn-empty-sync" class="mt-4 bg-surface-container text-on-surface px-3.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container-high transition-colors inline-flex items-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>重新从 ERP 同步
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= 页签3：单价维护 ================= -->
+        <div id="pane-price" class="hidden p-4">
+          <div class="flex gap-4">
+            <!-- 左侧粘贴导入区 -->
+            <div class="w-80 shrink-0 space-y-3">
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-semibold text-on-surface">粘贴导入单价</h3>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary-container text-primary">支持 Excel 两列</span>
+              </div>
+              <textarea id="input-price-paste" rows="12" placeholder="从 Excel 复制两列：料号&#9;单价"
+                class="w-full bg-surface-container border-none rounded-md px-3 py-2.5 text-[13px] font-mono text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors resize-none leading-6">C090133-Y7712	26.80
+C090134-Y7713	31.50
+C066745-T1030	8.95</textarea>
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] text-on-surface-variant">已识别 <span class="tabular-nums font-semibold text-on-surface" id="paste-line-count">3</span> 行</span>
+                <button id="btn-price-save" class="bg-primary text-on-primary px-4 py-2 rounded-md text-sm font-medium hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>批量保存
+                </button>
+              </div>
+              <div class="rounded-md bg-surface-container/60 p-3 text-[11px] text-on-surface-variant leading-relaxed">
+                保存后该料号下全部托工单单价同步更新，并写入操作留痕（记录修改前后值）。
+              </div>
+            </div>
+
+            <!-- 右侧单价表格 -->
+            <div class="flex-1 min-w-0 space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-base font-semibold text-on-surface">已维护单价</h3>
+                <div class="relative w-56">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-on-surface-variant/70 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <input id="input-search-price" type="text" placeholder="搜索料号"
+                    class="w-full bg-surface-container border-none rounded-md pl-8 pr-3 py-1.5 text-[13px] text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors" />
+                </div>
+              </div>
+              <div class="overflow-x-auto rounded-md border border-outline-variant/40">
+                <table class="data-table" id="table-price">
+                  <thead>
+                    <tr>
+                      <th class="text-left">料号</th>
+                      <th class="text-right">单价</th>
+                      <th class="text-left">价格来源</th>
+                      <th class="text-left">更新时间</th>
+                      <th class="text-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <!-- 单价-1 -->
+                    <tr>
+                      <td class="font-medium text-primary tabular-nums">C011267-M3101</td>
+                      <td class="text-right tabular-nums">18.60</td>
+                      <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">ERP 同步</span></td>
+                      <td class="tabular-nums text-on-surface-variant">2026-12-05 18:42</td>
+                      <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline btn-price-edit" data-part="C011267-M3101">编辑</button></td>
+                    </tr>
+                    <!-- 单价-2 -->
+                    <tr>
+                      <td class="font-medium text-primary tabular-nums">C011267-M3102</td>
+                      <td class="text-right tabular-nums">21.40</td>
+                      <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">ERP 同步</span></td>
+                      <td class="tabular-nums text-on-surface-variant">2026-12-05 18:42</td>
+                      <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline btn-price-edit" data-part="C011267-M3102">编辑</button></td>
+                    </tr>
+                    <!-- 单价-3 -->
+                    <tr>
+                      <td class="font-medium text-primary tabular-nums">C022481-H9007</td>
+                      <td class="text-right tabular-nums">6.85</td>
+                      <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary-container text-primary">手工维护</span></td>
+                      <td class="tabular-nums text-on-surface-variant">2026-11-30 09:15</td>
+                      <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline btn-price-edit" data-part="C022481-H9007">编辑</button></td>
+                    </tr>
+                    <!-- 单价-4 -->
+                    <tr>
+                      <td class="font-medium text-primary tabular-nums">C033902-K4150</td>
+                      <td class="text-right tabular-nums">9.20</td>
+                      <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-primary-container text-primary">表格对账</span></td>
+                      <td class="tabular-nums text-on-surface-variant">2026-11-25 14:08</td>
+                      <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline btn-price-edit" data-part="C033902-K4150">编辑</button></td>
+                    </tr>
+                    <!-- 单价-5 -->
+                    <tr>
+                      <td class="font-medium text-primary tabular-nums">C044117-P6620</td>
+                      <td class="text-right tabular-nums">14.75</td>
+                      <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">ERP 同步</span></td>
+                      <td class="tabular-nums text-on-surface-variant">2026-11-21 10:33</td>
+                      <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline btn-price-edit" data-part="C044117-P6620">编辑</button></td>
+                    </tr>
+                    <!-- 单价-6 -->
+                    <tr>
+                      <td class="font-medium text-primary tabular-nums">C078812-B5504</td>
+                      <td class="text-right tabular-nums">22.05</td>
+                      <td><span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">ERP 同步</span></td>
+                      <td class="tabular-nums text-on-surface-variant">2026-11-10 16:52</td>
+                      <td class="text-right"><button class="text-primary text-[13px] font-medium hover:underline btn-price-edit" data-part="C078812-B5504">编辑</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-[11px] text-on-surface-variant">共 77 个料号已维护单价，10 个料号待定价（见「差异核对 → 未定价」）。</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+    <!-- @main-content:end -->
+  </main>
+
+    </div>
+  </div>
+
+  <!-- ================= 留痕抽屉 ================= -->
+  <div id="audit-drawer" class="drawer">
+    <!-- 遮罩 -->
+    <div id="audit-drawer-mask" class="absolute inset-0 bg-black/40"></div>
+    <!-- 面板 -->
+    <div class="absolute top-0 right-0 h-full w-[440px] bg-surface-container-lowest shadow-dialog flex flex-col">
+      <!-- 抽屉头部 -->
+      <div class="h-14 shrink-0 px-5 flex items-center justify-between border-b border-outline-variant/60">
+        <div class="flex items-center gap-2">
+          <i data-lucide="history" class="w-4 h-4 text-primary"></i>
+          <h2 class="text-base font-semibold text-on-surface">对账留痕</h2>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant">customer-stock</span>
+        </div>
+        <button id="audit-drawer-close" class="w-7 h-7 rounded-md flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- 过滤 -->
+      <div class="px-5 py-3 shrink-0 flex items-center gap-2 border-b border-outline-variant/40">
+        <button id="audit-filter-all" class="px-2.5 py-1 rounded-md text-[12px] font-medium bg-primary-container text-primary">全部</button>
+        <button id="audit-filter-reconcile" class="px-2.5 py-1 rounded-md text-[12px] font-medium text-on-surface-variant hover:bg-surface-container transition-colors">仅看对账</button>
+        <span class="ml-auto text-[11px] text-on-surface-variant tabular-nums" id="audit-drawer-count">5 条记录</span>
+      </div>
+
+      <!-- 时间线 -->
+      <div class="flex-1 overflow-y-auto px-5 py-4">
+        <div class="relative pl-5">
+          <span class="absolute left-[5px] top-1.5 bottom-1.5 w-px bg-outline-variant/70"></span>
+
+          <!-- 留痕-1 -->
+          <div class="audit-item relative pb-5">
+            <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-primary ring-4 ring-primary-container"></span>
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] font-semibold text-on-surface">陈志强</span>
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-primary-container text-primary">对账</span>
+              <span class="ml-auto text-[11px] text-on-surface-variant tabular-nums">2026-12-05 18:42</span>
+            </div>
+            <p class="text-[13px] text-on-surface mt-1 leading-relaxed">
+              批量提交了对账：<span class="font-medium tabular-nums">C011267-M3101</span> 结存 <span class="text-on-surface-variant tabular-nums">91</span> → 对账 <span class="text-primary font-semibold tabular-nums">80</span>（差异 <span class="text-error tabular-nums">11</span>）
+            </p>
+            <p class="text-[11px] text-on-surface-variant mt-1">来源：web 后台 · batch-20261205-01 · 共 2 行</p>
+          </div>
+
+          <!-- 留痕-2 -->
+          <div class="audit-item relative pb-5">
+            <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-warning ring-4 ring-warning/15"></span>
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] font-semibold text-on-surface">陈志强</span>
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-warning/15 text-warning">改单价</span>
+              <span class="ml-auto text-[11px] text-on-surface-variant tabular-nums">2026-12-05 18:39</span>
+            </div>
+            <p class="text-[13px] text-on-surface mt-1 leading-relaxed">
+              <span class="font-medium tabular-nums">C033902-K4150</span> 单价 <span class="text-on-surface-variant tabular-nums">8.90</span> → <span class="text-primary font-semibold tabular-nums">9.20</span>，同步该料号 3 张托工单
+            </p>
+            <p class="text-[11px] text-on-surface-variant mt-1">来源：表格对账编辑态</p>
+          </div>
+
+          <!-- 留痕-3 -->
+          <div class="audit-item audit-system relative pb-5">
+            <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-on-surface-variant/60 ring-4 ring-surface-container"></span>
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] font-semibold text-on-surface">系统</span>
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">ERP 同步</span>
+              <span class="ml-auto text-[11px] text-on-surface-variant tabular-nums">2026-12-06 07:30</span>
+            </div>
+            <p class="text-[13px] text-on-surface mt-1 leading-relaxed">
+              ERP 同步新增 <span class="font-semibold tabular-nums">2</span> 条记录，更新 <span class="font-semibold tabular-nums">5</span> 条结存，料号缺失 <span class="text-error tabular-nums">67</span> 项待建档
+            </p>
+            <p class="text-[11px] text-on-surface-variant mt-1">来源：恩耐尔 ERP 定时任务 · 下次同步 07:30</p>
+          </div>
+
+          <!-- 留痕-4 -->
+          <div class="audit-item audit-system relative pb-5">
+            <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-on-surface-variant/60 ring-4 ring-surface-container"></span>
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] font-semibold text-on-surface">系统</span>
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-surface-container text-on-surface-variant">ERP 同步</span>
+              <span class="ml-auto text-[11px] text-on-surface-variant tabular-nums">2026-12-05 07:30</span>
+            </div>
+            <p class="text-[13px] text-on-surface mt-1 leading-relaxed">
+              ERP 同步完成：托工记录 <span class="tabular-nums">97</span> 条，可缴合计 <span class="tabular-nums">37,102.60</span> 件
+            </p>
+            <p class="text-[11px] text-on-surface-variant mt-1">来源：恩耐尔 ERP 定时任务</p>
+          </div>
+
+          <!-- 留痕-5 -->
+          <div class="audit-item relative pb-5">
+            <span class="absolute -left-5 top-1 w-2.5 h-2.5 rounded-full bg-success ring-4 ring-success/15"></span>
+            <div class="flex items-center gap-2">
+              <span class="text-[13px] font-semibold text-on-surface">陈志强</span>
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-medium bg-success/15 text-success">一键建档</span>
+              <span class="ml-auto text-[11px] text-on-surface-variant tabular-nums">2026-12-04 15:22</span>
+            </div>
+            <p class="text-[13px] text-on-surface mt-1 leading-relaxed">
+              为料号 <span class="font-medium tabular-nums">C011267-M3101</span> 建立零件档案，数据来源标记 <span class="tabular-nums">erp-enner</span>
+            </p>
+            <p class="text-[11px] text-on-surface-variant mt-1">来源：差异核对 → 料号缺失</p>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 抽屉底部 -->
+      <div class="shrink-0 px-5 py-3 border-t border-outline-variant/60 flex items-center justify-between">
+        <a href="web-audit-logs.html" class="text-primary text-[13px] font-medium hover:underline inline-flex items-center gap-1">
+          查看全部操作留痕<i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+        </a>
+        <button id="audit-drawer-close-2" class="bg-surface-container text-on-surface px-3.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-surface-container-high transition-colors">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 分组折叠 + 记忆展开状态
+    (function () {
+      const KEY = 'cnc-proto-nav-groups';
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+      $('.nav-group').each(function () {
+        const $group = $(this);
+        const name = $group.attr('data-group');
+        if (saved[name] === false) $group.addClass('is-collapsed');
+        $group.find('.nav-group-btn').on('click', function () {
+          $group.toggleClass('is-collapsed');
+          saved[name] = !$group.hasClass('is-collapsed');
+          localStorage.setItem(KEY, JSON.stringify(saved));
+        });
+      });
+      // 当前页高亮
+      const current = location.pathname.split('/').pop() || 'web-dashboard.html';
+      $('a[data-page]').each(function () {
+        if ($(this).attr('data-page') === current) {
+          $(this).addClass('is-active').attr('aria-current', 'page');
+        }
+      });
+    })();
+
+    lucide.createIcons();
+  </script>
+
+  <script>
+    /* ================= 客户在库对账 · 页面交互 ================= */
+    $(function () {
+
+      /* ---------- 页签切换 ---------- */
+      function switchTab(name) {
+        ['stock', 'diff', 'price'].forEach(function (t) {
+          const isActive = (t === name);
+          const $pane = $('#pane-' + t);
+          if (isActive) { $pane.removeClass('hidden'); } else { $pane.addClass('hidden'); }
+          const $tab = $('#tab-' + t);
+          $tab.toggleClass('text-primary font-semibold', isActive)
+              .toggleClass('text-on-surface-variant font-medium', !isActive);
+          $('#tab-indicator-' + t).toggleClass('hidden', !isActive);
+        });
+        lucide.createIcons();
+      }
+      $('#tabs-bar').on('click', '[data-tab]', function () {
+        switchTab($(this).data('tab'));
+      });
+
+      /* ---------- 从 ERP 同步 ---------- */
+      $('#btn-erp-sync').on('click', function () {
+        const $btn = $(this);
+        const $icon = $('#erp-sync-icon');
+        const $label = $('#erp-sync-label');
+        if ($btn.data('syncing')) return;
+        $btn.data('syncing', true).prop('disabled', true).addClass('opacity-70');
+        $icon.addClass('animate-spin');
+        $label.text('同步中…');
+        // 模拟 ERP 接口：真实实现应调用 POST /api/customer-stock/sync，完成后刷新三页签并写留痕
+        setTimeout(function () {
+          $icon.removeClass('animate-spin');
+          $label.text('从 ERP 同步');
+          $btn.data('syncing', false).prop('disabled', false).removeClass('opacity-70');
+          $('#sync-banner').removeClass('hidden').addClass('flex');
+          $('#sync-banner-text').text('同步完成：新增 2 条托工记录，更新 5 条结存数据，已写入留痕。');
+          setTimeout(function () { $('#sync-banner').addClass('hidden').removeClass('flex'); }, 4000);
+        }, 1200);
+      });
+
+      /* ---------- 留痕抽屉 ---------- */
+      function openAuditDrawer() {
+        $('#audit-drawer').addClass('is-open');
+        $('body').css('overflow', 'hidden');
+        lucide.createIcons();
+      }
+      function closeAuditDrawer() {
+        $('#audit-drawer').removeClass('is-open');
+        $('body').css('overflow', '');
+      }
+      $('#btn-audit-drawer').on('click', openAuditDrawer);
+      $('#audit-drawer-close, #audit-drawer-close-2, #audit-drawer-mask').on('click', closeAuditDrawer);
+      // 行内「留痕」按钮：打开抽屉并定位到该料号相关记录
+      // 真实实现应调用 GET /api/operation-logs?entity_type=customer-stock&entity_no={料号} 拉取该料号的时间线
+      $('#table-stock').on('click', '[data-audit]', function () {
+        console.log('查看留痕:', $(this).data('audit'));
+        openAuditDrawer();
+      });
+      // 抽屉内过滤：仅看对账（隐藏系统同步记录）
+      $('#audit-filter-all').on('click', function () {
+        $(this).removeClass('text-on-surface-variant hover:bg-surface-container').addClass('bg-primary-container text-primary');
+        $('#audit-filter-reconcile').removeClass('bg-primary-container text-primary').addClass('text-on-surface-variant hover:bg-surface-container');
+        $('.audit-item').removeClass('hidden');
+        $('#audit-drawer-count').text('5 条记录');
+      });
+      $('#audit-filter-reconcile').on('click', function () {
+        $(this).removeClass('text-on-surface-variant hover:bg-surface-container').addClass('bg-primary-container text-primary');
+        $('#audit-filter-all').removeClass('bg-primary-container text-primary').addClass('text-on-surface-variant hover:bg-surface-container');
+        $('.audit-item.audit-system').addClass('hidden');
+        $('#audit-drawer-count').text('3 条记录');
+      });
+      // ESC 关闭抽屉
+      $(document).on('keydown', function (e) {
+        if (e.key === 'Escape') closeAuditDrawer();
+      });
+
+      /* ---------- 表格对账：切换可编辑态 ---------- */
+      // 说明：点击后表格进入可编辑态——单价 / 对账数量 / 对账备注三个单元格变为输入框，
+      // 已修改行高亮并在表头上方显示蓝条（改动行数 + 全选标记 / 批量提交）。
+      // 原型中默认展示 2 行编辑态（对应需求），再次点击可折叠编辑栏。
+      $('#btn-table-reconcile').on('click', function () {
+        const on = $('#edit-hint-bar').toggleClass('hidden').removeClass('hidden').hasClass('flex');
+        if (!on) { $('#edit-hint-bar').addClass('flex'); }
+        $('#table-stock tbody tr[data-editable]').each(function () {
+          $(this).css('background', on ? '' : 'rgba(232,240,255,0.25)');
+        });
+        $('#btn-table-reconcile').toggleClass('bg-primary text-on-primary bg-surface-container text-on-surface', on);
+        lucide.createIcons();
+      });
+
+      // 编辑态输入联动：单价同步整行结存金额（数量 × 单价），并累加改动行数
+      $('#table-stock').on('input', 'input[data-field="price"]', function () {
+        const val = parseFloat($(this).val());
+        const $row = $(this).closest('tr');
+        const qty = parseFloat($row.children('td').eq(4).text().replace(/,/g, '')) || 0;
+        if (!isNaN(val)) {
+          $row.children('td').eq(8).text('¥' + (qty * val).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        }
+      });
+
+      /* ---------- 批量提交 ---------- */
+      // 真实实现：逐行写留痕（记录单价/对账数量/备注前后值）→ 调用 POST /api/customer-stock/reconcile/batch → 刷新列表与汇总卡
+      $('#btn-batch-submit').on('click', function () {
+        const $btn = $(this);
+        const n = $('#changed-row-count').text();
+        $btn.prop('disabled', true).addClass('opacity-70').text('提交中…');
+        setTimeout(function () {
+          $btn.prop('disabled', false).removeClass('opacity-70').text('批量提交（' + n + '）');
+          $('#sync-banner').removeClass('hidden').addClass('flex');
+          $('#sync-banner-text').text('批量提交成功：' + n + ' 行已标记为已对账，留痕已记录（操作人 陈志强）。');
+          $('#edit-hint-bar').addClass('hidden').removeClass('flex');
+          setTimeout(function () { $('#sync-banner').addClass('hidden').removeClass('flex'); }, 4000);
+        }, 900);
+      });
+
+      // 全选标记已对账：把所有待对账行的状态徽标改为「已对账」
+      // 真实实现：勾选后批量提交时把所有可见行 status 置为 reconciled，并逐行写留痕
+      $('#btn-mark-all-reconciled').on('click', function () {
+        $('#stock-tbody tr').each(function () {
+          const $badge = $(this).find('td').eq(9).find('span');
+          if ($badge.text().trim() === '待对账') {
+            $badge.attr('class', 'inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-success/15 text-success').text('已对账');
+          }
+        });
+      });
+
+      /* ---------- 在库明细搜索过滤 ---------- */
+      $('#input-search-stock').on('input', function () {
+        const kw = $(this).val().trim().toLowerCase();
+        let visible = 0;
+        $('#stock-tbody tr').each(function () {
+          const text = $(this).text().toLowerCase();
+          const hit = (kw === '' || text.indexOf(kw) > -1);
+          $(this).toggle(hit);
+          if (hit) visible++;
+        });
+        $('#stock-row-count').text('共 99 行 · 当前展示 ' + visible + ' 行');
+      });
+
+      /* ---------- 差异核对：分类切换 + 空态 ---------- */
+      $('#pane-diff').on('click', '.cat-item', function () {
+        const cat = $(this).data('cat');
+        $('.cat-item').removeClass('bg-primary-container text-primary').addClass('text-on-surface-variant hover:bg-surface-container');
+        $(this).removeClass('text-on-surface-variant hover:bg-surface-container').addClass('bg-primary-container text-primary');
+
+        const catLabel = { all: '全部差异', 'part-missing': '料号缺失', 'no-price': '未定价', 'qty-error': '数量异常', unreviewed: '缴库未审', 'order-unmatched': '订单未匹配' };
+        $('#diff-pane-title').text(catLabel[cat] || '全部差异');
+
+        let shown = 0;
+        $('.diff-item').each(function () {
+          const hit = (cat === 'all' || $(this).data('cat') === cat);
+          $(this).toggleClass('hidden', !hit).toggleClass('flex', hit);
+          if (hit) shown++;
+        });
+
+        if (shown === 0) {
+          $('#diff-list').addClass('hidden');
+          $('#diff-empty').removeClass('hidden').addClass('flex');
+          $('#diff-pane-count').text('0 项').attr('class', 'inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-surface-container text-on-surface-variant tabular-nums');
+          lucide.createIcons();
+        } else {
+          $('#diff-list').removeClass('hidden');
+          $('#diff-empty').addClass('hidden').removeClass('flex');
+          $('#diff-pane-count').text(shown + ' 项').attr('class', 'inline-flex items-center px-2 py-0.5 rounded-sm text-[11px] font-medium bg-error/10 text-error tabular-nums');
+        }
+        lucide.createIcons();
+      });
+
+      // 一键建档：料号缺失 → 跳转零件管理，携带 keyword 参数
+      $('#pane-diff').on('click', '.btn-create-part', function () {
+        const part = $(this).data('part');
+        console.log('一键建档:', part);
+        // 真实实现：POST /api/parts/from-stock { part_no } → 建档后刷新差异归零
+        $('#sync-banner').removeClass('hidden').addClass('flex');
+        $('#sync-banner-text').text('已为料号 ' + part + ' 发起建档，完成后差异自动归零。');
+        setTimeout(function () { $('#sync-banner').addClass('hidden').removeClass('flex'); }, 4000);
+        setTimeout(function () {
+          window.location.href = 'web-parts.html?keyword=' + encodeURIComponent(part);
+        }, 1200);
+      });
+
+      // 填单价：切换到「单价维护」页签，聚焦粘贴导入区并预填料号
+      $('#pane-diff').on('click', '.btn-fill-price', function () {
+        const part = $(this).data('part');
+        switchTab('price');
+        $('#input-price-paste').val(part + '\t').trigger('focus');
+        $('#paste-line-count').text('1');
+      });
+
+      // 查看：数量异常 / 缴库未审 → 查看明细（真实实现：打开明细抽屉或跳转缴库单）
+      $('#pane-diff').on('click', '.btn-view-diff', function () {
+        console.log('查看差异明细:', $(this).data('part'));
+      });
+
+      $('#btn-empty-sync').on('click', function () {
+        $('#btn-erp-sync').trigger('click');
+      });
+
+      /* ---------- 单价维护 ---------- */
+      // 粘贴行数统计
+      $('#input-price-paste').on('input', function () {
+        const lines = $(this).val().split('\n').filter(function (l) { return l.trim() !== ''; });
+        $('#paste-line-count').text(lines.length);
+      });
+
+      // 批量保存：真实实现应解析「料号 Tab 单价」两列，校验料号存在性后批量写库并留痕
+      $('#btn-price-save').on('click', function () {
+        const lines = $('#input-price-paste').val().split('\n').filter(function (l) { return l.trim() !== ''; });
+        if (lines.length === 0) {
+          console.log('粘贴内容为空，无法批量保存');
+          return;
+        }
+        const $btn = $(this);
+        $btn.prop('disabled', true).addClass('opacity-70');
+        setTimeout(function () {
+          $btn.prop('disabled', false).removeClass('opacity-70');
+          $('#sync-banner').removeClass('hidden').addClass('flex');
+          $('#sync-banner-text').text('已保存 ' + lines.length + ' 条单价，关联托工单单价同步更新，留痕已记录。');
+          setTimeout(function () { $('#sync-banner').addClass('hidden').removeClass('flex'); }, 4000);
+        }, 800);
+      });
+
+      $('#input-search-price').on('input', function () {
+        const kw = $(this).val().trim().toLowerCase();
+        $('#table-price tbody tr').each(function () {
+          $(this).toggle(kw === '' || $(this).text().toLowerCase().indexOf(kw) > -1);
+        });
+      });
+
+      // 单价行内「编辑」：真实实现应把单价单元格替换为输入框，Enter 保存 / ESC 取消，
+      // 保存后调用 PATCH /api/customer-stock/price { part_no, price } 并写入留痕
+      $('#table-price').on('click', '.btn-price-edit', function () {
+        console.log('编辑单价:', $(this).data('part'));
+      });
+
+    });
+  </script>
+</body>
+
+</html>

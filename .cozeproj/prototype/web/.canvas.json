@@ -1,0 +1,52 @@
+{
+  "elements": [
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/web/web-dashboard.html"
+      },
+      "title": "看板（分组侧边栏）",
+      "size": "web"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/web/web-orders.html"
+      },
+      "title": "订单管理（链路+领取+留痕）",
+      "size": "web"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/web/web-customer-stock.html"
+      },
+      "title": "客户在库对账（批量对账+留痕）",
+      "size": "web"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/web/web-audit-logs.html"
+      },
+      "title": "操作留痕（查询+详情）",
+      "size": "web"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/web/web-parts.html"
+      },
+      "title": "零件管理（ERP建档+测试数据）",
+      "size": "web"
+    },
+    {
+      "type": "html",
+      "options": {
+        "path": ".cozeproj/prototype/web/web-shipments.html"
+      },
+      "title": "出货管理（新入口+留痕）",
+      "size": "web"
+    }
+  ]
+}

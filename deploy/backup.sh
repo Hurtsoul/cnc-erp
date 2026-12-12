@@ -35,14 +35,15 @@ mkdir -p "$WORK_DIR"
 # 全量表清单（与代码中 .from('...') 出现的表保持一致，可手工追加）
 TABLES=(
   app_crash_logs app_event_logs app_settings attendance_records
-  cnc_machines customers deliveries employee_machines employees
+  cnc_machines customers customer_part_prices customer_stock_orders
+  customer_stock_sync_logs deliveries employee_machines employees
   finance_statement_items finance_statements invoices machine_production_info
   machine_usage_records machines material_tracking_codes notification_settings
-  order_alert_records order_items order_operation_logs order_processes
-  order_status_log order_status_logs orders outsource_orders part_costs parts
-  process_reports process_routes process_templates production_records
-  purchase_items purchase_lines purchase_orders report_access_log schedules
-  shipments status_logs suppliers user_feedback
+  operation_logs order_alert_records order_items order_operation_logs
+  order_processes order_status_log order_status_logs orders outsource_orders
+  part_costs parts process_reports process_routes process_templates
+  production_records purchase_items purchase_lines purchase_orders
+  report_access_log schedules shipments status_logs suppliers user_feedback
 )
 
 # REST 分页拉取单表全部行（服务端单次最多 1000 条）

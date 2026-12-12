@@ -153,7 +153,7 @@ mkdir -p /var/log/cnc-erp
 |------|------|------|
 | 生产入口 | `47.94.176.144`（阿里云） | nginx 80/443 + NestJS API(3000，pm2 `cnc-erp-api`)，域名 `https://erp.humcolor.cn`，部署目录 `/opt/cnc-erp`，每日 03:00 数据备份到 `/opt/cnc-erp/backup/` |
 | 旧服务器 | `8.134.23.169`（阿里云） | 已退役：不再承载任何对外流量（域名解析已全部指向 47.94，API 3000 无响应，仅残留 nginx 80 默认页）。建议在阿里云控制台「停止」实例（按量付费停止即停止计费）；彻底移除费用可「释放实例」 |
-| 数据库 | 火山引擎托管 Supabase | `br-savvy-wren-8f434a84.supabase2.aidap-global.cn-beijing.volces.com`，业务数据（40 张表）全在云端，服务器本地不存数据，换机/重装不丢数据 |
+| 数据库 | 火山引擎托管 Supabase | `br-savvy-wren-8f434a84.supabase2.aidap-global.cn-beijing.volces.com`，业务数据（44 张表）全在云端，服务器本地不存数据，换机/重装不丢数据 |
 
 - 旧服务器 `8.134.23.169` 的 SSH 仅允许**密钥认证**（`PasswordAuthentication no`），无法用密码远程登录；如需在其上执行命令，需提供私钥或使用阿里云控制台远程连接（Workbench）。
 - 生产主机 `47.94.176.144`：nginx 证书固定使用 `/etc/nginx/ssl/erp.cn.crt` 与 `erp.cn.key`（CN=erp.humcolor.cn），已配置 `*/5` 自动更新 cron，日志在 `/var/log/cnc-erp/auto-update.log`。
@@ -245,7 +245,7 @@ mkdir -p /var/log/cnc-erp
 
 ### 数据自动备份（2026-12 第七批）
 
-- 新增 `deploy/backup.sh`：用 Supabase REST API（`COZE_SUPABASE_SERVICE_ROLE_KEY`）按表分页导出全部 40 张表为 JSON（处理 >1000 行分页、逐表异常隔离、JSON 合法性校验），打包为 `erp-backup-<时间戳>.tar.gz` 存到 `/opt/cnc-erp/backup/`。
+- 新增 `deploy/backup.sh`：用 Supabase REST API（`COZE_SUPABASE_SERVICE_ROLE_KEY`）按表分页导出全部 44 张表为 JSON（处理 >1000 行分页、逐表异常隔离、JSON 合法性校验），打包为 `erp-backup-<时间戳>.tar.gz` 存到 `/opt/cnc-erp/backup/`。
 - 自动清理：默认保留最近 30 份，可用环境变量 `KEEP` 覆盖。
 - crontab：每日 03:00 执行，日志 `/var/log/cnc-erp/backup.log`。
 - 手动备份：`cd /opt/cnc-erp && bash deploy/backup.sh`。

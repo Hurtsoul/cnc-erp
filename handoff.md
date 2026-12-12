@@ -871,3 +871,41 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 - `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web`、`pnpm build:server` 成功；
 - 线上 `POST /api/order-items/parse` / `POST /api/order-items/import`（真实 PO 文件）均 200，重复导入 `created 0 / updated 1`；
 - 已发布（版本 `po-import-fix2-12122026`）。
+
+---
+
+## v7.0 网页端整体右侧被裁 220px 的排版修复（2026-12-12）
+
+### 现象
+> 好几个页面内容都展示不全了，这样的排版好看吗？
+截图：零件管理页表格「操作」列、页头「新增零件」按钮、顶栏日期全部被右侧裁掉，页面出现横向溢出。
+
+### 根因（一处代码影响所有网页端页面）
+`src/web/layout.tsx` 里侧边栏是 `position: fixed`（脱离文档流，但仍占 220px 宽），
+而主内容区用的是 `flex: 1; marginLeft: '220px'`。
+在 flex 行布局里，fixed 子元素不参与计算，主内容拿到的是「整个视口宽度」，
+再叠加 220px 左边距 → **整页宽度 = 视口 + 220px**，右侧 220px 永远在视口外，
+表格最后一列、页头按钮就被裁掉了（不是某一页的问题，是全站问题）。
+
+### 修复
+1. `src/web/layout.tsx`：根容器改为 `paddingLeft: 220px + boxSizing: border-box + overflowX: hidden`，
+   主内容去掉 `marginLeft`，补 `flex: 1; minWidth: 0; width: 100%`；
+   内容区改为 `overflowY: auto; overflowX: hidden`（横向溢出交给表格自己滚动）。
+2. `src/components/ui/table.tsx`：
+   - `Table` 新增 `minWidth` 属性（数字=px），让列多的表格在卡片内部横向滚动，而不是把单元格挤扁；
+   - `TableHead` 默认加 `whitespace-nowrap`，表头不再折成两行。
+3. 各页给表格设定合理最小宽度（按列宽实算：固定列之和 + 弹性列 ≈160）：
+   `web-purchase 1100`、`web-invoices 1140`、`web-costing 1140`、`web-outsource 1180`、
+   `web-process-routes 980`；采购明细子表 720。
+4. `src/pages/web-parts/index.tsx` 精简重复列（10 → 6）：
+   零件ID 与料号合并成「零件ID / 名称」双行（料号/图号作次级信息），
+   材料与颜色合并、毛坯与成品尺寸合并 —— 截图里「零件ID / 料号 / 名称 / 图号」四个字段大面积显示同一串数字，属于纯冗余。
+
+### 约定（后续新增网页端表格必须遵守）
+- 页面容器不要再给主内容加 `marginLeft` 做侧边栏让位，侧边栏 fixed 时用父级 `paddingLeft`；
+- 列宽总和 ≤ 1100 时（1440 屏可用宽约 1108）不设 `minWidth`，超出才设，让它横向滚动；
+- 语义重复的列（零件ID/料号、图号/名称）合并为双行单元格，不要并排铺开。
+
+### 验证
+- `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web` 成功；小程序 `build:weapp` / `build:tt` 同步重建（1.3MB / 1.2MB）；
+- 已发布（版本 `layout-fix-12122240`）。

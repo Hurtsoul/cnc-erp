@@ -272,10 +272,10 @@ export function WebCostingContent() {
         </View>
 
         <View className="rounded-xl border border-border bg-card overflow-hidden">
-          <Table>
+          <Table minWidth={1140}>
             <TableHeader>
               <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
-                <TableHead className="w-56">
+                <TableHead className="w-48">
                   <Text className="text-xs font-semibold text-muted-foreground">采购单号</Text>
                 </TableHead>
                 <TableHead>
@@ -320,7 +320,7 @@ export function WebCostingContent() {
               ) : (
                 filteredRows.map((row) => (
                   <TableRow key={row.poNo}>
-                    <TableCell className="w-56">
+                    <TableCell className="w-48">
                       <Text className="block text-sm font-medium text-foreground">{row.poNo}</Text>
                       <Text className="block text-xs text-muted-foreground mt-1">
                         {row.orderDate}

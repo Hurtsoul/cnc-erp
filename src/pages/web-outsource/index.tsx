@@ -368,10 +368,10 @@ export function WebOutsourceContent() {
       </View>
 
       <View className="rounded-xl border border-border bg-card overflow-hidden">
-        <Table>
+        <Table minWidth={1180}>
           <TableHeader>
             <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
-              <TableHead className="w-56">
+              <TableHead className="w-48">
                 <Text className="text-xs font-semibold text-muted-foreground">订单号</Text>
               </TableHead>
               <TableHead className="w-32">
@@ -395,7 +395,7 @@ export function WebOutsourceContent() {
               <TableHead className="w-24">
                 <Text className="text-xs font-semibold text-muted-foreground">状态</Text>
               </TableHead>
-              <TableHead className="w-56 text-right">
+              <TableHead className="w-48 text-right">
                 <Text className="text-xs font-semibold text-muted-foreground">操作</Text>
               </TableHead>
             </TableRow>
@@ -424,7 +424,7 @@ export function WebOutsourceContent() {
             ) : (
               filteredRows.map((row) => (
                 <TableRow key={row.key}>
-                  <TableCell className="w-56">
+                  <TableCell className="w-48">
                     <Text className="block text-sm font-medium text-foreground">{row.orderNo}</Text>
                     {row.task?.customer_name ? (
                       <Text className="block text-xs text-muted-foreground mt-1">{row.task.customer_name}</Text>
@@ -454,7 +454,7 @@ export function WebOutsourceContent() {
                     <Text className="text-sm text-foreground">{row.totalPrice ? `¥${row.totalPrice}` : '-'}</Text>
                   </TableCell>
                   <TableCell className="w-24">{renderStatus(row)}</TableCell>
-                  <TableCell className="w-56 text-right">
+                  <TableCell className="w-48 text-right">
                     <View className="flex items-center justify-end gap-1">
                       {row.kind === 'pending' ? (
                         <Button size="sm" className="px-2" onClick={() => openCreate(row.task)}>

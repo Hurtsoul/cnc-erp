@@ -5,12 +5,17 @@ import { cn } from "@/lib/utils"
 
 const Table = React.forwardRef<
   React.ElementRef<typeof View>,
-  React.ComponentPropsWithoutRef<typeof View>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof View> & { minWidth?: number | string }
+>(({ className, minWidth, style, ...props }, ref) => (
   <View className="relative w-full overflow-auto">
     <View
       ref={ref}
       className={cn("w-full caption-bottom text-sm", className)}
+      style={
+        minWidth != null
+          ? { ...(style as React.CSSProperties), minWidth: typeof minWidth === 'number' ? `${minWidth}px` : minWidth }
+          : (style as React.CSSProperties)
+      }
       {...props}
     />
   </View>
@@ -74,7 +79,7 @@ const TableHead = React.forwardRef<
   <View
     ref={ref}
     className={cn(
-      "h-12 px-4 text-left align-middle font-medium text-muted-foreground flex flex-1 basis-0 min-w-0 items-center justify-start",
+      "h-12 px-4 text-left align-middle font-medium text-muted-foreground flex flex-1 basis-0 min-w-0 items-center justify-start whitespace-nowrap",
       typeof className === "string" && /(^|\s)text-right(\s|$)/.test(className)
         ? "justify-end"
         : null,

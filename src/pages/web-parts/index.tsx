@@ -396,29 +396,17 @@ export function WebPartsContent() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted bg-opacity-50 hover:bg-transparent">
-                    <TableHead className="w-12">
+                    <TableHead className="w-10">
                       <Checkbox checked={allSelected} onCheckedChange={toggleSelectAll} />
                     </TableHead>
-                    <TableHead className="w-32">
-                      <Text className="text-xs font-semibold text-muted-foreground">零件ID</Text>
-                    </TableHead>
-                    <TableHead className="w-28">
-                      <Text className="text-xs font-semibold text-muted-foreground">料号</Text>
-                    </TableHead>
                     <TableHead>
-                      <Text className="text-xs font-semibold text-muted-foreground">名称</Text>
+                      <Text className="text-xs font-semibold text-muted-foreground">零件ID / 名称</Text>
                     </TableHead>
-                    <TableHead className="w-28">
-                      <Text className="text-xs font-semibold text-muted-foreground">材料</Text>
+                    <TableHead className="w-44">
+                      <Text className="text-xs font-semibold text-muted-foreground">材料 / 颜色</Text>
                     </TableHead>
-                    <TableHead className="w-24">
-                      <Text className="text-xs font-semibold text-muted-foreground">颜色</Text>
-                    </TableHead>
-                    <TableHead className="w-32">
-                      <Text className="text-xs font-semibold text-muted-foreground">毛坯尺寸</Text>
-                    </TableHead>
-                    <TableHead className="w-32">
-                      <Text className="text-xs font-semibold text-muted-foreground">成品尺寸</Text>
+                    <TableHead className="w-44">
+                      <Text className="text-xs font-semibold text-muted-foreground">毛坯 / 成品尺寸</Text>
                     </TableHead>
                     <TableHead className="w-20 text-right">
                       <Text className="text-xs font-semibold text-muted-foreground">重量(g)</Text>
@@ -433,34 +421,32 @@ export function WebPartsContent() {
                     const checked = selectedIds.includes(part.id)
                     return (
                       <TableRow key={part.id} className={checked ? 'bg-primary bg-opacity-5' : ''}>
-                        <TableCell className="w-12">
+                        <TableCell className="w-10">
                           <Checkbox checked={checked} onCheckedChange={() => toggleSelect(part.id)} />
                         </TableCell>
-                        <TableCell className="w-32">
-                          <Badge variant="outline">
-                            <Text className="text-xs">{part.part_id}</Text>
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="w-28">
-                          <Text className="block text-sm text-foreground">{part.part_no || '-'}</Text>
-                        </TableCell>
                         <TableCell>
-                          <Text className="block text-sm text-foreground">{part.part_name || '-'}</Text>
+                          <View className="flex flex-row items-center gap-2 flex-wrap">
+                            <Badge variant="outline">
+                              <Text className="text-xs">{part.part_id}</Text>
+                            </Badge>
+                            <Text className="text-sm text-foreground">{part.part_name || '-'}</Text>
+                            {part.part_no && part.part_no !== part.part_id ? (
+                              <Text className="text-xs text-muted-foreground">料号 {part.part_no}</Text>
+                            ) : null}
+                          </View>
                           {part.drawing_no ? (
                             <Text className="block text-xs text-muted-foreground mt-1">图号 {part.drawing_no}</Text>
                           ) : null}
                         </TableCell>
-                        <TableCell className="w-28">
+                        <TableCell className="w-44">
                           <Text className="block text-sm text-muted-foreground">{part.material || '-'}</Text>
+                          {part.material_color ? (
+                            <Text className="block text-xs text-muted-foreground mt-1">{part.material_color}</Text>
+                          ) : null}
                         </TableCell>
-                        <TableCell className="w-24">
-                          <Text className="block text-sm text-muted-foreground">{part.material_color || '-'}</Text>
-                        </TableCell>
-                        <TableCell className="w-32">
+                        <TableCell className="w-44">
                           <Text className="block text-sm text-muted-foreground">{part.raw_size || '-'}</Text>
-                        </TableCell>
-                        <TableCell className="w-32">
-                          <Text className="block text-sm text-muted-foreground">{part.finished_size || '-'}</Text>
+                          <Text className="block text-xs text-muted-foreground mt-1">{part.finished_size || '-'}</Text>
                         </TableCell>
                         <TableCell className="w-20 text-right">
                           <Text className="block text-sm text-muted-foreground">{part.weight_g || '-'}</Text>

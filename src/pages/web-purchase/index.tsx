@@ -658,7 +658,7 @@ export function WebPurchaseContent() {
 
         {/* 采购单表格 */}
         <View className="rounded-xl border border-border bg-card overflow-hidden">
-          <Table>
+          <Table minWidth={1100}>
             <TableHeader>
               <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
                 <TableHead className="w-48">
@@ -1067,7 +1067,7 @@ export function WebPurchaseContent() {
               ) : null}
 
               <View className="rounded-lg border border-border overflow-hidden">
-                <Table>
+                <Table minWidth={720}>
                   <TableHeader>
                     <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
                       <TableHead className="w-24">

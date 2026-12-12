@@ -275,7 +275,7 @@ export function WebProcessRoutesContent() {
       </View>
 
       <View className="rounded-xl border border-border bg-card overflow-hidden">
-        <Table>
+        <Table minWidth={980}>
           <TableHeader>
             <TableRow className="bg-muted bg-opacity-60 hover:bg-transparent">
               <TableHead className="w-32">

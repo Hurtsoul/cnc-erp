@@ -190,7 +190,19 @@ export function WebLayout({ children, title }: WebLayoutProps) {
   }
 
   return (
-    <View style={{ display: 'flex', minHeight: '100vh', backgroundColor: '#F6F8FB' }}>
+    <View
+      style={{
+        display: 'flex',
+        minHeight: '100vh',
+        backgroundColor: '#F6F8FB',
+        // 侧边栏是 position:fixed（脱离文档流），所以这里用 paddingLeft 让出位置，
+        // 而不是给主内容加 marginLeft —— 后者会让整页宽度 = 100% + 220px，
+        // 右侧 220px 被挤出视口，表格操作列/按钮就被裁掉了。
+        paddingLeft: '220px',
+        boxSizing: 'border-box',
+        overflowX: 'hidden',
+      }}
+    >
       {/* Sidebar */}
       <View
         style={{
@@ -359,7 +371,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
       </View>
 
       {/* Main content */}
-      <View style={{ flex: 1, marginLeft: '220px', display: 'flex', flexDirection: 'column' }}>
+      <View style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
         {/* Top bar */}
         <View
           style={{
@@ -391,7 +403,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
         <ProcessLinkBar activePath={activePath} />
 
         {/* Page content */}
-        <View style={{ flex: 1, padding: '24px', overflow: 'auto' }}>
+        <View style={{ flex: 1, minWidth: 0, padding: '24px', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }}>
           <PageErrorBoundary fallbackTitle="页面渲染出错">{children}</PageErrorBoundary>
         </View>
       </View>

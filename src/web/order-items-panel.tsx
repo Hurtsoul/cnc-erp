@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Network } from '@/network'
+import { postFormFile, extractApiMessage } from '@/utils/api-base'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -111,19 +112,19 @@ export function OrderItemsPanel({ orderId, onChanged }: { orderId: number; onCha
     const itemId = uploadTargetRef.current
     if (!itemId) return
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch(`/api/order-items/${itemId}/thumbnail`, { method: 'POST', body: fd })
-      const data = await res.json()
+      const { statusCode, payload } = await postFormFile(`/api/order-items/${itemId}/thumbnail`, file)
+      const data = (payload || {}) as any
+      console.log('[零件明细] 缩略图上传', statusCode, data)
       if (data?.code === 200) {
         setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, ...data.data } : item)))
         Taro.showToast({ title: '缩略图已更新', icon: 'none' })
       } else {
-        Taro.showToast({ title: data?.msg || '上传失败', icon: 'none' })
+        Taro.showToast({ title: extractApiMessage(data, `上传失败（HTTP ${statusCode}）`), icon: 'none' })
       }
     } catch (err) {
+      const message = err instanceof Error ? err.message : '上传失败'
       console.error('[零件明细] 缩略图上传失败:', err)
-      Taro.showToast({ title: '上传失败', icon: 'none' })
+      Taro.showToast({ title: message, icon: 'none' })
     } finally {
       uploadTargetRef.current = null
       if (fileRef.current) fileRef.current.value = ''

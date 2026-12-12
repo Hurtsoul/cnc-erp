@@ -827,3 +827,47 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 - 实测 `POST /api/order-items/import`（`TEST-IMP-001`）→ 订单 `order_no=TEST-IMP-001-T001` 自动带 `工序0~工序5` 共 6 条（测试订单已删除）；
 - 实测 `POST /api/orders/backfill-processes` → `已为 1 个订单补齐 6 条默认工序`；
 - `pnpm validate`、`pnpm build:web`、`pnpm build:server` 通过，已发布（版本 `default-process-12082224`）。
+
+---
+
+## v6.9 零件明细表导入失败的根因修复（2026-12-12）
+
+### 现象
+> 我现在有一个需求表格，导入的流程遇阻，无法添加到订单需求。
+用户上传真实客户 PO（`PO-C1684789-1080829_零件明细_20261212201443959.xlsx`，1 行料号 `1019545`，90 pcs，¥1299.6）。
+
+### 排查结论
+后端链路本身是好的（逐步用 curl 复现）：
+- `POST /api/order-items/parse`（multipart）→ `code 200`，正确解析出 PO 号、客户、总数量 90、总金额 1299.6、`image_count 1`、`unknown_headers: []`、1 条明细；
+- `POST /api/order-items/import` → `code 200`，生成 `order_id 567 / order_no PO-C1684789-1080829-1019545`，明细 1 条（含图片缩略图）、`工序0~工序5` 齐全；
+- 重复导入同一份 PO → `created: 0, updated: 1`（按料号 upsert，不会重复建单）。
+
+真正卡住前端的是**上传调用方式**：`src/pages/web-orders/index.tsx` 的 `handlePartsParse` 用的是原生 `fetch('/api/order-items/parse')`（相对路径）。
+页面若不是从后端同源域名打开（平台预览 / 内嵌 iframe / 其他域），相对路径会打到静态站点返回 HTML 或 404，
+`res.json()` 直接抛语法错误，前端只能显示"解析失败，请检查文件格式"，用户体感就是"加不进去"。
+（`Network.request` 走的是 `PROJECT_DOMAIN` 绝对地址，所以其他页面都正常，只有这几处原生 fetch 会踩坑。）
+
+### 修复
+- 新增 `src/utils/api-base.ts`：
+  - `API_BASE / apiUrl(path)`：用构建期 `PROJECT_DOMAIN` 拼绝对地址（非法则回退 `window.location.origin`）；
+  - `postFormFile(path, file)`：multipart 上传封装，按 `[PROJECT_DOMAIN, 当前 origin]` 依次重试，
+    响应非 JSON 时抛可读错误（含 HTTP 状态码），并统一 `console.log` 请求/响应；
+  - `extractApiMessage(payload, fallback)`：兼容 Nest 的 `message` 与项目自定义的 `msg`（含数组形式）。
+- `src/pages/web-orders/index.tsx`：
+  - `handlePartsParse` 改用 `postFormFile`，解析成功 toast「已识别 N 条零件明细」；
+  - 解析/导入失败时展示后端真实原因（403 提示「当前账号没有导入权限，请联系管理员开通」）；
+  - `handleFileImport`（订单 Excel 导入）同样改用 `postFormFile`；
+  - 导出、模板下载改用 `apiUrl()` 绝对地址；
+  - 导入结果卡片兼容两种返回体（普通导入 `total/created/updated/failed` 与零件明细导入 `item_count/created/updated`），并始终显示后端 `msg`。
+- `src/components/orders/text-import-dialog.tsx`（H5 Excel 导入）、`src/web/order-items-panel.tsx`（料号缩略图上传）同步改用 `postFormFile`。
+- `server/src/order/order-items.controller.ts`：导入返回文案按实际结果生成（「新增 N 个料号订单，更新 M 个已有料号订单」/「数据与现有订单一致，无需重复导入」），避免重复导入时仍提示"已生成"。
+
+### 约定（后续新增上传功能必须遵守）
+- 网页端需要 `<input type="file">` + FormData 的场景，**禁止**直接 `fetch('/api/...')`，统一用 `postFormFile` / `apiUrl`；
+- 打部署包时 `--exclude=dist` 会被 tar 当作**任意层级**的 `dist` 匹配，连带排除 `server/dist`，
+  导致 `SKIP_BUILD=1` 上线后前端新、后端旧。正确写法：`--exclude=./dist --exclude=./dist-tt`。
+
+### 验证
+- `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web`、`pnpm build:server` 成功；
+- 线上 `POST /api/order-items/parse` / `POST /api/order-items/import`（真实 PO 文件）均 200，重复导入 `created 0 / updated 1`；
+- 已发布（版本 `po-import-fix2-12122026`）。

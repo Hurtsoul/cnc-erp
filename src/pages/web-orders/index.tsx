@@ -23,6 +23,7 @@ import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
 import { OrderStatusManager } from '@/web/order-status/order-status-manager'
 import { getSessionUser } from '@/utils/session'
 import { AuditTimeline } from '@/components/business/audit-timeline'
+import { apiUrl, postFormFile, extractApiMessage } from '@/utils/api-base'
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -340,7 +341,7 @@ export function WebOrdersContent() {
   const handleExport = async () => {
     try {
       const userInfo = Taro.getStorageSync('userInfo')
-      const url = `/api/orders/export?operator_id=${userInfo?.id || ''}`
+      const url = apiUrl(`/api/orders/export?operator_id=${userInfo?.id || ''}`)
       if (typeof window !== 'undefined') {
         window.open(url, '_blank')
       }
@@ -351,7 +352,7 @@ export function WebOrdersContent() {
 
   // 下载导入模板
   const handleDownloadTemplate = () => {
-    window.open('/api/orders/template', '_blank')
+    window.open(apiUrl('/api/orders/template'), '_blank')
   }
 
   // 文件导入
@@ -359,20 +360,21 @@ export function WebOrdersContent() {
     setImporting(true)
     setImportResult(null)
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch('/api/orders/import', {
-        method: 'POST',
-        body: fd,
-      })
-      const data = await res.json()
-      setImportResult(data)
+      const { statusCode, payload } = await postFormFile('/api/orders/import', file)
+      const data = (payload || {}) as any
       if (data.code === 200) {
+        setImportResult(data)
         fetchOrders()
+      } else {
+        setImportResult({
+          code: data.code || statusCode || 500,
+          msg: extractApiMessage(data, `导入失败（HTTP ${statusCode}）`),
+        })
       }
     } catch (err) {
+      const message = err instanceof Error ? err.message : '导入失败，请检查文件格式'
       console.error('[导入失败]', err)
-      setImportResult({ code: 500, msg: '导入失败，请检查文件格式' })
+      setImportResult({ code: 500, msg: message })
     } finally {
       setImporting(false)
     }
@@ -410,18 +412,22 @@ export function WebOrdersContent() {
     setPartsPreview(null)
     setImportResult(null)
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch('/api/order-items/parse', { method: 'POST', body: fd })
-      const data = await res.json()
-      if (data?.code === 200) {
+      const { statusCode, payload } = await postFormFile('/api/order-items/parse', file)
+      const data = (payload || {}) as any
+      if (data.code === 200 && data.data) {
         setPartsPreview(data.data)
+        const count = data.data.items?.length || 0
+        Taro.showToast({ title: `已识别 ${count} 条零件明细`, icon: 'none' })
       } else {
-        setImportResult({ code: data?.code || 500, msg: data?.msg || '解析失败' })
+        setImportResult({
+          code: data.code || statusCode || 500,
+          msg: extractApiMessage(data, `解析失败（HTTP ${statusCode}）`),
+        })
       }
     } catch (err) {
+      const message = err instanceof Error ? err.message : '解析失败，请检查文件格式'
       console.error('[零件明细] 解析失败:', err)
-      setImportResult({ code: 500, msg: '解析失败，请检查文件格式' })
+      setImportResult({ code: 500, msg: message })
     } finally {
       setPartsParsing(false)
     }
@@ -431,7 +437,7 @@ export function WebOrdersContent() {
   const handlePartsCommit = async () => {
     if (!partsPreview) return
     if (!partsPreview.order_no) {
-      Taro.showToast({ title: '未识别到订单号（PO单号）', icon: 'none' })
+      Taro.showToast({ title: '未识别到订单号（PO单号），请检查表头是否有「PO订单号」列', icon: 'none' })
       return
     }
     setImporting(true)
@@ -451,15 +457,24 @@ export function WebOrdersContent() {
           operator_id: userInfo?.id,
         },
       })
-      const payload = res.data
-      setImportResult(payload)
+      const payload = res.data as any
+      const statusCode = (res as any)?.statusCode
+      console.log('[零件明细] 导入响应:', statusCode, payload)
       if (payload?.code === 200) {
+        setImportResult(payload)
         setPartsPreview(null)
         fetchOrders()
+      } else {
+        const fallback = statusCode === 403 ? '当前账号没有导入权限，请联系管理员开通' : '导入失败'
+        setImportResult({
+          code: payload?.code || statusCode || 500,
+          msg: extractApiMessage(payload, fallback),
+        })
       }
     } catch (err) {
+      const message = err instanceof Error ? err.message : '导入失败'
       console.error('[零件明细] 导入失败:', err)
-      setImportResult({ code: 500, msg: '导入失败' })
+      setImportResult({ code: 500, msg: message })
     } finally {
       setImporting(false)
     }
@@ -1392,9 +1407,22 @@ export function WebOrdersContent() {
               <Text style={{ fontSize: '13px', color: importResult.code === 200 ? '#15803D' : '#DC2626', display: 'block', fontWeight: 600 }}>
                 {importResult.code === 200 ? '导入成功' : '导入失败'}
               </Text>
+              {importResult.msg && (
+                <Text style={{ fontSize: '12px', color: importResult.code === 200 ? '#152033' : '#DC2626', display: 'block', marginTop: '2px' }}>
+                  {importResult.msg}
+                </Text>
+              )}
               {importResult.data && (
                 <View style={{ marginTop: '4px' }}>
-                  <Text style={{ fontSize: '12px', color: '#152033', display: 'block' }}>总计 {importResult.data.total} 条，新增 {importResult.data.created} 条，更新 {importResult.data.updated} 条，失败 {importResult.data.failed} 条</Text>
+                  {typeof importResult.data.total === 'number' ? (
+                    <Text style={{ fontSize: '12px', color: '#152033', display: 'block' }}>
+                      总计 {importResult.data.total} 条，新增 {importResult.data.created ?? 0} 条，更新 {importResult.data.updated ?? 0} 条，失败 {importResult.data.failed ?? 0} 条
+                    </Text>
+                  ) : (
+                    <Text style={{ fontSize: '12px', color: '#152033', display: 'block' }}>
+                      料号项 {importResult.data.item_count ?? 0} 项 · 新建订单 {importResult.data.created ?? 0} 个 · 更新订单 {importResult.data.updated ?? 0} 个
+                    </Text>
+                  )}
                   {importResult.data.errors?.length > 0 && (
                     <View style={{ marginTop: '4px' }}>
                       {importResult.data.errors.slice(0, 5).map((err: string, i: number) => (
@@ -1403,9 +1431,6 @@ export function WebOrdersContent() {
                     </View>
                   )}
                 </View>
-              )}
-              {!importResult.data && importResult.msg && (
-                <Text style={{ fontSize: '12px', color: '#DC2626', display: 'block', marginTop: '2px' }}>{importResult.msg}</Text>
               )}
             </View>
           )}

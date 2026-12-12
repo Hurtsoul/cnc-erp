@@ -77,9 +77,17 @@ export class OrderItemsController {
       }
     }
     const data = await this.orderItemsService.commitImport(body || {});
+    const created = Number(data?.created ?? 0);
+    const updated = Number(data?.updated ?? 0);
+    const parts: string[] = [];
+    if (created) parts.push(`新增 ${created} 个料号订单`);
+    if (updated) parts.push(`更新 ${updated} 个已有料号订单`);
+    const msg = parts.length
+      ? `导入成功：${parts.join('，')}，后续外发/发货/开票/成本在订单详情内推进即可`
+      : '导入成功：数据与现有订单一致，无需重复导入';
     return {
       code: 200,
-      msg: `导入成功：已生成 ${data?.split_count ?? 0} 个料号订单，后续外发/发货/开票/成本在订单详情内推进即可，无需再次导入`,
+      msg,
       data,
     };
   }

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Network } from '@/network'
+import { postFormFile, extractApiMessage } from '@/utils/api-base'
 import { FileText, FileSpreadsheet, CircleCheck, CircleAlert, LoaderCircle } from 'lucide-react-taro'
 
 interface ImportResult {
@@ -194,14 +195,12 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
           r = parsed as ImportResult
         }
       } else {
-        // H5 使用 FormData + fetch，确保 Content-Type 由浏览器自动填充 boundary
-        const fd = new FormData()
-        fd.append('file', file as Blob)
-        const resp = await fetch('/api/orders/import', {
-          method: 'POST',
-          body: fd,
-        })
-        r = (await resp.json()) as ImportResult
+        // H5 使用 FormData + fetch（Content-Type 由浏览器自动填充 boundary），
+        // 必须用绝对地址，否则在预览/非后端同源环境下会拿到 HTML 导致 JSON 解析失败
+        const { statusCode, payload } = await postFormFile('/api/orders/import', file as File)
+        const data = (payload || {}) as ImportResult
+        r = data?.code ? data : { code: statusCode || 500, msg: extractApiMessage(data, '导入失败') }
+        console.log('[Excel导入] 解析结果', statusCode, r)
       }
       setResult(r)
       if (r?.code === 200) onImport(r)

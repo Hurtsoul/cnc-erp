@@ -195,22 +195,6 @@ export function OrderCard({
           </View>
         </View>
 
-        {/* 材料 / 调机员 */}
-        {(order.material || order.setter_name) && (
-          <View className="flex items-center mb-3" style={{ gap: '6px', flexWrap: 'wrap' }}>
-            {order.material ? (
-              <View style={{ backgroundColor: 'rgba(107, 114, 128, 0.08)', borderRadius: '4px', paddingLeft: '6px', paddingRight: '6px', paddingTop: '2px', paddingBottom: '2px' }}>
-                <Text className="text-sm text-on-surface-variant">材料 {order.material}</Text>
-              </View>
-            ) : null}
-            {order.setter_name ? (
-              <View style={{ backgroundColor: 'rgba(47, 107, 255, 0.08)', borderRadius: '4px', paddingLeft: '6px', paddingRight: '6px', paddingTop: '2px', paddingBottom: '2px' }}>
-                <Text className="text-sm" style={{ color: '#2F6BFF' }}>调机 {order.setter_name}</Text>
-              </View>
-            ) : null}
-          </View>
-        )}
-
         {/* 底部：进度条 + 交期 */}
         <View className="flex items-center" style={{ gap: '10px' }}>
           <View className="flex-1" style={{ minWidth: 0 }}>

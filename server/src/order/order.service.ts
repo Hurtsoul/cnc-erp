@@ -408,99 +408,17 @@ export class OrderService {
       throw new Error(`查询订单失败: ${error.message}`);
     }
 
+    // 为每个订单加载工序（供前端计算进度/显示已完成工序）
     const orders = (data || []) as any[];
-    if (!orders.length) {
-      return { code: 200, msg: 'success', data: [] };
-    }
-
-    // 批量 enrich（原来逐单查询是 N+1，订单上千时小程序列表会明显卡顿）
-    const ids = orders.map((o) => Number(o.id)).filter((id) => Number.isFinite(id));
-    const chunk = <T,>(arr: T[], size = 300): T[][] => {
-      const out: T[][] = [];
-      for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-      return out;
-    };
-
-    // 工序
-    const processRows: any[] = [];
-    for (const part of chunk(ids)) {
-      const { data: rows } = await client
+    const detailedOrders: any[] = [];
+    for (const order of orders) {
+      const { data: processes } = await client
         .from('order_processes')
         .select('*')
-        .in('order_id', part)
+        .eq('order_id', order.id)
         .order('sequence', { ascending: true });
-      processRows.push(...((rows || []) as any[]));
+      detailedOrders.push({ ...order, processes: processes || [] });
     }
-    const processesByOrder = new Map<number, any[]>();
-    for (const row of processRows) {
-      const key = Number(row.order_id);
-      if (!processesByOrder.has(key)) processesByOrder.set(key, []);
-      processesByOrder.get(key)!.push(row);
-    }
-
-    // 调机员：机台生产信息是按「订单 + 工序」记录的，一个订单可能有多个调机员
-    const settersByOrder = new Map<number, string[]>();
-    for (const part of chunk(ids)) {
-      const { data: infos } = await client
-        .from('machine_production_info')
-        .select('order_id, setup_person')
-        .in('order_id', part);
-      for (const info of ((infos || []) as any[])) {
-        const name = String(info.setup_person || '').trim();
-        if (!name) continue;
-        const key = Number(info.order_id);
-        const list = settersByOrder.get(key) || [];
-        if (!list.includes(name)) list.push(name);
-        settersByOrder.set(key, list);
-      }
-    }
-
-    // 材料：订单明细优先，缺失时回落到零件档案
-    const materialByOrder = new Map<number, string>();
-    for (const part of chunk(ids)) {
-      const { data: items } = await client
-        .from('order_items')
-        .select('order_id, material')
-        .in('order_id', part);
-      for (const item of ((items || []) as any[])) {
-        const material = String(item.material || '').trim();
-        if (!material) continue;
-        const key = Number(item.order_id);
-        if (!materialByOrder.has(key)) materialByOrder.set(key, material);
-      }
-    }
-    const missingMaterial = orders.filter((o) => o.part_number && !materialByOrder.has(Number(o.id)));
-    if (missingMaterial.length) {
-      const partIds = Array.from(new Set(missingMaterial.map((o) => String(o.part_number))));
-      const materialByPart = new Map<string, string>();
-      for (const part of chunk(partIds)) {
-        const { data: parts } = await client
-          .from('parts')
-          .select('part_id, material')
-          .in('part_id', part);
-        for (const row of ((parts || []) as any[])) {
-          const material = String(row.material || '').trim();
-          if (material && !materialByPart.has(String(row.part_id))) {
-            materialByPart.set(String(row.part_id), material);
-          }
-        }
-      }
-      for (const order of missingMaterial) {
-        const material = materialByPart.get(String(order.part_number));
-        if (material) materialByOrder.set(Number(order.id), material);
-      }
-    }
-
-    const detailedOrders = orders.map((order) => {
-      const setters = settersByOrder.get(Number(order.id)) || [];
-      return {
-        ...order,
-        processes: processesByOrder.get(Number(order.id)) || [],
-        material: materialByOrder.get(Number(order.id)) || '',
-        setter_name: setters[0] || '',
-        setters,
-      };
-    });
 
     return {
       code: 200,

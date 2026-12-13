@@ -1,12 +1,11 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import type { ReactNode } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { ensurePrivacyAuthorized } from '@/utils/privacy'
-import { View, Text, ScrollView, Picker } from '@tarojs/components'
+import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
 import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
-import { Plus, Search, FileDown, X, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine, Ellipsis, Upload, History, Users, Wrench, Boxes, CalendarClock } from 'lucide-react-taro'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine, Ellipsis, Upload, History } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -35,29 +34,6 @@ const STATUS_TAB_MAP: Record<string, string | null> = {
   overdue: 'overdue',
 }
 
-// 交期筛选（默认筛选项之一）
-type DeadlineKey = 'all' | 'overdue' | 'today' | '3d' | '7d' | 'month'
-const DEADLINE_OPTIONS: { key: DeadlineKey; label: string }[] = [
-  { key: 'all', label: '全部交期' },
-  { key: 'overdue', label: '已逾期' },
-  { key: 'today', label: '今天交期' },
-  { key: '3d', label: '3 天内' },
-  { key: '7d', label: '7 天内' },
-  { key: 'month', label: '本月' },
-]
-
-const ALL = '全部'
-
-/** 两个北京时间日期相差的天数（今天为 0） */
-const diffDaysFromToday = (date?: string) => {
-  if (!date) return Number.NaN
-  const d = formatBeijingDate(date)
-  const t = todayBeijingDate()
-  if (!d || !t) return Number.NaN
-  const ms = new Date(`${d}T00:00:00+08:00`).getTime() - new Date(`${t}T00:00:00+08:00`).getTime()
-  return Math.round(ms / 86400000)
-}
-
 const OrdersPage = () => {
   const [orders, setOrders] = useState<Order[]>([])
   const [allOrders, setAllOrders] = useState<Order[]>([]) // 保存全部订单用于筛选
@@ -80,13 +56,10 @@ const OrdersPage = () => {
   })
   const [activeTab, setActiveTab] = useState('all')
   const [searchKeyword, setSearchKeyword] = useState('')
-  // 默认筛选：客户 / 调机员 / 材料 / 交期
+  const [filterPartNumber, setFilterPartNumber] = useState('')
   const [filterCustomerName, setFilterCustomerName] = useState('')
-  const [filterSetter, setFilterSetter] = useState('')
-  const [filterMaterial, setFilterMaterial] = useState('')
-  const [filterDeadline, setFilterDeadline] = useState<DeadlineKey>('all')
-  // 供 filterOrders 读取最新筛选值（避免所有调用点都要传参）
-  const filtersRef = useRef({ customer: '', setter: '', material: '', deadline: 'all' as DeadlineKey })
+  const [filterPriority, setFilterPriority] = useState<number | null>(null)
+  const [showFilters, setShowFilters] = useState(false)
 
   // 批量选择状态
   const [batchMode, setBatchMode] = useState(false)
@@ -263,9 +236,13 @@ const OrdersPage = () => {
     setStats(statsData)
   }
 
-  // 筛选订单（状态 + 关键词 + 客户/调机员/材料/交期）
-  const filterOrders = (ordersData: Order[], tab: string, keyword: string) => {
-    const { customer, setter, material, deadline } = filtersRef.current
+  // 筛选订单
+  const filterOrders = (
+    ordersData: Order[],
+    tab: string,
+    keyword: string,
+    overrides?: { partNumber?: string; customerName?: string; priority?: number | null },
+  ) => {
     let filtered = [...ordersData]
 
     // 状态筛选
@@ -291,35 +268,22 @@ const OrdersPage = () => {
       )
     }
 
+    // 料号筛选
+    const partNo = overrides?.partNumber !== undefined ? overrides.partNumber : filterPartNumber
+    if (partNo) {
+      filtered = filtered.filter(o => o.part_number?.toLowerCase().includes(partNo.toLowerCase()))
+    }
+
     // 客户筛选
-    if (customer) {
-      filtered = filtered.filter(o => (o.customer_name || '') === customer)
+    const custName = overrides?.customerName !== undefined ? overrides.customerName : filterCustomerName
+    if (custName) {
+      filtered = filtered.filter(o => o.customer_name.toLowerCase().includes(custName.toLowerCase()))
     }
 
-    // 调机员筛选
-    if (setter) {
-      filtered = filtered.filter(o => {
-        const names = o.setter_names?.length ? o.setter_names : [o.setter_name].filter(Boolean)
-        return (names as string[]).includes(setter)
-      })
-    }
-
-    // 材料筛选
-    if (material) {
-      filtered = filtered.filter(o => (o.material || '') === material)
-    }
-
-    // 交期筛选
-    if (deadline !== 'all') {
-      filtered = filtered.filter(o => {
-        const diff = diffDaysFromToday(o.deadline)
-        if (Number.isNaN(diff)) return false
-        if (deadline === 'overdue') return diff < 0 && o.status !== 'completed'
-        if (deadline === 'today') return diff === 0
-        if (deadline === '3d') return diff >= 0 && diff <= 3
-        if (deadline === '7d') return diff >= 0 && diff <= 7
-        return diff >= 0 && diff <= 31 // month
-      })
+    // 优先级筛选
+    const priority = overrides?.priority !== undefined ? overrides.priority : filterPriority
+    if (priority !== null) {
+      filtered = filtered.filter(o => o.priority === priority)
     }
 
     setOrders(filtered)
@@ -338,48 +302,17 @@ const OrdersPage = () => {
     searchDebounceRef.current = setTimeout(() => {
       filterOrders(allOrders, activeTab, keyword)
     }, 250)
-  }, [allOrders, activeTab])
-
-  // 应用某个默认筛选项（客户/调机员/材料/交期）
-  const applyFilter = (
-    key: 'customer' | 'setter' | 'material' | 'deadline',
-    value: string,
-  ) => {
-    filtersRef.current = { ...filtersRef.current, [key]: value }
-    if (key === 'customer') setFilterCustomerName(value)
-    if (key === 'setter') setFilterSetter(value)
-    if (key === 'material') setFilterMaterial(value)
-    if (key === 'deadline') setFilterDeadline(value as DeadlineKey)
-    filterOrders(allOrders, activeTab, searchKeyword)
-  }
+  }, [allOrders, activeTab, filterPartNumber, filterCustomerName, filterPriority])
 
   // 清除筛选
   const handleClearFilters = () => {
-    filtersRef.current = { customer: '', setter: '', material: '', deadline: 'all' }
+    setFilterPartNumber('')
     setFilterCustomerName('')
-    setFilterSetter('')
-    setFilterMaterial('')
-    setFilterDeadline('all')
+    setFilterPriority(null)
+    setShowFilters(false)
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-    filterOrders(allOrders, activeTab, searchKeyword)
+    filterOrders(allOrders, activeTab, searchKeyword, { partNumber: '', customerName: '', priority: null })
   }
-
-  // 默认筛选项数据源
-  const filterOptions = useMemo(() => {
-    const uniq = (arr: (string | undefined)[]) =>
-      Array.from(new Set(arr.filter((v): v is string => !!v && v.trim() !== ''))).sort((a, b) =>
-        a.localeCompare(b, 'zh-Hans-CN'),
-      )
-    const setterValues = allOrders.flatMap(o =>
-      o.setter_names?.length ? o.setter_names : o.setter_name ? [o.setter_name] : [],
-    )
-    return {
-      customers: [ALL, ...uniq(allOrders.map(o => o.customer_name))],
-      setters: [ALL, ...uniq(setterValues)],
-      materials: [ALL, ...uniq(allOrders.map(o => o.material))],
-      deadlines: DEADLINE_OPTIONS.map(d => d.label),
-    }
-  }, [allOrders])
 
   // 批量选择
   const handleToggleSelect = (orderId: number) => {
@@ -693,7 +626,7 @@ const OrdersPage = () => {
     return Math.round((completed / order.processes.length) * 100)
   }
 
-  const hasActiveFilters = !!(filterCustomerName || filterSetter || filterMaterial || filterDeadline !== 'all')
+  const hasActiveFilters = filterPartNumber || filterCustomerName || filterPriority !== null
 
   // 到料确认
   const handleArriveConfirm = async (orderId: number) => {
@@ -1054,54 +987,78 @@ const OrdersPage = () => {
               </View>
             )}
           </View>
-          {hasActiveFilters && (
-            <Button size="sm" variant="outline" onClick={handleClearFilters}>
-              <Text className="text-sm">重置</Text>
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant={hasActiveFilters ? 'default' : 'outline'}
+            onClick={() => setShowFilters(!showFilters)}
+          >
+            <SlidersHorizontal size={16} color={hasActiveFilters ? '#fff' : '#4B5563'} />
+          </Button>
         </View>
 
-        {/* 默认筛选：客户 / 调机员 / 材料 / 交期 */}
-        <ScrollView scrollX className="mt-2 whitespace-nowrap">
-          <View className="flex items-center" style={{ gap: '8px' }}>
-            <FilterChip
-              icon={<Users size={13} color={filterCustomerName ? '#FFFFFF' : '#4B5563'} />}
-              label={filterCustomerName || '全部客户'}
-              active={!!filterCustomerName}
-              options={filterOptions.customers}
-              value={filterCustomerName || ALL}
-              onChange={(v) => applyFilter('customer', v === ALL ? '' : v)}
-            />
-            <FilterChip
-              icon={<Wrench size={13} color={filterSetter ? '#FFFFFF' : '#4B5563'} />}
-              label={filterSetter || '全部调机员'}
-              active={!!filterSetter}
-              options={filterOptions.setters}
-              value={filterSetter || ALL}
-              onChange={(v) => applyFilter('setter', v === ALL ? '' : v)}
-            />
-            <FilterChip
-              icon={<Boxes size={13} color={filterMaterial ? '#FFFFFF' : '#4B5563'} />}
-              label={filterMaterial || '全部材料'}
-              active={!!filterMaterial}
-              options={filterOptions.materials}
-              value={filterMaterial || ALL}
-              onChange={(v) => applyFilter('material', v === ALL ? '' : v)}
-            />
-            <FilterChip
-              icon={<CalendarClock size={13} color={filterDeadline !== 'all' ? '#FFFFFF' : '#4B5563'} />}
-              label={DEADLINE_OPTIONS.find(d => d.key === filterDeadline)?.label || '全部交期'}
-              active={filterDeadline !== 'all'}
-              options={filterOptions.deadlines}
-              value={DEADLINE_OPTIONS.find(d => d.key === filterDeadline)?.label || '全部交期'}
-              onChange={(v) => {
-                const hit = DEADLINE_OPTIONS.find(d => d.label === v)
-                applyFilter('deadline', hit?.key || 'all')
-              }}
-            />
+        {/* 筛选面板 */}
+        {showFilters && (
+          <View className="mt-3 p-3 bg-surface-container rounded-lg">
+            <View className="mb-3">
+              <Text className="block text-sm text-muted-foreground mb-1">料号</Text>
+              <Input
+                className="w-full px-3 py-2 text-sm bg-background rounded-md"
+                placeholder="输入料号筛选"
+                value={filterPartNumber}
+                onInput={(e) => {
+                  setFilterPartNumber(e.detail.value)
+                  if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                  searchDebounceRef.current = setTimeout(() => {
+                    filterOrders(allOrders, activeTab, searchKeyword, { partNumber: e.detail.value })
+                  }, 250)
+                }}
+              />
+            </View>
+            <View className="mb-3">
+              <Text className="block text-sm text-muted-foreground mb-1">客户</Text>
+              <Input
+                className="w-full px-3 py-2 text-sm bg-background rounded-md"
+                placeholder="输入客户名称筛选"
+                value={filterCustomerName}
+                onInput={(e) => {
+                  setFilterCustomerName(e.detail.value)
+                  if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                  searchDebounceRef.current = setTimeout(() => {
+                    filterOrders(allOrders, activeTab, searchKeyword, { customerName: e.detail.value })
+                  }, 250)
+                }}
+              />
+            </View>
+            <View className="mb-3">
+              <Text className="block text-sm text-muted-foreground mb-1">优先级</Text>
+              <View className="flex gap-2">
+                {[
+                  { value: null, label: '全部' },
+                  { value: 0, label: 'P0' },
+                  { value: 1, label: 'P1' },
+                  { value: 2, label: 'P2' },
+                  { value: 3, label: 'P3' },
+                ].map(item => (
+                  <Button
+                    key={item.label}
+                    size="sm"
+                    variant={filterPriority === item.value ? 'default' : 'outline'}
+                    onClick={() => {
+                      setFilterPriority(item.value)
+                      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                      filterOrders(allOrders, activeTab, searchKeyword, { priority: item.value })
+                    }}
+                  >
+                    <Text className="text-sm">{item.label}</Text>
+                  </Button>
+                ))}
+              </View>
+            </View>
+            <Button size="sm" variant="ghost" onClick={handleClearFilters} className="w-full">
+              <Text className="text-sm text-muted-foreground">清除筛选</Text>
+            </Button>
           </View>
-        </ScrollView>
-
+        )}
       </View>
 
       {/* 交期预警横幅（物料5天未到位 / 订单3天未完成，固定高度区） */}
@@ -1379,60 +1336,6 @@ const OrdersPage = () => {
         onSubmit={handleSubmitProcessAction}
       />
     </View>
-  )
-}
-
-
-/** 默认筛选胶囊：点击弹出选项，选中后高亮 */
-function FilterChip({
-  icon,
-  label,
-  value,
-  options,
-  active,
-  onChange,
-}: {
-  icon: ReactNode
-  label: string
-  value: string
-  options: string[]
-  active: boolean
-  onChange: (value: string) => void
-}) {
-  const index = Math.max(0, options.indexOf(value))
-  return (
-    <Picker
-      mode="selector"
-      range={options}
-      value={index}
-      onChange={(e) => onChange(options[Number(e.detail.value)] || options[0])}
-    >
-      <View
-        className="flex items-center flex-shrink-0"
-        style={{
-          gap: '4px',
-          padding: '6px 10px',
-          borderRadius: '999px',
-          backgroundColor: active ? '#1E40AF' : '#F3F4F6',
-          border: active ? '1px solid #1E40AF' : '1px solid #E5E7EB',
-        }}
-      >
-        {icon}
-        <Text
-          className="text-sm"
-          style={{
-            color: active ? '#FFFFFF' : '#374151',
-            maxWidth: '170px',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {label}
-        </Text>
-        <ChevronDown size={12} color={active ? '#FFFFFF' : '#6B7280'} />
-      </View>
-    </Picker>
   )
 }
 

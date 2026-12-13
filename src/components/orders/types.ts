@@ -28,6 +28,11 @@ export interface Order {
   claimed_by_id?: number | null
   claimed_by_name?: string | null
   claimed_at?: string | null
+  /** 材料（来自订单明细/零件主数据，后端聚合） */
+  material?: string
+  /** 调机员（订单机台对应调机员，后端聚合） */
+  setter_name?: string
+  setter_names?: string[]
 }
 
 export interface Process {

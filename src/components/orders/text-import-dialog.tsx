@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Network } from '@/network'
-import { postFormFile, extractApiMessage } from '@/utils/api-base'
+import { apiUrl, postFormFile, extractApiMessage } from '@/utils/api-base'
 import { FileText, FileSpreadsheet, CircleCheck, CircleAlert, LoaderCircle } from 'lucide-react-taro'
 
 interface ImportResult {
@@ -129,7 +129,7 @@ export function TextImportDialog({ open, onOpenChange, onImport }: TextImportDia
   const handleDownloadTemplate = async () => {
     // H5 端直接新窗口下载
     if (!isMiniApp) {
-      if (typeof window !== 'undefined') window.open('/api/orders/template', '_blank')
+      if (typeof window !== 'undefined') window.open(apiUrl('/api/orders/template'), '_blank')
       return
     }
     // 小程序端：下载到临时文件后用文档预览打开（可转发到微信 / 保存到手机 / 用其他应用打开）

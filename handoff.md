@@ -909,3 +909,31 @@ PC 网页端 `/pages/web-purchase` 采购单列表：状态列与操作列文字
 ### 验证
 - `pnpm validate` 通过；`H5_PC_ENTRY=1 pnpm build:web` 成功；小程序 `build:weapp` / `build:tt` 同步重建（1.3MB / 1.2MB）；
 - 已发布（版本 `layout-fix-12122240`）。
+
+---
+
+## v7.1 新增《网页端运行逻辑》排查手册（2026-12-12）
+
+> 需求：需要更新 .md 文件，方便检查问题，还有网页上的运行逻辑，详细描述。
+
+### 产出
+- 新建 `docs/网页端运行逻辑.md`（14 节，README 已加入文档索引）：
+  1. 构建与入口（`H5_PC_ENTRY=1` 决定首页，预览为何显示小程序页）
+  2. 路由与全局布局（含 v7.0 的 220px 裁切根因与"侧边栏让位只能用父级 padding"结论）
+  3. 鉴权与权限（`userInfo` 守卫、`JwtAuthGuard`、`operator_id` + `can_manage` 的 403 语义）
+  4. 网络层（`Network` / `apiUrl` / `postFormFile` / `extractApiMessage`，双层 `res.data.data`，为何预览里只有原生 fetch 会挂）
+  5. 页面清单（26 个 `pages/web-*` 的路由、主接口、关键逻辑速查表）
+  6. 订单主链路图（需求录入 → 明细 → 默认工序 → 排程 → 工艺 → 外发 → 出货 → 开票回款）
+  7. 状态词表三套并存对照（`order-status` / `workflow` / 前端 `STATUS_MAP`，含已知不一致点）
+  8. 外发链路（`order_items.surface_treatment` 唯一数据源、`pending` 与 `batch` 语义）
+  9. 采购与库存、10. 开票回款（状态回写订单）、11. 客户在库对账
+  12. 表格与排版规范（列宽公式、操作列 ≤2 按钮、`minWidth` 阈值表）
+  13. 排查速查表（症状 → 原因 → 文件，含历史踩坑 10 条）
+  14. 发布与验证流程（打包 exclude 写法、cron 通道、验证三件套）
+
+### 顺带修复（文档梳理时发现）
+- `src/web/layout.tsx` 顶栏导出、`src/pages/web-audit-logs/index.tsx` 日志导出、`src/components/orders/text-import-dialog.tsx` 模板下载
+  仍在用相对 `/api/...`（预览域下会 404）→ 统一改为 `apiUrl()`。
+
+### 验证
+`pnpm validate` 通过。文档为纯说明文件，无需重新发布线上产物（前端改动随下次发布生效）。

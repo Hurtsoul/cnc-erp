@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
+import { apiUrl } from '@/utils/api-base'
 import { History, Search, RefreshCw, Download } from 'lucide-react-taro'
 
 interface LogRow {
@@ -259,7 +260,7 @@ export default function WebAuditLogsPage() {
                 onClick={() => {
                   if (Taro.getEnv() === Taro.ENV_TYPE.WEB && typeof document !== 'undefined') {
                     const link = document.createElement('a')
-                    link.href = '/api/export/data/operation-logs'
+                    link.href = apiUrl('/api/export/data/operation-logs')
                     link.setAttribute('download', '')
                     document.body.appendChild(link)
                     link.click()

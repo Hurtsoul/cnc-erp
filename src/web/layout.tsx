@@ -5,6 +5,7 @@ import { LayoutDashboard, ClipboardList, CalendarDays, ChartColumn, LogOut, Fact
 import { Separator } from '@/components/ui/separator'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 import { ProcessLinkBar } from '@/components/business/process-link-bar'
+import { apiUrl } from '@/utils/api-base'
 
 interface NavItem {
   label: string
@@ -166,7 +167,7 @@ export function WebLayout({ children, title }: WebLayoutProps) {
       Taro.showToast({ title: '当前页面暂不支持导出', icon: 'none' })
       return
     }
-    const url = `/api/export/data/${finalEntity}`
+    const url = apiUrl(`/api/export/data/${finalEntity}`)
     if (Taro.getEnv() === Taro.ENV_TYPE.WEB && typeof document !== 'undefined') {
       const link = document.createElement('a')
       link.href = url

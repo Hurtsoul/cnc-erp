@@ -221,7 +221,7 @@ const ProcessManagementPage = () => {
                   <View className="flex items-start justify-between mb-3">
                     <View className="flex-1">
                       <View className="flex items-center gap-2 mb-1">
-                        <Text className="text-xs text-muted-foreground">工序 {process.sequence}</Text>
+                        <Text className="text-xs text-muted-foreground">序号 {process.sequence}</Text>
                         {getStatusBadge(process.status)}
                       </View>
                       <Text className="block text-base font-semibold">{process.process_name}</Text>

@@ -1008,7 +1008,9 @@ export function WebOrdersContent() {
                         >
                           <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
                             <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-                              <Text style={{ fontSize: '12px', color: '#637089' }}>#{idx + 1}</Text>
+                              {/^工序\d+$/.test(String(proc.process_name || '')) ? null : (
+                                <Text style={{ fontSize: '12px', color: '#637089' }}>#{idx + 1}</Text>
+                              )}
                               <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033' }}>{proc.process_name}</Text>
                             </View>
                             <Badge variant="outline" style={{ borderColor: pStatus.color }}>

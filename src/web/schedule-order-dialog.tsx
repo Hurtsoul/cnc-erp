@@ -41,11 +41,14 @@ interface ProcessLite {
   machine_id?: number | null
   machine_name?: string | null
   employee_id?: number | null
+  output_quantity?: number | null
   planned_start_time?: string | null
   planned_end_time?: string | null
   /** 输入框里正在编辑的原始文本（避免边输边转 ISO 导致回显跳变） */
   plannedStartText?: string
   plannedEndText?: string
+  /** 本次排程计入的加工数量（默认订单数量，可微调） */
+  outputText?: string
 }
 
 interface ScheduleOrderDialogProps {
@@ -53,6 +56,8 @@ interface ScheduleOrderDialogProps {
   onOpenChange: (open: boolean) => void
   onDone?: () => void
 }
+
+const COLUMNS = '52px 100px 150px 130px 130px 130px 90px'
 
 const toInputValue = (value?: string | null) => {
   if (!value) return ''
@@ -147,6 +152,7 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
           ...row,
           plannedStartText: toInputValue(row.planned_start_time),
           plannedEndText: toInputValue(row.planned_end_time),
+          outputText: String(Number(row.output_quantity) || Number(item.quantity) || ''),
         })),
       )
       if (!list.length) Taro.showToast({ title: '这张单还没有工序，请先到订单里加工序', icon: 'none', duration: 2500 })
@@ -175,6 +181,7 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
           ...row,
           plannedStartText: toInputValue(start.toISOString()),
           plannedEndText: toInputValue(end.toISOString()),
+          outputText: row.outputText || String(Number(order?.quantity) || ''),
           machine_id: bulkMachine ? Number(bulkMachine) : row.machine_id ?? null,
           machine_name: bulkMachine
             ? machines.find((m) => String(m.id) === bulkMachine)?.name || row.machine_name || null
@@ -205,6 +212,7 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
         employee_id: row.employee_id ?? null,
         planned_start_time: row.planned_start_time ?? null,
         planned_end_time: row.planned_end_time ?? null,
+        quantity: row.outputText === '' || row.outputText === undefined ? null : Math.max(0, Number(row.outputText) || 0),
       }))
     if (!items.length) {
       Taro.showToast({ title: '还没有填任何机台或计划时间', icon: 'none' })
@@ -220,7 +228,7 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
       const body: any = res.data || {}
       console.log('[按订单排程] 保存响应:', body)
       if (body.code === 200) {
-        Taro.showToast({ title: body.msg || '排程已保存', icon: 'success' })
+        Taro.showToast({ title: body.msg || '排程已保存并计入加工数量', icon: 'success' })
         onOpenChange(false)
         onDone?.()
       } else {
@@ -373,14 +381,14 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
               <View
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '60px 110px 150px 140px 130px 130px',
+                  gridTemplateColumns: COLUMNS,
                   gap: '8px',
                   padding: '8px 10px',
                   backgroundColor: '#F6F8FB',
                   borderRadius: '8px',
                 }}
               >
-                {['顺序', '工序', '机台', '操作人', '计划开始', '计划结束'].map((h) => (
+                {['顺序', '工序', '机台', '操作人', '计划开始', '计划结束', '加工数量'].map((h) => (
                   <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                     {h}
                   </Text>
@@ -402,7 +410,7 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
                       key={row.id}
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: '60px 110px 150px 140px 130px 130px',
+                        gridTemplateColumns: COLUMNS,
                         gap: '8px',
                         alignItems: 'center',
                         padding: '6px 10px',
@@ -473,6 +481,12 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
                           })
                         }
                       />
+                      <Input
+                        style={{ width: '100%', fontSize: '12px' }}
+                        placeholder={`默认 ${order.quantity ?? '-'}`}
+                        value={row.outputText ?? ''}
+                        onInput={(e) => patchRow(row.id, { outputText: e.detail.value })}
+                      />
                     </View>
                   ))
                 )}
@@ -483,7 +497,7 @@ export function ScheduleOrderDialog({ open, onOpenChange, onDone }: ScheduleOrde
 
         <DialogFooter>
           <Text style={{ fontSize: '12px', color: '#8C97AB', marginRight: 'auto' }}>
-            保存后：工序的机台/计划起止时间立即写回，订单详情、车间小程序、追踪卡同步显示
+            保存后：机台/计划时间写回工序，并按「加工数量」自动计入产出（默认=订单数量），订单推进为生产中，不会再要求手工报工
           </Text>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             <Text>取消</Text>

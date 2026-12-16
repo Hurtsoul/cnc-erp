@@ -267,6 +267,18 @@ export class ProcessService {
     if (touchesSchedule) {
       patch.scheduled_at = new Date().toISOString();
       patch.scheduled_by = operator?.name || null;
+
+      // 排程提交 = 这道工序算作已加工：默认按订单数量自动计入产出（可显式传 output_quantity 微调）
+      const beforeRow = (before || {}) as any;
+      if (updateData.output_quantity === undefined) {
+        const orderQty = await this.orderQuantityOf(beforeRow.order_id);
+        const currentOutput = Number(beforeRow.output_quantity) || 0;
+        if (orderQty > currentOutput) patch.output_quantity = orderQty;
+      }
+      const currentStatus = String(beforeRow.status || '');
+      const alreadyDone = ['completed', 'done', 'finished'].includes(currentStatus);
+      if (!alreadyDone && currentStatus !== 'producing') patch.status = 'producing';
+      if (!beforeRow.start_time) patch.start_time = new Date().toISOString();
     }
 
     const { data, error } = await this.supabase
@@ -290,16 +302,21 @@ export class ProcessService {
         );
       }
       const orderNo = await this.orderNoOf(before.order_id);
+      const outputAfter = (data as any)?.output_quantity;
       await this.log({
         action: 'schedule',
         process: { ...before, order_no: orderNo },
-        summary: `排程调整｜${(before as any).process_name || '工序'}｜${parts.join('｜') || '清空排程'}`,
+        summary: `排程调整｜${(before as any).process_name || '工序'}｜${parts.join('｜') || '清空排程'}${
+          outputAfter !== undefined ? `｜自动计入产出 ${outputAfter}` : ''
+        }`,
         operator,
         fieldChanges: {
           machine_id: { before: (before as any).machine_id, after: updateData.machine_id },
           planned_start_time: { before: (before as any).planned_start_time, after: updateData.planned_start_time },
+          output_quantity: { before: (before as any).output_quantity, after: outputAfter },
         },
       });
+      await this.markOrderProducing(before.order_id);
     }
 
     return data;
@@ -313,6 +330,8 @@ export class ProcessService {
       employee_id?: number | null;
       planned_start_time?: string | null;
       planned_end_time?: string | null;
+      /** 本次排程计入的加工数量（不传则按订单数量自动带入） */
+      quantity?: number | null;
     }>,
     operator?: OperatorContext | null,
   ) {
@@ -320,7 +339,15 @@ export class ProcessService {
     if (!rows.length) throw new HttpException('请选择要排程的工序', HttpStatus.BAD_REQUEST);
 
     const results: any[] = [];
+    let autoCounted = 0;
+    if (operator === undefined) operator = null;
     for (const item of rows) {
+      const { data: beforeRow } = await this.supabase
+        .from('order_processes')
+        .select('id, order_id, status, start_time, output_quantity')
+        .eq('id', Number(item.id))
+        .maybeSingle();
+
       const patch: Record<string, any> = {
         updated_at: new Date().toISOString(),
         scheduled_at: new Date().toISOString(),
@@ -330,6 +357,22 @@ export class ProcessService {
       if (item.employee_id !== undefined) patch.employee_id = item.employee_id;
       if (item.planned_start_time !== undefined) patch.planned_start_time = item.planned_start_time;
       if (item.planned_end_time !== undefined) patch.planned_end_time = item.planned_end_time;
+
+      // 排程提交 = 算作已加工：产出默认按订单数量（或本次指定数量），工序推进为生产中
+      const currentOutput = Number(beforeRow?.output_quantity) || 0;
+      const orderQty = beforeRow?.order_id ? await this.orderQuantityOf(beforeRow.order_id) : 0;
+      const target =
+        item.quantity !== undefined && item.quantity !== null && Number(item.quantity) >= 0
+          ? Number(item.quantity)
+          : orderQty;
+      if (target > currentOutput) {
+        patch.output_quantity = target;
+        autoCounted += 1;
+      }
+      const currentStatus = String(beforeRow?.status || '');
+      const alreadyDone = ['completed', 'done', 'finished'].includes(currentStatus);
+      if (!alreadyDone && currentStatus !== 'producing') patch.status = 'producing';
+      if (!beforeRow?.start_time) patch.start_time = new Date().toISOString();
 
       const { data, error } = await this.supabase
         .from('order_processes')
@@ -343,42 +386,52 @@ export class ProcessService {
 
     const orderId = results[0]?.order_id;
     const orderNo = orderId ? await this.orderNoOf(orderId) : '';
-    await this.markOrderScheduled(orderId);
+    await this.markOrderProducing(orderId);
     await this.log({
       action: 'schedule',
       process: { id: null, order_id: orderId, order_no: orderNo },
-      summary: `批量排程｜订单 ${orderNo || orderId}｜共 ${results.length} 道工序（机台/操作人/计划起止已同步到工序）`,
+      summary: `批量排程｜订单 ${orderNo || orderId}｜共 ${results.length} 道工序（机台/操作人/计划起止已同步）｜其中 ${autoCounted} 道已自动计入加工数量`,
       operator,
     });
 
-    return { count: results.length, items: results };
+    return { count: results.length, items: results, autoCounted };
   }
 
-  /** 排程落地后把订单从「待处理/待排程」推进到「已排程」，并留状态日志（只升不降） */
-  private async markOrderScheduled(orderId?: number | null) {
+  /**
+   * 排程落地后把订单推进到「生产中」，并留状态日志（只升不降）
+   * 规则：排程提交即视为该工序已加工，因此订单直接进入生产中，而不是停在"已排程"
+   */
+  private async markOrderProducing(orderId?: number | null) {
     if (!orderId) return;
     const { data: order } = await this.supabase
       .from('orders')
-      .select('id, status')
+      .select('id, status, material_status')
       .eq('id', orderId)
       .maybeSingle();
     const status = String(order?.status || '');
-    if (!order || !['pending', 'review', 'new', ''].includes(status)) return;
+    if (!order || !['pending', 'review', 'new', 'scheduled', ''].includes(status)) return;
     await this.supabase
       .from('orders')
-      .update({ status: 'scheduled', updated_at: new Date().toISOString() })
+      .update({ status: 'producing', updated_at: new Date().toISOString() })
       .eq('id', orderId);
     try {
       await this.supabase.from('status_logs').insert({
         order_id: orderId,
         from_status: status,
-        to_status: 'scheduled',
+        to_status: 'producing',
         operator: '系统（排程联动）',
-        note: '工序排程完成，订单自动进入「已排程」',
+        note: '工序排程提交并自动计入加工数量，订单进入「生产中」',
       });
     } catch (err: any) {
       console.warn(`状态日志写入失败：${err?.message || err}`);
     }
+  }
+
+  /** 订单数量（排程自动计入产出时的默认值） */
+  private async orderQuantityOf(orderId?: number | null) {
+    if (!orderId) return 0;
+    const { data } = await this.supabase.from('orders').select('quantity').eq('id', orderId).maybeSingle();
+    return Number(data?.quantity) || 0;
   }
 
   private async machineLabel(id?: number | null) {

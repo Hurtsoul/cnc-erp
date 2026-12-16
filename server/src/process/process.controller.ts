@@ -125,6 +125,7 @@ export class ProcessController {
         employee_id?: number | null;
         planned_start_time?: string | null;
         planned_end_time?: string | null;
+        quantity?: number | null;
         status?: string;
         notes?: string;
       }>;

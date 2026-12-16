@@ -113,6 +113,7 @@ export function WebScheduleContent() {
     planned_end_time: '',
     start_time: '',
     end_time: '',
+    output_quantity: '',
     status: 'pending',
   })
 
@@ -178,6 +179,8 @@ export function WebScheduleContent() {
       planned_end_time: item.planned_end_time ? item.planned_end_time.substring(0, 16).replace('T', ' ') : '',
       start_time: item.start_time ? item.start_time.substring(0, 16).replace('T', ' ') : '',
       end_time: item.end_time ? item.end_time.substring(0, 16).replace('T', ' ') : '',
+      // 排程提交即计入加工数量：默认填订单数量（工序已有产出则沿用），可按实际微调
+      output_quantity: String(item.output_quantity || item.order_quantity || ''),
       status: item.status || 'pending',
     })
     setShowFormDialog(true)
@@ -209,13 +212,16 @@ export function WebScheduleContent() {
           employee_id: formData.employee_id ? Number(formData.employee_id) : null,
           planned_start_time: toIso(formData.planned_start_time),
           planned_end_time: toIso(formData.planned_end_time),
+          // 传了就按这个数量计入产出；留空则后端自动按订单数量带入
+          output_quantity:
+            formData.output_quantity.trim() === '' ? undefined : Math.max(0, Number(formData.output_quantity) || 0),
           status: formData.status,
           operator_id: operatorId,
         },
       })
       setShowFormDialog(false)
       fetchSchedules()
-      Taro.showToast({ title: '排程已保存', icon: 'success' })
+      Taro.showToast({ title: '排程已保存并计入加工数量', icon: 'success' })
     } catch (err) {
       console.error('[保存排程] 失败:', err)
       Taro.showToast({ title: '保存失败', icon: 'none' })
@@ -635,7 +641,32 @@ export function WebScheduleContent() {
               ) : null}
             </View>
             <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>状态</Text>
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>加工数量（排程即计入产出）</Text>
+              <Input
+                className="w-full"
+                style={{ fontSize: '13px' }}
+                placeholder={`默认按订单数量 ${current?.order_quantity ?? '-'}`}
+                value={formData.output_quantity}
+                onInput={(e) => setFormData({ ...formData, output_quantity: e.detail.value })}
+              />
+            </View>
+            <View
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: '6px',
+                backgroundColor: 'rgba(47,107,255,0.08)',
+                borderRadius: '8px',
+                padding: '8px 10px',
+              }}
+            >
+              <Text style={{ fontSize: '12px', color: '#2F6BFF' }}>
+                保存排程后：这道工序直接算作已加工，产出按上面的数量计入（默认=订单数量），订单推进为「生产中」，不需要再手工报工
+              </Text>
+            </View>
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>工序状态</Text>
               <Select value={formData.status} onValueChange={(v) => setFormData({ ...formData, status: v })}>
                 <SelectTrigger style={{ width: '100%' }}>
                   <SelectValue placeholder="状态" />

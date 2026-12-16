@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Query, Body, HttpCode, Req } from '@nestjs/common'
 import type { Request } from 'express'
 import { TraceService } from './trace.service'
-import { TraceFlowService } from './trace-flow.service'
+import { ConfirmRequiredError, TraceFlowService } from './trace-flow.service'
 import { OperationLogService } from '../operation-log/operation-log.service'
 
 /**
@@ -174,7 +174,17 @@ export class TraceController {
   /** 完工入库 */
   @Post('actions/inbound')
   @HttpCode(200)
-  async inbound(@Body() body: { code?: string; quantity?: number; note?: string }, @Req() req: Request) {
+  async inbound(
+    @Body()
+    body: {
+      code?: string
+      quantity?: number
+      note?: string
+      force?: boolean
+      closeOrder?: boolean
+    },
+    @Req() req: Request,
+  ) {
     return this.run(async () => {
       const operator = await this.operationLog.resolveOperator(req as any)
       const result = await this.flowService.stockIn(String(body?.code || ''), body, operator)
@@ -190,6 +200,14 @@ export class TraceController {
       const result = await handler()
       return { code: 200, msg: result.msg, data: result.data }
     } catch (err: any) {
+      // 软拦截：把「未完成工序 / 首件未确认 / 外协未闭环 / 差额结单」变成确认项，用户确认后带 force 继续
+      if (err instanceof ConfirmRequiredError) {
+        return {
+          code: 409,
+          msg: err.blockers[0] || '当前还有未完成项，确认后可继续',
+          data: { needConfirm: true, blockers: err.blockers },
+        }
+      }
       return { code: 400, msg: err?.message || '操作失败，请稍后重试', data: null }
     }
   }

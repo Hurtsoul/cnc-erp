@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { OperationLogService, type OperatorContext } from '../operation-log/operation-log.service';
 import { TraceService } from '../trace/trace.service';
+import { TraceFlowService } from '../trace/trace-flow.service';
 import * as xlsx from 'xlsx';
 
 // 将时间整理为北京时间 YYYY-MM-DD（固定 Asia/Shanghai，不受服务器/浏览器时区影响）
@@ -76,6 +77,7 @@ export class OrderService {
   constructor(
     private readonly operationLog: OperationLogService,
     private readonly traceService: TraceService,
+    private readonly traceFlow: TraceFlowService,
   ) {}
 
   // 生成物料跟踪码 MT-YYYYMMDD-XXXX
@@ -449,6 +451,88 @@ export class OrderService {
         claimer_ids: claimers.map((c) => c.employeeId),
         claimer_names: claimers.map((c) => c.employeeName),
       },
+    };
+  }
+
+  /**
+   * 订单结单（车间动态平衡场景）
+   * - 允许工序未全部完成 / 首件未确认 / 外协未闭环 / 账面未到料时直接结单；
+   * - 这些情况以「确认项」返回（ConfirmRequiredError → 前端 409），用户点确认（force）后继续；
+   * - 结单会：更新订单状态为完成、写追踪码快照、写状态日志、清理交期/物料预警、写操作日志。
+   */
+  async closeOrder(
+    orderId: number,
+    body: { quantity?: number; note?: string; force?: boolean },
+    operator: OperatorContext,
+  ) {
+    const client = getSupabaseClient();
+    const { data: order } = await client.from('orders').select('*').eq('id', orderId).maybeSingle();
+    if (!order) throw new Error('订单不存在，可能已被删除');
+    const status = String(order.status || '');
+    if (['cancelled', 'paid', 'invoiced'].includes(status)) throw new Error('订单已作废/已结账，不能再结单');
+    if (status === 'completed') throw new Error('这张单已经结过单了，无需重复操作');
+
+    const note = String(body?.note || '').trim();
+    const force = Boolean(body?.force);
+
+    // 优先走追踪码入库结单（有追踪码时可同时补入库数量、写流转记录）
+    const rows = await this.traceService.ensureForOrder(orderId);
+    const main = (rows || [])[0];
+    if (main?.code) {
+      const result = await this.traceFlow.stockIn(
+        String(main.code),
+        { quantity: Number(body?.quantity) || 0, note, force, closeOrder: true },
+        operator,
+      );
+      return { code: 200, msg: result.msg, data: result.data };
+    }
+
+    // 兜底：没有追踪码的极老单据，直接置为完成并留痕
+    const quantity = Number(body?.quantity) || Number(order.completed_quantity) || Number(order.quantity) || 0;
+    const now = new Date().toISOString();
+    await client
+      .from('orders')
+      .update({
+        status: 'completed',
+        completed_quantity: quantity,
+        updated_at: now,
+        ...(order.ship_date ? {} : { ship_date: formatServerDate(now) }),
+      })
+      .eq('id', orderId);
+
+    try {
+      await client.from('status_logs').insert({
+        order_id: orderId,
+        from_status: order.status,
+        to_status: 'completed',
+        operator: operator?.name || '系统',
+        note: `结单（${quantity} 件${note ? `，原因：${note}` : ''}）`,
+      });
+    } catch (err: any) {
+      console.warn(`状态日志写入失败：${err?.message}`);
+    }
+    try {
+      await client.from('order_alert_records').delete().eq('order_id', orderId);
+    } catch (err: any) {
+      console.warn(`清理预警记录失败：${err?.message}`);
+    }
+
+    await this.operationLog.log(
+      {
+        entity_type: 'order',
+        entity_id: orderId,
+        entity_no: order.order_no || String(orderId),
+        action: 'close',
+        summary: `订单结单｜数量 ${quantity}｜状态 ${order.status} → completed${note ? `｜原因/备注：${note}` : ''}`,
+        field_changes: { status: { before: order.status, after: 'completed' } },
+      },
+      operator,
+    );
+
+    return {
+      code: 200,
+      msg: `已结单：数量 ${quantity} 件`,
+      data: { orderStatus: 'completed', fullyStocked: true, closed: true, blockers: force ? [] : [] },
     };
   }
 

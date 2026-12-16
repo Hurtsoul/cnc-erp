@@ -52,6 +52,20 @@ function num(value: any): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+/**
+ * 需要用户二次确认才能继续（软提示，不是死锁）
+ * 例：工序未全部完成 / 首件未确认 / 外协未闭环 / 结单时入库数少于订单数量
+ */
+export class ConfirmRequiredError extends Error {
+  readonly blockers: string[]
+
+  constructor(blockers: string[]) {
+    super(blockers[0] || '当前还有未完成项，确认后可继续')
+    this.name = 'ConfirmRequiredError'
+    this.blockers = blockers
+  }
+}
+
 export interface TraceContext {
   trace: any
   order: any
@@ -780,47 +794,97 @@ export class TraceFlowService {
 
   // ---------------------------------------------------------------- 5. 完工入库
 
-  async stockIn(code: string, body: { quantity?: number; note?: string }, operator: OperatorContext) {
+  /**
+   * 完工入库 / 结单
+   *
+   * 业务规则（CNC 车间动态平衡）：
+   * - 不再因为「工序未全部完成」「首件未确认」「外协未闭环」「物料未点确认到料」直接报错挡住，
+   *   这些只作为「确认项」返回给前端，用户点确认（force）即可继续；
+   * - 但只要涉及明显非法数据（负数、超量入库、没有任何入库就结单）仍然硬拦；
+   * - closeOrder=true 表示本次同时结单：即使入库数量少于订单数量也允许，按实际入库数结单；
+   * - 强制结单/越过未完工序时，必须填写原因备注，并写入 status_logs / trace_flow_events / operation_logs。
+   */
+  async stockIn(
+    code: string,
+    body: { quantity?: number; note?: string; force?: boolean; closeOrder?: boolean },
+    operator: OperatorContext,
+  ) {
     const ctx = await this.loadContext(code)
     const { trace, order, demand } = ctx
 
-    if (String(order.material_status || '') !== 'arrived') {
-      throw new Error('物料还没确认到料，请先点「确认到料」')
-    }
-    if (ctx.processes.length > 0 && String(trace.first_article_status || '') !== 'passed') {
-      throw new Error('首件还没确认合格，不能直接标记完工入库')
-    }
-    const pending = ctx.processes.filter((p) => !PROCESS_DONE.includes(String(p.status)))
-    if (pending.length > 0) {
-      throw new Error(
-        `还有 ${pending.length} 道工序未完成（当前：${String(pending[0].process_name || '-')}），全部工序完成后才能入库`,
-      )
-    }
-
     const stocked = num(trace.stocked_quantity)
     const qualified = num(trace.qualified_quantity)
-    const capByQualified = qualified > 0 ? qualified - stocked : demand - stocked
-    const capByDemand = demand - stocked
-    const cap = Math.max(0, Math.min(capByQualified, capByDemand))
 
-    const quantity = num(body?.quantity) > 0 ? num(body?.quantity) : Math.max(0, demand - stocked)
-    if (quantity <= 0) throw new Error('入库数量必须大于 0')
-    if (quantity > cap) {
-      throw new Error(`超出可入库数量：本批最多还能入库 ${cap} 件（累计合格 ${qualified}，已入库 ${stocked}，订单数量 ${demand}）`)
+    // ---- 硬性防呆（不可绕过） ----
+    const quantity = num(body?.quantity)
+    if (quantity < 0) throw new Error('入库数量不能为负数')
+    const capByQualified = qualified > 0 ? qualified - stocked : demand - stocked
+    const cap = Math.max(0, Math.min(capByQualified, demand - stocked))
+    if (quantity > 0 && quantity > cap) {
+      throw new Error(
+        `超出可入库数量：本批最多还能入库 ${cap} 件（累计合格 ${qualified}，已入库 ${stocked}，订单数量 ${demand}）`,
+      )
     }
+    if (quantity <= 0 && stocked <= 0) throw new Error('请填写本次入库数量（该单还没有任何入库记录）')
+
+    // ---- 以下为软提示：返回给前端做「确认结单」，不直接拦死 ----
+    const pending = ctx.processes.filter((p) => !PROCESS_DONE.includes(String(p.status)))
+    const { data: outsourceRows } = await this.client
+      .from('outsource_orders')
+      .select('id, status, quantity')
+      .eq('order_id', order.id)
+    const openOutsources = ((outsourceRows || []) as any[]).filter((row) =>
+      ['sent', 'pending'].includes(String(row.status)),
+    )
+    const materialArrived = String(order.material_status || '') === 'arrived'
+    const firstPassed = String(trace.first_article_status || '') === 'passed'
 
     const newStocked = stocked + quantity
     const fully = demand > 0 && newStocked >= demand
+    const closeOrder = Boolean(body?.closeOrder) || fully
+    const note = String(body?.note || '').trim()
+    const force = Boolean(body?.force)
+
+    const blockers: string[] = []
+    if (!materialArrived) blockers.push('物料还没点「确认到料」（账面未到料）')
+    if (ctx.processes.length > 0 && !firstPassed) blockers.push('首件还没确认合格')
+    if (pending.length > 0) {
+      const names = pending
+        .slice(0, 3)
+        .map((p) => String(p.process_name || '-'))
+        .join('、')
+      blockers.push(`还有 ${pending.length} 道工序未完成（${names}${pending.length > 3 ? ' 等' : ''}）`)
+    }
+    if (openOutsources.length > 0) blockers.push(`还有 ${openOutsources.length} 笔外协未回厂闭环（外协单 #${openOutsources[0].id}）`)
+    if (closeOrder && demand > 0 && newStocked < demand) {
+      blockers.push(`结单时累计入库 ${newStocked} 件，少于订单数量 ${demand} 件，将按实际入库数结单`)
+    }
+
+    if (blockers.length > 0) {
+      if (!force) throw new ConfirmRequiredError(blockers)
+      if (!note) throw new Error('确认越过未完工序/差额结单时，请填写结单原因或备注（会写入操作日志）')
+    }
+
+    const now = this.nowIso()
+    const nextStage = closeOrder
+      ? `已结单（入库 ${newStocked}/${demand || '-'}）`
+      : `已入库 ${newStocked}/${demand || '-'}`
 
     await this.refreshTraceProgress(ctx, {
       stocked_quantity: newStocked,
-      status: fully ? 'stocked' : 'partial_stock',
-      stage: `已入库 ${newStocked}/${demand || '-'}${fully ? '（已完工）' : ''}`,
+      status: closeOrder ? 'stocked' : 'partial_stock',
+      stage: nextStage,
     })
 
     await this.client
       .from('orders')
-      .update({ completed_quantity: newStocked, updated_at: this.nowIso() })
+      .update({
+        completed_quantity: newStocked,
+        updated_at: now,
+        ...(closeOrder
+          ? { status: 'completed', ...(order.ship_date ? {} : { ship_date: this.today() }) }
+          : {}),
+      })
       .eq('id', order.id)
 
     await this.recordEvent({
@@ -828,28 +892,69 @@ export class TraceFlowService {
       orderId: order.id,
       action: 'inbound',
       quantityOk: quantity,
-      reasonNote: String(body?.note || '') || null,
+      reasonNote: note || null,
       operator,
-      payload: { stockedBefore: stocked, stockedAfter: newStocked, demand, fully },
+      payload: {
+        stockedBefore: stocked,
+        stockedAfter: newStocked,
+        demand,
+        fully,
+        closed: closeOrder,
+        force,
+        blockers,
+      },
     })
     await this.logAction({
       trace,
       order,
       action: 'inbound',
-      summary: `完工入库｜数量 ${quantity}｜累计入库 ${newStocked}/${demand || '-'}${body?.note ? `｜${String(body.note)}` : ''}`,
+      summary: `完工入库｜本次 ${quantity} 件｜累计入库 ${newStocked}/${demand || '-'}｜${
+        closeOrder ? (fully ? '入库达成订单数量，自动结单' : '确认差额结单') : '部分入库'
+      }${note ? `｜原因/备注：${note}` : ''}${
+        force && blockers.length ? `｜确认项：${blockers.join('；')}` : ''
+      }`,
       operator,
       fieldChanges: { stocked_quantity: { before: stocked, after: newStocked } },
     })
 
-    const nextStatus = await this.syncOrderStatus(order.id, operator, fully ? '完工入库达到订单数量，自动完结' : '部分入库')
+    let nextStatus: string | null
+    if (closeOrder) {
+      nextStatus = 'completed'
+      if (String(order.status || '') !== 'completed') {
+        try {
+          await this.client.from('status_logs').insert({
+            order_id: order.id,
+            from_status: order.status,
+            to_status: 'completed',
+            operator: operator?.name || '系统',
+            note: `结单（累计入库 ${newStocked}/${demand || '-'}${note ? `，原因：${note}` : ''}）`,
+          })
+        } catch (err) {
+          this.logger.warn(`状态日志写入失败：${(err as Error).message}`)
+        }
+      }
+      // 结单后收敛交期 / 物料预警，避免后续继续误报
+      try {
+        await this.client.from('order_alert_records').delete().eq('order_id', order.id)
+      } catch (err) {
+        this.logger.warn(`清理预警记录失败：${(err as Error).message}`)
+      }
+    } else {
+      nextStatus = await this.syncOrderStatus(order.id, operator, '部分入库')
+    }
 
-    return this.finish(
-      trace.code,
-      fully
-        ? `入库完成：本批 ${newStocked} 件已全部入库，订单自动完结`
-        : `已入库 ${quantity} 件，累计 ${newStocked}/${demand}，订单状态更新为部分入库`,
-      { orderStatus: nextStatus, fullyStocked: fully },
-    )
+    const msg = closeOrder
+      ? `已结单：累计入库 ${newStocked}/${demand || '-'} 件${
+          pending.length > 0 ? `（${pending.length} 道工序未完成，已按确认结单）` : ''
+        }`
+      : `已入库 ${quantity} 件，累计 ${newStocked}/${demand || '-'}，订单状态更新为部分入库`
+
+    return this.finish(trace.code, msg, {
+      orderStatus: nextStatus,
+      fullyStocked: fully,
+      closed: closeOrder,
+      blockers,
+    })
   }
 
   // ---------------------------------------------------------------- 辅助：供应商 / 零件

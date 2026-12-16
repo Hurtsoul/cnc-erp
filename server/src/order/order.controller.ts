@@ -58,6 +58,32 @@ export class OrderController {
     }
   }
 
+  /**
+   * 订单结单（允许工序未全部完成的动态平衡场景）
+   * 未完成项只作为确认项返回（code=409 + blockers），用户确认后带 force 继续
+   */
+  @Post(':id/close')
+  @HttpCode(HttpStatus.OK)
+  async closeOrder(
+    @Param('id') id: string,
+    @Body() body: { quantity?: number; note?: string; force?: boolean },
+    @Req() req: Request,
+  ) {
+    try {
+      const operator = await this.operationLog.resolveOperator(req as any);
+      return await this.orderService.closeOrder(Number(id), body || {}, operator);
+    } catch (err: any) {
+      if (err?.name === 'ConfirmRequiredError') {
+        return {
+          code: 409,
+          msg: err?.blockers?.[0] || '当前还有未完成项，确认后可继续',
+          data: { needConfirm: true, blockers: err?.blockers || [] },
+        };
+      }
+      return { code: 400, msg: err?.message || '结单失败' };
+    }
+  }
+
   /** 来料入库对账 */
   @Post(':id/material-reconcile')
   @HttpCode(HttpStatus.OK)

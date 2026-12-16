@@ -26,6 +26,7 @@ import { apiUrl } from '@/utils/api-base'
 import { ImportWizard } from '@/web/import-wizard'
 import { OrderEditorDialog } from '@/web/order-editor-dialog'
 import { TraceCard } from '@/web/trace-card'
+import { OrderCloseDialog } from '@/web/order-close-dialog'
 import { TraceLabelsDialog } from '@/web/trace-labels-dialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
@@ -151,6 +152,7 @@ export function WebOrdersContent() {
   // 当前登录员工（领取人一律由后端按登录账号记录）
   const sessionUser = useMemo(() => getSessionUser(), [])
   const [claimingId, setClaimingId] = useState<number | null>(null)
+  const [closeDialogOpen, setCloseDialogOpen] = useState(false)
 
   const orderIsMine = (order: Order) =>
     (order.claimer_ids || (order.claimers || []).map((c) => c.employeeId)).some(
@@ -810,6 +812,12 @@ export function WebOrdersContent() {
                   <Text style={{ fontSize: '12px' }}>打印整张 PO 标签</Text>
                 </View>
               </Button>
+              <Button variant="outline" size="sm" onClick={() => setCloseDialogOpen(true)} style={{ height: '30px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <CircleCheck size={13} color="#16A37B" />
+                  <Text style={{ fontSize: '12px', color: '#16A37B' }}>结单</Text>
+                </View>
+              </Button>
               <Button
                 size="sm"
                 onClick={() => claimingId !== currentOrder.id && handleClaimToggle(currentOrder)}
@@ -1087,6 +1095,17 @@ export function WebOrdersContent() {
           />
         </DialogContent>
       </Dialog>
+
+      {/* 结单：工序未全部完成也可确认结单（车间动态平衡） */}
+      <OrderCloseDialog
+        open={closeDialogOpen}
+        onOpenChange={setCloseDialogOpen}
+        order={currentOrder}
+        onDone={() => {
+          fetchOrders()
+          refreshDetail()
+        }}
+      />
 
       {/* 第 3 步：追踪标签打印（单张 / 整张 PO） */}
       <TraceLabelsDialog

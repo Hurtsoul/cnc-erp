@@ -399,13 +399,18 @@ export class TraceService {
       },
       {
         key: 'inbound',
-        label: '完工入库',
-        enabled: allProcessDone && inboundCap > 0 && firstStatus === 'passed',
-        hint: !allProcessDone
-          ? `还有 ${processList.length - doneCount} 道工序未完成（当前：${String(currentProcess?.process_name || '-')}）`
-          : inboundCap <= 0
-            ? '暂无可入库数量（先报工）'
-            : `最多还可入库 ${inboundCap} 件`,
+        label: '完工入库 / 结单',
+        // 不再要求「全部工序完成 + 首件合格」才能点：车间存在分批来料、插单、事后补账，
+        // 未完成项只作为确认提示（确认后可结单），这里只要还有可入库数量就允许进入表单
+        enabled: inboundCap > 0,
+        hint:
+          inboundCap <= 0
+            ? '暂无可入库数量（先报工或确认账面数量）'
+            : !allProcessDone
+              ? `还有 ${processList.length - doneCount} 道工序未完成，可确认后先行入库/结单`
+              : firstStatus !== 'passed' && processList.length > 0
+                ? '首件未确认，可确认后直接入库/结单'
+                : `最多还可入库 ${inboundCap} 件，也可直接结单`,
       },
     ]
 

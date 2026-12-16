@@ -190,6 +190,16 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
 
   const steps = pseudoOrder ? buildFlowSteps(pseudoOrder, pseudoTrace) : []
 
+  /** 真正发请求（供 submit 与「确认结单」复用） */
+  const sendAction = async (payload: Record<string, unknown>) => {
+    const res = await Network.request({
+      url: `/api/trace/actions/${ENDPOINTS[activeKey as ActionKey]}`,
+      method: 'POST',
+      data: payload,
+    })
+    return res.data || {}
+  }
+
   const submit = async () => {
     if (!card || !activeKey) return
     const operator = Taro.getStorageSync('userInfo')?.id
@@ -257,7 +267,9 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
       }
     } else if (activeKey === 'inbound') {
       const quantity = Number(form.quantity) || 0
-      if (quantity <= 0) {
+      const closeOrder = form.closeOrder === '1'
+      const stockedQty = Number(card.metrics.stockedQty) || 0
+      if (quantity <= 0 && !(closeOrder && stockedQty > 0)) {
         Taro.showToast({ title: '请填写入库数量', icon: 'none' })
         return
       }
@@ -265,24 +277,37 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
         Taro.showToast({ title: `最多可入库 ${card.metrics.inboundCap} 件`, icon: 'none' })
         return
       }
-      payload = { ...base, quantity, note: form.note || '' }
+      payload = { ...base, quantity, note: form.note || '', closeOrder }
     }
 
     setSubmitting(true)
     try {
-      const res = await Network.request({
-        url: `/api/trace/actions/${ENDPOINTS[activeKey]}`,
-        method: 'POST',
-        data: payload,
-      })
-      const body = res.data || {}
-      if (body.code === 200) {
+      let body = await sendAction(payload)
+
+      // 软拦截：工序未完成 / 首件未确认 / 外协未闭环 / 差额结单 → 让用户确认后继续
+      if (body?.code === 409 && body?.data?.needConfirm) {
+        const blockers: string[] = body.data.blockers || []
+        if (!String((payload as any).note || '').trim()) {
+          Taro.showToast({ title: '请在备注里填写结单原因后再确认', icon: 'none' })
+          return
+        }
+        const confirmed = await Taro.showModal({
+          title: '按当前情况继续？',
+          content: `${blockers.join('\n')}\n\n确认后将继续入库/结单，并写入操作日志。`,
+          confirmText: '确认继续',
+          cancelText: '再核对一下',
+        })
+        if (!confirmed.confirm) return
+        body = await sendAction({ ...payload, force: true })
+      }
+
+      if (body?.code === 200) {
         Taro.showToast({ title: body.msg || '操作成功', icon: 'success' })
         setActiveKey(null)
         await loadCard()
         onDone?.()
       } else {
-        Taro.showToast({ title: body.msg || '操作失败', icon: 'none' })
+        Taro.showToast({ title: body?.msg || '操作失败', icon: 'none' })
       }
     } catch (err: any) {
       Taro.showToast({ title: err?.message || '操作失败', icon: 'none' })
@@ -299,7 +324,7 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
       return (
         <View className="flex flex-col gap-2">
           <Text className="block text-xs text-muted-foreground">确认物料已经到位，系统会解除待料预警并放开首件/加工。</Text>
-          <Button className="h-10" disabled={submitting} onClick={submit}>
+          <Button className="h-10" disabled={submitting} onClick={() => submit()}>
             <Text className="text-sm text-white">{submitting ? '提交中...' : '确认到料'}</Text>
           </Button>
         </View>
@@ -330,7 +355,7 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
           </View>
           <Input className="w-full" type="number" value={form.quantity || ''} placeholder="首件数量（可选）" onInput={(e) => setField('quantity', e.detail.value)} />
           <Textarea className="w-full" value={form.note || ''} maxlength={200} placeholder="首件情况说明（异常时必填）" onInput={(e) => setField('note', e.detail.value)} />
-          <Button className="h-10" disabled={submitting} onClick={submit}>
+          <Button className="h-10" disabled={submitting} onClick={() => submit()}>
             <Text className="text-sm text-white">{submitting ? '提交中...' : `提交${label}`}</Text>
           </Button>
         </View>
@@ -389,7 +414,7 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
           ) : null}
           <Input className="w-full" value={form.machineName || ''} placeholder="机台（可选，如 CNC-03）" onInput={(e) => setField('machineName', e.detail.value)} />
           <Textarea className="w-full" value={form.setupNote || ''} maxlength={200} placeholder="装夹 / 加工说明（可选）" onInput={(e) => setField('setupNote', e.detail.value)} />
-          <Button className="h-10" disabled={submitting} onClick={submit}>
+          <Button className="h-10" disabled={submitting} onClick={() => submit()}>
             <Text className="text-sm text-white">{submitting ? '提交中...' : '提交报工'}</Text>
           </Button>
         </View>
@@ -406,7 +431,7 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
           </View>
           <Input className="w-full" value={form.processName || ''} placeholder="外协工序（可选，如 阳极氧化）" onInput={(e) => setField('processName', e.detail.value)} />
           <Textarea className="w-full" value={form.note || ''} maxlength={200} placeholder="备注（可选）" onInput={(e) => setField('note', e.detail.value)} />
-          <Button className="h-10" disabled={submitting} onClick={submit}>
+          <Button className="h-10" disabled={submitting} onClick={() => submit()}>
             <Text className="text-sm text-white">{submitting ? '提交中...' : '确认发出'}</Text>
           </Button>
         </View>
@@ -421,22 +446,57 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
             <Input className="flex-1" type="number" value={form.defective || ''} placeholder="不良数" onInput={(e) => setField('defective', e.detail.value)} />
           </View>
           <Textarea className="w-full" value={form.note || ''} maxlength={200} placeholder="验收说明（可选）" onInput={(e) => setField('note', e.detail.value)} />
-          <Button className="h-10" disabled={submitting} onClick={submit}>
+          <Button className="h-10" disabled={submitting} onClick={() => submit()}>
             <Text className="text-sm text-white">{submitting ? '提交中...' : '确认回厂验收'}</Text>
           </Button>
         </View>
       )
     }
 
+    const pendingCount = (card?.processes || []).filter((p) => p.status !== 'completed').length
+    const closeMode = form.closeOrder === '1'
+
     return (
       <View className="flex flex-col gap-2">
         <Text className="block text-xs text-muted-foreground">
-          最多还可入库 {card?.metrics.inboundCap ?? 0} 件
+          最多还可入库 {card?.metrics.inboundCap ?? 0} 件；已入库 {card?.metrics.stockedQty ?? 0} 件
         </Text>
-        <Input className="w-full" type="number" value={form.quantity || ''} placeholder="合格入库数量" onInput={(e) => setField('quantity', e.detail.value)} />
-        <Textarea className="w-full" value={form.note || ''} maxlength={200} placeholder="入库备注（可选）" onInput={(e) => setField('note', e.detail.value)} />
-        <Button className="h-10" disabled={submitting} onClick={submit}>
-          <Text className="text-sm text-white">{submitting ? '提交中...' : '确认入库'}</Text>
+        {pendingCount > 0 ? (
+          <Text className="block text-xs" style={{ color: '#B45309' }}>
+            还有 {pendingCount} 道工序未完成：可以继续做工序，也可以直接「入库并结单」，系统会记录确认项。
+          </Text>
+        ) : null}
+        <View className="flex items-center gap-2">
+          {[
+            { key: '0', label: '仅入库（不结单）' },
+            { key: '1', label: '入库并结单' },
+          ].map((item) => {
+            const active = (form.closeOrder || '0') === item.key
+            return (
+              <Button
+                key={item.key}
+                size="sm"
+                variant={active ? 'default' : 'outline'}
+                className="flex-1 h-8"
+                onClick={() => setField('closeOrder', item.key)}
+              >
+                <Text className="text-xs" style={{ color: active ? '#fff' : '#4B5563' }}>
+                  {item.label}
+                </Text>
+              </Button>
+            )
+          })}
+        </View>
+        <Input className="w-full" type="number" value={form.quantity || ''} placeholder="合格入库数量（结单时填实际数量）" onInput={(e) => setField('quantity', e.detail.value)} />
+        <Textarea
+          className="w-full"
+          value={form.note || ''}
+          maxlength={200}
+          placeholder={closeMode ? '结单原因/备注（结单或越过未完工序时必填）' : '入库备注（可选）'}
+          onInput={(e) => setField('note', e.detail.value)}
+        />
+        <Button className="h-10" disabled={submitting} onClick={() => submit()}>
+          <Text className="text-sm text-white">{submitting ? '提交中...' : closeMode ? '确认入库并结单' : '确认入库'}</Text>
         </Button>
       </View>
     )

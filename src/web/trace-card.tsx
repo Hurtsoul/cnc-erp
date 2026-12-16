@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
@@ -117,6 +118,7 @@ export function TraceCard({ keyword, autoSearch, compact, onActionDone }: TraceC
   const [inOk, setInOk] = useState('')
   const [inNg, setInNg] = useState('0')
   const [inboundQty, setInboundQty] = useState('')
+  const [closeOnInbound, setCloseOnInbound] = useState(false)
 
   const loadCard = useCallback(async (code: string) => {
     if (!code) return
@@ -230,9 +232,29 @@ export function TraceCard({ keyword, autoSearch, compact, onActionDone }: TraceC
     const data = { code: card.trace.code, operator_id: user?.id, ...payload }
     console.log('[追踪卡] 提交动作:', `/api/trace/actions/${path}`, data)
     try {
-      const res = await Network.request({ url: `/api/trace/actions/${path}`, method: 'POST', data })
-      const body = res.data as any
+      let res = await Network.request({ url: `/api/trace/actions/${path}`, method: 'POST', data })
+      let body = res.data as any
       console.log('[追踪卡] 动作返回:', body)
+
+      // 软拦截：工序未完成 / 首件未确认 / 外协未闭环 / 差额结单 → 弹确认，确认后带 force 继续
+      if (body?.code === 409 && body?.data?.needConfirm) {
+        const blockers: string[] = body.data.blockers || []
+        if (!String(payload?.note || '').trim()) {
+          Taro.showToast({ title: '请先在备注里填写结单原因', icon: 'none', duration: 3000 })
+          return
+        }
+        const confirmed = await Taro.showModal({
+          title: '按当前情况继续？',
+          content: `${blockers.join('；')}。确认后继续入库/结单，并写入操作日志。`,
+          confirmText: '确认继续',
+          cancelText: '再核对一下',
+        })
+        if (!confirmed.confirm) return
+        res = await Network.request({ url: `/api/trace/actions/${path}`, method: 'POST', data: { ...data, force: true } })
+        body = res.data as any
+        console.log('[追踪卡] 确认后返回:', body)
+      }
+
       if (body?.code === 200) {
         if (body.data?.card) setCard(body.data.card)
         setActionKey('')
@@ -311,11 +333,20 @@ export function TraceCard({ keyword, autoSearch, compact, onActionDone }: TraceC
       return
     }
     if (actionKey === 'inbound') {
-      if (num(inboundQty) <= 0) {
+      const stocked = num(metrics?.stockedQty)
+      if (num(inboundQty) <= 0 && !(closeOnInbound && stocked > 0)) {
         Taro.showToast({ title: '入库数量必须大于 0', icon: 'none' })
         return
       }
-      await submit('inbound', { quantity: num(inboundQty), note: note || undefined }, '入库成功')
+      if (closeOnInbound && !String(note || '').trim()) {
+        Taro.showToast({ title: '结单请填写原因/备注', icon: 'none' })
+        return
+      }
+      await submit(
+        'inbound',
+        { quantity: num(inboundQty), note: note || undefined, closeOrder: closeOnInbound },
+        closeOnInbound ? '已结单' : '入库成功',
+      )
     }
   }
 
@@ -792,6 +823,13 @@ export function TraceCard({ keyword, autoSearch, compact, onActionDone }: TraceC
                 <Text style={{ fontSize: '10px', color: '#93A0B5' }}>
                   已入库 {num(metrics?.stockedQty)} / 需求 {num(metrics?.totalQuantity)}，超过可入库数量会被拦下（防超量入库）
                 </Text>
+                <View
+                  style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}
+                  onClick={() => setCloseOnInbound(!closeOnInbound)}
+                >
+                  <Checkbox checked={closeOnInbound} onCheckedChange={(v: boolean) => setCloseOnInbound(v)} />
+                  <Text style={{ fontSize: '11px', color: '#152033' }}>本次同时结单（工序未全部完成也可以，需填备注原因）</Text>
+                </View>
               </>
             ) : null}
 

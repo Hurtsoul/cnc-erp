@@ -31,6 +31,7 @@ import { InvoiceModule } from '@/invoice/invoice.module';
 import { PartCostModule } from '@/part-cost/part-cost.module';
 import { CustomerStockModule } from '@/customer-stock/customer-stock.module';
 import { OperationLogModule } from '@/operation-log/operation-log.module';
+import { ImportModule } from '@/import/import.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { OperationLogModule } from '@/operation-log/operation-log.module';
     PartCostModule,
     CustomerStockModule,
     OperationLogModule,
+    ImportModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -10,6 +10,8 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 const SYNC_TABLES: Record<string, string> = {
   orders: 'updated_at',
   order_processes: 'updated_at',
+  order_claimers: 'claimed_at',
+  trace_codes: 'updated_at',
   schedules: 'updated_at',
   customers: 'updated_at',
   employees: 'updated_at',

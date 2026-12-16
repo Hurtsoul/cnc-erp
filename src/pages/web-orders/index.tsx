@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, ListChecks, RefreshCw, Hand, Undo2 } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, ListChecks, RefreshCw, Hand, Undo2, QrCode, Printer } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
 import { OrderFlowPanel } from '@/web/order-flow-panel'
@@ -25,6 +25,14 @@ import { AuditTimeline } from '@/components/business/audit-timeline'
 import { apiUrl } from '@/utils/api-base'
 import { ImportWizard } from '@/web/import-wizard'
 import { OrderEditorDialog } from '@/web/order-editor-dialog'
+import { TraceCard } from '@/web/trace-card'
+import { TraceLabelsDialog } from '@/web/trace-labels-dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+
+/** 拆单模型下 order_no = PO号-料号，这里反推 PO 号用于整张 PO 打印标签 */
+function poOfOrder(orderNo: string): string {
+  return String(orderNo || '').replace(/-[^-]+$/, '')
+}
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待接单', color: '#F59E0B' },
@@ -84,6 +92,29 @@ export function WebOrdersContent() {
 
   // Dialog states
   const [editorOpen, setEditorOpen] = useState(false)
+  // 第 3 步：追踪码 / 标签打印
+  const [traceOpen, setTraceOpen] = useState(false)
+  const [traceKeyword, setTraceKeyword] = useState('')
+  const [traceSeq, setTraceSeq] = useState(0)
+  const [labelsOpen, setLabelsOpen] = useState(false)
+  const [labelsPoNo, setLabelsPoNo] = useState<string | undefined>(undefined)
+  const [labelsOrderIds, setLabelsOrderIds] = useState<number[] | undefined>(undefined)
+
+  const openTraceCard = (target: string) => {
+    setTraceKeyword(target)
+    setTraceSeq((n) => n + 1)
+    setTraceOpen(true)
+  }
+  const openOrderLabels = (orderIds: number[]) => {
+    setLabelsPoNo(undefined)
+    setLabelsOrderIds(orderIds)
+    setLabelsOpen(true)
+  }
+  const openPoLabels = (poNo: string) => {
+    setLabelsOrderIds(undefined)
+    setLabelsPoNo(poNo)
+    setLabelsOpen(true)
+  }
   const [editingOrder, setEditingOrder] = useState<Order | null>(null)
   const [showDetailSheet, setShowDetailSheet] = useState(false)
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null)
@@ -420,6 +451,12 @@ export function WebOrdersContent() {
 
               <View style={{ flex: 1 }} />
 
+              <Button variant="outline" onClick={() => openTraceCard('')} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <QrCode size={14} color="#2F6BFF" />
+                  <Text style={{ fontSize: '13px', color: '#2F6BFF' }}>扫码定位</Text>
+                </View>
+              </Button>
               <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '36px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <Plus size={14} color="#637089" />
@@ -610,6 +647,9 @@ export function WebOrdersContent() {
                       )}
                     </View>
                     <View style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
+                      <View onClick={(e) => { e.stopPropagation(); openTraceCard(String(order.order_no || '')) }} style={{ padding: '4px', cursor: 'pointer' }}>
+                        <QrCode size={14} color="#16A37B" />
+                      </View>
                       <View onClick={(e) => { e.stopPropagation(); handleViewDetail(order) }} style={{ padding: '4px', cursor: 'pointer' }}>
                         <Eye size={14} color="#2F6BFF" />
                       </View>
@@ -737,6 +777,28 @@ export function WebOrdersContent() {
           <SheetHeader>
             <SheetTitle>订单详情 - {currentOrder?.order_no}</SheetTitle>
           </SheetHeader>
+          {currentOrder && (
+            <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', flexWrap: 'wrap', paddingTop: '10px' }}>
+              <Button variant="outline" size="sm" onClick={() => openTraceCard(String(currentOrder.order_no || ''))} style={{ height: '30px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <QrCode size={13} color="#2F6BFF" />
+                  <Text style={{ fontSize: '12px', color: '#2F6BFF' }}>追踪码</Text>
+                </View>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => openOrderLabels([currentOrder.id])} style={{ height: '30px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Printer size={13} color="#637089" />
+                  <Text style={{ fontSize: '12px' }}>打印本单标签</Text>
+                </View>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => openPoLabels(poOfOrder(String(currentOrder.order_no || '')))} style={{ height: '30px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <Printer size={13} color="#637089" />
+                  <Text style={{ fontSize: '12px' }}>打印整张 PO 标签</Text>
+                </View>
+              </Button>
+            </View>
+          )}
           {currentOrder && (
             <View style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px 0' }}>
               {/* 状态：默认只读，手动调整收进「高级操作」并强制留痕 */}
@@ -941,6 +1003,25 @@ export function WebOrdersContent() {
 
       {/* 导入向导：上传/粘贴 -> 表头映射 -> 可编辑校对 -> 确认导入 */}
       <ImportWizard open={showImportDialog} onOpenChange={setShowImportDialog} onImported={fetchOrders} />
+
+      {/* 第 3 步：扫码 / 输码定位 → 全链路追踪卡 */}
+      <Dialog open={traceOpen} onOpenChange={setTraceOpen}>
+        <DialogContent style={{ maxWidth: '860px', width: '94vw', maxHeight: '88vh', overflowY: 'auto' }}>
+          <DialogHeader>
+            <DialogTitle>扫码 / 输码定位追踪卡</DialogTitle>
+          </DialogHeader>
+          <TraceCard key={`${traceKeyword}-${traceSeq}`} keyword={traceKeyword} autoSearch={Boolean(traceKeyword)} compact />
+        </DialogContent>
+      </Dialog>
+
+      {/* 第 3 步：追踪标签打印（单张 / 整张 PO） */}
+      <TraceLabelsDialog
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+        poNo={labelsPoNo}
+        orderIds={labelsOrderIds}
+        title="追踪标签打印"
+      />
     </>
   )
 }

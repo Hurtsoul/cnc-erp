@@ -3,6 +3,7 @@ import { getSupabaseClient } from '../storage/database/supabase-client'
 import { getFieldDefs } from './header-dictionary'
 import { normalizePriority, validateRowValues, formatIssues } from './preview.service'
 import { OperationLogService } from '../operation-log/operation-log.service'
+import { TraceService } from '../trace/trace.service'
 
 export type ImportCommitMode = 'create' | 'upsert'
 
@@ -24,6 +25,8 @@ export interface CommitRowResult {
   status: 'created' | 'updated' | 'failed' | 'skipped'
   message: string
   orderId?: number | null
+  /** 落库后自动生成的追踪码（每条零件明细一个） */
+  traceCode?: string | null
 }
 
 function pad(n: number): string {
@@ -72,7 +75,10 @@ export function buildBatchOrderNo(poNo: string, itemNo: string): string {
 export class ImportCommitService {
   private readonly logger = new Logger(ImportCommitService.name)
 
-  constructor(private readonly operationLog: OperationLogService) {}
+  constructor(
+    private readonly operationLog: OperationLogService,
+    private readonly traceService: TraceService,
+  ) {}
 
   private get client() {
     return getSupabaseClient()
@@ -346,12 +352,16 @@ export class ImportCommitService {
         await this.upsertPart(group.itemNo, productName, group.values.material || null)
         await this.ensureDefaultProcesses(orderId)
 
+        // 接单即生成追踪码（每条零件明细一个，幂等）
+        const traces = await this.traceService.ensureForOrder(orderId)
+
         results.push({
           rowNo: group.rowNos[0],
           orderNo: headerPayload.order_no,
           status: existing ? 'updated' : 'created',
           message: existing ? '已更新原有明细' : '已新建生产批次单',
           orderId,
+          traceCode: traces[0]?.code || null,
         })
 
         // 统一写操作留痕（谁导的、导了哪一行、关键字段）

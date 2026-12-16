@@ -99,7 +99,7 @@ interface CommitResult {
   updated: number
   failed: number
   skipped: number
-  results: Array<{ rowNo: number; orderNo: string | null; status: string; message: string }>
+  results: Array<{ rowNo: number; orderNo: string | null; status: string; message: string; traceCode?: string | null }>
 }
 
 interface ImportWizardProps {
@@ -856,15 +856,16 @@ export function ImportWizard({ open, onOpenChange, onImported }: ImportWizardPro
               </Text>
             </View>
             <View style={{ maxHeight: '320px', overflowY: 'auto', border: '1px solid #E6EAF2', borderRadius: '8px' }}>
-              <View style={{ display: 'grid', gridTemplateColumns: '70px 1.2fr 90px 2fr', gap: '8px', padding: '8px 10px', backgroundColor: '#F6F8FB' }}>
-                {['行号', '订单号', '结果', '说明'].map((h) => (
+              <View style={{ display: 'grid', gridTemplateColumns: '60px 1.1fr 1.4fr 80px 1.6fr', gap: '8px', padding: '8px 10px', backgroundColor: '#F6F8FB' }}>
+                {['行号', '订单号', '追踪码', '结果', '说明'].map((h) => (
                   <Text key={h} style={{ fontSize: '11px', fontWeight: 600, color: '#637089' }}>{h}</Text>
                 ))}
               </View>
               {result.results.map((row, index) => (
-                <View key={`${row.rowNo}-${index}`} style={{ display: 'grid', gridTemplateColumns: '70px 1.2fr 90px 2fr', gap: '8px', padding: '6px 10px', borderTop: '1px solid #F0F3F7' }}>
+                <View key={`${row.rowNo}-${index}`} style={{ display: 'grid', gridTemplateColumns: '60px 1.1fr 1.4fr 80px 1.6fr', gap: '8px', padding: '6px 10px', borderTop: '1px solid #F0F3F7' }}>
                   <Text style={{ fontSize: '11px', color: '#637089' }}>{row.rowNo}</Text>
                   <Text style={{ fontSize: '11px', color: '#152033' }} numberOfLines={1}>{row.orderNo || '-'}</Text>
+                  <Text style={{ fontSize: '11px', color: '#2F6BFF' }} numberOfLines={1}>{row.traceCode || '-'}</Text>
                   <Text
                     style={{
                       fontSize: '11px',

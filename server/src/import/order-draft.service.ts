@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { getSupabaseClient } from '../storage/database/supabase-client'
 import { OperationLogService } from '../operation-log/operation-log.service'
+import { TraceService } from '../trace/trace.service'
 import { resolveDeliveryDates, buildBatchOrderNo } from './commit.service'
 
 export interface OrderHeaderInput {
@@ -61,7 +62,10 @@ function today(): string {
 export class OrderDraftService {
   private readonly logger = new Logger(OrderDraftService.name)
 
-  constructor(private readonly operationLog: OperationLogService) {}
+  constructor(
+    private readonly operationLog: OperationLogService,
+    private readonly traceService: TraceService,
+  ) {}
 
   private get client() {
     return getSupabaseClient()
@@ -283,7 +287,14 @@ export class OrderDraftService {
       summary: `新建订单 ${payload.order_no}（${payload.customer_name}），明细 ${items.length} 行`,
     })
 
-    return { code: 200, msg: '创建成功', data: { ...(created as any), items: items.length } }
+    // 接单即生成追踪码
+    const traces = await this.traceService.ensureForOrder(orderId)
+
+    return {
+      code: 200,
+      msg: '创建成功',
+      data: { ...(created as any), items: items.length, traceCodes: traces.map((t) => t.code) },
+    }
   }
 
   /** 编辑：订单头 + 明细一次提交 */
@@ -383,7 +394,15 @@ export class OrderDraftService {
       },
     })
 
-    return { code: 200, msg: '保存成功', data: { ...payload, id: orderId, items: items.length } }
+    // 数量/交期改了，追踪码上的快照同步刷新
+    await this.traceService.syncFromOrder(orderId)
+    const traces = await this.traceService.ensureForOrder(orderId)
+
+    return {
+      code: 200,
+      msg: '保存成功',
+      data: { ...payload, id: orderId, items: items.length, traceCodes: traces.map((t) => t.code) },
+    }
   }
 
   /** 一键套用工序模板（支持整单替换未开工工序，或只补缺失工序） */

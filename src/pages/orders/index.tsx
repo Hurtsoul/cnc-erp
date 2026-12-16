@@ -1,42 +1,44 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useLiveSync } from '@/hooks/use-live-sync'
 import { ensurePrivacyAuthorized } from '@/utils/privacy'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro, { useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Network } from '@/network'
-import { formatBeijingDate, normalizeBeijingDate, todayBeijingDate } from '@/utils/date'
-import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, Bell, ChevronDown, ChevronUp, SquareCheck, PencilLine, Ellipsis, Upload, History } from 'lucide-react-taro'
+import { normalizeBeijingDate } from '@/utils/date'
+import { Plus, Search, FileDown, X, SlidersHorizontal, ScanLine, List, Clock, LayoutGrid, SquareCheck, PencilLine, Ellipsis, Upload, History, Hand } from 'lucide-react-taro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import {
-  OrderStatsBar,
-  OrderCard,
   OrderActionDrawer,
   OrderFormDialog,
   TextImportDialog,
-  ProcessActionDialog,
   OrderTimeline,
   OrderKanban,
   BatchEditDialog,
+  OrderFilterBar,
+  OrderFlowCard,
+  MaterialReconcileDialog,
+  ClaimTransferDialog,
+  TraceActionSheet,
 } from '@/components/orders'
+import type { MaterialReconcilePayload } from '@/components/orders/material-reconcile-dialog'
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
-import type { Order, Process, ProcessActionData, TimelineEvent } from '@/components/orders/types'
+import type { Order, TimelineEvent, TraceSummary } from '@/components/orders/types'
+import {
+  isMaterialOverdue,
+  isNearDelivery,
+  isOverdue,
+  progressBucket,
+  type AlertFilter,
+  type OrderScope,
+  type ProgressFilter,
+} from '@/components/orders/order-flow-helpers'
 import { normalizeThumbMap } from '@/utils/thumb-cache'
 
-// 状态筛选映射
-const STATUS_TAB_MAP: Record<string, string | null> = {
-  all: null,
-  pending: 'pending',
-  in_progress: 'in_progress',
-  completed: 'completed',
-  overdue: 'overdue',
-}
-
 const OrdersPage = () => {
-  const [orders, setOrders] = useState<Order[]>([])
-  const [allOrders, setAllOrders] = useState<Order[]>([]) // 保存全部订单用于筛选
+  const [allOrders, setAllOrders] = useState<Order[]>([]) // 全量订单，用于范围/预警/进度筛选
   const [loading, setLoading] = useState(true)
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [canManage, setCanManage] = useState(false)
@@ -46,20 +48,29 @@ const OrdersPage = () => {
   const [timelineEvents, setTimelineEvents] = useState<TimelineEvent[]>([])
   const [timelineLoading, setTimelineLoading] = useState(false)
 
-  // 统计和筛选状态
-  const [stats, setStats] = useState({
-    total: 0,
-    pending: 0,
-    producing: 0,
-    completed: 0,
-    overdue: 0,
-  })
-  const [activeTab, setActiveTab] = useState('all')
-  const [searchKeyword, setSearchKeyword] = useState('')
+  // 当前登录人（用于「我的接单」与领取/转交）
+  const [me, setMe] = useState<{ id: number | null; name: string }>({ id: null, name: '' })
+
+  // 范围 / 预警 / 进度 筛选状态
+  const [scope, setScope] = useState<OrderScope>('mine')
+  const [alertFilter, setAlertFilter] = useState<AlertFilter>(null)
+  const [progressFilter, setProgressFilter] = useState<ProgressFilter>('all')
+  const [searchKeyword, setSearchKeyword] = useState('') // 已生效（防抖后）的关键词
+  const [searchInput, setSearchInput] = useState('') // 输入框实时值
   const [filterPartNumber, setFilterPartNumber] = useState('')
   const [filterCustomerName, setFilterCustomerName] = useState('')
   const [filterPriority, setFilterPriority] = useState<number | null>(null)
   const [showFilters, setShowFilters] = useState(false)
+
+  // 追踪码摘要（批量拉取，列表直接展示 TRC-...）
+  const [traces, setTraces] = useState<Record<string, TraceSummary>>({})
+
+  // 来料对账 / 转交释放 / 追踪卡 弹窗
+  const [reconcileTarget, setReconcileTarget] = useState<Order | null>(null)
+  const [transferTarget, setTransferTarget] = useState<Order | null>(null)
+  const [showTrace, setShowTrace] = useState(false)
+  const [traceCode, setTraceCode] = useState<string | null>(null)
+  const [traceKeyword, setTraceKeyword] = useState<string | null>(null)
 
   // 批量选择状态
   const [batchMode, setBatchMode] = useState(false)
@@ -75,17 +86,8 @@ const OrdersPage = () => {
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null)
   const [isEditMode, setIsEditMode] = useState(false)
 
-  // 工序操作弹窗状态
-  const [showProcessActionDialog, setShowProcessActionDialog] = useState(false)
-  const [currentProcess, setCurrentProcess] = useState<Process | null>(null)
-  const [processAction, setProcessAction] = useState<'start' | 'output' | 'complete' | 'exception' | null>(null)
-
   // 扫码高亮订单ID
   const [highlightedOrderId, setHighlightedOrderId] = useState<number | null>(null)
-
-  // 交期预警状态
-  const [deliveryAlert, setDeliveryAlert] = useState<{ material: any[]; order: any[] }>({ material: [], order: [] })
-  const [showDeliverAlert, setShowDeliverAlert] = useState(false)
 
   // 表单状态
   const [formData, setFormData] = useState({
@@ -126,8 +128,8 @@ const OrdersPage = () => {
 
       const hasManagePermission = userInfo?.role === 'admin' || userInfo?.can_manage === true
       setCanManage(hasManagePermission)
+      setMe({ id: Number(userInfo?.id) || null, name: userInfo?.name || '' })
       fetchOrders()
-      loadDeliveryAlert()
     }
 
     initAuth()
@@ -136,7 +138,6 @@ const OrdersPage = () => {
   // 下拉刷新
   usePullDownRefresh(() => {
     fetchOrders()
-    loadDeliveryAlert()
     Taro.stopPullDownRefresh()
   })
 
@@ -155,8 +156,7 @@ const OrdersPage = () => {
       const allOrdersData = res.data?.data
       if (Array.isArray(allOrdersData)) {
         setAllOrders(allOrdersData)
-        updateStats(allOrdersData)
-        filterOrders(allOrdersData, activeTab, searchKeyword)
+        console.log('[订单页面] 已加载订单数:', allOrdersData.length)
         // 批量拉取料号缩略图（每单取该料号明细的图片）
         const ids = allOrdersData
           .map((o) => o.id)
@@ -168,6 +168,13 @@ const OrdersPage = () => {
               setThumbs(await normalizeThumbMap(raw))
             })
             .catch(() => undefined)
+          // 批量拉取追踪码摘要（列表直接展示 TRC-...）
+          Network.request({ url: `/api/trace/codes?order_ids=${ids.join(',')}`, method: 'GET' })
+            .then((codeRes) => {
+              const map = codeRes.data?.data
+              if (map && typeof map === 'object') setTraces(map as Record<string, TraceSummary>)
+            })
+            .catch(() => undefined)
         }
       }
     } catch (error) {
@@ -175,25 +182,6 @@ const OrdersPage = () => {
       Taro.showToast({ title: '加载失败，请检查网络', icon: 'none' })
     } finally {
       setLoading(false)
-    }
-  }
-
-  // 加载交期预警数据（物料5天未到位 / 订单3天未完成）
-  const loadDeliveryAlert = async () => {
-    try {
-      const res = await Network.request({
-        url: '/api/notification/delivery-alert',
-        method: 'GET',
-      })
-      const data = res.data?.data
-      if (data && (Array.isArray(data.material) || Array.isArray(data.order))) {
-        setDeliveryAlert({
-          material: data.material || [],
-          order: data.order || [],
-        })
-      }
-    } catch (error) {
-      console.error('获取交期预警失败:', error)
     }
   }
 
@@ -220,98 +208,104 @@ const OrdersPage = () => {
     }
   }
 
-  // 更新统计
-  const updateStats = (ordersData: Order[]) => {
-    const statsData = {
-      total: ordersData.length,
-      pending: ordersData.filter(o => o.status === 'pending').length,
-      producing: ordersData.filter(o => o.status === 'in_progress' || o.status === 'producing').length,
-      completed: ordersData.filter(o => o.status === 'completed').length,
-      overdue: ordersData.filter(o => {
-        if (o.status === 'completed' || !o.deadline) return false
-        // 以北京时间日期判断：交期早于今天则为逾期
-        return formatBeijingDate(o.deadline) < todayBeijingDate()
-      }).length,
+  // ===== 范围 / 预警 / 进度 三重筛选（全部在前端收敛，切换零等待）=====
+  const meId = me.id
+
+  // 三个范围各自的数量（我的接单 / 待领取 / 全部）
+  const scopeCounts = useMemo(() => {
+    const unclaimed = allOrders.filter(o => !o.claimed_by_id).length
+    const mine = meId ? allOrders.filter(o => Number(o.claimed_by_id) === Number(meId)).length : 0
+    return { mine, unclaimed, all: allOrders.length }
+  }, [allOrders, meId])
+
+  // 当前范围下的订单
+  const scopedOrders = useMemo(() => {
+    if (scope === 'mine') {
+      if (!meId) return []
+      return allOrders.filter(o => Number(o.claimed_by_id) === Number(meId))
     }
-    setStats(statsData)
-  }
+    if (scope === 'unclaimed') return allOrders.filter(o => !o.claimed_by_id)
+    return allOrders
+  }, [allOrders, scope, meId])
 
-  // 筛选订单
-  const filterOrders = (
-    ordersData: Order[],
-    tab: string,
-    keyword: string,
-    overrides?: { partNumber?: string; customerName?: string; priority?: number | null },
-  ) => {
-    let filtered = [...ordersData]
+  // 交期预警摘要（当前范围内统计）
+  const alertCounts = useMemo(() => ({
+    overdue: scopedOrders.filter(o => isOverdue(o)).length,
+    near: scopedOrders.filter(o => isNearDelivery(o)).length,
+    material: scopedOrders.filter(o => isMaterialOverdue(o)).length,
+  }), [scopedOrders])
 
-    // 状态筛选
-    const statusFilter = STATUS_TAB_MAP[tab]
-    if (statusFilter) {
-      if (tab === 'overdue') {
-        filtered = filtered.filter(o => {
-          if (o.status === 'completed' || !o.deadline) return false
-          return formatBeijingDate(o.deadline) < todayBeijingDate()
-        })
-      } else {
-        filtered = filtered.filter(o => o.status === statusFilter || (statusFilter === 'in_progress' && o.status === 'producing'))
-      }
+  // 进度快捷筛选数量（当前范围内统计）
+  const progressCounts = useMemo(() => {
+    const counts: Record<ProgressFilter, number> = {
+      all: scopedOrders.length,
+      material: 0,
+      working: 0,
+      partial: 0,
+      completed: 0,
     }
+    scopedOrders.forEach(o => {
+      counts[progressBucket(o)] += 1
+    })
+    return counts
+  }, [scopedOrders])
 
-    // 关键词搜索
-    if (keyword) {
-      const kw = keyword.toLowerCase()
-      filtered = filtered.filter(o =>
-        o.order_no.toLowerCase().includes(kw) ||
+  // 最终展示列表：范围 → 预警 → 进度 → 关键词 / 高级筛选
+  const orders = useMemo(() => {
+    let list = scopedOrders
+    if (alertFilter === 'overdue') list = list.filter(o => isOverdue(o))
+    if (alertFilter === 'near') list = list.filter(o => isNearDelivery(o))
+    if (alertFilter === 'material') list = list.filter(o => isMaterialOverdue(o))
+    if (progressFilter !== 'all') list = list.filter(o => progressBucket(o) === progressFilter)
+
+    const kw = searchKeyword.trim().toLowerCase()
+    if (kw) {
+      list = list.filter(o =>
+        o.order_no?.toLowerCase().includes(kw) ||
         o.part_number?.toLowerCase().includes(kw) ||
-        o.customer_name.toLowerCase().includes(kw)
+        o.customer_name?.toLowerCase().includes(kw) ||
+        traces[String(o.id)]?.code?.toLowerCase().includes(kw)
       )
     }
-
-    // 料号筛选
-    const partNo = overrides?.partNumber !== undefined ? overrides.partNumber : filterPartNumber
-    if (partNo) {
-      filtered = filtered.filter(o => o.part_number?.toLowerCase().includes(partNo.toLowerCase()))
+    if (filterPartNumber) {
+      list = list.filter(o => o.part_number?.toLowerCase().includes(filterPartNumber.toLowerCase()))
     }
-
-    // 客户筛选
-    const custName = overrides?.customerName !== undefined ? overrides.customerName : filterCustomerName
-    if (custName) {
-      filtered = filtered.filter(o => o.customer_name.toLowerCase().includes(custName.toLowerCase()))
+    if (filterCustomerName) {
+      list = list.filter(o => o.customer_name?.toLowerCase().includes(filterCustomerName.toLowerCase()))
     }
-
-    // 优先级筛选
-    const priority = overrides?.priority !== undefined ? overrides.priority : filterPriority
-    if (priority !== null) {
-      filtered = filtered.filter(o => o.priority === priority)
+    if (filterPriority !== null) {
+      list = list.filter(o => o.priority === filterPriority)
     }
+    return list
+  }, [scopedOrders, alertFilter, progressFilter, searchKeyword, filterPartNumber, filterCustomerName, filterPriority, traces])
 
-    setOrders(filtered)
-  }
-
-  // Tab 切换
-  const handleTabChange = (tab: string) => {
-    setActiveTab(tab)
-    filterOrders(allOrders, tab, searchKeyword)
-  }
-
-  // 搜索（防抖过滤，避免打字每键全量重建列表）
+  // 搜索（防抖 250ms，避免打字每个按键都重建列表）
   const handleSearch = useCallback((keyword: string) => {
-    setSearchKeyword(keyword)
+    setSearchInput(keyword)
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-    searchDebounceRef.current = setTimeout(() => {
-      filterOrders(allOrders, activeTab, keyword)
-    }, 250)
-  }, [allOrders, activeTab, filterPartNumber, filterCustomerName, filterPriority])
+    searchDebounceRef.current = setTimeout(() => setSearchKeyword(keyword), 250)
+  }, [])
 
-  // 清除筛选
+  // 清除高级筛选
   const handleClearFilters = () => {
     setFilterPartNumber('')
     setFilterCustomerName('')
     setFilterPriority(null)
     setShowFilters(false)
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-    filterOrders(allOrders, activeTab, searchKeyword, { partNumber: '', customerName: '', priority: null })
+    setSearchInput('')
+    setSearchKeyword('')
+  }
+
+  // 切换范围时收起预警筛选，避免"看似没数据"
+  const handleScopeChange = (next: OrderScope) => {
+    setScope(next)
+    setAlertFilter(null)
+    setSelectedOrders([])
+  }
+
+  const handleAlertFilterChange = (next: AlertFilter) => {
+    setAlertFilter(prev => (prev === next ? null : next))
   }
 
   // 批量选择
@@ -564,15 +558,14 @@ const OrdersPage = () => {
     if (selectedOrders.length > 0) {
       const ids = selectedOrders.join(',')
       exportUrl += `?ids=${ids}`
-    } else if (activeTab !== 'all') {
-      // 按当前筛选状态导出
+    } else if (progressFilter !== 'all') {
+      // 按当前进度筛选导出（全部/部分入库等状态在订单状态字段里一一对应）
       const statusMap: Record<string, string> = {
-        'pending': 'pending',
-        'in_progress': 'in_progress',
-        'completed': 'completed',
-        'closed': 'closed',
+        completed: 'completed',
+        partial: 'partial_stock',
+        working: 'producing',
       }
-      const status = statusMap[activeTab]
+      const status = statusMap[progressFilter]
       if (status) {
         exportUrl += `?status=${status}`
       }
@@ -619,62 +612,118 @@ const OrdersPage = () => {
     path: '/pages/orders/index',
   }))
 
-  // 计算进度
-  const getProgress = (order: Order) => {
-    if (!order.processes || order.processes.length === 0) return 0
-    const completed = order.processes.filter(p => p.status === 'completed').length
-    return Math.round((completed / order.processes.length) * 100)
-  }
-
   const hasActiveFilters = filterPartNumber || filterCustomerName || filterPriority !== null
 
-  // 到料确认
-  const handleArriveConfirm = async (orderId: number) => {
-    const result = await Taro.showModal({
-      title: '确认到料',
-      content: '确认物料已到达？将生成物料跟踪码。',
+  // ===== 接单人：领取 / 转交 / 释放 =====
+  const handleClaim = async (order: Order) => {
+    if (!me.id) {
+      Taro.showToast({ title: '请先登录后再领取订单', icon: 'none' })
+      return
+    }
+    const confirm = await Taro.showModal({
+      title: '领取订单',
+      content: `确认由你（${me.name || '本人'}）接手 ${order.order_no}？领取后可随时转交或释放。`,
     })
-    if (result.confirm) {
-      try {
-        const res = await Network.request({
-          url: `/api/orders/${orderId}/arrive`,
-          method: 'POST',
-        })
-        if (res.data?.code === 200) {
-          Taro.showToast({ title: '到料确认成功', icon: 'success' })
-          fetchOrders()
-        } else {
-          Taro.showToast({ title: res.data?.msg || '操作失败', icon: 'none' })
-        }
-      } catch (error: any) {
-        Taro.showToast({ title: error?.message || '操作失败', icon: 'none' })
+    if (!confirm.confirm) return
+    try {
+      const res = await Network.request({
+        url: `/api/orders/${order.id}/claim`,
+        method: 'POST',
+        data: { operator_id: me.id },
+      })
+      console.log('[领取订单] 响应', res.data)
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '领取成功，已归入我的接单', icon: 'success' })
+        setScope('mine')
+        setAlertFilter(null)
+        setProgressFilter('all')
+        fetchOrders()
+      } else {
+        Taro.showToast({ title: res.data?.msg || '领取失败', icon: 'none' })
       }
+    } catch (error: any) {
+      Taro.showToast({ title: error?.message || '领取失败', icon: 'none' })
     }
   }
 
-  // 工序操作
-  const handleProcessAction = (process: Process, action: string) => {
-    setCurrentProcess(process)
-    setProcessAction(action as 'start' | 'output' | 'complete' | 'exception')
-    setShowProcessActionDialog(true)
-  }
-
-  // 提交工序操作
-  const handleSubmitProcessAction = async (processId: number, data: ProcessActionData) => {
+  // 转交（后端强制留痕）
+  const handleTransfer = async (employee: { id: number; name: string }): Promise<boolean> => {
+    if (!transferTarget) return false
     try {
       const res = await Network.request({
-        url: `/api/processes/${processId}/report`,
+        url: `/api/orders/${transferTarget.id}/transfer`,
         method: 'POST',
-        data,
+        data: { employee_id: employee.id, operator_id: me.id },
       })
-      if (res.data?.code === 200 || res.data?.id) {
-        Taro.showToast({ title: '操作成功', icon: 'success' })
+      console.log('[转交接单人] 响应', res.data)
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: res.data?.msg || `已转交给 ${employee.name}`, icon: 'success' })
         fetchOrders()
-      } else {
-        Taro.showToast({ title: '操作失败', icon: 'none' })
+        return true
       }
+      Taro.showToast({ title: res.data?.msg || '转交失败', icon: 'none' })
+      return false
     } catch (error: any) {
-      Taro.showToast({ title: error?.message || '操作失败', icon: 'none' })
+      Taro.showToast({ title: error?.message || '转交失败', icon: 'none' })
+      return false
+    }
+  }
+
+  // 释放认领（后端强制留痕）
+  const handleReleaseClaim = async (): Promise<boolean> => {
+    if (!transferTarget) return false
+    const confirm = await Taro.showModal({
+      title: '释放认领',
+      content: '释放后该订单回到「待领取」，确定吗？',
+    })
+    if (!confirm.confirm) return false
+    try {
+      const res = await Network.request({
+        url: `/api/orders/${transferTarget.id}/release`,
+        method: 'POST',
+        data: { operator_id: me.id },
+      })
+      console.log('[释放认领] 响应', res.data)
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: '已释放，订单回到待领取', icon: 'success' })
+        fetchOrders()
+        return true
+      }
+      Taro.showToast({ title: res.data?.msg || '释放失败', icon: 'none' })
+      return false
+    } catch (error: any) {
+      Taro.showToast({ title: error?.message || '释放失败', icon: 'none' })
+      return false
+    }
+  }
+
+  // ===== 追踪卡 / 来料对账 =====
+  const handleOpenTrace = (order: Order) => {
+    const summary = traces[String(order.id)]
+    setTraceCode(summary?.code || null)
+    setTraceKeyword(summary?.code ? null : order.order_no)
+    setShowTrace(true)
+  }
+
+  const handleSubmitReconcile = async (payload: MaterialReconcilePayload): Promise<boolean> => {
+    if (!reconcileTarget) return false
+    try {
+      const res = await Network.request({
+        url: `/api/orders/${reconcileTarget.id}/material-reconcile`,
+        method: 'POST',
+        data: { ...payload, operator_id: me.id },
+      })
+      console.log('[来料对账] 响应', res.data)
+      if (res.data?.code === 200) {
+        Taro.showToast({ title: res.data?.msg || '来料对账完成', icon: 'success' })
+        fetchOrders()
+        return true
+      }
+      Taro.showToast({ title: res.data?.msg || '对账失败', icon: 'none' })
+      return false
+    } catch (error: any) {
+      Taro.showToast({ title: error?.message || '对账失败', icon: 'none' })
+      return false
     }
   }
 
@@ -835,14 +884,13 @@ const OrdersPage = () => {
             // 找到对应订单并展开
             const targetOrder = allOrders.find(o => o.id === orderData.order.id)
             if (targetOrder) {
-              // 切换到全部标签以显示该订单
-              setActiveTab('all')
-              setOrders(allOrders)
-              // 设置搜索关键词高亮显示
+              // 切到「全部」范围并清空筛选，确保该订单一定可见
+              setScope('all')
+              setAlertFilter(null)
+              setProgressFilter('all')
+              setSearchInput(trackingNo)
               setSearchKeyword(trackingNo)
-              // 高亮该订单
               setHighlightedOrderId(targetOrder.id)
-              // 3秒后取消高亮
               setTimeout(() => setHighlightedOrderId(null), 3000)
               Taro.showToast({ title: `找到订单: ${orderData.order.order_no}`, icon: 'success' })
             } else {
@@ -966,8 +1014,23 @@ const OrdersPage = () => {
           </View>
         )}
 
-        {/* 统计条 */}
-        <OrderStatsBar stats={stats} activeFilter={activeTab} onFilterChange={handleTabChange} />
+        {/* 范围切换 + 交期预警摘要 + 进度快捷筛选 */}
+        {!batchMode && (
+          <View className="px-4 pb-2">
+            <OrderFilterBar
+              scope={scope}
+              scopeCounts={scopeCounts}
+              onScopeChange={handleScopeChange}
+              alertCounts={alertCounts}
+              alertFilter={alertFilter}
+              onAlertFilterChange={handleAlertFilterChange}
+              progress={progressFilter}
+              progressCounts={progressCounts}
+              onProgressChange={setProgressFilter}
+              meName={me.name}
+            />
+          </View>
+        )}
       </View>
 
       {/* 搜索栏（固定高度区） */}
@@ -977,11 +1040,11 @@ const OrdersPage = () => {
             <Search size={16} color="#9CA3AF" />
             <Input
               className="flex-1 text-sm bg-transparent"
-              placeholder="搜索订单号/料号/客户"
-              value={searchKeyword}
+              placeholder="搜索订单号/料号/客户/追踪码"
+              value={searchInput}
               onInput={(e) => handleSearch(e.detail.value)}
             />
-            {searchKeyword && (
+            {searchInput && (
               <View onClick={() => handleSearch('')}>
                 <X size={14} color="#9CA3AF" />
               </View>
@@ -1005,13 +1068,7 @@ const OrdersPage = () => {
                 className="w-full px-3 py-2 text-sm bg-background rounded-md"
                 placeholder="输入料号筛选"
                 value={filterPartNumber}
-                onInput={(e) => {
-                  setFilterPartNumber(e.detail.value)
-                  if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-                  searchDebounceRef.current = setTimeout(() => {
-                    filterOrders(allOrders, activeTab, searchKeyword, { partNumber: e.detail.value })
-                  }, 250)
-                }}
+                onInput={(e) => setFilterPartNumber(e.detail.value)}
               />
             </View>
             <View className="mb-3">
@@ -1020,13 +1077,7 @@ const OrdersPage = () => {
                 className="w-full px-3 py-2 text-sm bg-background rounded-md"
                 placeholder="输入客户名称筛选"
                 value={filterCustomerName}
-                onInput={(e) => {
-                  setFilterCustomerName(e.detail.value)
-                  if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-                  searchDebounceRef.current = setTimeout(() => {
-                    filterOrders(allOrders, activeTab, searchKeyword, { customerName: e.detail.value })
-                  }, 250)
-                }}
+                onInput={(e) => setFilterCustomerName(e.detail.value)}
               />
             </View>
             <View className="mb-3">
@@ -1043,11 +1094,7 @@ const OrdersPage = () => {
                     key={item.label}
                     size="sm"
                     variant={filterPriority === item.value ? 'default' : 'outline'}
-                    onClick={() => {
-                      setFilterPriority(item.value)
-                      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-                      filterOrders(allOrders, activeTab, searchKeyword, { priority: item.value })
-                    }}
+                    onClick={() => setFilterPriority(item.value)}
                   >
                     <Text className="text-sm">{item.label}</Text>
                   </Button>
@@ -1060,66 +1107,6 @@ const OrdersPage = () => {
           </View>
         )}
       </View>
-
-      {/* 交期预警横幅（物料5天未到位 / 订单3天未完成，固定高度区） */}
-      {(deliveryAlert.material.length > 0 || deliveryAlert.order.length > 0) && (
-        <View className="flex-shrink-0 px-4 pb-3 bg-background">
-          <View
-            className="rounded-xl px-3 py-2 flex items-center justify-between"
-            style={{ backgroundColor: '#FFF7E6' }}
-            onClick={() => setShowDeliverAlert(!showDeliverAlert)}
-          >
-            <View className="flex items-center gap-2">
-              <Bell size={16} color="#D97706" />
-              <Text className="block text-sm font-medium" style={{ color: '#B45309' }}>
-                交期预警
-              </Text>
-              <Text className="block text-xs" style={{ color: '#B45309' }}>
-                物料 {deliveryAlert.material.length} 单 · 交期 {deliveryAlert.order.length} 单
-              </Text>
-            </View>
-            {showDeliverAlert
-              ? <ChevronUp size={16} color="#D97706" />
-              : <ChevronDown size={16} color="#D97706" />}
-          </View>
-
-          {showDeliverAlert && (
-            <View className="mt-2 rounded-xl p-3 flex flex-col gap-2" style={{ backgroundColor: '#FFFDF5', border: '1px solid #FDE68A' }}>
-              {deliveryAlert.material.length > 0 && (
-                <>
-                  <Text className="block text-xs font-semibold" style={{ color: '#B45309' }}>⚠️ 物料待到位（超5天）</Text>
-                  {deliveryAlert.material.map((m: any) => (
-                    <View key={`m-${m.id}`} className="flex items-center justify-between">
-                      <Text className="flex-1 block text-xs" style={{ color: '#92400E' }}>
-                        {m.order_no} · {m.customer_name} · {m.part_number}
-                      </Text>
-                      <Text className="block text-xs font-medium" style={{ color: '#D97706' }}>{m.days}</Text>
-                    </View>
-                  ))}
-                </>
-              )}
-              {deliveryAlert.order.length > 0 && (
-                <>
-                  <Text className="block text-xs font-semibold mt-1" style={{ color: '#B45309' }}>⏰ 订单交期预警（逾期 / 3天内到期 / 超3天未完成）</Text>
-                  {deliveryAlert.order.map((o: any) => (
-                    <View key={`o-${o.id}`} className="flex items-center justify-between">
-                      <Text className="flex-1 block text-xs" style={{ color: '#92400E' }}>
-                        {o.order_no} · {o.customer_name} · {o.part_number}
-                      </Text>
-                      <Text
-                        className="block text-xs font-medium"
-                        style={{ color: o.reason === 'overdue' ? '#DC2626' : '#D97706' }}
-                      >
-                        {o.days}
-                      </Text>
-                    </View>
-                  ))}
-                </>
-              )}
-            </View>
-          )}
-        </View>
-      )}
 
       {/* 订单列表 / 时间线视图 / 看板视图
           新布局：根容器 h-screen + flex-col 为确定高度；
@@ -1144,7 +1131,6 @@ const OrdersPage = () => {
               events={timelineEvents}
               onOrderClick={(order) => {
                 setViewMode('list')
-                setSearchKeyword(order.order_no)
                 handleSearch(order.order_no)
               }}
             />
@@ -1175,48 +1161,50 @@ const OrdersPage = () => {
           ) : orders.length === 0 ? (
             <View className="flex flex-col items-center justify-center py-20">
               <Text className="text-4xl mb-4">📋</Text>
-              <Text className="text-base text-muted-foreground mb-4">暂无订单</Text>
-              {canManage && (
+              <Text className="text-base text-muted-foreground mb-2">
+                {scope === 'mine'
+                  ? (me.id ? '你还没有领取订单' : '未获取到登录信息，请重新登录')
+                  : alertFilter || progressFilter !== 'all' || searchKeyword
+                    ? '当前筛选条件下没有订单'
+                    : '暂无订单'}
+              </Text>
+              <Text className="block text-xs text-muted-foreground mb-4 text-center px-6">
+                {scope === 'mine' && me.id
+                  ? '去「待领取」挑一单，领取后就会出现在这里'
+                  : alertFilter || progressFilter !== 'all' || searchKeyword
+                    ? '试试清空筛选或切换范围'
+                    : ''}
+              </Text>
+              {scope === 'mine' && scopeCounts.unclaimed > 0 ? (
+                <Button onClick={() => handleScopeChange('unclaimed')}>
+                  <Hand size={16} color="#fff" />
+                  <Text className="ml-1 text-white">去待领取（{scopeCounts.unclaimed}）</Text>
+                </Button>
+              ) : canManage && !alertFilter && progressFilter === 'all' ? (
                 <Button onClick={handleCreate}>
                   <Plus size={16} color="#fff" />
                   <Text className="ml-1 text-white">新建订单</Text>
                 </Button>
-              )}
+              ) : null}
             </View>
           ) : (
             <View className="flex flex-col gap-3">
               {orders.map(order => (
-                <OrderCard
+                <OrderFlowCard
                   key={order.id}
-                  order={{
-                    id: order.id,
-                    order_no: order.order_no,
-                    customer_name: order.customer_name,
-                    product_name: order.product_name || '',
-                    part_number: order.part_number || '',
-                    quantity: order.quantity,
-                    priority: order.priority,
-                    status: order.status,
-                    deadline: order.deadline || '',
-                    progress: getProgress(order),
-                    processes: order.processes || [],
-                    created_at: order.created_at || '',
-                    updated_at: order.updated_at || '',
-                    tracking_no: order.tracking_no,
-                    material_status: order.material_status,
-                    arrival_date: order.arrival_date,
-                    completed_quantity: order.completed_quantity,
-                    thumbnail: thumbs[String(order.id)],
-                  }}
+                  order={order}
+                  trace={traces[String(order.id)] || null}
+                  meId={me.id}
+                  thumbnail={thumbs[String(order.id)]}
                   batchMode={batchMode}
                   selected={selectedOrders.includes(order.id)}
                   highlighted={highlightedOrderId === order.id}
                   onToggleSelect={() => handleToggleSelect(order.id)}
                   onLongPress={() => canManage && setBatchMode(true)}
-                  onClick={() => !batchMode && handleEdit(order)}
                   onMoreClick={() => !batchMode && handleOpenAction(order)}
-                  onProcessAction={canManage ? handleProcessAction : undefined}
-                  onArriveConfirm={canManage ? handleArriveConfirm : undefined}
+                  onOpenTrace={() => handleOpenTrace(order)}
+                  onClaim={() => handleClaim(order)}
+                  onReconcile={() => setReconcileTarget(order)}
                 />
               ))}
             </View>
@@ -1292,7 +1280,10 @@ const OrdersPage = () => {
             deadline: currentOrder.deadline || '',
             created_at: currentOrder.created_at || '',
             updated_at: currentOrder.updated_at || '',
+            claimed_by_id: currentOrder.claimed_by_id,
+            claimed_by_name: currentOrder.claimed_by_name,
           }}
+          onTransfer={() => setTransferTarget(currentOrder)}
           onProcessManage={() => handleProcessManage(currentOrder)}
           onProductionRecord={() => handleProductionRecord(currentOrder)}
           onEdit={() => {
@@ -1327,13 +1318,30 @@ const OrdersPage = () => {
         onBatchUpdate={handleBatchUpdate}
       />
 
-      {/* 工序操作弹窗 */}
-      <ProcessActionDialog
-        open={showProcessActionDialog}
-        onOpenChange={setShowProcessActionDialog}
-        process={currentProcess}
-        action={processAction}
-        onSubmit={handleSubmitProcessAction}
+      {/* 来料入库对账 */}
+      <MaterialReconcileDialog
+        open={Boolean(reconcileTarget)}
+        onOpenChange={(next) => { if (!next) setReconcileTarget(null) }}
+        order={reconcileTarget}
+        onSubmit={handleSubmitReconcile}
+      />
+
+      {/* 转交接单人 / 释放认领 */}
+      <ClaimTransferDialog
+        open={Boolean(transferTarget)}
+        onOpenChange={(next) => { if (!next) setTransferTarget(null) }}
+        order={transferTarget}
+        onTransfer={handleTransfer}
+        onRelease={handleReleaseClaim}
+      />
+
+      {/* 追踪卡 + 快捷流转 */}
+      <TraceActionSheet
+        open={showTrace}
+        onOpenChange={setShowTrace}
+        code={traceCode}
+        keyword={traceKeyword}
+        onDone={() => fetchOrders()}
       />
     </View>
   )

@@ -38,6 +38,44 @@ export class OrderController {
     }
   }
 
+  /** 转交订单给其他接单人 */
+  @Post(':id/transfer')
+  @HttpCode(HttpStatus.OK)
+  async transferOrder(
+    @Param('id') id: string,
+    @Body() body: { employee_id?: number; employee_name?: string },
+    @Req() req: Request,
+  ) {
+    try {
+      const operator = await this.operationLog.resolveOperator(req as any);
+      return await this.orderService.transferOrder(Number(id), body || {}, operator);
+    } catch (err: any) {
+      return { code: 400, msg: err?.message || '转交失败' };
+    }
+  }
+
+  /** 来料入库对账 */
+  @Post(':id/material-reconcile')
+  @HttpCode(HttpStatus.OK)
+  async reconcileMaterial(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      expected_quantity?: number | string;
+      received_quantity?: number | string;
+      diff_quantity?: number | string;
+      note?: string;
+    },
+    @Req() req: Request,
+  ) {
+    try {
+      const operator = await this.operationLog.resolveOperator(req as any);
+      return await this.orderService.reconcileMaterial(Number(id), body || {}, operator);
+    } catch (err: any) {
+      return { code: 400, msg: err?.message || '来料对账失败' };
+    }
+  }
+
   @Get()
   async getOrders(@Query('status') status?: string) {
     return await this.orderService.getOrders(status);

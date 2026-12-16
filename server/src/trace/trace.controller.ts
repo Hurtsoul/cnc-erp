@@ -28,6 +28,16 @@ export class TraceController {
   }
 
   /** 单张追踪卡 */
+  /** 批量取追踪码摘要：GET /api/trace/codes?order_ids=1,2 */
+  @Get('codes')
+  async getCodes(@Query('order_ids') orderIds?: string) {
+    const ids = String(orderIds || '')
+      .split(',')
+      .map((v) => Number(v.trim()))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    return await this.traceService.getCodesByOrderIds(ids);
+  }
+
   @Get('card')
   @HttpCode(200)
   async card(@Query('code') code: string) {

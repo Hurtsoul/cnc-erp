@@ -2,7 +2,7 @@ import { View, Text } from '@tarojs/components'
 import { Drawer, DrawerContent } from '@/components/ui/drawer'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
-import { Wrench, FileText, Pencil, CircleCheck, Trash2 } from 'lucide-react-taro'
+import { Wrench, FileText, Pencil, CircleCheck, Trash2, UserRound } from 'lucide-react-taro'
 import type { Order } from './types'
 
 interface OrderActionDrawerProps {
@@ -14,6 +14,8 @@ interface OrderActionDrawerProps {
   onEdit?: () => void
   onComplete?: () => void
   onDelete?: () => void
+  /** 接单人：转交 / 释放认领 */
+  onTransfer?: () => void
 }
 
 export function OrderActionDrawer({
@@ -25,6 +27,7 @@ export function OrderActionDrawer({
   onEdit,
   onComplete,
   onDelete,
+  onTransfer,
 }: OrderActionDrawerProps) {
   if (!order) return null
 
@@ -42,6 +45,22 @@ export function OrderActionDrawer({
 
         {/* 操作按钮组 */}
         <View className="flex flex-col gap-2">
+          {onTransfer && (
+            <Button
+              variant="outline"
+              className="justify-start gap-3 h-11 bg-surface-container-low border-none"
+              onClick={() => { onOpenChange(false); onTransfer() }}
+            >
+              <UserRound size={18} color="var(--primary)" />
+              <View className="flex flex-col items-start">
+                <Text className="text-sm text-on-surface">接单人 · 转交 / 释放</Text>
+                <Text className="block text-xs text-on-surface-variant">
+                  {order.claimed_by_name ? `当前：${order.claimed_by_name}` : '当前：待领取'}
+                </Text>
+              </View>
+            </Button>
+          )}
+
           <Button
             variant="outline"
             className="justify-start gap-3 h-11 bg-surface-container-low border-none"

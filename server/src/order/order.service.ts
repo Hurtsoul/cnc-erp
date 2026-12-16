@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { getSupabaseClient } from '../storage/database/supabase-client';
 import { OperationLogService, type OperatorContext } from '../operation-log/operation-log.service';
+import { TraceService } from '../trace/trace.service';
 import * as xlsx from 'xlsx';
 
 // 将时间整理为北京时间 YYYY-MM-DD（固定 Asia/Shanghai，不受服务器/浏览器时区影响）
@@ -72,7 +73,10 @@ function convertProcessIds(processesStr: string): string[] {
 
 @Injectable()
 export class OrderService {
-  constructor(private readonly operationLog: OperationLogService) {}
+  constructor(
+    private readonly operationLog: OperationLogService,
+    private readonly traceService: TraceService,
+  ) {}
 
   // 生成物料跟踪码 MT-YYYYMMDD-XXXX
   private generateTrackingNo(): string {
@@ -389,6 +393,221 @@ export class OrderService {
     return { code: 200, msg: 'success', data };
   }
 
+  /** 转交订单给其他接单人：领取人本人或管理员可操作，强制留痕 */
+  async transferOrder(
+    orderId: number,
+    payload: { employee_id?: number; employee_name?: string },
+    operator: OperatorContext,
+  ) {
+    const client = getSupabaseClient();
+    const { data: order, error: readError } = await client
+      .from('orders')
+      .select('id, order_no, claimed_by_id, claimed_by_name')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (readError) throw new Error(readError.message);
+    if (!order) throw new Error('订单不存在');
+
+    const current = order as {
+      id: number;
+      order_no: string;
+      claimed_by_id: number | null;
+      claimed_by_name: string | null;
+    };
+    if (current.claimed_by_id && current.claimed_by_id !== operator.id && operator.role !== 'admin') {
+      throw new Error('只有领取人本人或管理员可以转交该订单');
+    }
+
+    let target: { id: number; name: string } | null = null;
+    if (payload?.employee_id) {
+      const { data: emp } = await client
+        .from('employees')
+        .select('id, name')
+        .eq('id', payload.employee_id)
+        .maybeSingle();
+      if (!emp) throw new Error('接收人不存在');
+      target = { id: Number((emp as any).id), name: String((emp as any).name || '') };
+    } else if (payload?.employee_name) {
+      const keyword = String(payload.employee_name).trim();
+      if (!keyword) throw new Error('请输入接收人姓名');
+      const { data: empList } = await client
+        .from('employees')
+        .select('id, name')
+        .ilike('name', `%${keyword}%`)
+        .limit(1);
+      const emp = ((empList || []) as any[])[0];
+      if (!emp) throw new Error('没找到该接收人，请检查姓名');
+      target = { id: Number(emp.id), name: String(emp.name || '') };
+    }
+    if (!target) throw new Error('请选择接收人');
+    if (current.claimed_by_id === target.id) throw new Error(`该订单已经在 ${target.name} 名下`);
+
+    const now = new Date().toISOString();
+    const { data, error } = await client
+      .from('orders')
+      .update({
+        claimed_by_id: target.id,
+        claimed_by_name: target.name,
+        claimed_at: now,
+        updated_at: now,
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    await this.operationLog.log(
+      {
+        entity_type: 'order',
+        entity_id: orderId,
+        entity_no: current.order_no,
+        action: 'transfer',
+        summary: `${operator.name} 把订单 ${current.order_no} 转交给 ${target.name}`,
+        field_changes: {
+          领取人: { before: current.claimed_by_name || '待领取', after: target.name },
+        },
+      },
+      operator,
+    );
+
+    return { code: 200, msg: `已转交给 ${target.name}`, data };
+  }
+
+  /** 来料入库对账：对比应到/实到，记录差异说明，同步到料状态与追踪码，解除待料预警 */
+  async reconcileMaterial(
+    orderId: number,
+    payload: {
+      expected_quantity?: number | string;
+      received_quantity?: number | string;
+      diff_quantity?: number | string;
+      note?: string;
+    },
+    operator: OperatorContext,
+  ) {
+    const client = getSupabaseClient();
+    const { data: order, error: readError } = await client
+      .from('orders')
+      .select('id, order_no, quantity, material_status, arrival_date, material_received_quantity, material_expected_quantity')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (readError) throw new Error(readError.message);
+    if (!order) throw new Error('订单不存在');
+
+    const row = order as any;
+    const toNum = (v: any, fallback = 0) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const expected = toNum(payload?.expected_quantity, toNum(row.material_expected_quantity, toNum(row.quantity)));
+    const received = toNum(payload?.received_quantity, 0);
+    const diff =
+      payload?.diff_quantity === undefined || payload?.diff_quantity === null || payload?.diff_quantity === ''
+        ? expected - received
+        : toNum(payload.diff_quantity, expected - received);
+    const note = String(payload?.note || '').trim();
+
+    if (received <= 0) throw new Error('本次实点到货数必须大于 0');
+    if (expected <= 0) throw new Error('应到数量必须大于 0');
+    if (Math.abs(diff) > 0.0001 && !note) throw new Error('实到数量与应到数量不一致，请填写对账说明（如短少/破损原因）');
+
+    const now = new Date().toISOString();
+    const today = formatServerDate(new Date());
+
+    const { data, error } = await client
+      .from('orders')
+      .update({
+        material_status: 'arrived',
+        arrival_date: row.arrival_date || today,
+        material_expected_quantity: expected,
+        material_received_quantity: received,
+        material_diff_quantity: diff,
+        material_reconcile_note: note || null,
+        material_reconciled_by: operator.name,
+        material_reconciled_at: now,
+        updated_at: now,
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    // 追踪码同步：来料对账完成后批次进入可开工状态
+    try {
+      await client
+        .from('trace_codes')
+        .update({
+          status: 'arrived',
+          stage: diff > 0 ? `来料对账完成（实到 ${received}/${expected}，短少 ${diff}）` : `来料对账完成（实到 ${received}）`,
+          last_action_at: now,
+          updated_at: now,
+        })
+        .eq('order_id', orderId)
+        .in('status', ['created', 'pending', 'pending_arrival']);
+
+      const { data: traceRows } = await client
+        .from('trace_codes')
+        .select('code')
+        .eq('order_id', orderId)
+        .limit(1);
+      const traceCode = ((traceRows || []) as any[])[0]?.code || String((data as any)?.order_no || row.order_no);
+
+      await client.from('trace_flow_events').insert({
+        trace_code: String(traceCode),
+        order_id: orderId,
+        action: 'material_reconcile',
+        action_label: '来料对账',
+        quantity_ok: received,
+        quantity_ng: diff > 0 ? diff : 0,
+        reason_note: note || null,
+        operator_id: operator.id ?? null,
+        operator_name: operator.name,
+        payload: { expected, received, diff } as any,
+      });
+    } catch (syncError) {
+      console.warn('[来料对账] 追踪码同步失败:', syncError);
+    }
+
+    // 解除待料预警（已到料后不再提醒）
+    try {
+      await client.from('order_alert_records').delete().eq('order_id', orderId);
+    } catch {
+      // 预警表异常不影响对账结果
+    }
+
+    await this.operationLog.log(
+      {
+        entity_type: 'order',
+        entity_id: orderId,
+        entity_no: row.order_no,
+        action: 'material_reconcile',
+        summary:
+          diff > 0
+            ? `来料对账：应到 ${expected}，实到 ${received}，短少 ${diff}${note ? `（${note}）` : ''}`
+            : diff < 0
+              ? `来料对账：应到 ${expected}，实到 ${received}，超收 ${Math.abs(diff)}${note ? `（${note}）` : ''}`
+              : `来料对账：应到 ${expected}，实到 ${received}，数量一致`,
+        field_changes: {
+          物料状态: { before: row.material_status || 'pending_arrival', after: 'arrived' },
+          应到数量: { before: null, after: expected },
+          实到数量: { before: null, after: received },
+          差异数量: { before: null, after: diff },
+          对账说明: { before: null, after: note || null },
+        },
+      },
+      operator,
+    );
+
+    return {
+      code: 200,
+      msg: diff === 0 ? '来料对账完成，数量一致' : `来料对账完成，差异 ${diff} 已记录`,
+      data: { order: data, expected, received, diff },
+    };
+  }
+
   async getOrders(status?: string) {
     const client = getSupabaseClient();
     
@@ -592,6 +811,13 @@ export class OrderService {
 
     // 自动生成默认工序
     await this.ensureDefaultProcesses(data.id);
+
+    // 建单即生成追踪码（与导入/接单口径保持一致，失败不影响建单）
+    try {
+      await this.traceService.ensureForOrder(data.id);
+    } catch (e) {
+      console.warn('[建单] 追踪码生成失败', e);
+    }
 
     const created = { ...data };
     return {

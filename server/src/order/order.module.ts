@@ -5,9 +5,10 @@ import { OrderItemsController } from './order-items.controller';
 import { OrderItemsService } from './order-items.service';
 import { AuthModule } from '../auth/auth.module';
 import { OperationLogModule } from '../operation-log/operation-log.module';
+import { TraceModule } from '../trace/trace.module';
 
 @Module({
-  imports: [AuthModule, OperationLogModule],
+  imports: [AuthModule, OperationLogModule, TraceModule],
   controllers: [OrderController, OrderItemsController],
   providers: [OrderService, OrderItemsService],
   exports: [OrderService, OrderItemsService],

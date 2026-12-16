@@ -535,10 +535,15 @@ export class TraceFlowService {
       notes: notes || null,
     })
 
-    const prevQualified = num(trace.qualified_quantity)
+    // 同一批料会依次流经每道工序，累计合格数取"推进最远那道工序的产出口数"，避免多工序重复累加
+    const progressed = ctx.processes
+      .map((p) => (Number(p.id) === Number(current.id) ? { ...p, output_quantity: newOutput } : p))
+      .filter((p) => num(p.output_quantity) > 0)
+      .sort((a, b) => num(b.sequence) - num(a.sequence))
+    const batchQualified = progressed.length > 0 ? num(progressed[0].output_quantity) : 0
     const prevDefective = num(trace.defective_quantity)
     await this.refreshTraceProgress(ctx, {
-      qualified_quantity: prevQualified + qualified,
+      qualified_quantity: batchQualified,
       defective_quantity: prevDefective + defective,
       status: 'producing',
       stage: completed ? `已完成 ${processName}（产出 ${newOutput}/${demand || '-'}）` : `工序：${processName}（产出 ${newOutput}${demand ? `/${demand}` : ''}）`,

@@ -266,7 +266,8 @@ export class TraceService {
       : { data: [] as any[] }
     const reportList = (reports || []) as any[]
 
-    const reportedOk = reportList.reduce((sum, r) => sum + num(r.quantity), 0)
+    // 同一批料依次流经多道工序，合格数取"推进最远工序的产出"，不能跨工序累加
+    const reportedOk = processList.reduce((max, p) => Math.max(max, num(p.output_quantity)), 0)
     const reportedNg = reportList.reduce((sum, r) => sum + num(r.defective_quantity), 0)
     // 第 4 步：以追踪码上的累计数为准（报工/外协回厂/入库都会写这里），报工表只做兜底
     const traceOk = num((trace as any).qualified_quantity) || reportedOk
@@ -520,6 +521,42 @@ export class TraceService {
   }
 
   /** 标签数据（单张码 / 整张 PO / 指定订单） */
+  /** 批量按订单取追踪码摘要（小程序列表用，避免逐单请求） */
+  async getCodesByOrderIds(orderIds: number[]) {
+    const ids = (orderIds || []).map((v) => Number(v)).filter((v) => Number.isFinite(v) && v > 0);
+    if (!ids.length) return { code: 200, msg: 'success', data: {} };
+
+    const { data, error } = await this.client
+      .from('trace_codes')
+      .select('*')
+      .in('order_id', ids);
+
+    if (error) throw new Error(error.message);
+
+    const map: Record<string, any> = {};
+    for (const row of (data || []) as any[]) {
+      const key = String(row.order_id);
+      if (map[key]) continue;
+      map[key] = {
+        code: row.code,
+        seq: num(row.seq),
+        status: row.status,
+        stage: row.stage,
+        quantity: num(row.quantity),
+        itemNo: row.item_no,
+        itemName: row.item_name,
+        deliveryDate: row.delivery_date,
+        qualifiedQuantity: num(row.qualified_quantity),
+        defectiveQuantity: num(row.defective_quantity),
+        stockedQuantity: num(row.stocked_quantity),
+        firstArticleStatus: row.first_article_status || 'none',
+        currentProcess: row.current_process || null,
+      };
+    }
+
+    return { code: 200, msg: 'success', data: map };
+  }
+
   async getLabels(params: { code?: string; poNo?: string; orderIds?: number[] }): Promise<any[]> {
     let rows: TraceRow[] = []
 

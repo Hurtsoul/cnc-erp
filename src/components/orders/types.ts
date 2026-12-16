@@ -28,6 +28,33 @@ export interface Order {
   claimed_by_id?: number | null
   claimed_by_name?: string | null
   claimed_at?: string | null
+  /** 交期（拆单模型下以 delivery_date 为准，deadline 为兼容字段） */
+  delivery_date?: string | null
+  order_date?: string | null
+  /** 来料对账结果（应到 / 实到 / 差异 / 说明 / 对账人 / 对账时间） */
+  material_expected_quantity?: number | null
+  material_received_quantity?: number | null
+  material_diff_quantity?: number | null
+  material_reconcile_note?: string | null
+  material_reconciled_by?: string | null
+  material_reconciled_at?: string | null
+}
+
+/** 追踪码摘要（GET /api/trace/codes 返回结构） */
+export interface TraceSummary {
+  code: string
+  seq?: number
+  status?: string | null
+  stage?: string | null
+  quantity?: number
+  itemNo?: string | null
+  itemName?: string | null
+  deliveryDate?: string | null
+  qualifiedQuantity?: number
+  defectiveQuantity?: number
+  stockedQuantity?: number
+  firstArticleStatus?: string | null
+  currentProcess?: string | null
 }
 
 export interface Process {

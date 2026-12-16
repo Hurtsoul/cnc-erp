@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import Taro from '@tarojs/taro'
 import { View, Text } from '@tarojs/components'
 import { Card, CardContent } from '@/components/ui/card'
@@ -6,134 +6,173 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
+import { getSessionUser } from '@/utils/session'
 import { TraceLabelsDialog } from '@/web/trace-labels-dialog'
-import { Search, Printer, QrCode, Package, CircleCheck } from 'lucide-react-taro'
+import {
+  Search,
+  Printer,
+  Package,
+  PackageCheck,
+  ShieldCheck,
+  ClipboardCheck,
+  Truck,
+  Boxes,
+  CircleAlert,
+  CircleCheck,
+} from 'lucide-react-taro'
 
-/**
- * 全链路追踪卡
- * - 输入追踪码 / 订单号 / PO号 都能定位（扫码枪扫入等价于键盘输入）
- * - 展示订单与料号、物料状态、工序进度、累计合格/不良/入库、操作留痕
- * - 第 3 步只做展示与标签打印，动作联动留到第 4 步
- */
-
-interface TraceBrief {
-  code: string
-  seq: number
-  status: string
-  stage: string | null
-  quantity: number
-  deliveryDate: string | null
-  printedCount: number
+interface TraceCardProps {
+  /** 预填关键词（追踪码 / 订单号 / PO号） */
+  keyword?: string
+  /** 是否进入页面就自动查一次 */
+  autoSearch?: boolean
+  compact?: boolean
+  /** 动作提交成功后通知外层刷新（例如刷新订单列表状态） */
+  onActionDone?: () => void
 }
 
-interface TraceCardData {
-  trace: TraceBrief
-  order: Record<string, any>
-  item: Record<string, any> | null
-  processes: Array<Record<string, any>>
-  metrics: Record<string, any>
-  shipments: Array<Record<string, any>>
-  logs: Array<Record<string, any>>
-  statusLogs: Array<Record<string, any>>
-  qrDataUrl: string
-}
-
-const STATUS_TEXT: Record<string, string> = {
-  created: '已接单',
-  arrived: '物料已到',
-  in_process: '加工中',
-  outsource: '外协中',
-  qc: '待检验',
-  done: '已完工',
+const TRACE_STATUS_TEXT: Record<string, string> = {
+  none: '待生成',
+  pending: '待生产',
+  arrived: '已到料',
+  producing: '生产中',
+  held: '首件异常挂起',
+  outsourced: '外协中',
+  partial_stock: '部分入库',
   stocked: '已入库',
+  shipped: '已发货',
+  done: '已完工',
 }
+
+const DEFECT_REASONS = ['尺寸超差', '外观划伤', '材料缺陷', '刀具磨损', '装夹偏移', '其他']
 
 const PROCESS_STATUS_TEXT: Record<string, string> = {
   pending: '待开工',
-  in_progress: '加工中',
+  producing: '进行中',
+  in_progress: '进行中',
   completed: '已完成',
+  exception: '异常',
   done: '已完成',
-  finished: '已完成',
-  paused: '暂停',
 }
 
-function fmtDate(value: any): string {
+const ACTION_TITLES: Record<string, string> = {
+  arrival: '确认到料',
+  first_article: '首件确认',
+  report: '工序报工',
+  outsource_out: '外协发出',
+  outsource_in: '外协回厂验收',
+  inbound: '完工入库',
+}
+
+function num(value: any): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function formatTime(value?: string | null): string {
   if (!value) return '-'
-  const text = String(value)
-  return text.length >= 10 ? text.slice(0, 10) : text
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function fmtTime(value: any): string {
-  if (!value) return '-'
-  const text = String(value)
-  return text.replace('T', ' ').slice(0, 16)
+function actionIcon(key: string, color: string) {
+  const size = 15
+  if (key === 'arrival') return <PackageCheck size={size} color={color} />
+  if (key === 'first_article') return <ShieldCheck size={size} color={color} />
+  if (key === 'report') return <ClipboardCheck size={size} color={color} />
+  if (key === 'outsource_out') return <Truck size={size} color={color} />
+  if (key === 'outsource_in') return <Truck size={size} color={color} />
+  return <Boxes size={size} color={color} />
 }
 
-export interface TraceCardProps {
-  /** 外部传入的关键字（订单号 / 追踪码 / PO号），变化时自动查询 */
-  keyword?: string
-  /** 无关键字时展示空态搜索框；有值则自动查询 */
-  autoSearch?: boolean
-  compact?: boolean
-}
-
-export function TraceCard({ keyword, autoSearch = true, compact = false }: TraceCardProps) {
-  const [input, setInput] = useState('')
+export function TraceCard({ keyword, autoSearch, compact, onActionDone }: TraceCardProps) {
+  const [input, setInput] = useState(keyword || '')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [codes, setCodes] = useState<TraceBrief[]>([])
+  const [card, setCard] = useState<any>(null)
+  const [codes, setCodes] = useState<any[]>([])
   const [activeCode, setActiveCode] = useState('')
-  const [card, setCard] = useState<TraceCardData | null>(null)
+  const [error, setError] = useState('')
   const [labelsOpen, setLabelsOpen] = useState(false)
+
+  // ---- 第 4 步：快捷流转动作 ----
+  const [actionKey, setActionKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const [faResult, setFaResult] = useState('pass')
+  const [faQty, setFaQty] = useState('1')
+  const [reportOk, setReportOk] = useState('')
+  const [reportNg, setReportNg] = useState('')
+  const [defectReason, setDefectReason] = useState('尺寸超差')
+  const [setupNote, setSetupNote] = useState('')
+  const [machineName, setMachineName] = useState('')
+  const [supplierName, setSupplierName] = useState('')
+  const [outQty, setOutQty] = useState('')
+  const [expectedReturn, setExpectedReturn] = useState('')
+  const [outsourceProcess, setOutsourceProcess] = useState('')
+  const [inOk, setInOk] = useState('')
+  const [inNg, setInNg] = useState('0')
+  const [inboundQty, setInboundQty] = useState('')
 
   const loadCard = useCallback(async (code: string) => {
     if (!code) return
     setLoading(true)
+    setError('')
     try {
-      const res = await Network.request({ url: `/api/trace/card?code=${encodeURIComponent(code)}`, method: 'GET' })
+      const res = await Network.request({ url: `/api/trace/card?code=${encodeURIComponent(code)}` })
       const body = res.data as any
+      console.log('[追踪卡] 详情返回:', body)
       if (body?.code === 200 && body.data) {
         setCard(body.data)
         setActiveCode(code)
-        setError('')
       } else {
-        setError(body?.msg || '追踪码不存在')
         setCard(null)
+        setError(body?.msg || '没查到这条追踪码')
       }
     } catch (err: any) {
-      console.error('[追踪卡] 详情加载失败:', err)
-      setError(err?.data?.msg || '加载失败，请稍后重试')
+      setCard(null)
+      setError(err?.data?.msg || '查询失败，请稍后重试')
     } finally {
       setLoading(false)
     }
   }, [])
 
-  const handleSearch = useCallback(
+  const search = useCallback(
     async (raw?: string) => {
-      const value = String(raw ?? input).trim()
-      if (!value) {
-        Taro.showToast({ title: '请输入追踪码 / 订单号 / PO号', icon: 'none' })
+      const target = String(raw ?? input ?? '').trim()
+      if (!target) {
+        Taro.showToast({ title: '请输入或扫入追踪码 / 订单号 / PO号', icon: 'none' })
         return
       }
-      setInput(value)
       setLoading(true)
       setError('')
-      setCard(null)
-      setCodes([])
       try {
-        const res = await Network.request({ url: `/api/trace/search?keyword=${encodeURIComponent(value)}`, method: 'GET' })
+        const res = await Network.request({
+          url: `/api/trace/search?keyword=${encodeURIComponent(target)}`,
+        })
         const body = res.data as any
-        if (body?.code === 200 && body.data?.codes?.length) {
-          const list = body.data.codes as TraceBrief[]
-          setCodes(list)
-          await loadCard(list[0].code)
-        } else {
+        console.log('[追踪卡] 搜索返回:', body)
+        if (body?.code !== 200) {
+          setCard(null)
+          setCodes([])
           setError(body?.msg || '没找到对应的追踪码 / 订单号 / PO号')
+          return
+        }
+        const list = (body.data?.codes || []) as any[]
+        setCodes(list)
+        if (list.length > 0) {
+          await loadCard(String(list[0].code))
+        } else {
+          setCard(null)
+          setError('没找到对应的追踪码 / 订单号 / PO号')
         }
       } catch (err: any) {
-        console.error('[追踪卡] 定位失败:', err)
-        setError(err?.data?.msg || '查询失败，请检查输入')
+        setCard(null)
+        setError(err?.data?.msg || '查询失败，请稍后重试')
       } finally {
         setLoading(false)
       }
@@ -142,231 +181,636 @@ export function TraceCard({ keyword, autoSearch = true, compact = false }: Trace
   )
 
   useEffect(() => {
-    if (keyword && autoSearch) {
-      void handleSearch(keyword)
+    if (autoSearch && keyword) {
+      setInput(keyword)
+      void search(keyword)
     }
-    // keyword 变化才重新查询
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyword])
+  }, [keyword, autoSearch])
 
-  const metrics = card?.metrics || {}
-  const statusText = card ? STATUS_TEXT[String(card.trace.status)] || String(card.trace.status) : ''
+  const openAction = (key: string) => {
+    setNote('')
+    setActionKey(key)
+    const demand = num(card?.metrics?.totalQuantity)
+    const cap = num(card?.metrics?.inboundCap)
+    const current = (card?.processes || []).find(
+      (p: any) => !['completed', 'done', 'finished'].includes(String(p.status)),
+    )
+    if (key === 'report') {
+      setReportOk('')
+      setReportNg('')
+      setDefectReason('尺寸超差')
+      setSetupNote('')
+      setMachineName('')
+    }
+    if (key === 'first_article') {
+      setFaResult('pass')
+      setFaQty('1')
+    }
+    if (key === 'outsource_out') {
+      setOutQty(demand > 0 ? String(demand) : '')
+      setExpectedReturn('')
+      setOutsourceProcess(current ? String(current.name || '') : '')
+      setSupplierName('')
+    }
+    if (key === 'outsource_in') {
+      const openOut = (card?.outsources || []).find((o: any) => ['sent', 'pending'].includes(String(o.status)))
+      setInOk(openOut ? String(num(openOut.quantity)) : '')
+      setInNg('0')
+    }
+    if (key === 'inbound') {
+      setInboundQty(String(cap > 0 ? cap : ''))
+    }
+  }
+
+  const submit = async (path: string, payload: Record<string, any>, fallback: string) => {
+    if (!card) return
+    setBusy(true)
+    const user = getSessionUser()
+    const data = { code: card.trace.code, operator_id: user?.id, ...payload }
+    console.log('[追踪卡] 提交动作:', `/api/trace/actions/${path}`, data)
+    try {
+      const res = await Network.request({ url: `/api/trace/actions/${path}`, method: 'POST', data })
+      const body = res.data as any
+      console.log('[追踪卡] 动作返回:', body)
+      if (body?.code === 200) {
+        if (body.data?.card) setCard(body.data.card)
+        setActionKey('')
+        Taro.showToast({ title: body.msg || fallback, icon: 'none', duration: 2500 })
+        if (onActionDone) onActionDone()
+      } else {
+        Taro.showToast({ title: body?.msg || '操作失败', icon: 'none', duration: 3000 })
+      }
+    } catch (err: any) {
+      console.log('[追踪卡] 动作失败:', err)
+      Taro.showToast({ title: err?.data?.msg || '操作失败，请稍后重试', icon: 'none', duration: 3000 })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onConfirmAction = async () => {
+    if (actionKey === 'arrival') {
+      await submit('arrival', { note }, '物料到料已确认')
+      return
+    }
+    if (actionKey === 'first_article') {
+      await submit(
+        'first-article',
+        { result: faResult, quantity: num(faQty) || 1, note },
+        faResult === 'pass' ? '首件合格，已放行' : '首件异常，已挂起',
+      )
+      return
+    }
+    if (actionKey === 'report') {
+      if (num(reportOk) + num(reportNg) <= 0) {
+        Taro.showToast({ title: '合格数与不良数不能同时为 0', icon: 'none' })
+        return
+      }
+      await submit(
+        'report',
+        {
+          qualified: num(reportOk),
+          defective: num(reportNg),
+          defectReason: num(reportNg) > 0 ? defectReason : undefined,
+          setupNote: [setupNote, note].filter(Boolean).join(' / ') || undefined,
+          machineName: machineName || undefined,
+        },
+        '报工已记录',
+      )
+      return
+    }
+    if (actionKey === 'outsource_out') {
+      if (!supplierName.trim()) {
+        Taro.showToast({ title: '请填写外协厂名称', icon: 'none' })
+        return
+      }
+      await submit(
+        'outsource-out',
+        {
+          supplierName: supplierName.trim(),
+          quantity: num(outQty) || undefined,
+          expectedReturnDate: expectedReturn || undefined,
+          processName: outsourceProcess || undefined,
+          note: note || undefined,
+        },
+        '外协已发出',
+      )
+      return
+    }
+    if (actionKey === 'outsource_in') {
+      if (num(inOk) + num(inNg) <= 0) {
+        Taro.showToast({ title: '回厂合格数与不良数不能同时为 0', icon: 'none' })
+        return
+      }
+      await submit(
+        'outsource-in',
+        { qualified: num(inOk), defective: num(inNg), note: note || undefined },
+        '外协回厂已验收',
+      )
+      return
+    }
+    if (actionKey === 'inbound') {
+      if (num(inboundQty) <= 0) {
+        Taro.showToast({ title: '入库数量必须大于 0', icon: 'none' })
+        return
+      }
+      await submit('inbound', { quantity: num(inboundQty), note: note || undefined }, '入库成功')
+    }
+  }
+
+  const trace = card?.trace
+  const order = card?.order
+  const item = card?.item
+  const metrics = card?.metrics
+  const processes = (card?.processes || []) as any[]
+  const actions = (card?.actions || []) as any[]
+  const flowEvents = (card?.flowEvents || []) as any[]
+  const outsources = (card?.outsources || []) as any[]
+  const shipments = (card?.shipments || []) as any[]
+  const logs = (card?.logs || []) as any[]
+  const statusText = TRACE_STATUS_TEXT[String(trace?.status || '')] || String(trace?.status || '-')
+  const firstStatus = String(trace?.firstArticleStatus || 'none')
+  const firstText =
+    firstStatus === 'passed' ? '首件合格已放行' : firstStatus === 'failed' ? '首件异常挂起' : '首件待确认'
+  const cardPad = compact ? '12px' : '16px'
 
   return (
     <View style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      {/* 搜索/扫码入口 */}
+      {/* 搜索区：支持扫码枪扫入 / 手输 */}
       <Card>
-        <CardContent style={{ padding: compact ? '12px' : '16px' }}>
-          <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <CardContent style={{ padding: cardPad }}>
+          <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', alignItems: 'center' }}>
             <View
               style={{
+                flex: 1,
                 display: 'flex',
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: '#F6F8FB',
-                border: '1px solid #E6EAF2',
-                borderRadius: '8px',
-                padding: '0 12px',
-                flex: 1,
-                minWidth: '240px',
-                maxWidth: '460px',
+                backgroundColor: '#F5F7FA',
+                borderRadius: '10px',
+                padding: '0 10px',
               }}
             >
-              <Search size={16} color="#637089" />
+              <Search size={15} color="#637089" />
               <Input
-                className="w-full bg-transparent border-none"
-                style={{ width: '100%', fontSize: '14px' }}
-                placeholder="扫码枪扫入 / 手输：TRC-… / 订单号 / PO号"
+                style={{ width: '100%', fontSize: '13px', padding: '8px 0' }}
                 value={input}
-                onInput={(e) => setInput(e.detail.value)}
-                onConfirm={() => handleSearch()}
+                placeholder="扫追踪码，或输入 TRC-... / 订单号 / PO号"
+                onInput={(e: any) => setInput(e.detail.value)}
+                onConfirm={() => search()}
               />
             </View>
-            <Button onClick={() => handleSearch()} disabled={loading}>
-              <Text style={{ color: '#FFFFFF', fontSize: '13px' }}>{loading ? '查询中…' : '查追踪卡'}</Text>
+            <Button size="sm" onClick={() => search()} disabled={loading} style={{ height: '34px' }}>
+              <Text style={{ fontSize: '12px' }}>{loading ? '查询中' : '查询'}</Text>
             </Button>
           </View>
-          <Text style={{ display: 'block', marginTop: '8px', fontSize: '12px', color: '#8A94A6' }}>
-            支持三种输入：追踪码（TRC-…）、订单号（如 PO-xxx-料号）、PO号（查整张 PO 的所有零件）
-          </Text>
+
+          {codes.length > 1 ? (
+            <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
+              {codes.map((row) => (
+                <View
+                  key={row.code}
+                  onClick={() => void loadCard(String(row.code))}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '8px',
+                    border: `1px solid ${activeCode === row.code ? '#2F6BFF' : '#E6EAF2'}`,
+                    backgroundColor: activeCode === row.code ? '#EEF3FF' : '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Text style={{ fontSize: '11px', color: activeCode === row.code ? '#2F6BFF' : '#637089' }}>
+                    序号 {num(row.seq)} · {String(row.code)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           {error ? (
-            <Text style={{ display: 'block', marginTop: '8px', fontSize: '12px', color: '#DC2626' }}>{error}</Text>
+            <View
+              style={{
+                marginTop: '10px',
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                backgroundColor: '#FEF2F2',
+              }}
+            >
+              <CircleAlert size={14} color="#DC2626" />
+              <Text style={{ fontSize: '12px', color: '#DC2626' }}>{error}</Text>
+            </View>
           ) : null}
         </CardContent>
       </Card>
 
-      {/* 一个 PO 多个零件时切换 */}
-      {codes.length > 1 ? (
-        <Card>
-          <CardContent style={{ padding: '12px' }}>
-            <Text style={{ display: 'block', fontSize: '12px', color: '#637089', marginBottom: '8px' }}>
-              该 PO 下有 {codes.length} 个零件批次，点击切换：
-            </Text>
-            <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '8px' }}>
-              {codes.map((c) => (
-                <Button
-                  key={c.code}
-                  variant={c.code === activeCode ? 'default' : 'outline'}
-                  onClick={() => loadCard(c.code)}
-                  style={{ height: '30px' }}
-                >
-                  <Text style={{ fontSize: '12px', color: c.code === activeCode ? '#FFFFFF' : undefined }}>
-                    {c.code}
-                  </Text>
-                </Button>
-              ))}
-            </View>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {/* 追踪卡主体 */}
-      {card ? (
-        <Card>
-          <CardContent style={{ padding: compact ? '14px' : '20px' }}>
-            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <QrCode size={18} color="#2F6BFF" />
-                <Text style={{ fontSize: '15px', fontWeight: 600, color: '#1F2937' }}>{card.trace.code}</Text>
-                <Badge>{statusText}</Badge>
-                <Badge variant="outline">{String(metrics.currentProcess || '-')}</Badge>
-              </View>
-              <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
-                <Button variant="outline" onClick={() => setLabelsOpen(true)} style={{ height: '32px' }}>
-                  <Printer size={14} color="#2F6BFF" />
-                  <Text style={{ fontSize: '12px', marginLeft: '4px' }}>打印标签</Text>
-                </Button>
-              </View>
-            </View>
-
-            {/* 订单 / 料号信息 */}
-            <View style={{ marginTop: '16px', display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '12px' }}>
-              <View style={{ flex: 1, minWidth: '260px', backgroundColor: '#F8FAFC', borderRadius: '10px', padding: '12px' }}>
-                <Text style={{ display: 'block', fontSize: '12px', color: '#8A94A6', marginBottom: '6px' }}>订单信息</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>PO号：{card.trace.code.split('-').slice(1, -2).join('-') || '-'}</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>订单号：{card.order?.orderNo || '-'}</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>客户：{card.order?.customerName || '-'}</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>
-                  交期：{fmtDate(card.order?.deliveryDate)} ｜ 优先级：{card.order?.priority ?? '-'}
-                </Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>
-                  物料状态：{String(card.order?.materialStatus || '') === 'arrived' ? '物料已到' : '待料'}
-                </Text>
-              </View>
-              <View style={{ flex: 1, minWidth: '260px', backgroundColor: '#F8FAFC', borderRadius: '10px', padding: '12px' }}>
-                <Text style={{ display: 'block', fontSize: '12px', color: '#8A94A6', marginBottom: '6px' }}>零件信息</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>料号：{card.item?.itemNo || '-'}</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>品名：{card.item?.drawingNo || card.order?.productName || '-'}</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>材质：{card.item?.material || '-'}</Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>
-                  数量：{card.item?.quantity ?? card.trace.quantity} ｜ 交期：{fmtDate(card.trace.deliveryDate)}
-                </Text>
-                <Text style={{ display: 'block', fontSize: '13px', color: '#1F2937' }}>
-                  追踪码打印次数：{card.trace.printedCount}
-                </Text>
-              </View>
-            </View>
-
-            {/* 指标 */}
-            <View style={{ marginTop: '14px', display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '10px' }}>
-              {[
-                { label: '累计合格', value: card.metrics?.reportedOk ?? 0, color: '#16A34A' },
-                { label: '累计不良', value: card.metrics?.reportedNg ?? 0, color: '#DC2626' },
-                { label: '已入库', value: card.metrics?.stockedQty ?? 0, color: '#2F6BFF' },
-                { label: '工序完成', value: `${card.metrics?.doneProcessCount ?? 0}/${card.metrics?.processCount ?? 0}`, color: '#7C3AED' },
-              ].map((m) => (
-                <View key={m.label} style={{ flex: 1, minWidth: '110px', border: '1px solid #EEF1F6', borderRadius: '10px', padding: '10px 12px' }}>
-                  <Text style={{ display: 'block', fontSize: '11px', color: '#8A94A6' }}>{m.label}</Text>
-                  <Text style={{ display: 'block', fontSize: '18px', fontWeight: 600, color: m.color }}>{String(m.value)}</Text>
+      {trace ? (
+        <>
+          {/* 快捷流转动作：按当前阶段给可用入口 */}
+          <Card>
+            <CardContent style={{ padding: cardPad }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033' }}>快捷流转（按当前阶段）</Text>
+                <View style={{ padding: '2px 8px', borderRadius: '6px', backgroundColor: '#F2F5FA' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>{String(trace.stage || '-')}</Text>
                 </View>
-              ))}
-            </View>
-
-            <View style={{ marginTop: '14px' }}>
-              <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <Text style={{ fontSize: '12px', color: '#637089' }}>工序进度</Text>
-                <Text style={{ fontSize: '12px', color: '#637089' }}>{card.metrics?.progressPercent ?? 0}%</Text>
               </View>
-              <Progress value={Number(card.metrics?.progressPercent ?? 0)} />
-            </View>
-
-            {/* 工序列表 */}
-            <View style={{ marginTop: '16px' }}>
-              <Text style={{ display: 'block', fontSize: '12px', color: '#8A94A6', marginBottom: '8px' }}>工序明细</Text>
-              {(card.processes || []).length === 0 ? (
-                <Text style={{ fontSize: '12px', color: '#8A94A6' }}>还没有排工序</Text>
-              ) : (
-                <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  {(card.processes || []).map((p) => (
-                    <View
-                      key={String(p.id)}
-                      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#FBFCFE', border: '1px solid #EEF1F6' }}
-                    >
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-                        <Text style={{ fontSize: '12px', color: '#8A94A6', width: '20px' }}>{String(p.sequence ?? '')}</Text>
-                        <Text style={{ fontSize: '13px', color: '#1F2937' }}>{String(p.name || '-')}</Text>
-                        {p.operatorName ? <Text style={{ fontSize: '11px', color: '#8A94A6' }}>{String(p.operatorName)}</Text> : null}
-                      </View>
-                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-                        <Text style={{ fontSize: '11px', color: '#637089' }}>
-                          产出 {String(p.outputQuantity ?? 0)} / 异常 {String(p.exceptionQuantity ?? 0)}
+              <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '8px' }}>
+                {actions.map((action) => (
+                  <Button
+                    key={action.key}
+                    variant={action.enabled ? 'default' : 'outline'}
+                    disabled={!action.enabled || busy}
+                    onClick={() => openAction(String(action.key))}
+                    style={{ height: 'auto', padding: '6px 10px' }}
+                  >
+                    <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
+                      <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                        {actionIcon(String(action.key), action.enabled ? '#FFFFFF' : '#93A0B5')}
+                        <Text style={{ fontSize: '12px', color: action.enabled ? '#FFFFFF' : '#93A0B5' }}>
+                          {String(action.label)}
                         </Text>
-                        <Badge variant="outline">{PROCESS_STATUS_TEXT[String(p.status)] || String(p.status || '-')}</Badge>
                       </View>
+                      <Text style={{ fontSize: '10px', color: action.enabled ? '#E8EFFF' : '#A6B1C2' }}>
+                        {String(action.hint || '')}
+                      </Text>
                     </View>
-                  ))}
-                </View>
-              )}
-            </View>
+                  </Button>
+                ))}
+              </View>
+              <Text style={{ fontSize: '10px', color: '#9AA6B8', marginTop: '8px' }}>
+                动作会同时写入工序、入库数与操作留痕，订单状态由系统自动推进（报工/首件放行 → 生产中，入库 → 部分入库/已完成）
+              </Text>
+            </CardContent>
+          </Card>
 
-            {/* 发货/入库记录 */}
-            {(card.shipments || []).length > 0 ? (
-              <View style={{ marginTop: '16px' }}>
-                <Text style={{ display: 'block', fontSize: '12px', color: '#8A94A6', marginBottom: '8px' }}>入库 / 发货记录</Text>
-                {(card.shipments || []).map((s, index) => (
-                  <View key={`${s.shipmentNo || index}`} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
-                    <CircleCheck size={14} color="#16A34A" />
-                    <Text style={{ fontSize: '12px', color: '#1F2937' }}>
-                      {String(s.shipmentNo || '发货单')} ｜ 数量 {String(s.quantity ?? 0)} ｜ {fmtDate(s.date)} ｜ {String(s.status || '')}
-                    </Text>
+          {/* 订单与零件信息 */}
+          <Card>
+            <CardContent style={{ padding: cardPad }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                  <Package size={15} color="#2F6BFF" />
+                  <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033' }}>订单与零件</Text>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'row', gap: '6px' }}>
+                  <Badge variant="secondary">{statusText}</Badge>
+                  <Badge variant={firstStatus === 'passed' ? 'default' : firstStatus === 'failed' ? 'destructive' : 'outline'}>
+                    {firstText}
+                  </Badge>
+                </View>
+              </View>
+              <View style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+                {[
+                  ['追踪码', String(trace.code)],
+                  ['PO号', String(trace.poNo || '-')],
+                  ['订单号', String(order?.orderNo || '-')],
+                  ['客户', String(order?.customerName || '-')],
+                  ['料号', String(item?.itemNo || trace.itemNo || '-')],
+                  ['品名', String(item?.drawingNo || trace.itemName || '-')],
+                  ['材质规格', String(item?.material || '-')],
+                  ['订单数量', `${num(trace.quantity)} 件`],
+                  ['交期', String(trace.deliveryDate || '-')],
+                  ['物料状态', String(order?.materialStatus) === 'arrived' ? '已到料' : '待到料'],
+                  ['当前工序', String(trace.currentProcess || metrics?.currentProcess || '-')],
+                  ['已打印标签', `${num(trace.printedCount)} 次`],
+                ].map(([label, value]) => (
+                  <View key={label} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <Text style={{ fontSize: '10px', color: '#93A0B5' }}>{label}</Text>
+                    <Text style={{ fontSize: '12px', color: '#152033' }}>{value}</Text>
                   </View>
                 ))}
               </View>
-            ) : null}
+              <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', marginTop: '12px' }}>
+                <Button variant="outline" size="sm" onClick={() => setLabelsOpen(true)} style={{ height: '30px' }}>
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                    <Printer size={13} color="#637089" />
+                    <Text style={{ fontSize: '12px' }}>打印这张标签</Text>
+                  </View>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setLabelsOpen(true)}
+                  style={{ height: '30px' }}
+                >
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                    <Printer size={13} color="#637089" />
+                    <Text style={{ fontSize: '12px' }}>
+                      打印整张 PO（{String(trace.poNo || '-')}）
+                    </Text>
+                  </View>
+                </Button>
+              </View>
+            </CardContent>
+          </Card>
 
-            {/* 操作留痕 */}
-            <View style={{ marginTop: '16px' }}>
-              <Text style={{ display: 'block', fontSize: '12px', color: '#8A94A6', marginBottom: '8px' }}>操作留痕（最近 20 条）</Text>
-              {(card.logs || []).length === 0 ? (
-                <Text style={{ fontSize: '12px', color: '#8A94A6' }}>暂无操作记录</Text>
-              ) : (
+          {/* 累计数 */}
+          <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+            {[
+              ['累计合格', num(metrics?.qualifiedQty), '#16A34A'],
+              ['累计不良', num(metrics?.defectiveQty), '#DC2626'],
+              ['已入库', num(metrics?.stockedQty), '#2F6BFF'],
+              ['已发货', num(metrics?.shippedQty), '#7C3AED'],
+            ].map(([label, value, color]) => (
+              <Card key={String(label)}>
+                <CardContent style={{ padding: '10px' }}>
+                  <Text style={{ fontSize: '10px', color: '#93A0B5' }}>{String(label)}</Text>
+                  <Text style={{ fontSize: '18px', fontWeight: 700, color: String(color) }}>{String(value)}</Text>
+                </CardContent>
+              </Card>
+            ))}
+          </View>
+
+          {/* 工序进度 */}
+          <Card>
+            <CardContent style={{ padding: cardPad }}>
+              <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033' }}>工序进度</Text>
+                <Text style={{ fontSize: '11px', color: '#637089' }}>
+                  {num(metrics?.doneProcessCount)}/{num(metrics?.processCount)} 道 · {num(metrics?.progressPercent)}%
+                </Text>
+              </View>
+              <Progress value={num(metrics?.progressPercent)} style={{ height: '6px' }} />
+              <View style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
+                {processes.length === 0 ? (
+                  <Text style={{ fontSize: '11px', color: '#93A0B5' }}>这张订单还没有排工序，可先在订单编辑里套用工序模板</Text>
+                ) : (
+                  processes.map((process) => {
+                    const status = String(process.status || 'pending')
+                    const done = ['completed', 'done', 'finished'].includes(status)
+                    return (
+                      <View
+                        key={`${process.id}-${process.process_name}`}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '6px 8px',
+                          borderRadius: '8px',
+                          backgroundColor: done ? '#F1FBF4' : status === 'exception' ? '#FEF2F2' : '#F7F9FC',
+                        }}
+                      >
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                          {done ? <CircleCheck size={13} color="#16A34A" /> : null}
+                          <Text style={{ fontSize: '12px', color: '#152033' }}>
+                            {num(process.sequence) || ''} {String(process.name || '-')}
+                          </Text>
+                        </View>
+                        <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                          <Text style={{ fontSize: '11px', color: '#637089' }}>
+                            产出 {num(process.outputQuantity)} · 不良 {num(process.exceptionQuantity)}
+                          </Text>
+                          <Badge variant={done ? 'default' : status === 'exception' ? 'destructive' : 'outline'}>
+                            {PROCESS_STATUS_TEXT[status] || status}
+                          </Badge>
+                        </View>
+                      </View>
+                    )
+                  })
+                )}
+              </View>
+            </CardContent>
+          </Card>
+
+          {/* 外协单 */}
+          {outsources.length > 0 ? (
+            <Card>
+              <CardContent style={{ padding: cardPad }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', marginBottom: '8px' }}>外协记录</Text>
                 <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  {(card.logs || []).map((log, index) => (
-                    <View key={index} style={{ display: 'flex', flexDirection: 'row', gap: '8px', alignItems: 'flex-start' }}>
-                      <Package size={13} color="#8A94A6" />
-                      <Text style={{ fontSize: '12px', color: '#4B5563', flex: 1 }}>
-                        {fmtTime(log.createdAt)} ｜ {String(log.operatorName || '系统')} ｜ {String(log.summary || log.action || '')}
+                  {outsources.map((row) => (
+                    <View key={row.id} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', padding: '6px 8px', borderRadius: '8px', backgroundColor: '#F7F9FC' }}>
+                      <Text style={{ fontSize: '11px', color: '#152033' }}>
+                        #{row.id} 数量 {num(row.quantity)} · 发出 {row.sentDate || '-'}
                       </Text>
+                      <Badge variant={['sent', 'pending'].includes(String(row.status)) ? 'outline' : 'default'}>
+                        {['sent', 'pending'].includes(String(row.status)) ? '在外协中' : '已回厂'}
+                      </Badge>
                     </View>
                   ))}
                 </View>
-              )}
-            </View>
+              </CardContent>
+            </Card>
+          ) : null}
 
-            <Text style={{ display: 'block', marginTop: '14px', fontSize: '11px', color: '#A0A8B8' }}>
-              提示：确认到料 / 首件确认 / 工序报工 / 外协收发 / 完工入库等快捷动作将在第 4 步接入，本轮只做查看与标签打印。
-            </Text>
-          </CardContent>
-        </Card>
+          {/* 发货记录 */}
+          {shipments.length > 0 ? (
+            <Card>
+              <CardContent style={{ padding: cardPad }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', marginBottom: '8px' }}>发货记录</Text>
+                {shipments.map((row) => (
+                  <View key={row.id} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', padding: '4px 0' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>{formatTime(row.createdAt)}</Text>
+                    <Text style={{ fontSize: '11px', color: '#152033' }}>数量 {num(row.quantity)}</Text>
+                  </View>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {/* 流转记录（第 4 步动作流水） */}
+          {flowEvents.length > 0 ? (
+            <Card>
+              <CardContent style={{ padding: cardPad }}>
+                <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', marginBottom: '8px' }}>流转记录</Text>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {flowEvents.map((row, index) => (
+                    <View key={`${row.action}-${index}`} style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', borderRadius: '8px', backgroundColor: '#F7F9FC' }}>
+                      <View style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <Text style={{ fontSize: '12px', color: '#152033' }}>
+                          {String(row.actionLabel || row.action)}
+                          {num(row.quantityOk) > 0 ? ` · 合格 ${num(row.quantityOk)}` : ''}
+                          {num(row.quantityNg) > 0 ? ` · 不良 ${num(row.quantityNg)}` : ''}
+                        </Text>
+                        <Text style={{ fontSize: '10px', color: '#93A0B5' }}>
+                          {formatTime(row.createdAt)} · {String(row.operatorName || '-')}
+                          {row.reasonNote ? ` · ${String(row.reasonNote)}` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {/* 操作留痕 */}
+          <Card>
+            <CardContent style={{ padding: cardPad }}>
+              <Text style={{ fontSize: '13px', fontWeight: 600, color: '#152033', marginBottom: '8px' }}>操作留痕</Text>
+              {logs.length === 0 ? (
+                <Text style={{ fontSize: '11px', color: '#93A0B5' }}>还没有操作记录</Text>
+              ) : (
+                logs.map((row, index) => (
+                  <View key={`${row.id}-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: '2px', padding: '5px 0', borderTop: index === 0 ? 'none' : '1px solid #F0F3F7' }}>
+                    <Text style={{ fontSize: '11px', color: '#152033' }}>
+                      {String(row.action || '-')} · {String(row.operatorName || '-')}
+                    </Text>
+                    <Text style={{ fontSize: '10px', color: '#93A0B5' }}>{formatTime(row.createdAt)}</Text>
+                  </View>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <TraceLabelsDialog open={labelsOpen} onOpenChange={setLabelsOpen} code={String(trace.code)} title="追踪标签打印" />
+        </>
       ) : null}
 
-      <TraceLabelsDialog
-        open={labelsOpen}
-        onOpenChange={setLabelsOpen}
-        code={card?.trace.code}
-        title={card ? `追踪标签 · ${card.trace.code}` : '追踪标签'}
-      />
+      {/* 动作弹窗 */}
+      <Dialog open={Boolean(actionKey)} onOpenChange={(open) => (open ? null : setActionKey(''))}>
+        <DialogContent style={{ maxWidth: '520px', width: '92vw' }}>
+          <DialogHeader>
+            <DialogTitle>{ACTION_TITLES[actionKey] || '流转操作'}</DialogTitle>
+          </DialogHeader>
+
+          <View style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '6px' }}>
+            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#F5F7FA' }}>
+              <Text style={{ fontSize: '11px', color: '#637089' }}>{String(trace?.code || '')}</Text>
+              <Text style={{ fontSize: '11px', color: '#93A0B5' }}>
+                {String(item?.itemNo || '')} · 数量 {num(trace?.quantity)}
+              </Text>
+            </View>
+
+            {actionKey === 'arrival' ? (
+              <Text style={{ fontSize: '12px', color: '#637089' }}>确认后物料状态置为「已到位」，同时解除待料预警。</Text>
+            ) : null}
+
+            {actionKey === 'first_article' ? (
+              <>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>首件结果</Text>
+                  <Select value={faResult} onValueChange={setFaResult}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pass">合格放行</SelectItem>
+                      <SelectItem value="fail">异常挂起</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>首件数量</Text>
+                  <Input value={faQty} onInput={(e: any) => setFaQty(e.detail.value)} placeholder="1" />
+                </View>
+              </>
+            ) : null}
+
+            {actionKey === 'report' ? (
+              <>
+                <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                  <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>合格数</Text>
+                    <Input value={reportOk} onInput={(e: any) => setReportOk(e.detail.value)} placeholder="例如 10" />
+                  </View>
+                  <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>不良 / 报废数</Text>
+                    <Input value={reportNg} onInput={(e: any) => setReportNg(e.detail.value)} placeholder="0" />
+                  </View>
+                </View>
+                {num(reportNg) > 0 ? (
+                  <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>不良原因（必选）</Text>
+                    <Select value={defectReason} onValueChange={setDefectReason}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DEFECT_REASONS.map((reason) => (
+                          <SelectItem key={reason} value={reason}>
+                            {reason}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </View>
+                ) : null}
+                <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                  <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>机台</Text>
+                    <Input value={machineName} onInput={(e: any) => setMachineName(e.detail.value)} placeholder="如 CNC-01" />
+                  </View>
+                  <View style={{ flex: 1.4, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>装夹 / 加工说明</Text>
+                    <Input value={setupNote} onInput={(e: any) => setSetupNote(e.detail.value)} placeholder="如 三爪装夹、留 0.2 余量" />
+                  </View>
+                </View>
+              </>
+            ) : null}
+
+            {actionKey === 'outsource_out' ? (
+              <>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>外协厂</Text>
+                  <Input value={supplierName} onInput={(e: any) => setSupplierName(e.detail.value)} placeholder="填外协厂名称，支持同名匹配" />
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                  <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>发出数量</Text>
+                    <Input value={outQty} onInput={(e: any) => setOutQty(e.detail.value)} placeholder="0" />
+                  </View>
+                  <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <Text style={{ fontSize: '11px', color: '#637089' }}>预计回厂日</Text>
+                    <Input value={expectedReturn} onInput={(e: any) => setExpectedReturn(e.detail.value)} placeholder="2026-12-20" />
+                  </View>
+                </View>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>外协工序</Text>
+                  <Input value={outsourceProcess} onInput={(e: any) => setOutsourceProcess(e.detail.value)} placeholder="如 外协氧化" />
+                </View>
+              </>
+            ) : null}
+
+            {actionKey === 'outsource_in' ? (
+              <View style={{ display: 'flex', flexDirection: 'row', gap: '8px' }}>
+                <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>合格回厂数</Text>
+                  <Input value={inOk} onInput={(e: any) => setInOk(e.detail.value)} placeholder="0" />
+                </View>
+                <View style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>不良数</Text>
+                  <Input value={inNg} onInput={(e: any) => setInNg(e.detail.value)} placeholder="0" />
+                </View>
+              </View>
+            ) : null}
+
+            {actionKey === 'inbound' ? (
+              <>
+                <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <Text style={{ fontSize: '11px', color: '#637089' }}>
+                    入库数量（本批最多还可入库 {num(metrics?.inboundCap)} 件）
+                  </Text>
+                  <Input value={inboundQty} onInput={(e: any) => setInboundQty(e.detail.value)} placeholder="0" />
+                </View>
+                <Text style={{ fontSize: '10px', color: '#93A0B5' }}>
+                  已入库 {num(metrics?.stockedQty)} / 需求 {num(metrics?.totalQuantity)}，超过可入库数量会被拦下（防超量入库）
+                </Text>
+              </>
+            ) : null}
+
+            <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Text style={{ fontSize: '11px', color: '#637089' }}>备注（选填）</Text>
+              <Input value={note} onInput={(e: any) => setNote(e.detail.value)} placeholder="写一句现场情况，会一起进操作留痕" />
+            </View>
+          </View>
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setActionKey('')} disabled={busy}>
+              <Text style={{ fontSize: '12px' }}>取消</Text>
+            </Button>
+            <Button size="sm" onClick={() => void onConfirmAction()} disabled={busy}>
+              <Text style={{ fontSize: '12px' }}>{busy ? '提交中…' : '确认提交'}</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </View>
   )
 }

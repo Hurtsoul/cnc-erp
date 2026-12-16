@@ -12,6 +12,7 @@ const FLOW_STEPS: { key: string; label: string }[] = [
   { key: 'pending', label: '待排产' },
   { key: 'producing', label: '生产中' },
   { key: 'to_outsource', label: '待外发' },
+  { key: 'partial_stock', label: '部分入库' },
   { key: 'outsourced', label: '外发中' },
   { key: 'to_pack', label: '待包装' },
   { key: 'shipped', label: '已发货' },

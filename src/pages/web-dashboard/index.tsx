@@ -108,6 +108,7 @@ const ORDER_STATUS_TEXT: Record<string, string> = {
   in_progress: '生产中',
   producing: '生产中',
   to_outsource: '待外发',
+  partial_stock: '部分入库',
   outsourced: '外发中',
   to_pack: '待包装',
   shipped: '已发货',

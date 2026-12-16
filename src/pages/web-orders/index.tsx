@@ -46,6 +46,7 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   overdue: { label: '已逾期', color: '#EF4444' },
   // 闭环状态机新增状态
   producing: { label: '生产中', color: '#3B82F6' },
+  partial_stock: { label: '部分入库', color: '#0EA5E9' },
   to_outsource: { label: '待外发', color: '#8B5CF6' },
   outsourced: { label: '外发中', color: '#A855F7' },
   to_pack: { label: '待包装', color: '#F97316' },
@@ -1010,7 +1011,13 @@ export function WebOrdersContent() {
           <DialogHeader>
             <DialogTitle>扫码 / 输码定位追踪卡</DialogTitle>
           </DialogHeader>
-          <TraceCard key={`${traceKeyword}-${traceSeq}`} keyword={traceKeyword} autoSearch={Boolean(traceKeyword)} compact />
+          <TraceCard
+            key={`${traceKeyword}-${traceSeq}`}
+            keyword={traceKeyword}
+            autoSearch={Boolean(traceKeyword)}
+            compact
+            onActionDone={() => void fetchOrders()}
+          />
         </DialogContent>
       </Dialog>
 

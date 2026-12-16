@@ -12,6 +12,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: string
   pending: { label: '待排产', color: '#F59E0B', icon: '📋' },
   producing: { label: '生产中', color: '#3B82F6', icon: '🏭' },
   to_outsource: { label: '待外发', color: '#8B5CF6', icon: '📦' },
+  partial_stock: { label: '部分入库', color: '#0EA5E9', icon: '📥' },
   outsourced: { label: '外发中', color: '#A855F7', icon: '🚚' },
   to_pack: { label: '待包装', color: '#F97316', icon: '📦' },
   shipped: { label: '已发货', color: '#16A37B', icon: '✅' },

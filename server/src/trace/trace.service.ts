@@ -268,6 +268,25 @@ export class TraceService {
 
     const reportedOk = reportList.reduce((sum, r) => sum + num(r.quantity), 0)
     const reportedNg = reportList.reduce((sum, r) => sum + num(r.defective_quantity), 0)
+    // 第 4 步：以追踪码上的累计数为准（报工/外协回厂/入库都会写这里），报工表只做兜底
+    const traceOk = num((trace as any).qualified_quantity) || reportedOk
+    const traceNg = num((trace as any).defective_quantity) || reportedNg
+    const stockedQty = num((trace as any).stocked_quantity)
+
+    const [{ data: flowEvents }, { data: outsourceRows }] = await Promise.all([
+      this.client
+        .from('trace_flow_events')
+        .select('*')
+        .eq('trace_code', trace.code)
+        .order('id', { ascending: false })
+        .limit(30),
+      this.client
+        .from('outsource_orders')
+        .select('*')
+        .eq('order_id', trace.order_id)
+        .order('id', { ascending: false })
+        .limit(10),
+    ])
 
     const { data: shipments } = await this.client.from('shipments').select('*').eq('order_id', trace.order_id)
     const shipmentList = (shipments || []) as any[]
@@ -275,12 +294,23 @@ export class TraceService {
       .filter((s) => String(s.status || '') !== 'cancelled')
       .reduce((sum, s) => sum + num(s.quantity), 0)
 
-    const { data: logs } = await this.client
-      .from('operation_logs')
-      .select('*')
-      .eq('entity_no', String(order.order_no || ''))
-      .order('id', { ascending: false })
-      .limit(20)
+    const [orderLogsRes, traceLogsRes] = await Promise.all([
+      this.client
+        .from('operation_logs')
+        .select('*')
+        .eq('entity_no', String(order.order_no || ''))
+        .order('id', { ascending: false })
+        .limit(20),
+      this.client
+        .from('operation_logs')
+        .select('*')
+        .eq('entity_no', trace.code)
+        .order('id', { ascending: false })
+        .limit(20),
+    ])
+    const logs = [...((orderLogsRes.data || []) as any[]), ...((traceLogsRes.data || []) as any[])]
+      .sort((a, b) => Number(b.id) - Number(a.id))
+      .slice(0, 20)
 
     const { data: statusLogs } = await this.client
       .from('status_logs')
@@ -294,16 +324,94 @@ export class TraceService {
     const totalQty = num(item?.quantity ?? order.quantity)
     const progressPercent = processList.length > 0 ? Math.round((doneCount / processList.length) * 100) : 0
 
+    // ---- 第 4 步：按当前阶段给出可用动作 ----
+    const materialArrived = String(order.material_status || '') === 'arrived'
+    const firstStatus = String((trace as any).first_article_status || 'none')
+    const openOutsource = ((outsourceRows || []) as any[]).find((row) =>
+      ['sent', 'pending'].includes(String(row.status)),
+    )
+    const allProcessDone = processList.length === 0 || doneCount === processList.length
+    const capByQualified = traceOk > 0 ? traceOk - stockedQty : totalQty - stockedQty
+    const inboundCap = Math.max(0, Math.min(capByQualified, totalQty - stockedQty))
+    const actions = [
+      {
+        key: 'arrival',
+        label: '确认到料',
+        enabled: !materialArrived,
+        hint: materialArrived ? '物料已确认到料' : '核对料后点一下，解除待料预警',
+      },
+      {
+        key: 'first_article',
+        label: '首件确认',
+        enabled: materialArrived && Boolean(currentProcess) && firstStatus !== 'passed',
+        hint: !materialArrived
+          ? '先确认到料'
+          : !currentProcess
+            ? '工序已全部完成，无需首件'
+            : firstStatus === 'passed'
+              ? `已放行（${String((trace as any).first_article_by || '系统')}）`
+              : `待确认：${String(currentProcess.process_name || '首件')}`,
+      },
+      {
+        key: 'report',
+        label: '工序报工',
+        enabled: materialArrived && firstStatus === 'passed' && Boolean(currentProcess),
+        hint:
+          firstStatus !== 'passed'
+            ? '先做首件确认（合格放行）'
+            : !currentProcess
+              ? '工序已完成，去做完工入库'
+              : `当前工序：${String(currentProcess.process_name || '-')}`,
+      },
+      {
+        key: 'outsource_out',
+        label: '外协发出',
+        enabled: materialArrived,
+        hint: openOutsource ? `已有在途外协单 #${openOutsource.id}` : '登记外协厂 / 数量 / 预计回厂日',
+      },
+      {
+        key: 'outsource_in',
+        label: '外协回厂验收',
+        enabled: Boolean(openOutsource),
+        hint: openOutsource
+          ? `外协单 #${openOutsource.id}（发出 ${num(openOutsource.quantity)}）`
+          : '当前没有在途外协单',
+      },
+      {
+        key: 'inbound',
+        label: '完工入库',
+        enabled: allProcessDone && inboundCap > 0 && firstStatus === 'passed',
+        hint: !allProcessDone
+          ? `还有 ${processList.length - doneCount} 道工序未完成（当前：${String(currentProcess?.process_name || '-')}）`
+          : inboundCap <= 0
+            ? '暂无可入库数量（先报工）'
+            : `最多还可入库 ${inboundCap} 件`,
+      },
+    ]
+
     return {
       trace: {
         code: trace.code,
         seq: trace.seq,
         status: trace.status,
         stage: trace.stage,
+        poNo: trace.po_no,
+        itemNo: trace.item_no,
+        itemName: trace.item_name,
         quantity: num(trace.quantity),
         deliveryDate: trace.delivery_date,
         printedCount: num(trace.printed_count),
         createdAt: (trace as any).created_at,
+        firstArticleStatus: (trace as any).first_article_status || 'none',
+        firstArticleAt: (trace as any).first_article_at || null,
+        firstArticleBy: (trace as any).first_article_by || null,
+        firstArticleNote: (trace as any).first_article_note || null,
+        qualifiedQuantity: traceOk,
+        defectiveQuantity: traceNg,
+        stockedQuantity: stockedQty,
+        currentProcess: (trace as any).current_process || null,
+        holdNote: (trace as any).hold_note || null,
+        lastActionAt: (trace as any).last_action_at || null,
       },
       order: {
         id: order.id,
@@ -313,6 +421,9 @@ export class TraceService {
         partNumber: order.part_number,
         status: order.status,
         materialStatus: order.material_status,
+        completedQuantity: num(order.completed_quantity),
+        trackingNo: order.tracking_no,
+        materialArrivedAt: order.arrival_date,
         priority: order.priority,
         quantity: num(order.quantity),
         orderDate: order.order_date || order.arrival_date || null,
@@ -349,10 +460,14 @@ export class TraceService {
       })),
       metrics: {
         totalQuantity: totalQty,
-        reportedOk,
-        reportedNg,
+        reportedOk: traceOk,
+        reportedNg: traceNg,
         shippedQty,
-        stockedQty: shippedQty,
+        stockedQty,
+        qualifiedQty: traceOk,
+        defectiveQty: traceNg,
+        remainingToStock: Math.max(0, totalQty - stockedQty),
+        inboundCap,
         doneProcessCount: doneCount,
         processCount: processList.length,
         progressPercent,
@@ -377,6 +492,28 @@ export class TraceService {
         operator: l.operator,
         note: l.note,
         createdAt: l.created_at,
+      })),
+      actions,
+      outsources: ((outsourceRows || []) as any[]).map((row) => ({
+        id: row.id,
+        supplierId: row.supplier_id,
+        status: row.status,
+        quantity: num(row.quantity),
+        sentDate: row.sent_date,
+        returnedDate: row.returned_date,
+        qualifiedBy: row.qualified_by,
+        remark: row.remark,
+      })),
+      flowEvents: ((flowEvents || []) as any[]).map((row) => ({
+        action: row.action,
+        actionLabel: row.action_label,
+        quantityOk: num(row.quantity_ok),
+        quantityNg: num(row.quantity_ng),
+        reasonCode: row.reason_code,
+        reasonNote: row.reason_note,
+        operatorName: row.operator_name,
+        createdAt: row.created_at,
+        payload: row.payload,
       })),
       qrDataUrl: await this.buildQr(trace.code),
     }

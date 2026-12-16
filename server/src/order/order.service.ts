@@ -339,6 +339,13 @@ export class OrderService {
       operator,
     );
 
+    // 领单即保证有 TRC 追踪码，并把订单主追踪码统一到 TRC 口径
+    try {
+      await this.traceService.ensureForOrder(orderId);
+    } catch (e) {
+      console.warn('[领取订单] 追踪码补齐失败（不影响领取）', e);
+    }
+
     return { code: 200, msg: 'success', data };
   }
 
@@ -2346,16 +2353,26 @@ export class OrderService {
     return events.slice(0, limit);
   }
 
-  // 订单生命周期阶段定义
+  /**
+   * 订单生命周期阶段定义。
+   * 口径与小程序/追踪卡一致：建单 → 接单 → 到料 → 首件 → 生产 → 入库 → 完成。
+   * 每个节点是否完成都由「实际动作」推导（领取记录、到料对账、首件放行、报工、入库），
+   * 不再依赖 status 字符串，避免状态词表升级后节点不跟着走。
+   */
   private readonly LIFECYCLE_STAGES = [
-    { key: 'pending', label: '待接单' },
-    { key: 'review', label: '评审中' },
-    { key: 'scheduled', label: '已排产' },
-    { key: 'in_progress', label: '生产中' },
-    { key: 'qc', label: '质检中' },
-    { key: 'shipped', label: '已出货' },
-    { key: 'completed', label: '已完成' },
-  ]
+    { key: 'created', label: '建单' },
+    { key: 'claimed', label: '接单' },
+    { key: 'material', label: '到料' },
+    { key: 'first_article', label: '首件' },
+    { key: 'producing', label: '生产' },
+    { key: 'stocked', label: '入库' },
+    { key: 'completed', label: '完成' },
+  ];
+
+  private toNumber(value: any): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
 
   /**
    * 获取订单生命周期信息
@@ -2365,31 +2382,110 @@ export class OrderService {
 
     const { data: order, error } = await client
       .from('orders')
-      .select('id, order_no, status, tracking_no, material_status, created_at, deadline')
+      .select('*')
       .eq('id', orderId)
       .single()
 
     if (error || !order) throw new Error('订单不存在')
 
-    // 获取状态变更历史
+    // 状态变更历史
     const { data: logs } = await client
       .from('order_status_log')
       .select('*')
       .eq('order_id', orderId)
       .order('created_at', { ascending: true })
 
-    const currentIdx = this.LIFECYCLE_STAGES.findIndex((s) => s.key === order.status)
+    // 追踪码（统一 TRC 口径；缺失时顺手补齐，保证详情页与追踪卡一致）
+    let traces: any[] = []
+    try {
+      traces = await this.traceService.ensureForOrder(orderId)
+    } catch (e) {
+      console.warn('[生命周期] 追踪码补齐失败', e)
+    }
+    const trace = (traces || [])[0] || null
+
+    // 工序进度（用于判断首件/生产/入库是否已推进）
+    const { data: processRows } = await client
+      .from('order_processes')
+      .select('id, process_name, status, output_quantity, exception_quantity, sequence')
+      .eq('order_id', orderId)
+      .order('sequence', { ascending: true })
+
+    const processes = (processRows || []) as any[]
+    const processTotal = processes.length
+    const processDone = processes.filter((p) => String(p.status) === 'completed').length
+    const maxOutput = processes.reduce((max, p) => Math.max(max, this.toNumber(p.output_quantity)), 0)
+    const hasOutput = maxOutput > 0
+
+    const quantity = this.toNumber(order.quantity)
+    const stockedQty = this.toNumber(trace?.stocked_quantity) || this.toNumber(order.completed_quantity)
+    const qualifiedQty = this.toNumber(trace?.qualified_quantity) || maxOutput
+    const defectiveQty = processes.reduce((sum, p) => sum + this.toNumber(p.exception_quantity), 0)
+    const firstArticleStatus = trace?.first_article_status ? String(trace.first_article_status) : ''
+    const allProcessDone = processTotal > 0 && processDone >= processTotal
+
+    // 各节点的完成判定：全部基于真实动作，状态字符串只作兜底
+    const stageDone: Record<string, boolean> = {
+      created: true,
+      claimed: Boolean(order.claimed_by_id || order.claimed_at),
+      material: String(order.material_status || '') === 'arrived',
+      first_article: firstArticleStatus === 'passed' || hasOutput,
+      producing: allProcessDone || stockedQty > 0 || ['partial_stock', 'completed'].includes(String(order.status)),
+      stocked: stockedQty > 0 || String(order.status) === 'completed',
+      completed: String(order.status) === 'completed',
+    }
+
+    // 节点必须连续：后面的动作发生了，说明前面步骤实际上已经走过
+    // （历史数据里存在「没正式领取却已首件」的情况，这里按最远动作把前面的节点补齐）
+    const rawFlags = this.LIFECYCLE_STAGES.map((s) => Boolean(stageDone[s.key]))
+    let lastDoneIndex = -1
+    rawFlags.forEach((flag, idx) => {
+      if (flag) lastDoneIndex = idx
+    })
+
+    const stages = this.LIFECYCLE_STAGES.map((s, idx) => ({
+      ...s,
+      completed: idx <= lastDoneIndex,
+      current: false,
+    }))
+    const currentIndex = Math.max(0, stages.findIndex((s) => !s.completed))
+    if (currentIndex >= 0 && currentIndex < stages.length && !stages[currentIndex].completed) {
+      stages[currentIndex].current = true
+    }
 
     return {
-      stages: this.LIFECYCLE_STAGES.map((s, idx) => ({
-        ...s,
-        completed: idx < currentIdx || order.status === 'completed',
-        current: s.key === order.status,
-      })),
-      currentStage: order.status,
-      currentIndex: currentIdx >= 0 ? currentIdx : 0,
+      stages,
+      currentStage: stages[currentIndex]?.key || 'completed',
+      currentIndex,
       statusLogs: logs || [],
-      tracking_no: order.tracking_no,
+      // 统一追踪码口径：优先 TRC 码，legacyTrackingNo 仅用于提示历史料号码
+      trackingNo: trace?.code || order.tracking_no || '',
+      legacyTrackingNo: trace?.code && order.tracking_no && order.tracking_no !== trace.code ? order.tracking_no : '',
+      traceStatus: trace?.status || '',
+      traceStage: trace?.stage || '',
+      materialStatus: order.material_status,
+      materialArrivedAt: order.arrival_date,
+      claimedBy: order.claimed_by_name || '',
+      claimedAt: order.claimed_at,
+      metrics: {
+        quantity,
+        qualifiedQty,
+        defectiveQty,
+        stockedQty,
+        processDone,
+        processTotal,
+      },
+      processes: processes.map((p) => ({
+        id: p.id,
+        name: p.process_name,
+        status: p.status,
+        outputQuantity: this.toNumber(p.output_quantity),
+        // order_processes 没有 planned_quantity 列，计划数统一取下单数量
+        plannedQuantity: quantity,
+        defectiveQuantity: this.toNumber(p.exception_quantity),
+      })),
+      // 兼容旧字段
+      tracking_no: trace?.code || order.tracking_no || '',
       material_status: order.material_status,
     }
   }

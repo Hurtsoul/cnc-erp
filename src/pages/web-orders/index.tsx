@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
-import { Plus, Search, FileDown, FileUp, Eye, Pencil, ArrowRight, CircleCheck, ListChecks, RefreshCw, Hand, Undo2, QrCode, Printer } from 'lucide-react-taro'
+import { Plus, Search, FileDown, FileUp, Eye, Pencil, CircleCheck, ListChecks, RefreshCw, Hand, Undo2, QrCode, Printer } from 'lucide-react-taro'
 import type { Order, Process } from '@/components/orders/types'
 import { OrderItemsPanel } from '@/web/order-items-panel'
 import { OrderFlowPanel } from '@/web/order-flow-panel'
@@ -55,26 +55,14 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   paused: { label: '已暂停', color: '#637089' },
 }
 
-const LIFECYCLE_STAGES = [
-  { key: 'pending', label: '待接单' },
-  { key: 'review', label: '评审' },
-  { key: 'scheduled', label: '排产' },
-  { key: 'in_progress', label: '生产' },
-  { key: 'qc', label: '质检' },
-  { key: 'shipped', label: '出货' },
-  { key: 'completed', label: '完成' },
-]
-
-// 每个阶段可以推进到的下一个状态
-const NEXT_STATUS: Record<string, { key: string; label: string }[]> = {
-  pending: [{ key: 'review', label: '进入评审' }],
-  review: [{ key: 'scheduled', label: '确认排产' }, { key: 'pending', label: '退回待接' }],
-  scheduled: [{ key: 'in_progress', label: '开始生产' }],
-  in_progress: [{ key: 'qc', label: '提交质检' }],
-  qc: [{ key: 'shipped', label: '确认出货' }],
-  shipped: [{ key: 'completed', label: '标记完成' }],
-  completed: [],
-  cancelled: [],
+// 工序状态文案（订单状态词表与工序状态词表不是一套，不能混用）
+const PROCESS_STATUS_MAP: Record<string, { label: string; color: string }> = {
+  pending: { label: '待开工', color: '#637089' },
+  in_progress: { label: '加工中', color: '#2F6BFF' },
+  completed: { label: '已完成', color: '#16A37B' },
+  paused: { label: '已暂停', color: '#F59E0B' },
+  qc: { label: '质检中', color: '#8B5CF6' },
+  cancelled: { label: '已取消', color: '#98A2B3' },
 }
 
 const PRIORITY_MAP: Record<number, { label: string; color: string }> = {
@@ -286,31 +274,37 @@ export function WebOrdersContent() {
     }
   }
 
-  const handleAdvance = async (target: { key: string; label: string }) => {
-    if (!currentOrder) return
-    const userInfo = Taro.getStorageSync('userInfo')
+  // 详情抽屉内的动作（到料/首件/报工/外协/入库/状态调整）做完后，
+  // 统一刷新「列表 + 全流程进度 + 工序列表」，避免进度条与工序停在上一步
+  const refreshDetail = async () => {
+    const orderId = currentOrder?.id
+    await fetchOrders()
+    if (!orderId) return
     try {
-      const res = await Network.request({
-        url: `/api/orders/${currentOrder.id}/advance`,
-        method: 'POST',
-        data: {
-          target_status: target.key,
-          operator_name: userInfo?.name,
-          operator_id: userInfo?.id,
-          remark: '',
-        },
-      })
-      if (res.data?.code === 200) {
-        Taro.showToast({ title: `已推进到「${target.label}」`, icon: 'none' })
-        fetchOrders()
-        const lcRes = await Network.request({ url: `/api/orders/${currentOrder.id}/lifecycle` })
-        setLifecycleData(lcRes.data?.data || null)
-      } else {
-        Taro.showToast({ title: res.data?.msg || '推进失败', icon: 'none' })
+      const [procRes, lcRes] = await Promise.allSettled([
+        Network.request({ url: `/api/processes/order/${orderId}`, method: 'GET' }),
+        Network.request({ url: `/api/orders/${orderId}/lifecycle`, method: 'GET' }),
+      ])
+      if (procRes.status === 'fulfilled') {
+        setOrderProcesses(procRes.value.data?.data || procRes.value.data || [])
+      }
+      if (lcRes.status === 'fulfilled') {
+        setLifecycleData(lcRes.value.data?.data || null)
+        const latest = lcRes.value.data?.data
+        if (latest) {
+          setCurrentOrder((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  tracking_no: latest.trackingNo || prev.tracking_no,
+                  material_status: latest.materialStatus || prev.material_status,
+                }
+              : prev,
+          )
+        }
       }
     } catch (err) {
-      console.error('[推进状态失败]', err)
-      Taro.showToast({ title: '推进失败', icon: 'none' })
+      console.error('[详情] 刷新失败:', err)
     }
   }
 
@@ -774,7 +768,7 @@ export function WebOrdersContent() {
 
       {/* Detail Sheet */}
       <Sheet open={showDetailSheet} onOpenChange={setShowDetailSheet}>
-        <SheetContent style={{ width: '820px', maxWidth: '95vw' }}>
+        <SheetContent className="overflow-y-auto overscroll-contain" style={{ width: '820px', maxWidth: '95vw' }}>
           <SheetHeader>
             <SheetTitle>订单详情 - {currentOrder?.order_no}</SheetTitle>
           </SheetHeader>
@@ -829,11 +823,7 @@ export function WebOrdersContent() {
                       orderId={currentOrder.id}
                       orderNo={currentOrder.order_no}
                       currentStatus={currentOrder.status}
-                      onStatusChange={async () => {
-                        fetchOrders()
-                        const lcRes = await Network.request({ url: `/api/orders/${currentOrder.id}/lifecycle` })
-                        setLifecycleData(lcRes.data?.data || null)
-                      }}
+                      onStatusChange={() => void refreshDetail()}
                     />
                   </View>
                 ) : null}
@@ -849,7 +839,10 @@ export function WebOrdersContent() {
                   { label: '优先级', value: PRIORITY_MAP[currentOrder.priority]?.label || '中' },
                   { label: '状态', value: STATUS_MAP[currentOrder.status]?.label || '未知' },
                   { label: '交期', value: currentOrder.deadline ? formatBeijingDate(currentOrder.deadline) : '-' },
-                  { label: '跟踪码', value: currentOrder.tracking_no || '-' },
+                  {
+                    label: '追踪码',
+                    value: lifecycleData?.trackingNo || currentOrder.tracking_no || '未生成',
+                  },
                 ].map((item) => (
                   <View key={item.label} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <Text style={{ fontSize: '11px', color: '#637089' }}>{item.label}</Text>
@@ -858,39 +851,48 @@ export function WebOrdersContent() {
                 ))}
               </View>
 
-              {/* Lifecycle progress */}
-              <View style={{ borderTop: '1px solid #E6EAF2', paddingTop: '16px' }}>
-                <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                  <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>全流程进度</Text>
-                  {lifecycleData?.currentStage && (NEXT_STATUS[lifecycleData.currentStage]?.length || 0) > 0 && (
-                    <View style={{ display: 'flex', flexDirection: 'row', gap: '6px' }}>
-                      {NEXT_STATUS[lifecycleData.currentStage]?.map((next) => (
-                        <View
-                          key={next.key}
-                          onClick={() => handleAdvance(next)}
-                          style={{
-                            padding: '4px 10px', borderRadius: '6px', backgroundColor: '#2F6BFF',
-                            cursor: 'pointer', display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px',
-                          }}
-                        >
-                          <ArrowRight size={12} color="#FFFFFF" />
-                          <Text style={{ fontSize: '11px', color: '#FFFFFF', fontWeight: 500 }}>{next.label}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
+              {lifecycleData?.legacyTrackingNo ? (
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px', marginTop: '-8px' }}>
+                  <Text style={{ fontSize: '10px', color: '#98A2B3' }}>
+                    历史料号码 {lifecycleData.legacyTrackingNo} 已统一到 TRC 追踪码，旧码扫码仍可定位到本单。
+                  </Text>
                 </View>
+              ) : null}
+
+              {/* 全流程进度：节点是否完成由「领取/到料/首件/报工/入库」真实动作推导 */}
+              <View style={{ borderTop: '1px solid #E6EAF2', paddingTop: '16px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                  <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                    <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>全流程进度</Text>
+                    <Text style={{ fontSize: '10px', color: '#98A2B3' }}>
+                      {lifecycleData?.stages?.length
+                        ? `当前：${lifecycleData.stages[lifecycleData.currentIndex]?.label || '已完成'}（节点随领取 / 到料 / 首件 / 报工 / 入库自动推进）`
+                        : '加载中…'}
+                    </Text>
+                  </View>
+                  <View
+                    onClick={() => openTraceCard(String(lifecycleData?.trackingNo || currentOrder?.tracking_no || currentOrder?.order_no || ''))}
+                    style={{
+                      padding: '4px 10px', borderRadius: '6px', backgroundColor: '#2F6BFF',
+                      cursor: 'pointer', display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px',
+                    }}
+                  >
+                    <QrCode size={12} color="#FFFFFF" />
+                    <Text style={{ fontSize: '11px', color: '#FFFFFF', fontWeight: 500 }}>打开追踪卡推进</Text>
+                  </View>
+                </View>
+
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start' }}>
-                  {LIFECYCLE_STAGES.map((stage, idx) => {
-                    const stageData = lifecycleData?.stages?.[idx]
-                    const isDone = stageData?.completed || false
-                    const isCurrent = stageData?.current || false
+                  {(lifecycleData?.stages || []).map((stage: any, idx: number) => {
+                    const isDone = Boolean(stage.completed)
+                    const isCurrent = Boolean(stage.current)
+                    const total = lifecycleData?.stages?.length || 1
                     return (
                       <View key={stage.key} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                         <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flex: 1 }}>
                           <View style={{
                             width: '20px', height: '20px', borderRadius: '50%',
-                            backgroundColor: isDone || isCurrent ? '#2F6BFF' : '#F0F3F7',
+                            backgroundColor: isDone ? '#16A37B' : isCurrent ? '#2F6BFF' : '#F0F3F7',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                           }}
                           >
@@ -902,13 +904,37 @@ export function WebOrdersContent() {
                             {stage.label}
                           </Text>
                         </View>
-                        {idx < LIFECYCLE_STAGES.length - 1 ? (
-                          <View style={{ flex: 0.3, height: '2px', backgroundColor: isDone ? '#2F6BFF' : '#E6EAF2', marginBottom: '18px' }} />
+                        {idx < total - 1 ? (
+                          <View style={{ flex: 0.3, height: '2px', backgroundColor: isDone ? '#16A37B' : '#E6EAF2', marginBottom: '18px' }} />
                         ) : null}
                       </View>
                     )
                   })}
                 </View>
+
+                {/* 数量口径小结：一眼看出卡在哪、还差多少 */}
+                <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+                  {[
+                    {
+                      label: '接单人',
+                      value: lifecycleData?.claimedBy
+                        ? lifecycleData.claimedBy
+                        : lifecycleData?.stages?.[1]?.completed
+                          ? '未登记（历史单据）'
+                          : '待领取',
+                      color: lifecycleData?.claimedBy ? '#152033' : lifecycleData?.stages?.[1]?.completed ? '#637089' : '#F59E0B',
+                    },
+                    { label: '到料', value: lifecycleData?.materialStatus === 'arrived' ? `已到货${lifecycleData?.materialArrivedAt ? `（${formatBeijingDate(lifecycleData.materialArrivedAt)}）` : ''}` : '未到料', color: lifecycleData?.materialStatus === 'arrived' ? '#16A37B' : '#F59E0B' },
+                    { label: '需求 / 合格 / 入库', value: `${lifecycleData?.metrics?.quantity ?? currentOrder?.quantity ?? 0} / ${lifecycleData?.metrics?.qualifiedQty ?? 0} / ${lifecycleData?.metrics?.stockedQty ?? 0}`, color: '#152033' },
+                    { label: '工序完成', value: `${lifecycleData?.metrics?.processDone ?? 0}/${lifecycleData?.metrics?.processTotal ?? orderProcesses.length}`, color: '#152033' },
+                  ].map((item) => (
+                    <View key={item.label} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px', padding: '4px 8px', backgroundColor: '#F6F8FB', borderRadius: '6px' }}>
+                      <Text style={{ fontSize: '10px', color: '#637089' }}>{item.label}</Text>
+                      <Text style={{ fontSize: '11px', color: item.color, fontWeight: 500 }}>{item.value}</Text>
+                    </View>
+                  ))}
+                </View>
+
                 {/* Status log */}
                 {lifecycleData?.statusLogs?.length > 0 && (
                   <View style={{ marginTop: '12px', padding: '8px 12px', backgroundColor: '#F6F8FB', borderRadius: '8px' }}>
@@ -923,25 +949,31 @@ export function WebOrdersContent() {
                 )}
               </View>
 
-              {/* Process list */}
+              {/* 工序列表：状态用工序自己的词表，计划数取下单数量，另显示合格/不良 */}
               <View style={{ borderTop: '1px solid #E6EAF2', paddingTop: '16px' }}>
-                <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033', display: 'block', marginBottom: '12px' }}>
-                  工序列表
-                </Text>
+                <View style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                  <Text style={{ fontSize: '14px', fontWeight: 600, color: '#152033' }}>工序列表</Text>
+                  <Text style={{ fontSize: '10px', color: '#98A2B3' }}>
+                    报工 / 首件在「打开追踪卡推进」里做，做完这里会同步刷新
+                  </Text>
+                </View>
                 {orderProcesses.length === 0 ? (
                   <Text style={{ fontSize: '13px', color: '#637089' }}>暂无工序数据</Text>
                 ) : (
                   <View style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {orderProcesses.map((proc, idx) => {
-                      const pStatus = STATUS_MAP[proc.status] || STATUS_MAP.pending
+                      const pStatus = PROCESS_STATUS_MAP[String(proc.status)] || PROCESS_STATUS_MAP.pending
+                      const planned = Number((proc as any).planned_quantity) || Number(currentOrder?.quantity) || 0
+                      const output = Number(proc.output_quantity) || 0
+                      const defective = Number((proc as any).exception_quantity) || 0
                       return (
                         <View
                           key={proc.id}
                           style={{
                             padding: '12px',
                             borderRadius: '8px',
-                            backgroundColor: '#F6F8FB',
-                            border: '1px solid #E6EAF2',
+                            backgroundColor: pStatus.label === '加工中' ? '#F2F6FF' : '#F6F8FB',
+                            border: `1px solid ${pStatus.label === '加工中' ? '#C7D8FF' : '#E6EAF2'}`,
                           }}
                         >
                           <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -953,10 +985,13 @@ export function WebOrdersContent() {
                               <Text style={{ fontSize: '11px', color: pStatus.color }}>{pStatus.label}</Text>
                             </Badge>
                           </View>
-                          <View style={{ display: 'flex', flexDirection: 'row', gap: '16px' }}>
+                          <View style={{ display: 'flex', flexDirection: 'row', gap: '16px', flexWrap: 'wrap' }}>
                             <Text style={{ fontSize: '11px', color: '#637089' }}>
-                              产出: {proc.output_quantity || 0}/{proc.planned_quantity || 0}
+                              合格 {output} / 计划 {planned}
                             </Text>
+                            {defective > 0 ? (
+                              <Text style={{ fontSize: '11px', color: '#EF4444' }}>不良 {defective}</Text>
+                            ) : null}
                             {proc.operator_name ? (
                               <Text style={{ fontSize: '11px', color: '#637089' }}>操作人: {proc.operator_name}</Text>
                             ) : null}
@@ -983,12 +1018,12 @@ export function WebOrdersContent() {
                   partId={currentOrder.part_number}
                   quantity={currentOrder.quantity}
                   totalAmount={currentOrder.total_amount}
-                  onChanged={fetchOrders}
+                  onChanged={() => void refreshDetail()}
                 />
               </View>
 
               {/* 零件明细跟进 */}
-              <OrderItemsPanel orderId={currentOrder.id} onChanged={fetchOrders} />
+              <OrderItemsPanel orderId={currentOrder.id} onChanged={() => void refreshDetail()} />
 
               {/* 操作留痕 */}
               <View style={{ border: '1px solid #E6EAF2', borderRadius: '10px', padding: '14px' }}>
@@ -1016,7 +1051,7 @@ export function WebOrdersContent() {
             keyword={traceKeyword}
             autoSearch={Boolean(traceKeyword)}
             compact
-            onActionDone={() => void fetchOrders()}
+            onActionDone={() => void refreshDetail()}
           />
         </DialogContent>
       </Dialog>

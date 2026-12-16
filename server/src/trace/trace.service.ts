@@ -126,6 +126,12 @@ export class TraceService {
       if (inserted) existingRows.push(inserted as TraceRow)
     }
 
+    // 统一追踪码口径：订单主追踪码一律指向 TRC 码（orders.tracking_no 不再保留历史 MT 码）
+    const primary = existingRows.find((row) => Number(row.order_id) === Number(order.id)) || existingRows[0]
+    if (primary?.code && order.tracking_no !== primary.code) {
+      await this.client.from('orders').update({ tracking_no: primary.code }).eq('id', order.id)
+    }
+
     return existingRows
   }
 
@@ -202,6 +208,19 @@ export class TraceService {
         .limit(20)
       const rows = (data || []) as TraceRow[]
       if (rows.length > 0) return { matchedBy: 'trace_code', keyword: key, codes: rows }
+    }
+
+    // 旧料号码（MT-...）兼容：历史标签扫出来仍能定位到本单的 TRC 追踪码
+    if (upper.startsWith('MT-')) {
+      const { data: mt } = await this.client
+        .from('material_tracking_codes')
+        .select('order_id')
+        .ilike('tracking_no', key)
+        .maybeSingle()
+      if (mt?.order_id) {
+        const rows = await this.ensureForOrder(Number(mt.order_id))
+        if (rows.length > 0) return { matchedBy: 'order_no', keyword: key, codes: rows }
+      }
     }
 
     // 订单号精确命中

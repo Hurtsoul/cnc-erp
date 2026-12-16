@@ -27,7 +27,9 @@ import type { MaterialReconcilePayload } from '@/components/orders/material-reco
 import { PageErrorBoundary } from '@/components/common/page-error-boundary'
 import type { Order, TimelineEvent, TraceSummary } from '@/components/orders/types'
 import {
+  isClaimable,
   isMaterialOverdue,
+  isMyClaim,
   isNearDelivery,
   isOverdue,
   progressBucket,
@@ -211,20 +213,23 @@ const OrdersPage = () => {
   // ===== 范围 / 预警 / 进度 三重筛选（全部在前端收敛，切换零等待）=====
   const meId = me.id
 
-  // 三个范围各自的数量（我的接单 / 待领取 / 全部）
+  // 三个范围各自的数量（我的接单 / 可接取 / 全部）——严格按接取名单判断
   const scopeCounts = useMemo(() => {
-    const unclaimed = allOrders.filter(o => !o.claimed_by_id).length
-    const mine = meId ? allOrders.filter(o => Number(o.claimed_by_id) === Number(meId)).length : 0
-    return { mine, unclaimed, all: allOrders.length }
+    const mine = meId ? allOrders.filter(o => isMyClaim(o, meId)).length : 0
+    const claimable = meId ? allOrders.filter(o => isClaimable(o, meId)).length : 0
+    return { mine, claimable, all: allOrders.length }
   }, [allOrders, meId])
 
   // 当前范围下的订单
   const scopedOrders = useMemo(() => {
     if (scope === 'mine') {
       if (!meId) return []
-      return allOrders.filter(o => Number(o.claimed_by_id) === Number(meId))
+      return allOrders.filter(o => isMyClaim(o, meId))
     }
-    if (scope === 'unclaimed') return allOrders.filter(o => !o.claimed_by_id)
+    if (scope === 'claimable') {
+      if (!meId) return allOrders
+      return allOrders.filter(o => isClaimable(o, meId))
+    }
     return allOrders
   }, [allOrders, scope, meId])
 
@@ -620,9 +625,13 @@ const OrdersPage = () => {
       Taro.showToast({ title: '请先登录后再领取订单', icon: 'none' })
       return
     }
+    const others = (order.claimer_names || []).filter(name => name && name !== me.name)
     const confirm = await Taro.showModal({
-      title: '领取订单',
-      content: `确认由你（${me.name || '本人'}）接手 ${order.order_no}？领取后可随时转交或释放。`,
+      title: '我来接取',
+      content:
+        others.length > 0
+          ? `${order.order_no} 已由 ${others.join('、')} 接取，你可以加入协作（多人可同时跟进），确认吗？`
+          : `确认由你（${me.name || '本人'}）接取 ${order.order_no}？接取后可随时转交或退出。`,
     })
     if (!confirm.confirm) return
     try {
@@ -631,9 +640,9 @@ const OrdersPage = () => {
         method: 'POST',
         data: { operator_id: me.id },
       })
-      console.log('[领取订单] 响应', res.data)
+      console.log('[接取订单] 响应', res.data)
       if (res.data?.code === 200) {
-        Taro.showToast({ title: '领取成功，已归入我的接单', icon: 'success' })
+        Taro.showToast({ title: res.data?.msg || '接取成功，已归入我的接单', icon: 'success' })
         setScope('mine')
         setAlertFilter(null)
         setProgressFilter('all')
@@ -672,9 +681,13 @@ const OrdersPage = () => {
   // 释放认领（后端强制留痕）
   const handleReleaseClaim = async (): Promise<boolean> => {
     if (!transferTarget) return false
+    const others = (transferTarget.claimer_names || []).filter(name => name && name !== me.name)
     const confirm = await Taro.showModal({
-      title: '释放认领',
-      content: '释放后该订单回到「待领取」，确定吗？',
+      title: '退出接取',
+      content:
+        others.length > 0
+          ? `退出后仍由 ${others.join('、')} 继续负责该订单（其他人不受影响），确定吗？`
+          : '你是唯一接取人，退出后该订单回到「可接取」，确定吗？',
     })
     if (!confirm.confirm) return false
     try {
@@ -683,9 +696,9 @@ const OrdersPage = () => {
         method: 'POST',
         data: { operator_id: me.id },
       })
-      console.log('[释放认领] 响应', res.data)
+      console.log('[退出接取] 响应', res.data)
       if (res.data?.code === 200) {
-        Taro.showToast({ title: '已释放，订单回到待领取', icon: 'success' })
+        Taro.showToast({ title: res.data?.msg || '已退出接取', icon: 'success' })
         fetchOrders()
         return true
       }
@@ -1170,15 +1183,17 @@ const OrdersPage = () => {
               </Text>
               <Text className="block text-xs text-muted-foreground mb-4 text-center px-6">
                 {scope === 'mine' && me.id
-                  ? '去「待领取」挑一单，领取后就会出现在这里'
-                  : alertFilter || progressFilter !== 'all' || searchKeyword
-                    ? '试试清空筛选或切换范围'
-                    : ''}
+                  ? '去「可接取」挑一单，接取后就会出现在这里（同一单可多人协作）'
+                  : scope === 'claimable' && me.id
+                    ? '你已经把所有未完工订单都接取了，真棒'
+                    : alertFilter || progressFilter !== 'all' || searchKeyword
+                      ? '试试清空筛选或切换范围'
+                      : ''}
               </Text>
-              {scope === 'mine' && scopeCounts.unclaimed > 0 ? (
-                <Button onClick={() => handleScopeChange('unclaimed')}>
+              {scope === 'mine' && scopeCounts.claimable > 0 ? (
+                <Button onClick={() => handleScopeChange('claimable')}>
                   <Hand size={16} color="#fff" />
-                  <Text className="ml-1 text-white">去待领取（{scopeCounts.unclaimed}）</Text>
+                  <Text className="ml-1 text-white">去可接取（{scopeCounts.claimable}）</Text>
                 </Button>
               ) : canManage && !alertFilter && progressFilter === 'all' ? (
                 <Button onClick={handleCreate}>

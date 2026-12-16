@@ -26,13 +26,17 @@ export class OrderController {
     }
   }
 
-  /** 释放订单 */
+  /** 退出接取：默认只退出本人记录，管理员可指定 employee_id 移除他人 */
   @Post(':id/release')
   @HttpCode(HttpStatus.OK)
-  async releaseOrder(@Param('id') id: string, @Req() req: Request) {
+  async releaseOrder(
+    @Param('id') id: string,
+    @Body() body: { employee_id?: number },
+    @Req() req: Request,
+  ) {
     try {
       const operator = await this.operationLog.resolveOperator(req as any);
-      return await this.orderService.releaseOrder(Number(id), operator);
+      return await this.orderService.releaseOrder(Number(id), operator, body || {});
     } catch (err: any) {
       return { code: 400, msg: err?.message || '释放失败' };
     }

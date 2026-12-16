@@ -295,35 +295,124 @@ export class OrderService {
   }
 
   /** 领取订单：领取人一律取自登录账号 */
+  /** 读取订单接取名单（多人协作），按接取时间升序 */
+  private async loadClaimers(orderId: number) {
+    const client = getSupabaseClient();
+    const { data } = await client
+      .from('order_claimers')
+      .select('employee_id, employee_name, claimed_at')
+      .eq('order_id', orderId)
+      .order('claimed_at', { ascending: true });
+    return ((data || []) as any[]).map((r) => ({
+      employeeId: Number(r.employee_id),
+      employeeName: r.employee_name || '',
+      claimedAt: r.claimed_at,
+    }));
+  }
+
+  /** 兼容旧报表：把最早接取的人写回 orders.claimed_by_*（主接单人），没人则清空 */
+  private async syncPrimaryClaimer(
+    orderId: number,
+    claimers: { employeeId: number; employeeName: string; claimedAt: string }[],
+  ) {
+    const client = getSupabaseClient();
+    const primary = claimers[0] || null;
+    await client
+      .from('orders')
+      .update({
+        claimed_by_id: primary ? primary.employeeId : null,
+        claimed_by_name: primary ? primary.employeeName : null,
+        claimed_at: primary ? primary.claimedAt : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', orderId);
+  }
+
+  /** 给订单批量挂上接取名单（列表/详情共用） */
+  private async attachClaimers(orders: any[]) {
+    if (!orders.length) return orders;
+    const client = getSupabaseClient();
+    const ids = orders.map((o) => Number(o.id)).filter((v) => !Number.isNaN(v));
+    const { data } = await client
+      .from('order_claimers')
+      .select('order_id, employee_id, employee_name, claimed_at')
+      .in('order_id', ids)
+      .order('claimed_at', { ascending: true });
+    const map = new Map<number, { employeeId: number; employeeName: string; claimedAt: string }[]>();
+    ((data || []) as any[]).forEach((r) => {
+      const key = Number(r.order_id);
+      const list = map.get(key) || [];
+      list.push({ employeeId: Number(r.employee_id), employeeName: r.employee_name || '', claimedAt: r.claimed_at });
+      map.set(key, list);
+    });
+    return orders.map((o) => {
+      const claimers = map.get(Number(o.id)) || [];
+      return {
+        ...o,
+        claimers,
+        claimer_ids: claimers.map((c) => c.employeeId),
+        claimer_names: claimers.map((c) => c.employeeName),
+      };
+    });
+  }
+
+  /**
+   * 接取订单（多人协作）：同一员工同一订单只记一次，不影响其他接取人。
+   * orders.claimed_by_* 保留最早的接取人作为主接单人，兼容旧报表。
+   */
   async claimOrder(orderId: number, operator: OperatorContext) {
     const client = getSupabaseClient();
     const { data: order, error: readError } = await client
       .from('orders')
-      .select('id, order_no, claimed_by_id, claimed_by_name')
+      .select('id, order_no, status, claimed_by_id, claimed_by_name')
       .eq('id', orderId)
       .maybeSingle();
 
     if (readError) throw new Error(readError.message);
     if (!order) throw new Error('订单不存在');
 
-    const current = order as { id: number; order_no: string; claimed_by_id: number | null; claimed_by_name: string | null };
-    if (current.claimed_by_id && current.claimed_by_id !== operator.id) {
-      throw new Error(`该订单已由 ${current.claimed_by_name || '他人'} 领取`);
+    const current = order as any;
+    if (!operator?.id) throw new Error('请先登录后再接取订单');
+    if (['completed', 'shipped', 'cancelled'].includes(String(current.status))) {
+      throw new Error('订单已完工，无需再接取');
     }
 
-    const { data, error } = await client
-      .from('orders')
-      .update({
-        claimed_by_id: operator.id,
-        claimed_by_name: operator.name,
-        claimed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', orderId)
-      .select()
-      .single();
+    const before = await this.loadClaimers(orderId);
+    if (before.some((c) => c.employeeId === Number(operator.id))) {
+      return {
+        code: 200,
+        msg: `你已在接取名单中（共 ${before.length} 人协作）`,
+        data: { order: current, claimers: before },
+      };
+    }
 
-    if (error) throw new Error(error.message);
+    const now = new Date().toISOString();
+    const { error: insertError } = await client.from('order_claimers').insert({
+      order_id: orderId,
+      employee_id: Number(operator.id),
+      employee_name: operator.name || `员工${operator.id}`,
+      claimed_at: now,
+    });
+
+    if (insertError) {
+      // 并发重复提交：唯一键冲突视为已接取，不报错
+      if (String((insertError as any).code) === '23505') {
+        const dup = await this.loadClaimers(orderId);
+        return { code: 200, msg: '你已在接取名单中', data: { order: current, claimers: dup } };
+      }
+      throw new Error(insertError.message);
+    }
+
+    const after = await this.loadClaimers(orderId);
+    await this.syncPrimaryClaimer(orderId, after);
+
+    // 还没进入生产的单，接取后推进为“已排产”
+    if (['pending', 'review'].includes(String(current.status))) {
+      await client
+        .from('orders')
+        .update({ status: 'scheduled', updated_at: now })
+        .eq('id', orderId);
+    }
 
     await this.operationLog.log(
       {
@@ -331,26 +420,40 @@ export class OrderService {
         entity_id: orderId,
         entity_no: current.order_no,
         action: 'claim',
-        summary: `${operator.name} 领取了订单 ${current.order_no}`,
+        summary: `${operator.name} 接取了订单 ${current.order_no}（当前共 ${after.length} 人协作）`,
         field_changes: {
-          领取人: { before: current.claimed_by_name || null, after: operator.name },
+          接取人: {
+            before: before.map((c) => c.employeeName).join('、') || null,
+            after: after.map((c) => c.employeeName).join('、'),
+          },
         },
       },
       operator,
     );
 
-    // 领单即保证有 TRC 追踪码，并把订单主追踪码统一到 TRC 口径
+    // 接单即保证有 TRC 追踪码，并把订单主追踪码统一到 TRC 口径
     try {
       await this.traceService.ensureForOrder(orderId);
     } catch (e) {
-      console.warn('[领取订单] 追踪码补齐失败（不影响领取）', e);
+      console.warn('[接取订单] 追踪码补齐失败（不影响接取）', e);
     }
 
-    return { code: 200, msg: 'success', data };
+    const { data: fresh } = await client.from('orders').select('*').eq('id', orderId).maybeSingle();
+    const claimers = await this.loadClaimers(orderId);
+    return {
+      code: 200,
+      msg: after.length > 1 ? `接取成功，当前共 ${after.length} 人协作` : '接取成功',
+      data: {
+        ...(fresh || {}),
+        claimers,
+        claimer_ids: claimers.map((c) => c.employeeId),
+        claimer_names: claimers.map((c) => c.employeeName),
+      },
+    };
   }
 
-  /** 释放订单：仅本人或管理员可释放 */
-  async releaseOrder(orderId: number, operator: OperatorContext) {
+  /** 退出接取：默认只退出本人记录；管理员可指定 employee_id 移除他人 */
+  async releaseOrder(orderId: number, operator: OperatorContext, payload?: { employee_id?: number }) {
     const client = getSupabaseClient();
     const { data: order, error: readError } = await client
       .from('orders')
@@ -361,27 +464,28 @@ export class OrderService {
     if (readError) throw new Error(readError.message);
     if (!order) throw new Error('订单不存在');
 
-    const current = order as { id: number; order_no: string; claimed_by_id: number | null; claimed_by_name: string | null };
-    if (!current.claimed_by_id) {
-      return { code: 200, msg: '该订单尚未领取', data: order };
-    }
-    if (current.claimed_by_id !== operator.id && operator.role !== 'admin') {
-      throw new Error('只有领取人本人或管理员可以释放该订单');
+    const current = order as any;
+    const targetId = Number(payload?.employee_id || operator?.id);
+    const isAdmin = operator?.role === 'admin';
+    if (targetId !== Number(operator?.id) && !isAdmin) {
+      throw new Error('只能退出自己的接取记录');
     }
 
-    const { data, error } = await client
-      .from('orders')
-      .update({
-        claimed_by_id: null,
-        claimed_by_name: null,
-        claimed_at: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', orderId)
-      .select()
-      .single();
+    const before = await this.loadClaimers(orderId);
+    const mine = before.find((c) => c.employeeId === targetId);
+    if (!mine) {
+      return { code: 200, msg: '不在接取名单中', data: { order: current, claimers: before } };
+    }
 
+    const { error } = await client
+      .from('order_claimers')
+      .delete()
+      .eq('order_id', orderId)
+      .eq('employee_id', targetId);
     if (error) throw new Error(error.message);
+
+    const after = await this.loadClaimers(orderId);
+    await this.syncPrimaryClaimer(orderId, after);
 
     await this.operationLog.log(
       {
@@ -389,18 +493,28 @@ export class OrderService {
         entity_id: orderId,
         entity_no: current.order_no,
         action: 'release',
-        summary: `${operator.name} 释放了订单 ${current.order_no}`,
+        summary: `${mine.employeeName || operator.name} 退出了订单 ${current.order_no} 的接取`,
         field_changes: {
-          领取人: { before: current.claimed_by_name || null, after: null },
+          接取人: {
+            before: before.map((c) => c.employeeName).join('、'),
+            after: after.map((c) => c.employeeName).join('、') || null,
+          },
         },
       },
       operator,
     );
 
-    return { code: 200, msg: 'success', data };
+    return {
+      code: 200,
+      msg: after.length ? `已退出，仍由 ${after.map((c) => c.employeeName).join('、')} 负责` : '已退出接取，订单重新可接取',
+      data: { order: current, claimers: after },
+    };
   }
 
-  /** 转交订单给其他接单人：领取人本人或管理员可操作，强制留痕 */
+  /**
+   * 转交：把自己在名单里的那一条交给目标同事（其他人不受影响）。
+   * 目标若已在名单中，则本人直接退出，等于把份额交接给目标。
+   */
   async transferOrder(
     orderId: number,
     payload: { employee_id?: number; employee_name?: string },
@@ -415,16 +529,7 @@ export class OrderService {
 
     if (readError) throw new Error(readError.message);
     if (!order) throw new Error('订单不存在');
-
-    const current = order as {
-      id: number;
-      order_no: string;
-      claimed_by_id: number | null;
-      claimed_by_name: string | null;
-    };
-    if (current.claimed_by_id && current.claimed_by_id !== operator.id && operator.role !== 'admin') {
-      throw new Error('只有领取人本人或管理员可以转交该订单');
-    }
+    const current = order as any;
 
     let target: { id: number; name: string } | null = null;
     if (payload?.employee_id) {
@@ -448,22 +553,38 @@ export class OrderService {
       target = { id: Number(emp.id), name: String(emp.name || '') };
     }
     if (!target) throw new Error('请选择接收人');
-    if (current.claimed_by_id === target.id) throw new Error(`该订单已经在 ${target.name} 名下`);
+    if (target.id === Number(operator?.id)) throw new Error('不能转交给自己');
+
+    const before = await this.loadClaimers(orderId);
+    const mine = before.find((c) => c.employeeId === Number(operator?.id));
+    const isAdmin = operator?.role === 'admin';
+    if (!mine && !isAdmin) throw new Error('你不在该订单的接取名单中，无法转交');
+
+    const exists = before.find((c) => c.employeeId === target!.id);
+    if (exists && !mine) throw new Error(`${target.name} 已在接取名单中`);
 
     const now = new Date().toISOString();
-    const { data, error } = await client
-      .from('orders')
-      .update({
-        claimed_by_id: target.id,
-        claimed_by_name: target.name,
+    if (mine && exists) {
+      await client.from('order_claimers').delete().eq('order_id', orderId).eq('employee_id', mine.employeeId);
+    } else if (mine) {
+      const { error } = await client
+        .from('order_claimers')
+        .update({ employee_id: target.id, employee_name: target.name, claimed_at: now })
+        .eq('order_id', orderId)
+        .eq('employee_id', mine.employeeId);
+      if (error) throw new Error(error.message);
+    } else {
+      const { error } = await client.from('order_claimers').insert({
+        order_id: orderId,
+        employee_id: target.id,
+        employee_name: target.name,
         claimed_at: now,
-        updated_at: now,
-      })
-      .eq('id', orderId)
-      .select()
-      .single();
+      });
+      if (error) throw new Error(error.message);
+    }
 
-    if (error) throw new Error(error.message);
+    const after = await this.loadClaimers(orderId);
+    await this.syncPrimaryClaimer(orderId, after);
 
     await this.operationLog.log(
       {
@@ -471,15 +592,28 @@ export class OrderService {
         entity_id: orderId,
         entity_no: current.order_no,
         action: 'transfer',
-        summary: `${operator.name} 把订单 ${current.order_no} 转交给 ${target.name}`,
+        summary: `${operator.name} 把订单 ${current.order_no} 的接取转交给 ${target.name}`,
         field_changes: {
-          领取人: { before: current.claimed_by_name || '待领取', after: target.name },
+          接取人: {
+            before: before.map((c) => c.employeeName).join('、') || null,
+            after: after.map((c) => c.employeeName).join('、'),
+          },
         },
       },
       operator,
     );
 
-    return { code: 200, msg: `已转交给 ${target.name}`, data };
+    const { data: fresh } = await client.from('orders').select('*').eq('id', orderId).maybeSingle();
+    return {
+      code: 200,
+      msg: `已转交给 ${target.name}`,
+      data: {
+        ...(fresh || {}),
+        claimers: after,
+        claimer_ids: after.map((c) => c.employeeId),
+        claimer_names: after.map((c) => c.employeeName),
+      },
+    };
   }
 
   /** 来料入库对账：对比应到/实到，记录差异说明，同步到料状态与追踪码，解除待料预警 */
@@ -649,7 +783,7 @@ export class OrderService {
     return {
       code: 200,
       msg: 'success',
-      data: detailedOrders
+      data: await this.attachClaimers(detailedOrders)
     };
   }
 
@@ -722,7 +856,7 @@ export class OrderService {
     return {
       code: 200,
       msg: 'success',
-      data: detailedOrders
+      data: await this.attachClaimers(detailedOrders)
     };
   }
 
@@ -743,10 +877,11 @@ export class OrderService {
       throw new HttpException('订单不存在或已被删除', HttpStatus.NOT_FOUND);
     }
 
+    const [withClaimers] = await this.attachClaimers([data]);
     return {
       code: 200,
       msg: 'success',
-      data
+      data: withClaimers
     };
   }
 
@@ -2424,10 +2559,13 @@ export class OrderService {
     const firstArticleStatus = trace?.first_article_status ? String(trace.first_article_status) : ''
     const allProcessDone = processTotal > 0 && processDone >= processTotal
 
+    // 接取名单（多人协作）
+    const claimers = await this.loadClaimers(orderId)
+
     // 各节点的完成判定：全部基于真实动作，状态字符串只作兜底
     const stageDone: Record<string, boolean> = {
       created: true,
-      claimed: Boolean(order.claimed_by_id || order.claimed_at),
+      claimed: claimers.length > 0 || Boolean(order.claimed_by_id || order.claimed_at),
       material: String(order.material_status || '') === 'arrived',
       first_article: firstArticleStatus === 'passed' || hasOutput,
       producing: allProcessDone || stockedQty > 0 || ['partial_stock', 'completed'].includes(String(order.status)),
@@ -2465,8 +2603,10 @@ export class OrderService {
       traceStage: trace?.stage || '',
       materialStatus: order.material_status,
       materialArrivedAt: order.arrival_date,
-      claimedBy: order.claimed_by_name || '',
-      claimedAt: order.claimed_at,
+      claimedBy: claimers[0]?.employeeName || order.claimed_by_name || '',
+      claimedAt: claimers[0]?.claimedAt || order.claimed_at,
+      claimers,
+      claimerIds: claimers.map((c) => c.employeeId),
       metrics: {
         quantity,
         qualifiedQty,

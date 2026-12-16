@@ -9,8 +9,11 @@ import {
   STATUS_COLORS,
   STATUS_LABELS,
   buildFlowSteps,
+  claimerText,
   currentStageText,
   deliveryBadge,
+  isClaimable,
+  isMyClaim,
   materialInfo,
   quantityProgress,
 } from './order-flow-helpers'
@@ -51,16 +54,18 @@ export function OrderFlowCard({
   const steps = buildFlowSteps(order, trace)
   const percent = quantityProgress(order, trace)
   const statusColor = STATUS_COLORS[order.status] || '#637089'
-  const unclaimed = !order.claimed_by_id
-  const isMine = Boolean(meId && order.claimed_by_id && Number(order.claimed_by_id) === Number(meId))
+  const claimers = order.claimer_names || (order.claimers || []).map((c) => c.employeeName).filter(Boolean)
+  const unclaimed = claimers.length === 0
+  const isMine = isMyClaim(order, meId)
+  const canClaim = isClaimable(order, meId)
   const materialArrived = order.material_status === 'arrived' || order.material_status === 'in_production' || order.material_status === 'completed'
   const qualified = Number(trace?.qualifiedQuantity ?? 0)
   const stocked = Number(trace?.stockedQuantity ?? 0)
   const defective = Number(trace?.defectiveQuantity ?? 0)
 
   const PRIMARY_ACTION = (() => {
-    if (unclaimed) {
-      return { label: '领取订单', icon: Hand, onClick: onClaim }
+    if (canClaim) {
+      return { label: unclaimed ? '我来接取' : '我也要接取', icon: Hand, onClick: onClaim }
     }
     if (!materialArrived) {
       return { label: '来料对账', icon: ClipboardCheck, onClick: onReconcile }
@@ -165,9 +170,9 @@ export function OrderFlowCard({
         <Text className="block text-xs flex-1" style={{ color: '#637089' }}>
           {currentStageText(order, trace)}
         </Text>
-        <View className="px-2 py-1 rounded-md" style={{ backgroundColor: unclaimed ? 'rgba(239,68,68,0.10)' : 'rgba(22,163,123,0.10)' }}>
-          <Text className="block text-xs" style={{ color: unclaimed ? '#EF4444' : '#16A37B' }}>
-            {unclaimed ? '待领取' : isMine ? '我' : order.claimed_by_name || '已领取'}
+        <View className="px-2 py-1 rounded-md" style={{ backgroundColor: unclaimed ? 'rgba(239,68,68,0.10)' : isMine ? 'rgba(47,107,255,0.10)' : 'rgba(22,163,123,0.10)' }}>
+          <Text className="block text-xs" style={{ color: unclaimed ? '#EF4444' : isMine ? '#2F6BFF' : '#16A37B' }}>
+            {unclaimed ? '待接取' : `已接取：${claimerText(order)}${isMine ? '（含我）' : ''}`}
           </Text>
         </View>
       </View>

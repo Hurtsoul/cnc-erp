@@ -152,14 +152,19 @@ export function WebOrdersContent() {
   const sessionUser = useMemo(() => getSessionUser(), [])
   const [claimingId, setClaimingId] = useState<number | null>(null)
 
+  const orderIsMine = (order: Order) =>
+    (order.claimer_ids || (order.claimers || []).map((c) => c.employeeId)).some(
+      (id) => Number(id) === Number(sessionUser.id),
+    )
+
   const handleClaimToggle = async (order: Order) => {
-    const isMine = order.claimed_by_id === sessionUser.id
+    const isMine = orderIsMine(order)
     try {
       setClaimingId(order.id)
       const res = await Network.request({
         url: `/api/orders/${order.id}/${isMine ? 'release' : 'claim'}`,
         method: 'POST',
-        data: {},
+        data: { operator_id: sessionUser.id },
       })
       console.log(`[订单${isMine ? '释放' : '领取'}] 响应:`, res.data)
       const body = res.data || {}
@@ -167,8 +172,9 @@ export function WebOrdersContent() {
         Taro.showToast({ title: body.msg || '操作失败', icon: 'none' })
         return
       }
-      Taro.showToast({ title: isMine ? '已释放' : '已领取', icon: 'success' })
+      Taro.showToast({ title: body.msg || (isMine ? '已退出接取' : '接取成功'), icon: 'success' })
       fetchOrders()
+      if (currentOrder?.id === order.id) refreshDetail()
     } catch (err) {
       console.error('[订单领取] 失败:', err)
       Taro.showToast({ title: '操作失败', icon: 'none' })
@@ -605,17 +611,29 @@ export function WebOrdersContent() {
                       style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {order.claimed_by_name ? (
+                      {(order.claimer_names || []).length > 0 ? (
                         <>
                           <Text style={{ fontSize: '12px', color: '#16A37B' }} numberOfLines={1}>
-                            {order.claimed_by_name}
+                            {(order.claimer_names || []).includes(sessionUser.name || '')
+                              ? (order.claimer_names || []).join('、')
+                              : (order.claimer_names || []).join('、')}
                           </Text>
-                          {(order.claimed_by_id === sessionUser.id || sessionUser.isAdmin) && (
+                          {orderIsMine(order) ? (
                             <View
                               onClick={() => claimingId !== order.id && handleClaimToggle(order)}
                               style={{ padding: '4px', cursor: 'pointer', opacity: claimingId === order.id ? 0.4 : 1 }}
                             >
                               <Undo2 size={13} color="#637089" />
+                            </View>
+                          ) : (
+                            <View
+                              onClick={() => claimingId !== order.id && handleClaimToggle(order)}
+                              style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '2px', padding: '2px 6px', border: '1px dashed #2F6BFF', borderRadius: '6px', cursor: 'pointer', opacity: claimingId === order.id ? 0.4 : 1 }}
+                            >
+                              <Hand size={12} color="#2F6BFF" />
+                              <Text style={{ fontSize: '11px', color: '#2F6BFF' }}>
+                                {claimingId === order.id ? '处理中' : '我也接'}
+                              </Text>
                             </View>
                           )}
                         </>
@@ -792,6 +810,18 @@ export function WebOrdersContent() {
                   <Text style={{ fontSize: '12px' }}>打印整张 PO 标签</Text>
                 </View>
               </Button>
+              <Button
+                size="sm"
+                onClick={() => claimingId !== currentOrder.id && handleClaimToggle(currentOrder)}
+                style={{ height: '30px' }}
+              >
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  {orderIsMine(currentOrder) ? <Undo2 size={13} color="#FFFFFF" /> : <Hand size={13} color="#FFFFFF" />}
+                  <Text style={{ fontSize: '12px', color: '#FFFFFF' }}>
+                    {orderIsMine(currentOrder) ? '退出接取' : '我来接取'}
+                  </Text>
+                </View>
+              </Button>
             </View>
           )}
           {currentOrder && (
@@ -916,13 +946,13 @@ export function WebOrdersContent() {
                 <View style={{ display: 'flex', flexDirection: 'row', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
                   {[
                     {
-                      label: '接单人',
-                      value: lifecycleData?.claimedBy
-                        ? lifecycleData.claimedBy
+                      label: `接取人${(lifecycleData?.claimers || []).length > 1 ? `（${(lifecycleData?.claimers || []).length} 人协作）` : ''}`,
+                      value: (lifecycleData?.claimers || []).length
+                        ? (lifecycleData?.claimers || []).map((c: any) => c.employeeName).join('、')
                         : lifecycleData?.stages?.[1]?.completed
                           ? '未登记（历史单据）'
-                          : '待领取',
-                      color: lifecycleData?.claimedBy ? '#152033' : lifecycleData?.stages?.[1]?.completed ? '#637089' : '#F59E0B',
+                          : '暂无人接取',
+                      color: (lifecycleData?.claimers || []).length ? '#152033' : lifecycleData?.stages?.[1]?.completed ? '#637089' : '#F59E0B',
                     },
                     { label: '到料', value: lifecycleData?.materialStatus === 'arrived' ? `已到货${lifecycleData?.materialArrivedAt ? `（${formatBeijingDate(lifecycleData.materialArrivedAt)}）` : ''}` : '未到料', color: lifecycleData?.materialStatus === 'arrived' ? '#16A37B' : '#F59E0B' },
                     { label: '需求 / 合格 / 入库', value: `${lifecycleData?.metrics?.quantity ?? currentOrder?.quantity ?? 0} / ${lifecycleData?.metrics?.qualifiedQty ?? 0} / ${lifecycleData?.metrics?.stockedQty ?? 0}`, color: '#152033' },

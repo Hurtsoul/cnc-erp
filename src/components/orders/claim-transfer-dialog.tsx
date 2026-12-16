@@ -30,7 +30,7 @@ interface ClaimTransferDialogProps {
   onRelease: () => Promise<boolean>
 }
 
-/** 转交接单人 / 释放认领（强制留痕由后端写操作日志） */
+/** 转交 / 退出接取（多人协作：只处理本人那一条记录，强制留痕由后端写操作日志） */
 export function ClaimTransferDialog({ open, onOpenChange, order, onTransfer, onRelease }: ClaimTransferDialogProps) {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [keyword, setKeyword] = useState('')
@@ -53,7 +53,8 @@ export function ClaimTransferDialog({ open, onOpenChange, order, onTransfer, onR
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
     return employees.filter((e) => {
-      if (order?.claimed_by_id && Number(e.id) === Number(order.claimed_by_id)) return false
+      const takenIds = order?.claimer_ids || (order?.claimers || []).map((c) => c.employeeId) || []
+      if (takenIds.some((id) => Number(id) === Number(e.id))) return false
       if (!kw) return true
       return (
         String(e.name || '').toLowerCase().includes(kw) ||
@@ -61,7 +62,7 @@ export function ClaimTransferDialog({ open, onOpenChange, order, onTransfer, onR
         String(e.position || '').toLowerCase().includes(kw)
       )
     })
-  }, [employees, keyword, order?.claimed_by_id])
+  }, [employees, keyword, order?.claimer_ids, order?.claimers])
 
   const handleTransfer = async (employee: Employee) => {
     setSubmitting(true)
@@ -75,8 +76,11 @@ export function ClaimTransferDialog({ open, onOpenChange, order, onTransfer, onR
 
   const handleRelease = async () => {
     const result = await Taro.showModal({
-      title: '释放认领',
-      content: '释放后该订单回到「待领取」，任何人都可以领取。确定释放吗？',
+      title: '退出接取',
+      content:
+        (order?.claimer_names || []).filter(Boolean).length > 1
+          ? '退出后其他接取人仍继续负责该订单，确定退出吗？'
+          : '如果你是唯一接取人，退出后该订单回到「可接取」，确定退出吗？',
     })
     if (!result.confirm) return
     setSubmitting(true)
@@ -92,9 +96,11 @@ export function ClaimTransferDialog({ open, onOpenChange, order, onTransfer, onR
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-full">
         <DialogHeader>
-          <DialogTitle>转交 / 释放认领</DialogTitle>
+          <DialogTitle>转交 / 退出接取</DialogTitle>
           <DialogDescription>
-            {order ? `${order.order_no} · 当前接单人：${order.claimed_by_name || '待领取'}` : ''}
+            {order
+              ? `${order.order_no} · 已接取：${(order.claimer_names || []).filter(Boolean).join('、') || '暂无人接取'}（可多人协作，转交只影响你自己那一条）`
+              : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -141,7 +147,7 @@ export function ClaimTransferDialog({ open, onOpenChange, order, onTransfer, onR
               <Text className="text-sm">关闭</Text>
             </Button>
             <Button variant="destructive" className="flex-1 h-10" disabled={submitting} onClick={handleRelease}>
-              <Text className="text-sm text-white">释放认领</Text>
+              <Text className="text-sm text-white">退出接取</Text>
             </Button>
           </View>
         </DialogFooter>

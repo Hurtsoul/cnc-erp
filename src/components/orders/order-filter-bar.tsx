@@ -10,7 +10,7 @@ import {
 
 interface OrderFilterBarProps {
   scope: OrderScope
-  scopeCounts: { mine: number; unclaimed: number; all: number }
+  scopeCounts: { mine: number; claimable: number; all: number }
   onScopeChange: (scope: OrderScope) => void
   alertCounts: { overdue: number; near: number; material: number }
   alertFilter: AlertFilter
@@ -23,7 +23,7 @@ interface OrderFilterBarProps {
 
 const SCOPE_ITEMS: Array<{ key: OrderScope; label: string }> = [
   { key: 'mine', label: '我的接单' },
-  { key: 'unclaimed', label: '待领取' },
+  { key: 'claimable', label: '可接取' },
   { key: 'all', label: '全部' },
 ]
 
@@ -49,11 +49,11 @@ export function OrderFilterBar({
 
   return (
     <View className="flex flex-col gap-2">
-      {/* 范围切换：我的接单 / 待领取 / 全部 */}
+      {/* 范围切换：我的接单 / 可接取 / 全部（多人协作口径） */}
       <View className="flex items-center gap-1 p-1 rounded-xl bg-surface-container">
         {SCOPE_ITEMS.map((item) => {
           const active = scope === item.key
-          const count = item.key === 'mine' ? scopeCounts.mine : item.key === 'unclaimed' ? scopeCounts.unclaimed : scopeCounts.all
+          const count = item.key === 'mine' ? scopeCounts.mine : item.key === 'claimable' ? scopeCounts.claimable : scopeCounts.all
           return (
             <View
               key={item.key}
@@ -78,8 +78,14 @@ export function OrderFilterBar({
         })}
       </View>
 
-      {scope === 'mine' && meName ? (
-        <Text className="block text-xs text-muted-foreground">当前接单人：{meName}</Text>
+      {meName ? (
+        <Text className="block text-xs text-muted-foreground">
+          {scope === 'mine'
+            ? `当前账号：${meName}（仅显示我已接取的订单）`
+            : scope === 'claimable'
+              ? `当前账号：${meName}（显示我还没接取的未完工订单，可由多人协作）`
+              : `当前账号：${meName}（全部订单，含他人接取）`}
+        </Text>
       ) : null}
 
       {/* 交期预警摘要条：点击可一键筛选 */}

@@ -2,8 +2,8 @@
 import { formatBeijingDate, todayBeijingDate } from '@/utils/date'
 import type { Order, TraceSummary } from './types'
 
-/** 订单范围：我的接单 / 待领取 / 全部 */
-export type OrderScope = 'mine' | 'unclaimed' | 'all'
+/** 订单范围：我的接单 / 可接取 / 全部（多人协作口径） */
+export type OrderScope = 'mine' | 'claimable' | 'all'
 
 /** 进度筛选分桶 */
 export type ProgressBucket = 'material' | 'working' | 'partial' | 'completed'
@@ -11,6 +11,32 @@ export type ProgressFilter = 'all' | ProgressBucket
 
 /** 交期预警筛选 */
 export type AlertFilter = null | 'overdue' | 'near' | 'material'
+
+/** 订单是否已完成（不可再接取） */
+export function isFinished(order: Order): boolean {
+  return ['completed', 'shipped', 'cancelled'].includes(String(order.status))
+}
+
+/** 我已接取该订单（严格按接取名单判断，不看主接单人字段） */
+export function isMyClaim(order: Order, meId?: number | null): boolean {
+  if (!meId) return false
+  const ids = order.claimer_ids || (order.claimers || []).map((c) => c.employeeId)
+  return ids.some((id) => Number(id) === Number(meId))
+}
+
+/** 我还能接取：本人不在名单里，且订单未完工 */
+export function isClaimable(order: Order, meId?: number | null): boolean {
+  if (!meId) return false
+  if (isFinished(order)) return false
+  return !isMyClaim(order, meId)
+}
+
+/** 接取人名单文案 */
+export function claimerText(order: Order): string {
+  const names = order.claimer_names || (order.claimers || []).map((c) => c.employeeName).filter(Boolean)
+  if (!names.length) return '暂无人接取'
+  return names.join('、')
+}
 
 export const STATUS_LABELS: Record<string, string> = {
   pending: '待处理',

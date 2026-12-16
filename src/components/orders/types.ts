@@ -24,10 +24,14 @@ export interface Order {
   thumbnail?: string
   /** 订单金额（导入明细时按 Σ总价 汇总） */
   total_amount?: number
-  /** 领取人（由登录账号写入，后端留痕） */
+  /** 主接单人（兼容旧报表：等于最早接取的人） */
   claimed_by_id?: number | null
   claimed_by_name?: string | null
   claimed_at?: string | null
+  /** 接取名单（多人协作）：同一订单可被多人接取 */
+  claimers?: OrderClaimer[]
+  claimer_ids?: number[]
+  claimer_names?: string[]
   /** 交期（拆单模型下以 delivery_date 为准，deadline 为兼容字段） */
   delivery_date?: string | null
   order_date?: string | null
@@ -38,6 +42,13 @@ export interface Order {
   material_reconcile_note?: string | null
   material_reconciled_by?: string | null
   material_reconciled_at?: string | null
+}
+
+/** 订单接取人（多人协作） */
+export interface OrderClaimer {
+  employeeId: number
+  employeeName: string
+  claimedAt?: string | null
 }
 
 /** 追踪码摘要（GET /api/trace/codes 返回结构） */

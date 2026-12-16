@@ -10,11 +10,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Network } from '@/network'
 import { useLiveSync } from '@/hooks/use-live-sync'
-import { Pencil, RotateCcw, RefreshCw, ClipboardList, ListChecks } from 'lucide-react-taro'
+import { Pencil, RotateCcw, RefreshCw, ClipboardList, ListChecks, CalendarClock } from 'lucide-react-taro'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BatchBar } from '@/web/batch-bar'
 import { BulkCreateDialog } from '@/web/bulk-create-dialog'
 import { runBulkCreate, runBulkDelete } from '@/web/bulk-actions'
+import { ScheduleOrderDialog } from '@/web/schedule-order-dialog'
+import { getSessionUser } from '@/utils/session'
 
 /** 排程数据源：订单工序（order_processes），与小程序车间作业同源 */
 interface ScheduleRow {
@@ -32,7 +34,15 @@ interface ScheduleRow {
   employee_name?: string | null
   start_time?: string | null
   end_time?: string | null
+  planned_start_time?: string | null
+  planned_end_time?: string | null
+  scheduled_at?: string | null
+  scheduled_by?: string | null
+  schedule_state?: 'unscheduled' | 'scheduled' | 'started' | 'finished' | string
   output_quantity?: number
+  order_quantity?: number
+  progress_percent?: number
+  delivery_date?: string | null
 }
 
 interface MachineOption {
@@ -47,12 +57,22 @@ interface EmployeeOption {
   employee_no?: string
 }
 
+const GRID_COLS = '60px 130px 120px 110px 90px 150px 150px 90px 80px 70px'
+const GRID_COLS_BATCH = `28px ${GRID_COLS}`
+
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   pending: { label: '待开工', color: '#637089' },
   producing: { label: '生产中', color: '#2F6BFF' },
   in_progress: { label: '生产中', color: '#2F6BFF' },
   paused: { label: '已暂停', color: '#F59E0B' },
   completed: { label: '已完成', color: '#16A34A' },
+}
+
+const SCHEDULE_STATE_MAP: Record<string, { label: string; color: string }> = {
+  unscheduled: { label: '未排程', color: '#8C97AB' },
+  scheduled: { label: '已排程', color: '#2F6BFF' },
+  started: { label: '已开工', color: '#F59E0B' },
+  finished: { label: '已完工', color: '#16A34A' },
 }
 
 const fmtTime = (t?: string | null) => {
@@ -81,10 +101,16 @@ export function WebScheduleContent() {
   const [batchMachine, setBatchMachine] = useState('')
   const [batchEmployee, setBatchEmployee] = useState('')
   const [showBulkCreate, setShowBulkCreate] = useState(false)
+  const [showOrderDialog, setShowOrderDialog] = useState(false)
+
+  // 排程留痕需要操作人（后端优先 token / x-operator-id，这里兜底走 body）
+  const operatorId = Number(getSessionUser()?.id) || undefined
   const [current, setCurrent] = useState<ScheduleRow | null>(null)
   const [formData, setFormData] = useState({
     machine_id: '',
     employee_id: '',
+    planned_start_time: '',
+    planned_end_time: '',
     start_time: '',
     end_time: '',
     status: 'pending',
@@ -132,19 +158,24 @@ export function WebScheduleContent() {
     }
   }
 
-  const visibleRows = onlyScheduled
-    ? rows.filter((r) => r.machine_id || r.employee_id || r.start_time)
-    : rows
+  const isScheduled = (r: ScheduleRow) =>
+    r.schedule_state ? r.schedule_state !== 'unscheduled' : Boolean(r.machine_id || r.employee_id || r.planned_start_time)
 
-  const scheduledCount = rows.filter((r) => r.machine_id || r.employee_id || r.start_time).length
+  const visibleRows = onlyScheduled ? rows.filter(isScheduled) : rows
+
+  const scheduledCount = rows.filter(isScheduled).length
+  const startedCount = rows.filter((r) => r.schedule_state === 'started').length
   const todayStr = new Date().toISOString().split('T')[0]
-  const todayCount = rows.filter((r) => (r.start_time || '').startsWith(todayStr)).length
+  const todayCount = rows.filter((r) => (r.planned_start_time || r.start_time || '').startsWith(todayStr)).length
 
   const handleEdit = (item: ScheduleRow) => {
     setCurrent(item)
     setFormData({
       machine_id: item.machine_id ? String(item.machine_id) : '',
       employee_id: item.employee_id ? String(item.employee_id) : '',
+      // 排程弹窗编辑的是「计划时间」，实际开工/完工时间由车间报工写入，只读展示
+      planned_start_time: item.planned_start_time ? item.planned_start_time.substring(0, 16).replace('T', ' ') : '',
+      planned_end_time: item.planned_end_time ? item.planned_end_time.substring(0, 16).replace('T', ' ') : '',
       start_time: item.start_time ? item.start_time.substring(0, 16).replace('T', ' ') : '',
       end_time: item.end_time ? item.end_time.substring(0, 16).replace('T', ' ') : '',
       status: item.status || 'pending',
@@ -161,12 +192,12 @@ export function WebScheduleContent() {
 
   const handleSave = async () => {
     if (!current) return
-    if (formData.start_time && !toIso(formData.start_time)) {
-      Taro.showToast({ title: '开始时间格式应为 2026-11-20 08:00', icon: 'none' })
+    if (formData.planned_start_time && !toIso(formData.planned_start_time)) {
+      Taro.showToast({ title: '计划开始格式应为 2026-11-20 08:00', icon: 'none' })
       return
     }
-    if (formData.end_time && !toIso(formData.end_time)) {
-      Taro.showToast({ title: '结束时间格式应为 2026-11-20 17:00', icon: 'none' })
+    if (formData.planned_end_time && !toIso(formData.planned_end_time)) {
+      Taro.showToast({ title: '计划结束格式应为 2026-11-20 17:00', icon: 'none' })
       return
     }
     try {
@@ -176,9 +207,10 @@ export function WebScheduleContent() {
         data: {
           machine_id: formData.machine_id ? Number(formData.machine_id) : null,
           employee_id: formData.employee_id ? Number(formData.employee_id) : null,
-          start_time: toIso(formData.start_time),
-          end_time: toIso(formData.end_time),
+          planned_start_time: toIso(formData.planned_start_time),
+          planned_end_time: toIso(formData.planned_end_time),
           status: formData.status,
+          operator_id: operatorId,
         },
       })
       setShowFormDialog(false)
@@ -195,7 +227,13 @@ export function WebScheduleContent() {
       await Network.request({
         url: `/api/processes/${item.id}`,
         method: 'PUT',
-        data: { machine_id: null, employee_id: null, start_time: null, end_time: null },
+        data: {
+          machine_id: null,
+          employee_id: null,
+          planned_start_time: null,
+          planned_end_time: null,
+          operator_id: operatorId,
+        },
       })
       fetchSchedules()
       Taro.showToast({ title: '已取消排程', icon: 'success' })
@@ -208,6 +246,7 @@ export function WebScheduleContent() {
   const metricCards = [
     { title: '工序总数', value: rows.length },
     { title: '已排程', value: scheduledCount },
+    { title: '已开工', value: startedCount },
     { title: '今日排程', value: todayCount },
   ]
 
@@ -264,7 +303,7 @@ export function WebScheduleContent() {
       const res = await Network.request({
         url: '/api/processes/batch-update',
         method: 'POST',
-        data: { ids: selectedIdList, patch },
+        data: { ids: selectedIdList, patch, operator_id: operatorId },
       })
       const count = res.data?.data?.count ?? selectedIdList.length
       Taro.showToast({ title: `已更新 ${count} 道工序`, icon: 'success' })
@@ -282,7 +321,7 @@ export function WebScheduleContent() {
     <>
       <View style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {/* Metrics */}
-        <View style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+        <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
           {metricCards.map((m) => (
             <Card key={m.title}>
               <CardContent style={{ padding: '18px 20px' }}>
@@ -340,6 +379,12 @@ export function WebScheduleContent() {
                   </Text>
                 </View>
               </Button>
+              <Button variant="outline" onClick={() => setShowOrderDialog(true)} style={{ height: '36px' }}>
+                <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
+                  <CalendarClock size={14} color="#152033" />
+                  <Text style={{ fontSize: '13px' }}>按订单带出工序排程</Text>
+                </View>
+              </Button>
               <Button variant="outline" onClick={() => setShowBulkCreate(true)} style={{ height: '36px' }}>
                 <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '4px' }}>
                   <ClipboardList size={14} color="#152033" />
@@ -373,12 +418,12 @@ export function WebScheduleContent() {
         {/* Table */}
         <Card>
           <CardContent style={{ padding: '0' }}>
+            <View style={{ overflowX: 'auto' }}>
             <View
               style={{
                 display: 'grid',
-                gridTemplateColumns: batchMode
-                  ? '28px 70px 150px 110px 150px 100px 130px 130px 80px 90px'
-                  : '70px 150px 110px 150px 100px 130px 130px 80px 90px',
+                gridTemplateColumns: batchMode ? GRID_COLS_BATCH : GRID_COLS,
+                minWidth: '1080px',
                 padding: '12px 16px',
                 backgroundColor: '#F6F8FB',
                 borderBottom: '1px solid #E6EAF2',
@@ -391,11 +436,12 @@ export function WebScheduleContent() {
                   onCheckedChange={toggleSelectAll}
                 />
               )}
-              {['工序ID', '订单号', '工序', '机台', '操作人', '开始时间', '结束时间', '状态', '操作'].map((h) => (
+              {['工序ID', '订单号', '工序', '机台', '操作人', '计划时间', '实际时间', '排程状态', '工序状态', '操作'].map((h) => (
                 <Text key={h} style={{ fontSize: '12px', fontWeight: 600, color: '#637089' }}>
                   {h}
                 </Text>
               ))}
+            </View>
             </View>
             {loading ? (
               <View style={{ padding: '40px', textAlign: 'center' }}>
@@ -404,7 +450,9 @@ export function WebScheduleContent() {
             ) : visibleRows.length === 0 ? (
               <View style={{ padding: '40px', textAlign: 'center' }}>
                 <Text style={{ fontSize: '13px', color: '#637089' }}>
-                  {onlyScheduled ? '还没有排程，点击右侧「显示全部工序」为工序指派机台与操作人' : '暂无工序数据，请先在订单中创建工序'}
+                  {onlyScheduled
+                    ? '当前还没有已排程的工序：点上方「按订单带出工序排程」按顺序排，或点「显示全部工序」逐条排'
+                    : '暂无工序数据，请先在订单详情里给这张单加好工序'}
                 </Text>
               </View>
             ) : (
@@ -415,9 +463,8 @@ export function WebScheduleContent() {
                     key={item.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: batchMode
-                        ? '28px 70px 150px 110px 150px 100px 130px 130px 80px 90px'
-                        : '70px 150px 110px 150px 100px 130px 130px 80px 90px',
+                      gridTemplateColumns: batchMode ? GRID_COLS_BATCH : GRID_COLS,
+                      minWidth: '1080px',
                       padding: '12px 16px',
                       borderBottom: '1px solid #F0F3F7',
                       gap: '8px',
@@ -433,10 +480,45 @@ export function WebScheduleContent() {
                       {item.process_name}
                       {item.sequence !== undefined ? ` (${item.sequence})` : ''}
                     </Text>
-                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.machine_name || '未指派'}</Text>
-                    <Text style={{ fontSize: '13px', color: '#152033' }}>{item.employee_name || '未指派'}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089' }}>{fmtTime(item.start_time)}</Text>
-                    <Text style={{ fontSize: '12px', color: '#637089' }}>{fmtTime(item.end_time)}</Text>
+                    <Text style={{ fontSize: '13px', color: item.machine_name ? '#152033' : '#8C97AB' }}>
+                      {item.machine_name || '未指派'}
+                    </Text>
+                    <Text style={{ fontSize: '13px', color: item.employee_name ? '#152033' : '#8C97AB' }}>
+                      {item.employee_name || '未指派'}
+                    </Text>
+                    <View>
+                      <Text style={{ display: 'block', fontSize: '12px', color: '#152033' }}>
+                        {fmtTime(item.planned_start_time)}
+                      </Text>
+                      <Text style={{ display: 'block', fontSize: '11px', color: '#8C97AB' }}>
+                        至 {fmtTime(item.planned_end_time)}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ display: 'block', fontSize: '12px', color: '#637089' }}>
+                        {fmtTime(item.start_time)}
+                      </Text>
+                      <Text style={{ display: 'block', fontSize: '11px', color: '#8C97AB' }}>
+                        至 {fmtTime(item.end_time)}
+                      </Text>
+                    </View>
+                    <Badge
+                      variant="outline"
+                      style={{
+                        borderColor: (SCHEDULE_STATE_MAP[item.schedule_state || 'unscheduled'] || SCHEDULE_STATE_MAP.unscheduled).color,
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: '11px',
+                          color: (SCHEDULE_STATE_MAP[item.schedule_state || 'unscheduled'] || SCHEDULE_STATE_MAP.unscheduled).color,
+                        }}
+                      >
+                        {(SCHEDULE_STATE_MAP[item.schedule_state || 'unscheduled'] || SCHEDULE_STATE_MAP.unscheduled).label}
+                        {item.progress_percent ? ` ${item.progress_percent}%` : ''}
+                      </Text>
+                    </Badge>
                     <Badge variant="outline" style={{ borderColor: sInfo.color, justifyContent: 'center' }}>
                       <Text style={{ fontSize: '11px', color: sInfo.color }}>{sInfo.label}</Text>
                     </Badge>
@@ -510,25 +592,47 @@ export function WebScheduleContent() {
             </View>
             <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>开始时间</Text>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>计划开始</Text>
                 <Input
                   className="w-full"
                   style={{ fontSize: '13px' }}
                   placeholder="2026-11-20 08:00"
-                  value={formData.start_time}
-                  onInput={(e) => setFormData({ ...formData, start_time: e.detail.value })}
+                  value={formData.planned_start_time}
+                  onInput={(e) => setFormData({ ...formData, planned_start_time: e.detail.value })}
                 />
               </View>
               <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>结束时间</Text>
+                <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>计划结束</Text>
                 <Input
                   className="w-full"
                   style={{ fontSize: '13px' }}
                   placeholder="2026-11-20 17:00"
-                  value={formData.end_time}
-                  onInput={(e) => setFormData({ ...formData, end_time: e.detail.value })}
+                  value={formData.planned_end_time}
+                  onInput={(e) => setFormData({ ...formData, planned_end_time: e.detail.value })}
                 />
               </View>
+            </View>
+            <View
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
+                backgroundColor: '#F6F8FB',
+                borderRadius: '8px',
+                padding: '10px 12px',
+              }}
+            >
+              <Text style={{ fontSize: '12px', color: '#637089' }}>
+                实际开工：{fmtTime(current?.start_time)}　实际完工：{fmtTime(current?.end_time)}
+              </Text>
+              <Text style={{ fontSize: '12px', color: '#8C97AB' }}>
+                计划时间由排程填写；实际开工/完工时间由车间开工报工自动写入，不会互相覆盖
+              </Text>
+              {current?.scheduled_by ? (
+                <Text style={{ fontSize: '12px', color: '#8C97AB' }}>
+                  上次排程人：{current.scheduled_by}　{fmtTime(current.scheduled_at)}
+                </Text>
+              ) : null}
             </View>
             <View style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <Text style={{ fontSize: '12px', fontWeight: 500, color: '#152033' }}>状态</Text>
@@ -539,6 +643,7 @@ export function WebScheduleContent() {
                 <SelectContent>
                   <SelectItem value="pending">待开工</SelectItem>
                   <SelectItem value="producing">生产中</SelectItem>
+                  <SelectItem value="paused">已暂停</SelectItem>
                   <SelectItem value="completed">已完成</SelectItem>
                 </SelectContent>
               </Select>
@@ -554,6 +659,11 @@ export function WebScheduleContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ScheduleOrderDialog
+        open={showOrderDialog}
+        onOpenChange={setShowOrderDialog}
+        onDone={fetchSchedules}
+      />
       <BulkCreateDialog
         open={showBulkCreate}
         onOpenChange={setShowBulkCreate}

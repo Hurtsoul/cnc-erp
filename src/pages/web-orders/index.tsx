@@ -66,6 +66,14 @@ const PROCESS_STATUS_MAP: Record<string, { label: string; color: string }> = {
   cancelled: { label: '已取消', color: '#98A2B3' },
 }
 
+/** 计划/实际时间的紧凑展示（排程与工序联动用） */
+const formatShortTime = (value?: string | null) => {
+  if (!value) return '-'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '-'
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
 const PRIORITY_MAP: Record<number, { label: string; color: string }> = {
   1: { label: '紧急', color: '#EF4444' },
   2: { label: '高', color: '#F59E0B' },
@@ -1021,9 +1029,24 @@ export function WebOrdersContent() {
                               )}
                               <Text style={{ fontSize: '13px', fontWeight: 500, color: '#152033' }}>{proc.process_name}</Text>
                             </View>
-                            <Badge variant="outline" style={{ borderColor: pStatus.color }}>
-                              <Text style={{ fontSize: '11px', color: pStatus.color }}>{pStatus.label}</Text>
-                            </Badge>
+                            <View style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+                              <Badge
+                                variant="outline"
+                                style={{ borderColor: (proc as any).planned_start_time || proc.machine_id ? '#2F6BFF' : '#8C97AB' }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: '11px',
+                                    color: (proc as any).planned_start_time || proc.machine_id ? '#2F6BFF' : '#8C97AB',
+                                  }}
+                                >
+                                  {(proc as any).planned_start_time || proc.machine_id ? '已排程' : '未排程'}
+                                </Text>
+                              </Badge>
+                              <Badge variant="outline" style={{ borderColor: pStatus.color }}>
+                                <Text style={{ fontSize: '11px', color: pStatus.color }}>{pStatus.label}</Text>
+                              </Badge>
+                            </View>
                           </View>
                           <View style={{ display: 'flex', flexDirection: 'row', gap: '16px', flexWrap: 'wrap' }}>
                             <Text style={{ fontSize: '11px', color: '#637089' }}>
@@ -1037,6 +1060,19 @@ export function WebOrdersContent() {
                             ) : null}
                             {proc.machine_name ? (
                               <Text style={{ fontSize: '11px', color: '#637089' }}>机台: {proc.machine_name}</Text>
+                            ) : null}
+                            {(proc as any).planned_start_time || (proc as any).planned_end_time ? (
+                              <Text style={{ fontSize: '11px', color: '#2F6BFF' }}>
+                                计划: {formatShortTime((proc as any).planned_start_time)} ~ {formatShortTime((proc as any).planned_end_time)}
+                              </Text>
+                            ) : null}
+                            {(proc as any).start_time || (proc as any).end_time ? (
+                              <Text style={{ fontSize: '11px', color: '#637089' }}>
+                                实际: {formatShortTime((proc as any).start_time)} ~ {formatShortTime((proc as any).end_time)}
+                              </Text>
+                            ) : null}
+                            {(proc as any).scheduled_by ? (
+                              <Text style={{ fontSize: '11px', color: '#8C97AB' }}>排程人: {(proc as any).scheduled_by}</Text>
                             ) : null}
                           </View>
                         </View>

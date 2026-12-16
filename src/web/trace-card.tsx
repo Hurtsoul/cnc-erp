@@ -597,6 +597,13 @@ export function TraceCard({ keyword, autoSearch, compact, onActionDone }: TraceC
                           <Text style={{ fontSize: '11px', color: '#637089' }}>
                             产出 {num(process.outputQuantity)} · 不良 {num(process.exceptionQuantity)}
                           </Text>
+                          {process.plannedStartTime || process.plannedEndTime ? (
+                            <Text style={{ fontSize: '11px', color: '#2F6BFF' }}>
+                              计划 {formatTime(process.plannedStartTime)} ~ {formatTime(process.plannedEndTime)}
+                            </Text>
+                          ) : (
+                            <Text style={{ fontSize: '11px', color: '#C7CEDA' }}>未排程</Text>
+                          )}
                           <Badge variant={done ? 'default' : status === 'exception' ? 'destructive' : 'outline'}>
                             {PROCESS_STATUS_TEXT[status] || status}
                           </Badge>

@@ -480,8 +480,12 @@ export class TraceService {
         outputQuantity: num(p.output_quantity),
         exceptionQuantity: num(p.exception_quantity),
         operatorName: p.operator_name,
+        machineName: p.machine_name || null,
         startTime: p.start_time,
         endTime: p.end_time,
+        plannedStartTime: p.planned_start_time || null,
+        plannedEndTime: p.planned_end_time || null,
+        scheduledBy: p.scheduled_by || null,
       })),
       metrics: {
         totalQuantity: totalQty,

@@ -65,7 +65,16 @@ interface TraceCardData {
     progressPercent: number
     currentProcess: string
   }
-  processes: Array<{ id: number; name: string; sequence?: number; status: string; outputQuantity?: number }>
+  processes: Array<{
+    id: number
+    name: string
+    sequence?: number
+    status: string
+    outputQuantity?: number
+    plannedStartTime?: string | null
+    plannedEndTime?: string | null
+    scheduledBy?: string | null
+  }>
   outsources: Array<{ id: number; status: string; quantity: number; sentDate?: string | null; qualifiedBy?: string | null }>
   actions: TraceAction[]
   flowEvents: Array<{ action: string; actionLabel?: string; quantityOk?: number; quantityNg?: number; reasonNote?: string; operatorName?: string; createdAt?: string }>
@@ -592,14 +601,25 @@ export function TraceActionSheet({ open, onOpenChange, code, keyword, onDone }: 
                 <View className="flex flex-col gap-1">
                   <Text className="block text-xs font-semibold text-foreground">工序进度</Text>
                   {card.processes.map((process) => (
-                    <View key={process.id} className="flex items-center justify-between">
-                      <Text className="block text-xs" style={{ color: '#4B5563' }}>
-                        {process.sequence ?? ''}{process.sequence ? '. ' : ''}{process.name}
-                      </Text>
-                      <Text className="block text-xs" style={{ color: process.status === 'completed' ? '#16A37B' : process.status === 'producing' ? '#8B5CF6' : '#94A3B8' }}>
-                        {PROCESS_STATUS_LABELS[process.status] || process.status}
-                        {process.outputQuantity ? ` · ${process.outputQuantity}` : ''}
-                      </Text>
+                    <View key={process.id} className="flex flex-col">
+                      <View className="flex items-center justify-between">
+                        <Text className="block text-xs" style={{ color: '#4B5563' }}>
+                          {process.sequence ?? ''}{process.sequence ? '. ' : ''}{process.name}
+                        </Text>
+                        <Text className="block text-xs" style={{ color: process.status === 'completed' ? '#16A37B' : process.status === 'producing' ? '#8B5CF6' : '#94A3B8' }}>
+                          {PROCESS_STATUS_LABELS[process.status] || process.status}
+                          {process.outputQuantity ? ` · ${process.outputQuantity}` : ''}
+                        </Text>
+                      </View>
+                      {process.plannedStartTime || process.plannedEndTime ? (
+                        <Text className="block text-xs" style={{ color: '#8C97AB' }}>
+                          计划 {formatBeijingDate(process.plannedStartTime)} ~ {formatBeijingDate(process.plannedEndTime)}
+                        </Text>
+                      ) : (
+                        <Text className="block text-xs" style={{ color: '#C7CEDA' }}>
+                          未排程（可在排程页指派机台与计划时间）
+                        </Text>
+                      )}
                     </View>
                   ))}
                 </View>

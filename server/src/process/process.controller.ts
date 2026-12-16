@@ -1,9 +1,14 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, Req, HttpCode, HttpStatus } from '@nestjs/common';
+import type { Request } from 'express';
 import { ProcessService } from './process.service';
+import { OperationLogService } from '../operation-log/operation-log.service';
 
 @Controller('processes')
 export class ProcessController {
-  constructor(private readonly processService: ProcessService) {}
+  constructor(
+    private readonly processService: ProcessService,
+    private readonly operationLog: OperationLogService,
+  ) {}
 
   // 获取订单的所有工序
   @Get('order/:orderId')
@@ -23,11 +28,15 @@ export class ProcessController {
   async getScheduleList(
     @Query('date') date?: string,
     @Query('status') status?: string,
+    @Query('keyword') keyword?: string,
+    @Query('onlyScheduled') onlyScheduled?: string,
     @Query('limit') limit?: string,
   ) {
     const data = await this.processService.getScheduleList({
       date,
       status,
+      keyword,
+      onlyScheduled: onlyScheduled === '1' || onlyScheduled === 'true',
       limit: limit ? parseInt(limit, 10) : undefined,
     });
     return { code: 200, msg: 'success', data };
@@ -75,7 +84,7 @@ export class ProcessController {
     return { code: 200, msg: `已删除 ${data.deleted} 道工序`, data };
   }
 
-  // 更新工序
+  // 更新工序（机台/操作人/计划起止时间/状态等，命中排程字段会自动留痕）
   @Put(':id')
   async updateProcess(
     @Param('id') id: string,
@@ -87,15 +96,46 @@ export class ProcessController {
       employee_id: number | null;
       start_time: string | null;
       end_time: string | null;
+      planned_start_time: string | null;
+      planned_end_time: string | null;
       output_quantity: number;
       notes: string;
       requirement_checked: boolean;
       requirement_note: string;
       requirement_checked_at: string | null;
       requirement_checked_by: string | null;
+      operator_id?: number;
+      operator_name?: string;
     }>,
+    @Req() req: Request,
   ) {
-    return this.processService.updateProcess(parseInt(id), updateData);
+    const operator = await this.operationLog.resolveOperator(req as any);
+    const { operator_id: _oid, operator_name: _oname, ...patch } = updateData || {};
+    return this.processService.updateProcess(parseInt(id), patch, operator);
+  }
+
+  // 批量排程：按订单/批次一次给多道工序排机台与计划起止时间
+  @Post('batch-schedule')
+  @HttpCode(HttpStatus.OK)
+  async batchSchedule(
+    @Body() body: {
+      items?: Array<{
+        id: number;
+        machine_id?: number | null;
+        employee_id?: number | null;
+        planned_start_time?: string | null;
+        planned_end_time?: string | null;
+        status?: string;
+        notes?: string;
+      }>;
+      operator_id?: number;
+      operator_name?: string;
+    },
+    @Req() req: Request,
+  ) {
+    const operator = await this.operationLog.resolveOperator(req as any);
+    const data = await this.processService.batchSchedule(body.items || [], operator);
+    return { code: 200, msg: `已排程 ${data.count} 道工序`, data };
   }
 
   // 删除工序
@@ -111,9 +151,13 @@ export class ProcessController {
     @Body() body: {
       ids?: number[];
       patch?: Partial<{ status: string; machine_id: number | null; employee_id: number | null; notes: string }>;
+      operator_id?: number;
+      operator_name?: string;
     },
+    @Req() req: Request,
   ) {
-    const data = await this.processService.batchUpdate(body.ids || [], body.patch || {});
+    const operator = await this.operationLog.resolveOperator(req as any);
+    const data = await this.processService.batchUpdate(body.ids || [], body.patch || {}, operator);
     return { code: 200, msg: '批量更新成功', data };
   }
 
@@ -121,18 +165,22 @@ export class ProcessController {
   @Post(':id/start')
   async startProcess(
     @Param('id') id: string,
-    @Body() body: { machineId: number; employeeId: number },
+    @Body() body: { machineId: number; employeeId: number; operator_id?: number; operator_name?: string },
+    @Req() req: Request,
   ) {
-    return this.processService.startProcess(parseInt(id), body.machineId, body.employeeId);
+    const operator = await this.operationLog.resolveOperator(req as any);
+    return this.processService.startProcess(parseInt(id), body.machineId, body.employeeId, operator);
   }
 
   // 完成工序
   @Post(':id/complete')
   async completeProcess(
     @Param('id') id: string,
-    @Body() body: { outputQuantity: number },
+    @Body() body: { outputQuantity: number; operator_id?: number; operator_name?: string },
+    @Req() req: Request,
   ) {
-    return this.processService.completeProcess(parseInt(id), body.outputQuantity);
+    const operator = await this.operationLog.resolveOperator(req as any);
+    return this.processService.completeProcess(parseInt(id), body.outputQuantity, operator);
   }
 
   // 工序报工（开始/完成/产出/异常）
@@ -149,8 +197,9 @@ export class ProcessController {
       defective_quantity?: number;
       notes?: string;
     },
+    @Req() req: Request,
   ) {
-    return this.processService.reportProcess(parseInt(id), body);
+    return this.processService.reportProcess(parseInt(id), body, req as any);
   }
 
   // 获取工序报工记录
